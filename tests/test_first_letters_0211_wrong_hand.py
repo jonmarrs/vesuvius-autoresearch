@@ -2,6 +2,9 @@
 
 import importlib.util
 import json
+import os
+import signal
+import subprocess
 import sys
 from pathlib import Path
 
@@ -379,3 +382,355 @@ def test_a_comparison_that_does_not_run_exits_non_zero(tmp_path, monkeypatch):
     assert (
         json.loads((tmp_path / "compare.json").read_text())["verdict"] == "DOES_NOT_RUN"
     )
+
+
+# --- run_wrong_hand.sh: each block taken from the script's text and run under bash -u with stand-in commands -----
+
+SCRIPT = ROOT / "repro/first_letters/pherc0211_control/run_wrong_hand.sh"
+
+
+def _block(start, end=None):
+    """The script's text from the line holding START to the end of the line holding END, or to its end."""
+    text = SCRIPT.read_text()
+    a = text.rindex("\n", 0, text.index(start)) + 1
+    return (
+        text[a:] if end is None else text[a : text.index("\n", text.index(end, a)) + 1]
+    )
+
+
+def _function(name):
+    text = SCRIPT.read_text()
+    a = text.index(f"\n{name}() {{") + 1
+    return text[a : text.index("\n}\n", a) + 3]
+
+
+def _bash(script, path=None):
+    env = {"PATH": f"{path}:/usr/bin:/bin" if path else "/usr/bin:/bin"}
+    return subprocess.run(
+        ["bash", "-uc", script], capture_output=True, text=True, env=env
+    )
+
+
+def _stub(path, body):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("#!/usr/bin/env bash\n" + body)
+    path.chmod(0o755)
+    return path
+
+
+VARS = (
+    "R={t}/r C={t}/c OUT={t}/c/work/wrong_hand ENV={t}/env PYW={t}/pyw HERE=/repo/ctl BAND={t}/band "
+    "CODE={t}/code WEIGHTS=/w.safetensors W_SHA=wsha CODE_SHA=csha FIT=full-otherhand ARM=e2e_otherhand SEG=/seg "
+    "MAPS=/maps RENDER=/render WINNER=/winner WINDINGS=(w040 w041) RIGHT=(w033 w034 w035 w036)\n"
+)
+
+
+def _inputs(t):
+    for w in ("w033", "w034", "w035", "w036"):
+        (t / "r/work/final_e2e" / f"{w}.tifxyz").mkdir(parents=True)
+        (t / "r/work/render_e2e" / f"{w}_66.zarr" / "0").mkdir(parents=True)
+        (t / "c/work/studio_e2e/maps").mkdir(parents=True, exist_ok=True)
+        for name in (f"{w}.npy", f"{w}_reversed.npy"):
+            (t / "c/work/studio_e2e/maps" / name).write_text("")
+    (t / "c/work/studio_e2e/maps/v9.npy").write_text("")
+    _stub(t / "env/bin/python", "")
+
+
+@pytest.mark.parametrize(
+    ("missing", "message"),
+    [
+        (None, None),
+        ("c/work/wrong_hand", "exists: finding 137 runs once"),
+        ("r/work/fit_full-otherhand", "fit_full-otherhand exists"),
+        ("env/bin/python", "finding 123's environment is missing"),
+        ("r/work/final_e2e/w034.tifxyz", "finding 121's or 124's w034 is missing"),
+        ("r/work/render_e2e/w035_66.zarr/0", "finding 121's or 124's w035 is missing"),
+        ("c/work/studio_e2e/maps/w036.npy", "finding 121's or 124's w036 is missing"),
+        (
+            "c/work/studio_e2e/maps/w033_reversed.npy",
+            "finding 121's or 124's w033 is missing",
+        ),
+        (
+            "c/work/studio_e2e/maps/v9.npy",
+            "finding 124's map of the winner's surface is missing",
+        ),
+    ],
+)
+def test_finding_121s_windings_and_124s_maps_are_required_before_anything_runs(
+    tmp_path, missing, message
+):
+    import shutil
+
+    _inputs(tmp_path)
+    if missing in ("c/work/wrong_hand", "r/work/fit_full-otherhand"):
+        (tmp_path / missing).mkdir(parents=True)
+    elif missing:
+        target = tmp_path / missing
+        shutil.rmtree(target) if target.is_dir() else target.unlink()
+    run = _bash(
+        VARS.format(t=tmp_path)
+        + _block('[ -e "$OUT" ] &&', '"$OUT/right_windings.txt"')
+        + "echo checked\n"
+    )
+    if message is None:
+        assert (run.returncode, run.stdout) == (0, "checked\n")
+        out = tmp_path / "c/work/wrong_hand"
+        assert (out / "right_windings.txt").read_text() == "w033\nw034\nw035\nw036\n"
+        assert all((out / d).is_dir() for d in ("planes", "maps", "logs", "gate"))
+    else:
+        assert (run.returncode, run.stdout) == (2, "")
+        assert message in run.stderr
+
+
+def test_a_failed_step_writes_its_gate_and_stops_the_run(tmp_path):
+    (tmp_path / "logs").mkdir()
+    (tmp_path / "gate").mkdir()
+    run = _bash(
+        f"OUT={tmp_path}\n"
+        + _function("step")
+        + "step one true\nstep two false\necho after\n"
+    )
+    assert run.returncode == 1 and "after" not in run.stdout
+    gates = {
+        n: json.loads((tmp_path / "gate" / f"{n}.json").read_text())["exit"]
+        for n in ("one", "two")
+    }
+    assert gates == {"one": 0, "two": 1}
+
+
+def test_the_check_is_both_sums_against_the_weights_and_the_winners_inference(tmp_path):
+    _stub(
+        tmp_path / "bin/sha256sum",
+        f'[ "$1" = "-c" ] || exit 9\ncat > {tmp_path}/sums\n',
+    )
+    run = _bash(
+        VARS.format(t=tmp_path) + _function("check") + "check", path=tmp_path / "bin"
+    )
+    assert run.returncode == 0
+    assert (
+        tmp_path / "sums"
+    ).read_text() == f"wsha  /w.safetensors\ncsha  {tmp_path}/code/inference.py\n"
+
+
+@pytest.mark.parametrize("found", [True, False])
+def test_choose_reads_the_fits_one_mesh_folder(tmp_path, found):
+    _stub(tmp_path / "pyw", f'echo "$*" > {tmp_path}/pyw.log\n')
+    meshes = (
+        "fit_meshes() { echo /fit/meshes; }\n"
+        if found
+        else "fit_meshes() { return 1; }\n"
+    )
+    run = _bash(VARS.format(t=tmp_path) + meshes + _function("choose") + "choose")
+    if found:
+        assert run.returncode == 0
+        assert (tmp_path / "pyw.log").read_text().split() == [
+            "-I", "/repo/ctl/wrong_hand.py", "choose", "/fit/meshes", "/seg",
+            f"{tmp_path}/c/work/wrong_hand/choose.json", f"{tmp_path}/r/work/windings_e2e_otherhand.txt",
+        ]  # fmt: skip
+    else:
+        assert run.returncode == 1 and not (tmp_path / "pyw.log").exists()
+
+
+@pytest.mark.parametrize("fail", [None, "w040"])
+def test_each_winding_is_flattened_and_a_failure_stops_them(tmp_path, fail):
+    _stub(
+        tmp_path / "band/run_flatten.sh",
+        f'echo "$*" >> {tmp_path}/flat.log\n[ "$2" = "{fail}" ] && exit 1\nexit 0\n',
+    )
+    run = _bash(VARS.format(t=tmp_path) + _function("flatten") + "flatten")
+    calls = (tmp_path / "flat.log").read_text().splitlines()
+    if fail:
+        assert run.returncode == 1 and calls == ["e2e_otherhand w040"]
+    else:
+        assert run.returncode == 0 and calls == [
+            "e2e_otherhand w040",
+            "e2e_otherhand w041",
+        ]
+
+
+def test_orient_is_given_each_flattened_winding(tmp_path):
+    _stub(tmp_path / "pyw", f'echo "$*" > {tmp_path}/pyw.log\n')
+    run = _bash(VARS.format(t=tmp_path) + _function("orient") + "orient")
+    assert run.returncode == 0
+    final = f"{tmp_path}/r/work/final_e2e_otherhand"
+    assert (tmp_path / "pyw.log").read_text().split() == [
+        "-I", "/repo/ctl/end_to_end.py", "orient", f"{tmp_path}/c/work/wrong_hand/orient.json", "/seg",
+        f"{final}/w040.tifxyz", f"{final}/w041.tifxyz",
+    ]  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("w041", "code", "calls"),
+    [
+        ("keep", 0, ["e2e_otherhand w040 flip", "e2e_otherhand w041"]),
+        (None, 2, ["e2e_otherhand w040 flip"]),
+    ],
+)
+def test_each_render_is_flipped_or_kept_as_orient_decided(tmp_path, w041, code, calls):
+    (tmp_path / "c/work/wrong_hand").mkdir(parents=True)
+    (tmp_path / "c/work/wrong_hand/orient.json").write_text(
+        json.dumps({"w040.tifxyz": {"render": "flip"}, "w041.tifxyz": {"render": w041}})
+    )
+    _stub(tmp_path / "band/run_render.sh", f'echo "$*" >> {tmp_path}/render.log\n')
+    run = _bash(VARS.format(t=tmp_path).replace(f"PYW={tmp_path}/pyw", f"PYW={sys.executable}")
+                + _function("render") + "render")  # fmt: skip
+    assert run.returncode == code
+    assert (tmp_path / "render.log").read_text().splitlines() == calls
+    assert ("no orientation for w041" in run.stderr) is (w041 is None)
+
+
+@pytest.mark.parametrize("fail", [None, "w040_66.zarr"])
+def test_the_planes_are_each_windings_layers_in_both_orders(tmp_path, fail):
+    _stub(tmp_path / "pyw", f'echo "$*" >> {tmp_path}/pyw.log\n[ "$4" = "{tmp_path}/r/work/render_e2e_otherhand/{fail}" ] '
+                            "&& exit 1\nexit 0\n")  # fmt: skip
+    run = _bash(VARS.format(t=tmp_path) + _function("planes") + "planes")
+    calls = [
+        line.split()[3:] for line in (tmp_path / "pyw.log").read_text().splitlines()
+    ]
+    render, planes = (
+        f"{tmp_path}/r/work/render_e2e_otherhand",
+        f"{tmp_path}/c/work/wrong_hand/planes",
+    )
+    first = [f"{render}/w040_66.zarr", f"{planes}/w040.npy"]
+    if fail:
+        assert run.returncode == 1 and calls == [first]
+    else:
+        assert run.returncode == 0
+        assert calls == [
+            first,
+            [f"{render}/w040_66.zarr", f"{planes}/w040_reversed.npy", "--reverse"],
+            [f"{render}/w041_66.zarr", f"{planes}/w041.npy"],
+            [f"{render}/w041_66.zarr", f"{planes}/w041_reversed.npy", "--reverse"],
+        ]
+
+
+def _gone(pid, wait=2.0):
+    """The process has exited, or is a zombie waiting to be reaped, within WAIT seconds."""
+    import time
+
+    end = time.monotonic() + wait
+    while True:
+        try:
+            state = Path(f"/proc/{pid}/status").read_text()
+        except FileNotFoundError:
+            return True
+        if "\nState:\tZ" in state:
+            return True
+        if time.monotonic() >= end:
+            return False
+        time.sleep(0.05)
+
+
+@pytest.mark.parametrize("fail", [None, "w040_reversed"])
+def test_infer_runs_the_winners_command_on_each_plane_and_records_the_gpu_peak(
+    tmp_path, fail
+):
+    out = tmp_path / "c/work/wrong_hand"
+    (out / "planes").mkdir(parents=True)
+    for name in ("w040", "w040_reversed", "w041", "w041_reversed"):
+        (out / "planes" / f"{name}.npy").write_text("")
+    # The sampler keeps nothing of the test's open, so the run returns when the script does.
+    _stub(tmp_path / "bin/nvidia-smi", f'exec 2>/dev/null\necho $$ > {tmp_path}/smi.pid\necho "t, 1200 MiB, 5 %"\n'
+                                       'echo "t, 3400 MiB, 9 %"\nexec sleep 30\n')  # fmt: skip
+    (tmp_path / "code").mkdir()
+    _stub(tmp_path / "env/bin/python", f'echo "$PWD|${{PYTHONPATH-unset}}|$PYTHONNOUSERSITE|$HF_HUB_OFFLINE|$*" '
+                                       f'>> {tmp_path}/infer.log\ncase "$*" in *"/{fail}.npy "*) exit 1 ;; esac\n')  # fmt: skip
+    run = subprocess.run(
+        ["bash", "-uc", VARS.format(t=tmp_path) + _function("infer") + "infer"],
+        capture_output=True, text=True, timeout=20,
+        env={"PATH": f"{tmp_path}/bin:/usr/bin:/bin", "PYTHONPATH": "/leak"},
+    )  # fmt: skip
+    pid = int((tmp_path / "smi.pid").read_text())
+    try:
+        assert _gone(pid), "the GPU sampler is still running"
+    finally:
+        if not _gone(pid, wait=0.0):
+            os.kill(pid, signal.SIGKILL)
+    calls = (tmp_path / "infer.log").read_text().splitlines()
+    first = calls[0].split("|")
+    assert first[:4] == [f"{tmp_path}/code", "unset", "1", "1"]
+    assert first[4].split() == [
+        "inference.py", "--input", f"{out}/planes/w040.npy", "--output", f"{out}/maps/w040.npy",
+        "--checkpoint", "/w.safetensors", "--stride", "64", "--blend", "hann", "--batch-size", "32",
+    ]  # fmt: skip
+    assert json.loads((out / "gpu_peak.json").read_text()) == {
+        "gpu_peak_mib_all_processes": 3400
+    }
+    if fail:
+        assert run.returncode == 1 and len(calls) == 2  # nothing after the failure
+        assert (
+            not (out / "planes/w040.npy").exists()
+            and (out / "planes/w040_reversed.npy").exists()
+        )
+    else:
+        assert run.returncode == 0 and len(calls) == 4
+        assert (
+            list((out / "planes").iterdir()) == []
+        )  # each plane removed once its map is made
+
+
+def _main(tmp_path, windings):
+    (tmp_path / "r/work").mkdir(parents=True)
+    (tmp_path / "r/work/windings_e2e_otherhand.txt").write_text(windings)
+    (tmp_path / "c/work/wrong_hand/logs").mkdir(parents=True)
+    (tmp_path / "c/work/wrong_hand/logs/compare.log").write_text("COMPARED\n")
+    step = (
+        f'step() {{ local name=$1; shift; echo "$name $*" >> {tmp_path}/steps.log; }}\n'
+    )
+    run = _bash(
+        VARS.format(t=tmp_path) + step + _block("step check check") + "echo after\n"
+    )
+    steps = [
+        line.split(" ", 1) for line in (tmp_path / "steps.log").read_text().splitlines()
+    ]
+    return run, steps
+
+
+def test_a_fit_that_reaches_nothing_records_unreached_and_stops(
+    tmp_path,
+):  # amendment 1
+    run, steps = _main(tmp_path, "")
+    out = f"{tmp_path}/c/work/wrong_hand"
+    assert run.returncode == 0 and run.stdout == "COMPARED\n"
+    assert [s[0] for s in steps] == ["check", "fit", "choose", "compare"]
+    assert steps[1][1] == f"bash {tmp_path}/band/run_fit.sh full-otherhand"
+    assert steps[3][1].split() == [
+        f"{tmp_path}/pyw",
+        "-I",
+        "/repo/ctl/wrong_hand.py",
+        "unreached",
+        f"{out}/compare.json",
+        f"{out}/choose.json",
+    ]
+
+
+def test_a_fit_that_reaches_the_winner_is_read_and_compared_with_finding_124s(tmp_path):
+    run, steps = _main(tmp_path, "w035\nw033\n")
+    out, r = f"{tmp_path}/c/work/wrong_hand", f"{tmp_path}/r/work"
+    assert run.returncode == 0 and run.stdout == "COMPARED\nafter\n"
+    assert [s[0] for s in steps] == [
+        "check", "fit", "choose", "snap", "flatten", "orient", "render", "planes", "infer", "compare"
+    ]  # fmt: skip
+    assert steps[3][1] == f"bash {tmp_path}/band/run_snap.sh e2e_otherhand"
+    assert (tmp_path / "r/work/fit_e2e_otherhand").is_symlink()
+    assert (tmp_path / "r/work/fit_e2e_otherhand").readlink() == Path(
+        "fit_full-otherhand"
+    )
+    compare = steps[9][1].split()
+    right = compare.index("--arm") + 1
+    assert compare[right : right + 6] == [
+        "right", f"{r}/final_e2e", f"{r}/render_e2e", f"{tmp_path}/c/work/studio_e2e/maps", "-",
+        f"{out}/right_windings.txt",
+    ]  # fmt: skip
+    wrong = compare.index("--arm", right) + 1
+    assert compare[wrong : wrong + 6] == [
+        "wrong", f"{r}/final_e2e_otherhand", f"{r}/render_e2e_otherhand", f"{out}/maps", f"{out}/orient.json",
+        f"{r}/windings_e2e_otherhand.txt",
+    ]  # fmt: skip
+    flags = dict(zip(compare[5:17:2], compare[6:17:2], strict=True))
+    assert flags == {
+        "--winner-mesh": "/seg", "--winner-maps": "/maps", "--winner-render": "/render",
+        "--studio": "/winner/download/v9_studiosoft_probability_f32.tif",
+        "--studio-mask": "/winner/v9/studiosoft-mask.png",
+        "--ours-render-map": f"{tmp_path}/c/work/studio_e2e/maps/v9.npy",
+    }  # fmt: skip
