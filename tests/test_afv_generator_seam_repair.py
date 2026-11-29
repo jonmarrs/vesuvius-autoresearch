@@ -248,3 +248,156 @@ def test_the_local_2434_package_passes_its_gate():
         )
         == []
     )
+
+
+def _line(x0, x1, y=0.0, family=0):
+    return np.array([[float(x0), y, 0.0], [float(x1), y, 0.0]]), family
+
+
+def test_the_cover_count_needs_one_fiber_of_the_family_within_the_radius():
+    main = [_line(0, 100)]
+    assert sr.uncovered_main(main, [_line(0, 100)])["identical"] == 1
+    near = sr.uncovered_main(main, [_line(-5, 105, y=2.9)])
+    assert near["uncovered"] == 0 and near["identical"] == 0
+    off = sr.uncovered_main(main, [_line(-5, 105, y=3.1)])
+    assert (
+        off["uncovered"] == 1
+        and off["off"]["<=4"] == 1
+        and off["uncovered_length"] == 100.0
+    )
+    split = sr.uncovered_main(
+        main, [_line(0, 50), _line(50, 100)]
+    )  # two fibers cover it, no single one does
+    assert split["uncovered"] == 1 and split["off"][">10"] == 1
+    assert sr.uncovered_main(main, [_line(0, 100, family=1)])["off"]["none"] == 1
+    short = sr.uncovered_main(main, [_line(0, 95)])  # 5 voxels shorter at one end
+    assert short["uncovered"] == 1 and short["off"]["<=6"] == 1
+    assert sr.uncovered_main(main, [])["off"]["none"] == 1
+
+
+def test_the_farthest_distance_is_to_the_segments_not_their_vertices():
+    line = sr.sampled(np.array([[0.0, 1.0, 0.0], [10.0, 1.0, 0.0]]), 0.25)
+    assert len(line) == 41 and np.allclose(line[[0, -1]], [[0, 1, 0], [10, 1, 0]])
+    two_vertices = np.array([[-50.0, 0.0, 0.0], [50.0, 0.0, 0.0]])
+    assert sr.farthest(line, two_vertices) == pytest.approx(1.0)
+    assert sr.farthest(line, np.array([[0.0, 0.0, 0.0]])) == pytest.approx(
+        np.hypot(10, 1)
+    )
+
+
+def _results_checked(gains, lost_main=5, lost_checked=5, uncovered=0, kept=True):
+    out = {}
+    for i, g in enumerate(gains):
+        out[f"c{i}"] = {
+            "rows": {"main": _row(10.0, lost=lost_main), "repaired": _row(10.9, cov=0.48, dup=0.08, lost=6),
+                     "checked": _row(10.0 * (1 + g), cov=0.49, dup=0.09, lost=lost_checked)},
+            "uncovered": {"repaired": {"uncovered": 3}, "checked": {"uncovered": uncovered}},
+            "check": {"kept": kept, "rounds": 2},
+            "seconds": {"main": 100.0, "repaired": 100.0, "checked": 130.0},
+        }  # fmt: skip
+    return out
+
+
+def test_the_addendum_3_verdict_lines_are_the_registrations():
+    assert (
+        "Addendum 3 (2026-11-29, before any run of the outcome-checked trim on data)"
+        in REG
+    )
+    assert ("| `CHECK_DOES_NOT_HOLD` | with `checked`, any fiber main writes is uncovered, on any of the eighteen "
+            "cubes or the zone |") in REG  # fmt: skip
+    assert ("| `CHECKED_KEEPS_THE_GAIN` | ERL at tolerance 4 up over main on at least 7 of 8, median gain at least "
+            "+6%, and lost crossings at most main's plus 18 |") in REG  # fmt: skip
+    assert (
+        "| `CHECKED_LOSES_THE_GAIN` | median gain under +3%, or up on 5 or fewer |"
+        in REG
+    )
+    assert sr.COVER_RADIUS == 3.0 and "lies within 3 voxels of one written fiber" in REG
+    keeps = sr.summary_checked(
+        _results_checked([0.1] * 7 + [0.0], lost_main=30, lost_checked=32)
+    )
+    assert keeps["up_tol4"] == 7 and keeps["lost_crossings"] == {
+        "main": 240,
+        "repaired": 48,
+        "checked": 256,
+    }
+    assert sr.verdict_checked(keeps, 0) == "CHECKED_KEEPS_THE_GAIN"
+    assert sr.verdict_checked(keeps, 1) == "CHECK_DOES_NOT_HOLD"
+    over = sr.summary_checked(
+        _results_checked([0.1] * 8, lost_main=30, lost_checked=33)
+    )
+    assert sr.verdict_checked(over, 0) == "CHECKED_PARTLY"  # 264 > 240 + 18
+    assert (
+        sr.verdict_checked(sr.summary_checked(_results_checked([0.04] * 8)), 0)
+        == "CHECKED_PARTLY"
+    )
+    assert (
+        sr.verdict_checked(sr.summary_checked(_results_checked([0.02] * 8)), 0)
+        == "CHECKED_LOSES_THE_GAIN"
+    )
+    assert sr.verdict_checked(sr.summary_checked(_results_checked([0.1] * 5 + [0.0] * 3, kept=False)),
+                              0) == "CHECKED_LOSES_THE_GAIN"  # fmt: skip
+
+
+def test_the_addendum_3_summary_sets_the_checked_trim_beside_the_repaired_one():
+    s = sr.summary_checked(_results_checked([0.05] * 8, uncovered=0))
+    assert s["repaired_median_gain_tol4"] == 0.09 and s["median_gain_tol4"] == 0.05
+    assert s["uncovered_main_fibers"] == {"repaired": 24, "checked": 0}
+    assert s["cubes_with_uncovered"] == {"repaired": 8, "checked": 0}
+    assert s["duplicated_share_median"] == {
+        "main": 0.1,
+        "repaired": 0.08,
+        "checked": 0.09,
+    }
+    assert s["coverage_tol4_median_change"] == {"repaired": -0.04, "checked": -0.02}
+    assert (
+        s["trims_kept_on"] == 8
+        and s["rounds"] == [2] * 8
+        and s["checked_over_main_seconds_median"] == 1.3
+    )
+
+
+def test_addendum_3_names_its_files():
+    patch = ROOT / "repro/fibers/villa_fiber_generator_trim_zone_c8c642293.patch"
+    text = patch.read_text()
+    assert (
+        f"`{sr.CHECKED_STITCH_SHA256[:8]}…`" in REG and f"`{sr.CHECKED_COMMIT}`" in REG
+    )
+    assert "repro/fibers/villa_fiber_generator_trim_zone_c8c642293.patch" in REG
+    assert (
+        "+def trim_zone(root, blocks, reach_xyz, writes, main, radius=MATCH_RADIUS, rounds=4):"
+        in text
+    )
+    runner = (ROOT / "repro/fibers/run_afv_generator_seam_outcome_check.sh").read_text()
+    assert "stitch_c8c642293.py" in runner and "stitch_8a7f76803.py" in runner
+    assert "reports/afv_generator_seam_outcome_check.json" in runner
+
+
+PINS = GEN / "seam_outcome_check_pins"
+
+
+@pytest.mark.skipif(
+    not (PINS / "stitch_8a7f76803.py").exists(),
+    reason="the generator's local pinned files",
+)
+def test_the_patch_turns_2711s_head_file_into_the_checked_one(tmp_path):
+    import subprocess
+
+    target = tmp_path / "vesuvius/src/vesuvius/fiber_spline_generator/extend/stitch.py"
+    target.parent.mkdir(parents=True)
+    target.write_bytes((PINS / "stitch_8a7f76803.py").read_bytes())
+    assert sr.sha(target) == sr.REPAIRED_HEAD_SHA256
+    text = (
+        ROOT / "repro/fibers/villa_fiber_generator_trim_zone_c8c642293.patch"
+    ).read_text()
+    (section,) = [s for s in text.split("diff --git ") if s.startswith("a/vesuvius/src/vesuvius/fiber_spline_generator/extend/stitch.py")]  # fmt: skip
+    (tmp_path / "stitch.patch").write_text("diff --git " + section)
+    subprocess.run(
+        ["patch", "-p1", "-s", "-i", str(tmp_path / "stitch.patch")],
+        cwd=tmp_path,
+        check=True,
+    )
+    assert (
+        sr.sha(target)
+        == sr.CHECKED_STITCH_SHA256
+        == sr.sha(PINS / "stitch_c8c642293.py")
+    )

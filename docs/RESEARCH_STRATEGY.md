@@ -629,7 +629,14 @@ Not verified for this review: how PHerc. 306B was won, and the organizers' First
   11-27. Addendum 2 (registered) ran main and the repair again with villa #2434 (joins at a shared end point) in both
   arms: `GAIN_HOLDS_AFTER_2434`. #2434 changed 4 of the eighteen cubes, none by more than 0.34%, and 16 of the 22
   figures #2711 quotes are the same (written-twice share 0.078 on the zone); the other six move by 1 to 4 in a count
-  or by under 0.0004. Taking #2711's "figures predate #2434" caveat off is the owner's decision.
+  or by under 0.0004. Taking #2711's "figures predate #2434" caveat off is the owner's decision. Addendum 3
+  (registered) ran the outcome-checked trim (the owner's local villa commit `c8c642293`), which keeps the head's trims
+  only if every fiber main writes stays within 3 voxels of one written fiber: `CHECKED_KEEPS_THE_GAIN`. With it, no
+  fiber main writes was uncovered on any cube or the zone, and ERLpen at τ = 4 rose over main on 8 of 8 Scroll-3 cubes,
+  by a median +6.3% on Scroll 3 (the head: +9.0%), clearing the +6% line by 0.28 points, with 155 crossings lost against
+  main's 172. #2711's head leaves 319 of main's fibers on Scroll 3 uncovered, on 8 of 8 cubes, so the review's cases
+  occur on real data. On Scrolls 1 and 5 the checked median was +5.7% (9 of 10 up). Pushing `c8c642293` to #2711 is the
+  owner's decision.
 - [Finding 103](../reports/seed_heading_confirmation.md) (2026-11-03, registered) traced the queued seed-heading fix
   on the ten fiber-skeletons cubes that ScrollGT does not ship. None skipped 20% of its dots (the most, 0.167), so
   the coverage gain went untested and still rests on finding 100's two Scroll-5 cubes. The fix cost at most 0.013

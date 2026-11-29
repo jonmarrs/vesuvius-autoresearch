@@ -628,3 +628,357 @@ def test_the_strategy_paragraph_states_addendum_2():
         f"(written-twice share {d['zone']['repaired']['zone']['duplicated_share']:.3f} on the zone)"
         in t
     )
+
+
+CHECKED = ROOT / "reports/afv_generator_seam_outcome_check.json"
+THREE = ("main", "repaired", "checked")
+CUT = ("repaired", "checked")
+
+
+def checked_record() -> dict:
+    return json.loads(CHECKED.read_text())
+
+
+def addendum3() -> str:
+    return flat().split("## Addendum 3", 1)[1]
+
+
+def a3_median_gain(d: dict, s: str, arm: str = "checked") -> float:
+    """The median gain at τ = 4 over a set's cubes, unrounded. The record keeps it to four places, and rounding that
+    again to one place can differ from rounding the gain once (Scrolls 1 and 5: 0.057459 → 0.0575 → +5.8%)."""
+    return statistics.median(
+        gain(r["rows"], arm, "main") for r in d["cubes"][s].values()
+    )
+
+
+def a3_runs(d: dict) -> dict[str, dict]:
+    """The nineteen runs: the eighteen cubes and the zone."""
+    return {
+        **{c: r for s in d["cubes"].values() for c, r in s.items()},
+        "zone": d["zone"],
+    }
+
+
+def a3_cube_line(cube: str, r: dict) -> str:
+    rows, unc, check = r["rows"], r["uncovered"], r["check"]
+    erl = [str(rows["main"]["tol4"]["erl_merge_penalized"])] + [
+        f"{rows[a]['tol4']['erl_merge_penalized']} ({pct(gain(rows, a, 'main'))})"
+        for a in CUT
+    ]
+    dup = " / ".join(f"{rows[a]['duplicated_share']:.3f}" for a in THREE)
+    lost = " / ".join(str(rows[a]["crossings"]["lost"]) for a in THREE)
+    rounds = ", ".join(map(str, check["failed_by_round"])) + (
+        "" if check["kept"] else " (main stands)"
+    )
+    return (f"| `{cube}` | {' | '.join(erl)} | {unc['repaired']['uncovered']} / {unc['checked']['uncovered']} | "
+            f"{rounds} | {dup} | {lost} | {r['seconds']['main']:.1f} / {r['seconds']['checked']:.1f} |")  # fmt: skip
+
+
+def a3_uncovered_line(label: str, runs: list[dict]) -> str:
+    """main's fibers that no single fiber of #2711's head covers to within 3 voxels, over a set of runs."""
+    u = [r["uncovered"]["repaired"] for r in runs]
+    length = sum(x["uncovered_length"] for x in u)
+    main_length = sum(r["rows"]["main"]["length"] if "length" in r["rows"]["main"] else r["rows"]["main"]["zone"]["length"]
+                      for r in runs)  # fmt: skip
+    off = " / ".join(
+        str(sum(x["off"][k] for x in u)) for k in ("<=4", "<=6", "<=10", ">10", "none")
+    )
+    return (f"| {label} | {sum(x['fibers'] for x in u):,} | {sum(x['uncovered'] for x in u)} | "
+            f"{sum(x['uncovered'] > 0 for x in u)} of {len(u)} | {100 * length / main_length:.1f}% | {off} | "
+            f"{sum(r['uncovered']['checked']['uncovered'] for r in runs)} |")  # fmt: skip
+
+
+def a3_figures(d: dict) -> dict[str, tuple[str, str, str]]:
+    """Each figure villa #2711's body quotes, for main, #2711's head and the checked trim ("—" where it is a gain)."""
+    s3, cf = d["cubes"]["scroll3"], d["cubes"]["confirm"]
+    big = {c: r for c, r in cf.items() if r["size"] == 512}
+    zc = {a: d["zone"]["rows"][a]["cube"] for a in THREE}
+    zw = {a: d["zone"]["rows"][a]["zone"] for a in THREE}
+    med = statistics.median
+
+    def three(f):
+        return tuple(f(a) for a in THREE)
+
+    def gains(f):
+        return ("—", *(f(a) for a in CUT))
+
+    def spread_up(cs, tol):
+        def one(a):
+            x = [gain(r["rows"], a, "main", tol) for r in cs.values()]
+            return f"{pct(med(x))} ({pct(min(x))} to {pct(max(x))}), up on {sum(v > 0 for v in x)} of {len(x)}"
+
+        return gains(one)
+
+    def med_gain(cs, tol):
+        return gains(
+            lambda a: pct(med(gain(r["rows"], a, "main", tol) for r in cs.values()))
+        )
+
+    def total(cs, f):
+        return three(lambda a: f"{sum(f(r['rows'][a]) for r in cs.values()):,}")
+
+    def median_of(cs, f, form):
+        return three(lambda a: format(med(f(r["rows"][a]) for r in cs.values()), form))
+
+    def zgain(a, t):
+        return pct(gain(zc, a, "main", t))
+
+    def cov(cs, a):
+        return [
+            r["rows"][a]["tol4"]["coverage"] / r["rows"]["main"]["tol4"]["coverage"] - 1
+            for r in cs.values()
+        ]
+
+    def beyond(a):
+        return [r["rows"][a]["crossings"]["lost"] - r["rows"]["main"]["crossings"]["lost"]
+                for s in (s3, cf) for r in s.values()]  # fmt: skip
+
+    four, ten = "Scrolls 1 and 5, the four 512³ cubes", "Scrolls 1 and 5, all ten"
+    return {
+        "zone: written-twice share": three(lambda a: f"{zw[a]['duplicated_share']:.3f}"),
+        "zone: fibers written": three(lambda a: f"{zw[a]['written']:,}"),
+        "zone's cube: ERLpen gain, τ = 4 and τ = 2": gains(lambda a: f"{zgain(a, 'tol4')} and {zgain(a, 'tol2')}"),
+        "zone's cube: merges, τ = 2": three(lambda a: str(zc[a]["tol2"]["merges"])),
+        "zone's cube: coverage, τ = 4": gains(lambda a: pct(zc[a]["tol4"]["coverage"] / zc["main"]["tol4"]["coverage"] - 1)),
+        "Scroll 3: ERLpen gain, τ = 4": spread_up(s3, "tol4"),
+        "Scroll 3: ERLpen gain, τ = 2": spread_up(s3, "tol2"),
+        "Scroll 3: merges, τ = 2, summed": total(s3, lambda r: r["tol2"]["merges"]),
+        "Scroll 3: written-twice share, median": median_of(s3, lambda r: r["duplicated_share"], ".3f"),
+        "Scroll 3: face crossings whole / broken / lost": three(lambda a: " / ".join(
+            str(sum(r["rows"][a]["crossings"][k] for r in s3.values())) for k in ("whole", "broken", "lost"))),
+        "Scroll 3: coverage, τ = 4, median": median_of(s3, lambda r: r["tol4"]["coverage"], ".4f"),
+        "Scroll 3: fibers written, summed": total(s3, lambda r: r["written"]),
+        f"{four}: ERLpen gain, τ = 4": spread_up(big, "tol4"),
+        f"{four}: ERLpen gain, τ = 2, median": med_gain(big, "tol2"),
+        f"{four}: merges, τ = 2, summed": total(big, lambda r: r["tol2"]["merges"]),
+        f"{four}: written-twice share, median": median_of(big, lambda r: r["duplicated_share"], ".3f"),
+        f"{ten}: ERLpen gain, τ = 4": spread_up(cf, "tol4"),
+        f"{ten}: ERLpen gain, τ = 2, median": med_gain(cf, "tol2"),
+        f"{ten}: merges, τ = 2, summed": total(cf, lambda r: r["tol2"]["merges"]),
+        f"{ten}: face crossings lost": total(cf, lambda r: r["crossings"]["lost"]),
+        f"{ten}: coverage, τ = 4, largest change": gains(lambda a: f"{100 * max(abs(v) for v in cov(cf, a)):.1f}%"),
+        "all eighteen: most crossings lost beyond main's, per cube": gains(lambda a: str(max(beyond(a)))),
+    }  # fmt: skip
+
+
+def a3_predictions(d: dict) -> list[tuple[str, str, bool]]:
+    runs = a3_runs(d)
+    cubes = {c: r for c, r in runs.items() if c != "zone"}
+    s3 = d["scroll3"]
+    ratio = statistics.median(
+        r["seconds"]["checked"] / r["seconds"]["main"] for r in cubes.values()
+    )
+    kept = sum(r["check"]["kept"] for r in cubes.values())
+    return [
+        ("P1", f"{d['uncovered_with_checked_anywhere']} on the eighteen cubes and the zone",
+         d["uncovered_with_checked_anywhere"] == 0),
+        ("P2", f"{s3['cubes_with_uncovered']['repaired']} of 8 ({s3['uncovered_main_fibers']['repaired']} fibers)",
+         s3["cubes_with_uncovered"]["repaired"] >= 6),
+        ("P3", f"{kept} of 18", kept >= 16),
+        ("P4", f"`{d['verdict']}`, {pct(a3_median_gain(d, 'scroll3'))}",
+         d["verdict"] == "CHECKED_PARTLY" and 0.03 <= s3["median_gain_tol4"] <= s3["repaired_median_gain_tol4"]),
+        ("P5", f"{s3['duplicated_share_median']['checked']:.3f}",
+         s3["duplicated_share_median"]["repaired"] <= s3["duplicated_share_median"]["checked"]
+         <= s3["duplicated_share_median"]["main"]),
+        ("P6", f"{ratio:.2f}×", ratio <= 2),
+    ]  # fmt: skip
+
+
+def test_addendum_3_verdict_is_the_registered_rule_applied_to_its_record():
+    d, t = checked_record(), addendum3()
+    assert (d["finding"], d["addendum"]) == (140, 3)
+    assert d["problems"] == [] and d["missing"] == []
+    runs = a3_runs(d)
+    anywhere = sum(r["uncovered"]["checked"]["uncovered"] for r in runs.values())
+    assert d["uncovered_with_checked_anywhere"] == anywhere == 0
+    assert (
+        d["verdict"]
+        == sr.verdict_checked(d["scroll3"], anywhere)
+        == "CHECKED_KEEPS_THE_GAIN"
+    )
+    for s in ("scroll3", "confirm"):
+        assert set(d["cubes"][s]) == set(sr.SETS[s][0])
+        assert d[s] == sr.summary_checked(d["cubes"][s])
+    assert d["lines"] == {
+        "up": 7,
+        "keep_median": 0.06,
+        "lose_median": 0.03,
+        "lost_margin": 18,
+        "cover_radius": 3.0,
+    }
+    package = {"repaired_stitch": sr.REPAIRED_HEAD_SHA256, "checked_stitch": sr.CHECKED_STITCH_SHA256,
+               **sr.PACKAGE_2434_SHA256}  # fmt: skip
+    assert d["sha256"] == {"patch_2434": sr.PATCH_2434_SHA256, **package}
+    for s in d["cubes"].values():
+        for r in s.values():
+            assert r["addendum"] == 3 and r["reproduced"] and r["sha256"] == package
+    assert all(r["check"]["main_identical"] for r in runs.values())
+    for short in (sr.CHECKED_STITCH_SHA256, sr.REPAIRED_HEAD_SHA256):
+        assert f"`{short[:8]}…`" in t
+    s3 = d["scroll3"]
+    assert f"**Decision `{d['verdict']}`.**" in t
+    assert (f"ERLpen at τ = 4 rose over main on {s3['up_tol4']} of 8 cubes, by a median {pct(a3_median_gain(d, 'scroll3'))} "
+            f"(the line: +6%), and {s3['lost_crossings']['checked']} crossings were lost against main's "
+            f"{s3['lost_crossings']['main']} (the line: {s3['lost_crossings']['main'] + sr.LOST_MARGIN})") in t  # fmt: skip
+    m = a3_median_gain(d, "scroll3")
+    assert round(m, 4) == s3["median_gain_tol4"]
+    assert f"cleared the +6% line by {100 * (m - 0.06):.2f} percentage points" in t
+    assert f"(+{100 * m:.2f}%)" in t
+
+
+def test_addendum_3_gates_are_addendum_2s_rows():
+    """main's and the head's rows are addendum 2's on every cube and on the zone, so only the trim differs."""
+    d, a2 = checked_record(), after()
+    for s, cubes in d["cubes"].items():
+        for c, r in cubes.items():
+            assert all(r["rows"][a] == a2["cubes"][s][c]["rows"][a] for a in PAIR), c
+    assert all(d["zone"]["rows"][a] == a2["zone"][a] for a in PAIR)
+    t = addendum3()
+    assert "main and #2711's head each reproduced addendum 2's row exactly" in t
+
+
+def test_addendum_3_per_cube_table_is_the_record():
+    d, t = checked_record(), addendum3()
+    for s in d["cubes"].values():
+        for c, r in s.items():
+            assert a3_cube_line(c, r) in t, c
+    z = d["zone"]
+    assert f"the zone took {', '.join(map(str, z['check']['failed_by_round']))}" in t
+    assert (
+        f"{z['seconds']['checked']:.1f} s against main's {z['seconds']['main']:.1f} s"
+        in t
+    )
+
+
+def test_addendum_3_uncovered_table_is_the_record():
+    d, t = checked_record(), addendum3()
+    s3, cf = list(d["cubes"]["scroll3"].values()), list(d["cubes"]["confirm"].values())
+    for label, runs in (
+        ("Scroll 3", s3),
+        ("Scrolls 1 and 5", cf),
+        ("the zone", [d["zone"]]),
+    ):
+        assert a3_uncovered_line(label, runs) in t, label
+    off = [sum(r["uncovered"]["repaired"]["off"][">10"] + r["uncovered"]["repaired"]["off"]["none"] for r in s3),
+           sum(r["uncovered"]["repaired"]["uncovered"] for r in s3)]  # fmt: skip
+    assert off == [179, 319] and "179 of Scroll 3's 319" in t
+
+
+def test_addendum_3_figure_table_is_the_record_and_addendum_2s():
+    d, t = checked_record(), addendum3()
+    mine = a3_figures(d)
+    a2 = after()
+    theirs = body_figures(a2["cubes"], a2["zone"])
+    assert set(mine) == set(theirs)
+    for label, (m, h, c) in mine.items():
+        # The head's column is addendum 2's figure: its rows are addendum 2's.
+        assert (h if m == "—" else f"{m} → {h}") == theirs[label], label
+        assert f"| {label} | {m} | {h} | {c} |" in t, label
+
+
+def test_addendum_3_what_it_shows_is_the_record():
+    d, t = checked_record(), addendum3()
+    runs = a3_runs(d)
+    cubes = {c: r for c, r in runs.items() if c != "zone"}
+    first = {c: r["check"]["failed_by_round"][0] for c, r in runs.items()}
+    assert all(
+        first[c] == r["uncovered"]["repaired"]["uncovered"] for c, r in runs.items()
+    )
+    assert (min(first[c] for c in cubes), max(first[c] for c in cubes)) == (10, 57)
+    assert "on all nineteen runs (10 to 57 a cube, 150 on the zone)" in t
+    rounds = sorted(r["check"]["rounds"] for r in cubes.values())
+    assert rounds.count(2) == 17 and rounds.count(3) == 1
+    fewer, more, up = [], [], []
+    for s in ("scroll3", "confirm"):
+        cs = d["cubes"][s]
+        kept = [
+            gain(r["rows"], "checked", "main") / gain(r["rows"], "repaired", "main")
+            for r in cs.values()
+        ]
+        assert (f"{statistics.median(kept):.2f} of the head's gain ({min(kept):.2f} to {max(kept):.2f})".replace("-", "−")
+                in t), s  # fmt: skip
+        lost = [
+            r["rows"]["checked"]["crossings"]["lost"]
+            - r["rows"]["main"]["crossings"]["lost"]
+            for r in cs.values()
+        ]
+        fewer.append(f"{sum(x < 0 for x in lost)} of {len(cs)}")
+        more.append(sum(x > 0 for x in lost))
+        up.append(f"{sum(r['rows']['checked']['tol4']['coverage'] > r['rows']['main']['tol4']['coverage'] for r in cs.values())}"
+                  f" of {len(cs)}")  # fmt: skip
+    assert (
+        more == [0, 0]
+        and fewer == ["8 of 8", "5 of 10"]
+        and up == ["8 of 8", "10 of 10"]
+    )
+    assert (f"lost fewer crossings than main on {fewer[0]} Scroll-3 cubes and on {fewer[1]} on Scrolls 1 and 5 "
+            "(as many on the other five), and more on none") in t  # fmt: skip
+    assert f"coverage at τ = 4 rose over main's on {up[0]} and on {up[1]}" in t
+    ratio = [r["seconds"]["checked"] / r["seconds"]["main"] for r in cubes.values()]
+    assert (f"{statistics.median(ratio):.2f} times main's at the median ({min(ratio):.2f} to {max(ratio):.2f})"
+            in t)  # fmt: skip
+    worst = min(
+        d["cubes"]["confirm"],
+        key=lambda c: gain(d["cubes"]["confirm"][c]["rows"], "checked", "main"),
+    )
+    assert worst == "s5_16997_03497_03997_256" and f"`{worst}`" in t
+
+
+def test_addendum_3_predictions_table_is_the_registration_applied_to_the_record():
+    reg, t, d = flat(REGISTRATION), addendum3(), checked_record()
+    for claim in ("1. With `checked`, no fiber main writes is uncovered anywhere. High confidence",
+                  "at least one fiber main writes is uncovered on at least 6 of the 8 Scroll-3 cubes",
+                  "3. The trims stand on at least 16 of the 18 cubes",
+                  "4. `CHECKED_PARTLY`, with the median gain at tolerance 4 on Scroll 3 between +3% and `repaired`'s +9.0%",
+                  "lies between `repaired`'s 0.176 and main's 0.246",
+                  "6. `checked` takes at most twice `main`'s time at the median over the eighteen cubes"):  # fmt: skip
+        assert claim in reg, claim
+    rows = a3_predictions(d)
+    for name, measured, held in rows:
+        assert f"| {name} " in t
+        assert f"| {measured} | {'yes' if held else 'no'} |" in t, name
+    assert [name for name, _m, held in rows if not held] == ["P4"]
+
+
+def test_the_strategy_paragraph_states_addendum_3():
+    d = checked_record()
+    t = (
+        flat(ROOT / "docs/RESEARCH_STRATEGY.md")
+        .split("[Finding 140]", 1)[1]
+        .split("- [Finding", 1)[0]
+    )
+    s3 = d["scroll3"]
+    assert f"`{d['verdict']}`" in t
+    assert (f"median {pct(a3_median_gain(d, 'scroll3'))} on Scroll 3 (the head: "
+            f"{pct(a3_median_gain(d, 'scroll3', 'repaired'))})") in t  # fmt: skip
+    assert (f"#2711's head leaves {s3['uncovered_main_fibers']['repaired']} of main's fibers on Scroll 3 uncovered"
+            in t)  # fmt: skip
+
+
+def test_addendum_3_prose_figures_are_the_record():
+    d, t = checked_record(), addendum3()
+    head_more = [sum(r["rows"]["repaired"]["crossings"]["lost"] > r["rows"]["main"]["crossings"]["lost"]
+                     for r in d["cubes"][s].values()) for s in ("scroll3", "confirm")]  # fmt: skip
+    assert (
+        f"The head lost more than main on {head_more[0]} of 8 and on {head_more[1]} of 10."
+        in t
+    )
+    broken = {
+        a: sum(
+            r["rows"][a]["crossings"]["broken"] for r in d["cubes"]["scroll3"].values()
+        )
+        for a in THREE
+    }
+    assert (f"broke {broken['checked']} crossings against the head's {broken['repaired']} and main's "
+            f"{broken['main']}") in t  # fmt: skip
+    assert (
+        f"(median {pct(d['scroll3']['coverage_tol4_median_change']['repaired'])} on Scroll 3)"
+        in t
+    )
+    z = d["zone"]["seconds"]
+    assert f"and {z['checked'] / z['main']:.2f} times on the zone" in t
+    cf = d["confirm"]
+    m = a3_median_gain(d, "confirm")
+    assert round(m, 4) == cf["median_gain_tol4"]
+    assert (m < 0.06 and f"the median was {pct(m)}, under the line, and one cube "
+            f"of ten fell" in t and cf["up_tol4"] == 9)  # fmt: skip

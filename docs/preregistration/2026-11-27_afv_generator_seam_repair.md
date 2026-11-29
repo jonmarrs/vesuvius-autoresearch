@@ -153,3 +153,80 @@ of 190 was main's 172 plus 18; here it is main's own count plus 18.
 
 **Cost.** CPU, from the cached fields: the gate cube's three arms, two arms on each of the eighteen cubes, and the
 zone's two. About three to four hours.
+
+## Addendum 3 (2026-11-29, before any run of the outcome-checked trim on data)
+
+**Why.** villa's review (2026-11-28 and 2026-11-29) found six more zones where #2711's head `8a7f76803` writes less than
+main: two overlaps made admissible at one tip, which the catalogue then treats as ambiguous (at either tip); a shorter
+continuation replacing the original; two blocks trimming the same tail; a neighbour too far away to join; a neighbour
+with a bent start. Each of `trim_cut_ends`' tests approximates the catalogue's choices or the cleanup, and each review
+round found a case the approximation misses. The owner's villa branch `fiber-trim-outcome-check` (`c8c642293`, on
+`8a7f76803`, not pushed) checks the outcome instead. `generate` stitches the zone as main does. Then `trim_zone` trims
+every block's cut ends at once and stitches the zone again. It keeps the trims only if every fiber main writes, after
+the CLI's cleanup, lies within 3 voxels of one written fiber. Where fibers fail, it restores the trimmed splines near
+them and stitches again, at most 4 times; after that, main's stitch stands. The review's six zones are tests there:
+each keeps all of main's fibers, and with the check removed all six fail. **On real data, does the checked trim keep
+the gain?**
+
+**A concern, written before the data.** The trim drops a copy's bent cut end so that the two copies join.
+`trim_cut_ends` proposes the drop only where 80% of the dropped points lie within 3 voxels of the neighbour's copy, so
+the most bent fifth of an end, its tip, may lie farther. Where it does, main writes that tip, and the check counts
+main's copy as shortened and restores the trim. The check could therefore give back the very joins that make the
+gain. The tests' copies bend 1.6 voxels; real bends have not been measured. A synthetic two-block smoke run of the
+runner (no scroll data) went through every arm and gate, but its seams did not exercise the restore path.
+
+**Files.** `extend/stitch.py` at `c8c642293` (sha256 `6f73a0f5…`) is `8a7f76803`'s file with
+`repro/fibers/villa_fiber_generator_trim_zone_c8c642293.patch` applied. It is villa main's file with lines added and
+none removed: `trim_cut_ends` as at `8a7f76803`, and `trim_zone`. The `checked` arm takes `Stitcher` and `trim_zone`
+from it. Catalogue, cleanup and spline fitting come from addendum 2's package, behind addendum 2's package gate. The
+runner's `stitch_checked` follows the patch's change to `cli.generate`.
+
+**Arms**, on addendum 2's cached fields and blocks, all with #2434, scored as addendum 2 scored them:
+- `main`: must equal addendum 2's recorded `main` row on every cube and on the zone;
+- `repaired`: #2711's head trim; must equal addendum 2's recorded `repaired` row on every cube and on the zone;
+- `checked`: the outcome-checked trim. Its own stitch of main must equal `main`'s written fibers exactly.
+
+If any of these gates fails, nothing is reported as a result.
+
+**New measures.** For `repaired` and `checked`, count the fibers main writes that no single written fiber of their
+family covers to within 3 voxels, and how far each lies from its nearest one. Coverage is measured by exact distance
+to that fiber's segments, with main's fiber sampled every 0.25 voxels. This count is written independently of
+`trim_zone`'s own check. Also described: whether the trims stood on each cube, the rounds `trim_zone` took, and the
+time `checked` takes against `main`.
+
+**Verdict, on the eight Scroll-3 cubes:**
+
+| verdict | rule |
+|---|---|
+| `CHECK_DOES_NOT_HOLD` | with `checked`, any fiber main writes is uncovered, on any of the eighteen cubes or the zone |
+| `CHECKED_KEEPS_THE_GAIN` | ERL at tolerance 4 up over main on at least 7 of 8, median gain at least +6%, and lost crossings at most main's plus 18 |
+| `CHECKED_LOSES_THE_GAIN` | median gain under +3%, or up on 5 or fewer |
+| `CHECKED_PARTLY` | otherwise |
+| `DOES_NOT_RUN` | a gate fails, or a step fails |
+
+**Predictions.**
+1. With `checked`, no fiber main writes is uncovered anywhere. High confidence: the check holds the same radius, and its
+   coarser sampling errs on the strict side.
+2. With `repaired`, at least one fiber main writes is uncovered on at least 6 of the 8 Scroll-3 cubes, so the review's
+   cases occur on real data. Moderate.
+3. The trims stand on at least 16 of the 18 cubes rather than all being restored. Low to moderate.
+4. `CHECKED_PARTLY`, with the median gain at tolerance 4 on Scroll 3 between +3% and `repaired`'s +9.0%. Low: the
+   concern above could put it under +3%.
+5. The median written-twice share on Scroll 3 with `checked` lies between `repaired`'s 0.176 and main's 0.246.
+   Moderate.
+6. `checked` takes at most twice `main`'s time at the median over the eighteen cubes. Moderate.
+
+**What each verdict does.**
+- **`CHECKED_KEEPS_THE_GAIN` or `CHECKED_PARTLY`:** the numbers go to the owner with `c8c642293`. Pushing it to #2711
+  and replying to the review are the owner's decisions.
+- **`CHECKED_LOSES_THE_GAIN`:** the gain depends on trims that move what main writes by more than 3 voxels. The owner
+  decides whether to withdraw #2711 or to put the radius to the review.
+- **`CHECK_DOES_NOT_HOLD`:** the check is wrong. Nothing goes to #2711 until it is fixed, and the fix needs its own
+  addendum.
+
+**Limits.** Addendum 2's: fields cached from #1934's head, cubes in blocks of 256 and 128, and one hand tracing per
+cube. The zone uses villa's default 512 block size. The previews `generate` writes while it runs are main's at
+`c8c642293`, and they are not measured.
+
+**Cost.** CPU, from the cached fields: three arms on each of the eighteen cubes and on the zone. About three to four
+hours; addendum 2's two arms took 1 h 49 min.
