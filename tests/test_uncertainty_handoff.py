@@ -118,6 +118,35 @@ def test_proofreader_mask_validates_in_bounded_blocks(
     np.testing.assert_array_equal(zarr.open(str(path), mode="r")[:], (mask != 0)[None])
 
 
+def test_strided_boolean_mask_is_captured_without_numeric_validation(
+    tmp_path, monkeypatch
+):
+    backing = np.zeros((1, 2, 5, 18), dtype=np.uint8)
+    backing[0, 0, 1, 2] = 2
+    backing[0, 1, 4, 16] = 255
+    mask = backing.view(np.bool_)[:, :, ::-1, ::2]
+    expected = backing[0, :, ::-1, ::2] != 0
+    write = zarr.Array.__setitem__
+
+    def change_source(array, key, values):
+        backing.fill(0)
+        return write(array, key, values)
+
+    def reject_numeric_validation(*args, **kwargs):
+        pytest.fail("boolean mask was sent through numeric encoding validation")
+
+    monkeypatch.setattr(np, "isin", reject_numeric_validation)
+    monkeypatch.setattr(zarr.Array, "__setitem__", change_source)
+    path = tmp_path / "mask"
+    record = export_for_proofreader(mask, path)
+
+    assert not mask.any()
+    assert record["uncertain_voxels"] == 2
+    array = zarr.open(str(path), mode="r")
+    assert array.dtype == np.dtype("f4")
+    np.testing.assert_array_equal(array[:], expected)
+
+
 def test_mixed_mask_encodings_across_blocks_preserve_existing_store(tmp_path):
     path = tmp_path / "mask"
     original = np.ones((2, 3), dtype=np.bool_)

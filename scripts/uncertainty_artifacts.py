@@ -89,11 +89,15 @@ def validate_destination(path, *, overwrite=False, sources=()):
 
 
 def _binary_mask_snapshot(mask, shape):
-    """Validate bounded blocks while building the boolean publication snapshot."""
+    """Build an independent boolean snapshot, validating numeric inputs in blocks."""
+    mask = np.asarray(mask).reshape(shape)
     values = np.empty(shape, dtype=np.bool_)
+    if mask.dtype == np.bool_:
+        return np.not_equal(mask, False, out=values)
+
     allow_one = allow_255 = True
     with np.nditer(
-        [np.asarray(mask).reshape(shape), values],
+        [mask, values],
         flags=["external_loop", "buffered"],
         op_flags=[["readonly"], ["writeonly"]],
         order="C",
