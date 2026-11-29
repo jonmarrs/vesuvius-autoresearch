@@ -46,6 +46,7 @@ from vesuvius_autoresearch.core.inference import (
     normalize_blend,
     positive_number,
     prepare_volume_input,
+    probability_stats,
     quantize_probabilities,
     read_model_block,
     region_tiles,
@@ -336,7 +337,8 @@ def stage_regional_outputs(
                 )
             )
             zarr_paths[kind] = destination
-            del image
+            del image, probability
+        del outputs
 
         if blend_weights is not None:
             destination = artifacts.directory / f"{artifacts.stem}_weight.npy"
@@ -793,31 +795,6 @@ def predict():
     if memory_profile is not None:
         memory_profile.sample("inference_complete")
 
-    def stage_metadata(exports, fiber_coherence=None):
-        return stage_prediction_metadata(
-            artifacts.metadata,
-            args,
-            config_dict,
-            exports["ink"],
-            out_path,
-            {
-                "mean": float(prob_ink_final.mean()),
-                "std": float(prob_ink_final.std()),
-                "max": float(prob_ink_final.max()),
-            },
-            fiber_zarr_path=exports.get("fiber"),
-            fiber_stats={
-                "mean": float(prob_fiber_final.mean()),
-                "std": float(prob_fiber_final.std()),
-                "max": float(prob_fiber_final.max()),
-            }
-            if prob_fiber_final is not None
-            else None,
-            fiber_coherence=fiber_coherence,
-            extra_metadata={"task_heads": heads},
-            memory_profile=memory_profile,
-        )
-
     # The full preview can reach damaged chunks outside this shard's tiles.
     z_mid = args.z + num_layers // 2
     ct_slice = dataset.read_ct(z_mid, args.y, args.x, 1, predict_height, predict_width)[
@@ -898,6 +875,31 @@ def predict():
                 origin_xyz=[int(args.x), int(args.y), int(args.z)],
             ) as exports,
         ):
+            del outputs, blend_weights
+            ink_stats = probability_stats(prob_ink_final)
+            del prob_ink_final
+            fiber_stats = (
+                probability_stats(prob_fiber_final)
+                if prob_fiber_final is not None
+                else None
+            )
+            del prob_fiber_final
+
+            def stage_metadata(exports, fiber_coherence=None):
+                return stage_prediction_metadata(
+                    artifacts.metadata,
+                    args,
+                    config_dict,
+                    exports["ink"],
+                    out_path,
+                    ink_stats,
+                    fiber_zarr_path=exports.get("fiber"),
+                    fiber_stats=fiber_stats,
+                    fiber_coherence=fiber_coherence,
+                    extra_metadata={"task_heads": heads},
+                    memory_profile=memory_profile,
+                )
+
             if uncertainty_input is not None:
                 try:
                     from scripts.active_learning_sampler import (

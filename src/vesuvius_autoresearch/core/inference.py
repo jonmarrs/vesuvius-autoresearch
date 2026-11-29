@@ -324,6 +324,15 @@ def blend_coverage_fraction(weights, *, complete):
     return int(torch.stack(counts).sum().item()) / total
 
 
+def probability_stats(probabilities: np.ndarray) -> dict[str, float]:
+    """Compute the scalar statistics recorded for a regional probability plane."""
+    return {
+        "mean": float(probabilities.mean()),
+        "std": float(probabilities.std()),
+        "max": float(probabilities.max()),
+    }
+
+
 def quantize_probabilities(probabilities: np.ndarray) -> np.ndarray:
     """Convert to 8-bit export pixels with bounded scratch arrays."""
     image = np.empty_like(probabilities, dtype=np.uint8, subok=False)

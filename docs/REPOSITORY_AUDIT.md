@@ -3132,3 +3132,19 @@ In a synthetic single-model run, tracked optimizer storage at CT open
 and model construction fell from 128 MiB to zero. Both exported probability
 planes matched exactly. The tensors are still decoded, and whole-process
 and GPU peak measurements remain open.
+
+## Release regional export arrays before metadata staging (2026-11-29 UTC)
+
+This pass starts from main `60fa0b12` and applies the
+[production export lifetime fix](#release-production-export-arrays-after-their-last-use-2026-11-26-utc)
+to regional inference. Both commands held their host probability planes
+and any shard weights after staging the numeric artifacts. They now
+release the export references and keep scalar statistics for metadata
+and the optional fiber coherence update. Uncertainty scoring retains
+its input until the mask is computed.
+
+A synthetic 1024-by-1024 shard held 12 MiB of tracked ink, fiber and
+weight storage at metadata staging before the change and zero afterward.
+The saved arrays, coverage fraction and statistics matched exactly.
+Fixtures cover complete and sharded predictions in both commands.
+Whole-process and GPU peak measurements remain open.
