@@ -1001,3 +1001,36 @@ def test_the_audit_leaves_no_copy_of_a_buffer_behind(tmp_path, monkeypatch):
         checkpoints.require_audited_checkpoint(evil)
     assert not (tmp_path / "ran").exists()
     assert list(copies.iterdir()) == []
+
+
+# --- the Lightning helper audits the bytes it hands over ---------------------------------------------------------
+
+
+def _symlinked_pair(tmp_path, *, outer_evil):
+    # cwd/link -> cwd/real/sub, so the OS opens "link/../w.pt" as cwd/real/w.pt, while its absolute form is cwd/w.pt.
+    (tmp_path / "real" / "sub").mkdir(parents=True)
+    (tmp_path / "link").symlink_to(tmp_path / "real" / "sub")
+    evil = {"x": _Touch(tmp_path / "ran")}
+    clean = {"w": torch.zeros(1)}
+    torch.save(evil if outer_evil else clean, tmp_path / "w.pt")
+    torch.save(clean if outer_evil else evil, tmp_path / "real" / "w.pt")
+    return "link/../w.pt"
+
+
+def test_the_lightning_helper_audits_the_file_lightning_will_open(
+    tmp_path, monkeypatch
+):
+    monkeypatch.chdir(tmp_path)
+    name = _symlinked_pair(tmp_path, outer_evil=True)
+    _FakeLightning.loads = []
+    with pytest.raises(ValueError):
+        checkpoints.load_lightning_checkpoint(_FakeLightning, name)
+    assert _FakeLightning.loads == []
+
+
+def test_the_lightning_helper_opens_the_file_it_audited(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    name = _symlinked_pair(tmp_path, outer_evil=False)
+    _FakeLightning.loads = []
+    checkpoints.load_lightning_checkpoint(_FakeLightning, name)
+    assert _FakeLightning.loads == [(str(tmp_path / "w.pt"), {"weights_only": False})]
