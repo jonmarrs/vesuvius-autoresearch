@@ -178,6 +178,27 @@ def test_shard_normalization_preserves_broadcast_and_promotion(cast_values):
     torch.testing.assert_close(actual, expected, rtol=0, atol=0)
 
 
+def test_shard_coverage_counts_positive_weights_in_bounded_blocks(monkeypatch):
+    weights = torch.arange(1025 * 2048, dtype=torch.float32).reshape(1025, 2048)
+    weights.remainder_(7).sub_(3)
+    count_nonzero = torch.count_nonzero
+    expected = int(count_nonzero(weights > 0).item()) / weights.numel()
+    counted_masks = []
+
+    def observe_mask(mask):
+        counted_masks.append(mask)
+        return count_nonzero(mask)
+
+    monkeypatch.setattr(torch, "count_nonzero", observe_mask)
+    actual = inference_helpers.blend_coverage_fraction(weights, complete=False)
+
+    assert actual == expected
+    assert sum(mask.numel() for mask in counted_masks) == weights.numel()
+    assert max(mask.numel() for mask in counted_masks) <= 1024**2
+    storage = counted_masks[0].untyped_storage()
+    assert all(mask.untyped_storage() is storage for mask in counted_masks)
+
+
 @pytest.mark.parametrize("strided", [False, True])
 def test_export_quantization_preserves_pixels_in_bounded_blocks(monkeypatch, strided):
     values = np.linspace(-0.25, 1.25, 1024 * 1024, dtype=np.float32).reshape(1024, 1024)
