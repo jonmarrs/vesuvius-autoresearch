@@ -3047,3 +3047,20 @@ separate simulated device copy observed 8.50 MiB of previous tile storage
 at the next read and 8.75 MiB of tile and window storage at normalization.
 Both counts fell to zero. These measurements cover the tracked tensors.
 Representative GPU and process peak measurements remain open.
+
+## Reuse the shard blend denominator for normalized output (2026-11-29 UTC)
+
+This pass starts from main `2c087160` and follows up on
+[blend normalization](#reduce-blend-normalization-allocations-2026-11-25-utc).
+Shard normalization allocated a selected denominator and a separate
+result of the same size. When the inputs are contiguous float32 tensors
+of the same shape and device with no gradients, division now writes into
+the temporary denominator. The source values and weights keep their
+storage, and broadcast, promoted and differentiable inputs retain their
+original division behavior.
+
+On a 4096-by-4096 float32 shard with inputs already resident, cumulative
+Torch CPU operator allocations fell from 144 MiB to 80 MiB. The fixture
+includes positive, zero and negative weights. Its normalized values
+matched exactly and both source planes matched their original contents.
+Representative GPU and process peak measurements remain open.
