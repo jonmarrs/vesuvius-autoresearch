@@ -3097,3 +3097,20 @@ allocations from about 128 MiB to 2 MiB. The digest, size, configuration,
 and decoded tensors matched. The trace excludes native tensor allocations
 and the filesystem cache. Large snapshots require temporary file space
 for one checkpoint copy. Whole-process and GPU peak measurements remain open.
+
+## Bound the single-model regional checkpoint snapshot (2026-11-29 UTC)
+
+This pass starts from main `618c46ff` and applies the
+[production snapshot](#bound-the-production-checkpoint-snapshot-in-memory-2026-11-29-utc)
+to single-model regional inference. The previous path kept the entire
+serialized file in Python memory through Torch decoding. It now hashes and
+decodes the same checked snapshot, with temporary-file backing for archives
+over 8 MiB. Artifact checks still protect the captured path and the current
+requested alias. The snapshot closes before model setup.
+
+In a synthetic regional prediction with a 128 MiB checkpoint, traced peak
+Python allocations through decoding fell from about 128 MiB to 2.6 MiB.
+Checkpoint identity, configuration, ink and fiber probabilities matched.
+Fixtures verify the digest after replacement of the original file and
+protection after checkpoint symlink retargeting. Large archives require
+temporary space for one copy. Whole-process and GPU peaks remain open.

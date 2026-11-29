@@ -4,8 +4,6 @@ Performs inference on a specific block of a Vesuvius scroll volume.
 Usage: uv run python -m scripts.inference.predict --uri local.zarr --z 1000 --y 2000 --x 3000
 """
 
-import hashlib
-import io
 import json
 import os
 import stat
@@ -37,6 +35,7 @@ from scripts.uncertainty_artifacts import (
     validate_destination,
 )
 from vesuvius_autoresearch.core.checkpoint_tools import load_checkpoint
+from vesuvius_autoresearch.core.file_capture import capture_stream
 from vesuvius_autoresearch.core.file_modes import replacement_mode
 from vesuvius_autoresearch.core.inference import (
     blend_coverage_fraction,
@@ -589,17 +588,17 @@ def predict():
         )
 
     # Bind the read, artifact protection and provenance to the same target.
-    checkpoint_path = Path(args.checkpoint).resolve()
-    checkpoint_bytes = checkpoint_path.read_bytes()
-    args.resolved_checkpoint_path = str(checkpoint_path)
-    args.checkpoint_sha256 = hashlib.sha256(checkpoint_bytes).hexdigest()
-    checkpoint = load_checkpoint(
-        io.BytesIO(checkpoint_bytes),
-        map_location="cpu",
-        weights_only=True,
-        allow_numpy_scalars=True,
-    )
-    del checkpoint_bytes
+    with capture_stream(args.checkpoint, sys.maxsize) as (
+        checkpoint_path,
+        snapshot,
+        checkpoint_sha256,
+        _,
+    ):
+        args.resolved_checkpoint_path = str(checkpoint_path)
+        args.checkpoint_sha256 = checkpoint_sha256
+        checkpoint = load_checkpoint(
+            snapshot, map_location="cpu", weights_only=True, allow_numpy_scalars=True
+        )
     if not isinstance(checkpoint, dict) or not isinstance(
         checkpoint.get("config", {}), dict
     ):

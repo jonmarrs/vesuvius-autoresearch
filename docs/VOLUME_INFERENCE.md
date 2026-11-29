@@ -259,9 +259,10 @@ store, and publishes metadata last. A preparation failure preserves the
 previous outputs. If installation fails after invalidation, the completion
 record stays absent.
 
-Checkpoint loading and hashing use the same captured bytes. The default capture
-limit is 4 GiB; use `--max-checkpoint-bytes N` to set a positive byte limit below
-the system read limit. Nonregular files, oversized captures and observed changes
+Production and single-model regional checkpoint loading and hashing use the
+same captured bytes. For production, the default capture limit is 4 GiB.
+Use `--max-checkpoint-bytes N` to set a positive byte limit below the system
+read limit. Nonregular files, oversized captures and observed changes
 during capture fail before deserialization. Captures up to 8 MiB stay in
 memory. Larger checkpoints are copied in 1 MiB blocks to a temporary file and
 closed after decoding. Allow temporary space for one copy of a large checkpoint,

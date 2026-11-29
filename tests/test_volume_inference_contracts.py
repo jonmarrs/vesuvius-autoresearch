@@ -468,21 +468,37 @@ def test_invalid_stem_refuses_before_checkpoint_loading(tmp_path, monkeypatch, m
         runner()
 
 
-def test_checkpoint_hash_is_bound_to_bytes_actually_loaded(tmp_path, monkeypatch):
+@pytest.mark.parametrize("large", [False, True])
+def test_checkpoint_hash_is_bound_to_bytes_actually_loaded(tmp_path, monkeypatch, large):
     import hashlib
+    import io
+    import os
 
     runner, _, _, _, checkpoints = setup_prediction(tmp_path, monkeypatch, "single")
     path = Path(checkpoints[0])
+    if large:
+        saved = torch.load(path, weights_only=True)
+        saved["unused_optimizer"] = torch.zeros(3 * 1024**2)
+        torch.save(saved, path)
     original_hash = hashlib.sha256(path.read_bytes()).hexdigest()
+    original_size = path.stat().st_size
     original_load = torch.load
+    snapshots = []
 
     def load_captured(stream, **kwargs):
+        if large:
+            assert os.fstat(stream.fileno()).st_size == original_size
+        else:
+            assert isinstance(stream, io.BytesIO)
+        snapshots.append(stream)
         path.write_bytes(b"replacement at the same path")
         return original_load(stream, **kwargs)
 
     monkeypatch.setattr(torch, "load", load_captured)
     runner()
+    assert len(snapshots) == 1 and snapshots[0].closed
     metadata = json.loads(next((tmp_path / "out").glob("*_meta.json")).read_text())
+    assert metadata["checkpoint_path"] == str(path)
     assert metadata["checkpoint_sha256"] == original_hash
     assert (
         metadata["checkpoint_sha256"] != hashlib.sha256(path.read_bytes()).hexdigest()
