@@ -242,3 +242,26 @@ def test_finding_129_is_registered_with_the_band_the_reader_and_the_tiling_decid
     assert "`STUDIO_343_AGREES`" in flat and "`WINNERS_TILING_KEPT`" in flat
     env = _env(tmp_path, FL_SCROLL="PHerc0813", FL_Z_BEGIN="9996", FL_Z_END="11496")
     assert env["sense"] == "CW" and env["ct_name"].startswith("20250821151723-9.362um")
+
+
+def test_the_guard_asks_df_for_the_run_directorys_free_gigabytes(tmp_path):
+    text = (BAND / "run_studio_band.sh").read_text()
+    start = text.index("room_for_render() {")
+    guard = text[start : text.index("\n}\n", start) + 3]
+    (tmp_path / "work").mkdir()
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    # As the real df prints it: a header, then the size padded and with its unit. With STAND_IN_FAIL, df fails and
+    # prints nothing on its standard output.
+    (bin_dir / "df").write_text(
+        f'#!/bin/sh\nprintf "%s\\n" "$@" > {tmp_path}/df.args\n'
+        '[ -n "$STAND_IN_FAIL" ] && { echo "df: cannot read" >&2; exit 1; }\nprintf "Avail\\n  60G\\n"\n'
+    )
+    (bin_dir / "df").chmod(0o755)
+    env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
+    for fail, code in (("", 0), ("1", 1)):
+        run = subprocess.run(["bash", "-uc", f'R="{tmp_path}"; FL_MIN_FREE_GB=50\n{guard}\nroom_for_render'],
+                             capture_output=True, text=True, env=env | {"STAND_IN_FAIL": fail})  # fmt: skip
+        assert run.returncode == code, (fail, run.stderr)
+        args = (tmp_path / "df.args").read_text().split()
+        assert args == ["-B1G", "--output=avail", f"{tmp_path}/work"]
