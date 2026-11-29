@@ -767,3 +767,329 @@ def test_an_interrupt_during_the_copy_leaves_no_copy_behind(tmp_path):
     assert result.returncode != 0
     assert not (run_dir / "work/gate/gp_checksum").exists()
     assert list((run_dir / "work/tmp").glob("gpck.*")) == [], result.stderr
+
+
+# --- LOW-3, repository-wide: no new site unpickles around the helpers -----------------------------------------
+
+# Where a checkpoint may be unpickled whole. load_lightning_checkpoint and load_checkpoint audit the pickle before
+# they hand the path to Lightning or torch; any other site would unpickle whatever the checkpoint names.
+UNPICKLING_HOMES = {
+    ("src/vesuvius_autoresearch/core/checkpoint_tools.py", "load_lightning_checkpoint"),
+    ("src/vesuvius_autoresearch/core/checkpoint_tools.py", "load_checkpoint"),
+}
+# villa and its preserved copy are upstream code; the tests build refused checkpoints on purpose. The scan reads
+# keywords as written, so a load that sets weights_only through a dict (repro/gp_winner/infer_resenc.py's patched
+# torch.load, after its own audit) is not counted.
+NOT_OURS = ("villa/", "repro/villa_preserved/", "tests/")
+
+
+def _call_name(call: ast.Call) -> str:
+    func = call.func
+    return func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")
+
+
+def _can_unpickle(call: ast.Call) -> bool:
+    """A Lightning load, or a torch load that is not plainly weights_only=True."""
+    name = _call_name(call)
+    if name == "load_from_checkpoint":
+        return True
+    if name != "load":
+        return False
+    weights_only = [k.value for k in call.keywords if k.arg == "weights_only"]
+    if weights_only:
+        return not (
+            isinstance(weights_only[0], ast.Constant) and weights_only[0].value is True
+        )
+    func = call.func
+    # torch.load without the keyword follows the installed torch's default; json.load and the like are not counted.
+    return (
+        isinstance(func, ast.Attribute)
+        and isinstance(func.value, ast.Name)
+        and func.value.id == "torch"
+    )
+
+
+def _unpickling_sites(relative: str, source: str) -> list[tuple[str, str, int]]:
+    sites = []
+
+    def visit(node: ast.AST, scope: str) -> None:
+        for child in ast.iter_child_nodes(node):
+            inner = (
+                child.name
+                if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef))
+                else scope
+            )
+            if isinstance(child, ast.Call) and _can_unpickle(child):
+                sites.append((relative, scope, child.lineno))
+            visit(child, inner)
+
+    visit(ast.parse(source, filename=relative), "<module>")
+    return sites
+
+
+def _repository_unpickling_sites() -> list[tuple[str, str, int]]:
+    listed = subprocess.run(
+        ["git", "ls-files", "*.py"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    sites = []
+    for relative in listed.stdout.split():
+        path = ROOT / relative
+        if relative.startswith(NOT_OURS) or not path.is_file():
+            continue
+        sites += _unpickling_sites(relative, path.read_text(encoding="utf-8"))
+    return sites
+
+
+def test_only_the_audited_helpers_unpickle_a_checkpoint():
+    outside = [
+        f"{relative}:{line} in {scope}"
+        for relative, scope, line in _repository_unpickling_sites()
+        if (relative, scope) not in UNPICKLING_HOMES
+    ]
+    assert outside == []
+
+
+def test_the_helpers_are_the_unpickling_sites_the_scan_finds():
+    # The scan is not blind: it finds the two loads the helpers make, and nothing else.
+    homes = {(relative, scope) for relative, scope, _ in _repository_unpickling_sites()}
+    assert homes == UNPICKLING_HOMES
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Model.load_from_checkpoint(path)",
+        "Model.load_from_checkpoint(path, weights_only=True)",
+        "torch.load(path, weights_only=False)",
+        "torch.load(path)",
+        "torch.load(path, map_location='cpu', weights_only=flag)",
+        "load(path, weights_only=False)",
+        "torch.load(path, weights_only=0)",
+    ],
+)
+def test_the_scan_counts_each_way_to_unpickle(line):
+    source = f"import torch\n\n\ndef run(path, flag):\n    return {line}\n"
+    assert _unpickling_sites("a new tool", source) == [("a new tool", "run", 5)]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "torch.load(path, weights_only=True)",
+        "torch.load(path, map_location='cpu', weights_only=True, mmap=True)",
+        "json.load(path)",
+        "np.load(path)",
+        "load_checkpoint(path, weights_only=False)",
+        "load_lightning_checkpoint(Model, path)",
+    ],
+)
+def test_the_scan_leaves_safe_loads_alone(line):
+    source = f"import json\n\n\ndef run(path):\n    return {line}\n"
+    assert _unpickling_sites("a new tool", source) == []
+
+
+def test_a_site_is_named_by_its_innermost_function():
+    source = (
+        "def outer(path):\n"
+        "    def inner():\n"
+        "        return torch.load(path, weights_only=False)\n"
+        "    return inner\n"
+        "torch.load('x', weights_only=False)\n"
+    )
+    assert _unpickling_sites("a tool", source) == [
+        ("a tool", "inner", 3),
+        ("a tool", "<module>", 5),
+    ]
+
+
+# --- LOW-2's edges ----------------------------------------------------------------------------------------------
+
+
+def test_a_url_after_a_directory_is_refused_even_when_a_file_has_that_name(
+    tmp_path, monkeypatch
+):
+    # fsspec splits at the first "://" wherever it is, so Lightning would read "sub/hf" as a protocol, while torch
+    # would open the local file. Neither gets to choose: the gate refuses the name.
+    monkeypatch.chdir(tmp_path)
+    name = "sub/hf://scrollprize/w.pt"
+    (tmp_path / "sub/hf:/scrollprize").mkdir(parents=True)
+    torch.save({"w": torch.zeros(1)}, tmp_path / "sub/hf:/scrollprize/w.pt")
+    assert refusal.is_url_like(name)
+    with pytest.raises(ValueError, match="refusing a checkpoint URL"):
+        refusal.require_zip_checkpoint(name)
+    with pytest.raises(ValueError, match="refusing a checkpoint URL"):
+        checkpoints.load_checkpoint(name, weights_only=True)
+    with pytest.raises(ValueError, match="refusing a checkpoint URL"):
+        refusal.local_checkpoint_path(name)
+
+
+@pytest.mark.parametrize("name", ["x:w.pt", "Z:w.pt"])
+def test_a_one_letter_scheme_is_a_scheme(name):
+    # The rule is "starts with a scheme", and a URI scheme may be one letter. fsspec reads these as local names
+    # today; the gate does not rely on fsspec's list of protocols.
+    assert refusal.is_url_like(name)
+    with pytest.raises(ValueError, match="refusing a checkpoint URL"):
+        refusal.local_checkpoint_path(name)
+
+
+@pytest.mark.parametrize("source", [io.BytesIO(b"PK\x03\x04"), b"PK\x03\x04", 7])
+def test_lightning_is_given_a_path_never_a_buffer(source):
+    _FakeLightning.loads = []
+    with pytest.raises(
+        TypeError, match="a checkpoint path must be a str or os.PathLike"
+    ):
+        checkpoints.load_lightning_checkpoint(_FakeLightning, source)
+    assert _FakeLightning.loads == []
+
+
+# --- the zip signature ------------------------------------------------------------------------------------------
+
+
+def test_an_empty_zip_archive_is_not_a_torch_zip(tmp_path):
+    # zipfile.is_zipfile accepts an archive that is only its end record (PK\x05\x06); torch.load reads a zip only
+    # when the file starts with a local-file header (PK\x03\x04), so the gate follows torch.
+    empty = tmp_path / "empty.pt"
+    zipfile.ZipFile(empty, "w").close()
+    assert zipfile.is_zipfile(empty) and empty.read_bytes()[:4] == b"PK\x05\x06"
+    assert not checkpoints.checkpoint_is_zip(empty)
+    with pytest.raises(ValueError, match=NON_ZIP):
+        refusal.require_zip_checkpoint(empty)
+    with pytest.raises(ValueError, match=NON_ZIP):
+        checkpoints.require_audited_checkpoint(empty)
+
+
+def test_a_checkpoint_held_as_bytes_is_read_by_its_first_four_bytes(tmp_path):
+    path = tmp_path / "w.pt"
+    torch.save({"w": torch.zeros(1)}, path)
+    blob = path.read_bytes()
+    assert refusal.read_signature(blob) == b"PK\x03\x04"
+    assert refusal.read_signature(memoryview(blob)) == b"PK\x03\x04"
+    assert checkpoints.checkpoint_is_zip(bytearray(blob))
+    refusal.require_zip_checkpoint(blob)
+    checkpoints.require_audited_checkpoint(blob)
+
+
+def test_a_missing_file_or_a_url_is_not_a_zip(tmp_path):
+    # checkpoint_is_zip answers; it does not raise the gate's refusals.
+    assert not checkpoints.checkpoint_is_zip(tmp_path / "missing.pt")
+    assert not checkpoints.checkpoint_is_zip("s3://bucket/w.pt")
+    assert not checkpoints.checkpoint_is_zip("simplecache::w.pt")
+
+
+# --- the audit's copy of a buffer -------------------------------------------------------------------------------
+
+
+def test_the_audit_leaves_no_copy_of_a_buffer_behind(tmp_path, monkeypatch):
+    import tempfile
+
+    copies = tmp_path / "copies"
+    copies.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(copies))
+    clean = io.BytesIO()
+    torch.save({"w": torch.zeros(1)}, clean)
+    clean.seek(0)  # the audit reads a buffer from where it stands
+    checkpoints.require_audited_checkpoint(clean)
+    checkpoints.require_audited_checkpoint(clean.getvalue())
+    evil = io.BytesIO()
+    torch.save({"x": _Touch(tmp_path / "ran")}, evil)
+    evil.seek(0)
+    with pytest.raises(ValueError, match="posix.system|os.system"):
+        checkpoints.require_audited_checkpoint(evil)
+    assert not (tmp_path / "ran").exists()
+    assert list(copies.iterdir()) == []
+
+
+# --- the Lightning helper audits the bytes it hands over ---------------------------------------------------------
+
+
+def _symlinked_pair(tmp_path, *, outer_evil):
+    # cwd/link -> cwd/real/sub, so the OS opens "link/../w.pt" as cwd/real/w.pt, while its absolute form is cwd/w.pt.
+    (tmp_path / "real" / "sub").mkdir(parents=True)
+    (tmp_path / "link").symlink_to(tmp_path / "real" / "sub")
+    evil = {"x": _Touch(tmp_path / "ran")}
+    clean = {"w": torch.zeros(1)}
+    torch.save(evil if outer_evil else clean, tmp_path / "w.pt")
+    torch.save(clean if outer_evil else evil, tmp_path / "real" / "w.pt")
+    return "link/../w.pt"
+
+
+def test_the_lightning_helper_audits_the_file_lightning_will_open(
+    tmp_path, monkeypatch
+):
+    monkeypatch.chdir(tmp_path)
+    name = _symlinked_pair(tmp_path, outer_evil=True)
+    _FakeLightning.loads = []
+    with pytest.raises(ValueError):
+        checkpoints.load_lightning_checkpoint(_FakeLightning, name)
+    assert _FakeLightning.loads == []
+
+
+def test_the_lightning_helper_opens_the_file_it_audited(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    name = _symlinked_pair(tmp_path, outer_evil=False)
+    _FakeLightning.loads = []
+    checkpoints.load_lightning_checkpoint(_FakeLightning, name)
+    assert _FakeLightning.loads == [(str(tmp_path / "w.pt"), {"weights_only": False})]
+
+
+def test_numpy_scalars_do_not_turn_an_audited_full_load_into_a_weights_only_one(
+    tmp_path,
+):
+    # allow_numpy_scalars widens a weights-only load. A weights_only=False load stays the audited full unpickle,
+    # which rebuilds what torch's weights-only unpickler would not, such as a defaultdict.
+    path = tmp_path / "w.pt"
+    torch.save({"state": collections.defaultdict(None, a=1)}, path)
+    loaded = checkpoints.load_checkpoint(
+        path,
+        weights_only=False,
+        allow_numpy_scalars=True,
+        allow={"collections.defaultdict"},
+    )
+    assert isinstance(loaded["state"], collections.defaultdict)
+    with pytest.raises(pickle.UnpicklingError):
+        checkpoints.load_checkpoint(path, weights_only=True, allow_numpy_scalars=True)
+
+
+@pytest.mark.parametrize("allow_numpy_scalars", [False, True])
+def test_a_weights_only_load_runs_nothing_a_zip_carries(tmp_path, allow_numpy_scalars):
+    # A weights-only load is not audited; torch's weights-only unpickler is what refuses os.system.
+    path = tmp_path / "w.pt"
+    torch.save({"x": _Touch(tmp_path / "ran")}, path)
+    with pytest.raises(pickle.UnpicklingError):
+        checkpoints.load_checkpoint(
+            path, weights_only=True, allow_numpy_scalars=allow_numpy_scalars
+        )
+    assert not (tmp_path / "ran").exists()
+
+
+def test_the_resenc_allowlist_admits_its_warmup_scheduler_and_the_detector_list_does_not(
+    tmp_path, monkeypatch
+):
+    # A stand-in for the warmup_scheduler package, so the pickle names the class the ResEnc checkpoint records.
+    import types
+
+    package = types.ModuleType("warmup_scheduler")
+    module = types.ModuleType("warmup_scheduler.scheduler")
+
+    class GradualWarmupScheduler:
+        pass
+
+    GradualWarmupScheduler.__module__ = "warmup_scheduler.scheduler"
+    GradualWarmupScheduler.__qualname__ = "GradualWarmupScheduler"
+    module.GradualWarmupScheduler = GradualWarmupScheduler
+    package.scheduler = module
+    monkeypatch.setitem(sys.modules, "warmup_scheduler", package)
+    monkeypatch.setitem(sys.modules, "warmup_scheduler.scheduler", module)
+    path = tmp_path / "resenc.pt"
+    torch.save({"lr_schedulers": [GradualWarmupScheduler()]}, path)
+    checkpoints.require_audited_checkpoint(
+        path, allow=checkpoints.RESENC_CHECKPOINT_ALLOW
+    )
+    with pytest.raises(ValueError, match="GradualWarmupScheduler"):
+        checkpoints.require_audited_checkpoint(
+            path, allow=checkpoints.CHECKPOINT_CLASS_ALLOW
+        )
