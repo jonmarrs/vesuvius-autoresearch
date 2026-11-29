@@ -313,3 +313,144 @@ Of the 22 figures, 16 are the same at the precision #2711 quotes. Of the six tha
 1. The trim as first posted (finding 106) was not run again, so the first version's figures still predate #2434.
 2. Finding 140's limits otherwise: cached fields from #1934's head, blocks of 256 and 128 (the zone at 512), and one
    hand tracing per cube. #2434's `expander.py` change runs only with `--extend`, which no arm uses.
+
+## Addendum 3: the outcome-checked trim (decided)
+
+Registered at c2f4ce05 (pushed 11:56:11 PST on 11-29), before any run of the checked trim on data. The run went from
+11:56:21 to 14:53:11 PST on 11-29, on the CPU at nice 10, in its own systemd user unit. It was run by the commands that
+`repro/fibers/run_afv_generator_seam_outcome_check.sh` records. Results: `reports/afv_generator_seam_outcome_check.json`,
+written once by the runner's record step.
+
+villa's review found six more zones where #2711's head `8a7f76803` writes less than main. The checked trim, on the
+owner's villa branch `fiber-trim-outcome-check` at `c8c642293` (not pushed), proposes the head's trims for every block
+at once and stitches the zone. It keeps the trims only if every fiber main writes lies within 3 voxels of one written
+fiber. Where fibers fail, it restores the trims near them and stitches again. Inputs:
+* Addendum 2's package: #1934's head with #2434's diff, behind addendum 2's package gate.
+* #2711's head: `extend/stitch.py` at `8a7f76803` (sha256 `60d4bc10…`).
+* The checked trim: `extend/stitch.py` at `c8c642293` (sha256 `6f73a0f5…`). It is the head's file with
+  `repro/fibers/villa_fiber_generator_trim_zone_c8c642293.patch` applied.
+* Finding 140's cached fields, blocks and scoring.
+
+The gates passed on all nineteen runs (the eighteen cubes and the zone): main and #2711's head each reproduced addendum 2's row exactly, and the checked arm's own stitch of main wrote main's fibers exactly.
+
+**Decision `CHECKED_KEEPS_THE_GAIN`.** With the checked trim, no fiber main writes was uncovered on any of the eighteen
+cubes or the zone. On Scroll 3, ERLpen at τ = 4 rose over main on 8 of 8 cubes, by a median +6.3% (the line: +6%), and
+155 crossings were lost against main's 172 (the line: 190). By the registered rule, "the numbers go to the owner with
+`c8c642293`. Pushing it to #2711 and replying to the review are the owner's decisions."
+
+The margin is thin. The median (+6.28%) cleared the +6% line by 0.28 percentage points. On Scrolls 1 and 5 (described,
+not deciding), the median was +5.7%, under the line, and one cube of ten fell.
+
+**#2711's head leaves fibers main writes uncovered on every cube; the checked trim leaves none.** These counts were
+made separately from `trim_zone`'s own check. A fiber main writes is uncovered when no single written fiber of its family
+lies within 3 voxels of all of it.
+
+| set | main's fibers | uncovered with #2711's head | cubes with any | their share of main's written length | farthest part from the nearest single fiber: ≤4 / ≤6 / ≤10 / >10 voxels / none within 10 | uncovered with the checked trim |
+|---|---|---|---|---|---|---|
+| Scroll 3 | 5,237 | 319 | 8 of 8 | 6.7% | 57 / 53 / 30 / 166 / 13 | 0 |
+| Scrolls 1 and 5 | 3,018 | 224 | 10 of 10 | 8.0% | 35 / 35 / 29 / 122 / 3 | 0 |
+| the zone | 5,770 | 150 | 1 of 1 | 2.9% | 41 / 21 / 17 / 64 / 7 | 0 |
+
+179 of Scroll 3's 319 lie more than 10 voxels from the nearest single fiber of the head's, or have none within 10. The
+review's cases are not confined to its six test zones. The head's coverage at τ = 4 barely moved (median +0.1% on
+Scroll 3), so most of what it loses is probably continuity: a fiber of main's written in pieces, or a copy's tail
+dropped where another fiber covers it. The record does not separate these.
+
+**Per cube, the checked trim beside #2711's head**
+
+| cube | ERLpen τ = 4: main | #2711's head (over main) | checked (over main) | main's fibers uncovered: head / checked | fibers failing `trim_zone`'s check, each round | written-twice share: main / head / checked | crossings lost: main / head / checked | seconds: main / checked |
+|---|---|---|---|---|---|---|---|---|
+| `s3_00994_00494_01994_512` | 37.72 | 44.23 (+17.3%) | 42.47 (+12.6%) | 57 / 0 | 57, 0 | 0.247 / 0.159 / 0.198 | 29 / 30 / 26 | 59.5 / 102.8 |
+| `s3_00994_01994_00494_512` | 33.3 | 37.22 (+11.8%) | 36.62 (+10.0%) | 34 / 0 | 34, 0 | 0.217 / 0.143 / 0.164 | 28 / 30 / 25 | 61.7 / 96.0 |
+| `s3_00994_02494_01494_512` | 29.82 | 32.36 (+8.5%) | 31.54 (+5.8%) | 47 / 0 | 47, 0 | 0.245 / 0.187 / 0.210 | 18 / 18 / 16 | 66.6 / 106.8 |
+| `s3_01994_01494_00994_512` | 33.18 | 38.22 (+15.2%) | 36.02 (+8.6%) | 36 / 0 | 36, 0 | 0.286 / 0.205 / 0.243 | 18 / 20 / 17 | 53.5 / 77.1 |
+| `s3_01994_01994_01494_512` | 36.71 | 38.04 (+3.6%) | 38.0 (+3.5%) | 14 / 0 | 14, 0 | 0.175 / 0.137 / 0.147 | 15 / 14 / 14 | 56.0 / 75.3 |
+| `s3_02994_02494_01994_512` | 51.89 | 56.78 (+9.4%) | 55.22 (+6.4%) | 45 / 0 | 45, 0 | 0.293 / 0.224 / 0.243 | 26 / 25 / 23 | 67.7 / 113.6 |
+| `s3_03494_01494_00494_512` | 25.2 | 26.24 (+4.1%) | 26.09 (+3.5%) | 46 / 0 | 46, 0 | 0.249 / 0.210 / 0.222 | 13 / 16 / 11 | 61.5 / 96.0 |
+| `s3_04494_00994_01494_512` | 32.59 | 34.8 (+6.8%) | 34.59 (+6.1%) | 40 / 0 | 40, 0 | 0.235 / 0.165 / 0.186 | 25 / 25 / 23 | 68.7 / 99.8 |
+| `s1_02494_01494_03994_512` | 34.31 | 37.93 (+10.6%) | 36.43 (+6.2%) | 45 / 0 | 45, 1, 0 | 0.309 / 0.249 / 0.275 | 13 / 13 / 11 | 57.6 / 102.3 |
+| `s1_08994_02494_03494_512` | 46.86 | 54.48 (+16.3%) | 51.72 (+10.4%) | 57 / 0 | 57, 0 | 0.290 / 0.202 / 0.239 | 17 / 18 / 16 | 58.4 / 88.2 |
+| `s1_09997_02497_03497_256` | 39.37 | 44.44 (+12.9%) | 41.0 (+4.1%) | 11 / 0 | 11, 0 | 0.418 / 0.333 / 0.376 | 3 / 3 / 3 | 10.8 / 15.4 |
+| `s5_05497_01997_02997_256` | 39.91 | 47.7 (+19.5%) | 45.17 (+13.2%) | 14 / 0 | 14, 0 | 0.504 / 0.416 / 0.460 | 2 / 2 / 2 | 10.6 / 16.5 |
+| `s5_05497_02497_02497_256` | 33.36 | 35.07 (+5.1%) | 33.76 (+1.2%) | 17 / 0 | 17, 0 | 0.400 / 0.332 / 0.361 | 7 / 6 / 6 | 10.7 / 15.6 |
+| `s5_08994_02994_03994_512` | 43.48 | 47.74 (+9.8%) | 45.79 (+5.3%) | 15 / 0 | 15, 0 | 0.212 / 0.157 / 0.177 | 8 / 8 / 6 | 49.9 / 62.2 |
+| `s5_08997_02497_04997_256` | 43.35 | 49.66 (+14.6%) | 49.16 (+13.4%) | 11 / 0 | 11, 0 | 0.429 / 0.340 / 0.379 | 4 / 4 / 4 | 11.0 / 16.2 |
+| `s5_11497_05497_03997_256` | 45.67 | 52.74 (+15.5%) | 52.2 (+14.3%) | 14 / 0 | 14, 0 | 0.521 / 0.454 / 0.465 | 2 / 3 / 2 | 12.5 / 21.1 |
+| `s5_15494_04494_02494_512` | 22.18 | 23.17 (+4.5%) | 22.77 (+2.7%) | 30 / 0 | 30, 0 | 0.195 / 0.128 / 0.148 | 20 / 21 / 18 | 59.0 / 95.6 |
+| `s5_16997_03497_03997_256` | 22.22 | 23.84 (+7.3%) | 22.16 (−0.3%) | 10 / 0 | 10, 0 | 0.417 / 0.310 / 0.371 | 8 / 8 / 8 | 11.6 / 17.7 |
+
+On the zone, the number of failing fibers fell over three rounds: the zone took 150, 1, 0. The checked arm ran 821.4 s
+against main's 499.1 s.
+
+**The figures villa #2711 quotes, with the checked trim**
+
+The head's column is addendum 2's figure. Its rows are addendum 2's on every cube and on the zone.
+
+| figure, as #2711 quotes it | main | #2711's head | checked |
+|---|---|---|---|
+| zone: written-twice share | 0.120 | 0.078 | 0.090 |
+| zone: fibers written | 5,770 | 5,559 | 5,615 |
+| zone's cube: ERLpen gain, τ = 4 and τ = 2 | — | +10.2% and +5.4% | +7.6% and +3.4% |
+| zone's cube: merges, τ = 2 | 92 | 92 | 92 |
+| zone's cube: coverage, τ = 4 | — | +0.6% | +0.7% |
+| Scroll 3: ERLpen gain, τ = 4 | — | +9.0% (+3.6% to +17.3%), up on 8 of 8 | +6.3% (+3.5% to +12.6%), up on 8 of 8 |
+| Scroll 3: ERLpen gain, τ = 2 | — | +5.8% (+3.2% to +14.2%), up on 8 of 8 | +3.8% (+3.1% to +12.1%), up on 8 of 8 |
+| Scroll 3: merges, τ = 2, summed | 439 | 433 | 438 |
+| Scroll 3: written-twice share, median | 0.246 | 0.176 | 0.204 |
+| Scroll 3: face crossings whole / broken / lost | 853 / 279 / 172 | 958 / 168 / 178 | 992 / 157 / 155 |
+| Scroll 3: coverage, τ = 4, median | 0.3290 | 0.3294 | 0.3316 |
+| Scroll 3: fibers written, summed | 5,237 | 4,944 | 5,045 |
+| Scrolls 1 and 5, the four 512³ cubes: ERLpen gain, τ = 4 | — | +10.2% (+4.5% to +16.3%), up on 4 of 4 | +5.7% (+2.7% to +10.4%), up on 4 of 4 |
+| Scrolls 1 and 5, the four 512³ cubes: ERLpen gain, τ = 2, median | — | +5.0% | +2.9% |
+| Scrolls 1 and 5, the four 512³ cubes: merges, τ = 2, summed | 278 | 278 | 280 |
+| Scrolls 1 and 5, the four 512³ cubes: written-twice share, median | 0.251 | 0.180 | 0.208 |
+| Scrolls 1 and 5, all ten: ERLpen gain, τ = 4 | — | +11.7% (+4.5% to +19.5%), up on 10 of 10 | +5.7% (−0.3% to +14.3%), up on 9 of 10 |
+| Scrolls 1 and 5, all ten: ERLpen gain, τ = 2, median | — | +7.2% | +4.9% |
+| Scrolls 1 and 5, all ten: merges, τ = 2, summed | 326 | 323 | 326 |
+| Scrolls 1 and 5, all ten: face crossings lost | 84 | 86 | 76 |
+| Scrolls 1 and 5, all ten: coverage, τ = 4, largest change | — | 0.6% | 1.3% |
+| all eighteen: most crossings lost beyond main's, per cube | — | 3 | 0 |
+
+The checked trim's largest coverage change on the ten is a rise. Its coverage rose on every cube.
+
+| prediction | registered | measured | held |
+|---|---|---|---|
+| P1 (high) | with the checked trim, no fiber main writes is uncovered anywhere | 0 on the eighteen cubes and the zone | yes |
+| P2 (moderate) | with #2711's head, at least one is uncovered on at least 6 of the 8 Scroll-3 cubes | 8 of 8 (319 fibers) | yes |
+| P3 (low to moderate) | the trims stand on at least 16 of the 18 cubes | 18 of 18 | yes |
+| P4 (low) | `CHECKED_PARTLY`, with the median gain at τ = 4 on Scroll 3 between +3% and the head's +9.0% | `CHECKED_KEEPS_THE_GAIN`, +6.3% | no |
+| P5 (moderate) | the median written-twice share on Scroll 3 with the checked trim between the head's 0.176 and main's 0.246 | 0.204 | yes |
+| P6 (moderate) | the checked trim takes at most twice main's time at the median over the eighteen cubes | 1.54× | yes |
+
+P4 failed on the verdict. The median fell inside the predicted range but above the +6% line, which the prediction did
+not expect it to reach.
+
+**What it shows**
+1. **The check holds on real data.** With the checked trim, no fiber main writes was uncovered on any of the nineteen
+   runs, by a count made separately from `trim_zone`'s. The trims stood on all eighteen cubes and on the zone. Every first
+   round failed (10 to 57 fibers a cube). Restoring the trims near those fibers settled seventeen cubes in one more
+   round, and `s1_02494_01494_03994_512` and the zone in two.
+2. **The concern written before the data held in part: restoring trims gives back joins.** Per cube, the checked trim
+   keeps a median 0.79 of the head's gain (0.56 to 0.97) on Scroll 3, and 0.59 of the head's gain (−0.04 to 0.92) on
+   Scrolls 1 and 5. On `s5_16997_03497_03997_256` the gain is gone (−0.3%; the head: +7.3%).
+3. **It loses fewer face crossings than main, and covers more.** The checked trim lost fewer crossings than main on 8 of
+   8 Scroll-3 cubes and on 5 of 10 on Scrolls 1 and 5 (as many on the other five), and more on none. The head lost
+   more than main on 4 of 8 and on 3 of 10. On Scroll 3 the checked trim broke 157 crossings against the head's 168
+   and main's 279, and its coverage at τ = 4 rose over main's on 8 of 8 and on 10 of 10.
+4. **It takes about half again main's time.** The checked arm took 1.54 times main's at the median (1.25 to 1.78)
+   over the eighteen cubes, and 1.65 times on the zone.
+
+**Checks made after the result (not registered)**
+1. `trim_zone` counts the fibers failing its check in its first round. That count equalled the registered count for
+   #2711's head on all nineteen runs (10 to 57 a cube, 150 on the zone). The first round stitches every block with all
+   of `trim_cut_ends`' trims at once. `trim_zone`'s check samples both fibers every 0.5 voxels and measures to the
+   samples. The registered count samples main's fiber every 0.25 voxels and measures exact distance to the other
+   fiber's segments. The two implementations agree on the count, but the fibers were not compared one by one.
+
+**Limits**
+1. Addendum 2's: cached fields from #1934's head, blocks of 256 and 128 (the zone at 512), and one hand tracing per
+   cube.
+2. The verdict's margin is 0.28 percentage points, on eight cubes.
+3. Which trims `trim_zone` restored, and why each was blamed, was not recorded. The cost of the restores is measured
+   as a share of the gain; their cause is not.
+4. The previews `generate` writes while it runs are main's at `c8c642293`, and they are not measured.
