@@ -971,3 +971,33 @@ def test_a_checkpoint_held_as_bytes_is_read_by_its_first_four_bytes(tmp_path):
     assert checkpoints.checkpoint_is_zip(bytearray(blob))
     refusal.require_zip_checkpoint(blob)
     checkpoints.require_audited_checkpoint(blob)
+
+
+def test_a_missing_file_or_a_url_is_not_a_zip(tmp_path):
+    # checkpoint_is_zip answers; it does not raise the gate's refusals.
+    assert not checkpoints.checkpoint_is_zip(tmp_path / "missing.pt")
+    assert not checkpoints.checkpoint_is_zip("s3://bucket/w.pt")
+    assert not checkpoints.checkpoint_is_zip("simplecache::w.pt")
+
+
+# --- the audit's copy of a buffer -------------------------------------------------------------------------------
+
+
+def test_the_audit_leaves_no_copy_of_a_buffer_behind(tmp_path, monkeypatch):
+    import tempfile
+
+    copies = tmp_path / "copies"
+    copies.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(copies))
+    clean = io.BytesIO()
+    torch.save({"w": torch.zeros(1)}, clean)
+    clean.seek(0)  # the audit reads a buffer from where it stands
+    checkpoints.require_audited_checkpoint(clean)
+    checkpoints.require_audited_checkpoint(clean.getvalue())
+    evil = io.BytesIO()
+    torch.save({"x": _Touch(tmp_path / "ran")}, evil)
+    evil.seek(0)
+    with pytest.raises(ValueError, match="posix.system|os.system"):
+        checkpoints.require_audited_checkpoint(evil)
+    assert not (tmp_path / "ran").exists()
+    assert list(copies.iterdir()) == []
