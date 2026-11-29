@@ -375,6 +375,30 @@ def test_real_resenc_checkpoint_roundtrip(tmp_path, monkeypatch):
     )
 
 
+@pytest.mark.parametrize("resize_logits", [False, True])
+def test_production_tensor_validation_checks_only_extrema(
+    tmp_path, monkeypatch, resize_logits
+):
+    out, _, model = production_fixture(tmp_path, monkeypatch)
+    if resize_logits:
+        forward = model.forward
+        monkeypatch.setattr(model, "forward", lambda x: forward(x)[..., ::2, ::2])
+    isfinite = torch.isfinite
+    checked_sizes = []
+
+    def observe_check(tensor):
+        checked_sizes.append(tensor.numel())
+        return isfinite(tensor)
+
+    monkeypatch.setattr(torch, "isfinite", observe_check)
+    production.production_predict()
+
+    assert checked_sizes and max(checked_sizes) <= 2
+    assert model.batches == [4, 2]
+    pixels = zarr.open(str(next(out.glob("*.zarr")) / "0"), mode="r")[:]
+    np.testing.assert_array_equal(pixels, np.full((1, 11, 13), 127, np.uint8))
+
+
 @pytest.mark.parametrize("bad_logit", [float("inf"), float("-inf"), float("nan")])
 def test_production_rejects_nonfinite_logits_before_sigmoid(
     tmp_path, monkeypatch, bad_logit
@@ -384,6 +408,21 @@ def test_production_rejects_nonfinite_logits_before_sigmoid(
         model, "forward", lambda x: torch.full((len(x), 1, 8, 8), bad_logit)
     )
     with pytest.raises(ValueError, match="finite floating-point ink logits"):
+        production.production_predict()
+    assert not out.exists()
+
+
+def test_production_rejects_nonfinite_probabilities_after_resize(tmp_path, monkeypatch):
+    out, _, model = production_fixture(tmp_path, monkeypatch)
+    monkeypatch.setattr(model, "forward", lambda x: torch.zeros(len(x), 1, 4, 4))
+    monkeypatch.setattr(
+        production.F,
+        "interpolate",
+        lambda logits, *, size, **kwargs: logits.new_full(
+            (*logits.shape[:2], *size), float("nan")
+        ),
+    )
+    with pytest.raises(ValueError, match="model returned non-finite probabilities"):
         production.production_predict()
     assert not out.exists()
 

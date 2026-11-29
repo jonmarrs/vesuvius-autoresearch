@@ -44,6 +44,7 @@ from vesuvius_autoresearch.core.inference import (
     validate_model_settings,
 )
 from vesuvius_autoresearch.core.regional_memory import RegionalMemoryProfile
+from vesuvius_autoresearch.core.tensor_validation import all_finite
 from vesuvius_autoresearch.core.vesuvius_loader import FastVesuviusVolume
 
 
@@ -235,7 +236,7 @@ def production_predict(argv=None):
         if (
             not isinstance(logits, torch.Tensor)
             or not logits.is_floating_point()
-            or not torch.isfinite(logits).all()
+            or not all_finite(logits)
         ):
             raise ValueError("model must return finite floating-point ink logits")
         if logits.ndim != 4 or logits.shape[:2] != (len(coords), 1):
@@ -247,7 +248,7 @@ def production_predict(argv=None):
                 logits, size=(size, size), mode="bilinear", align_corners=False
             )
         probs = torch.sigmoid(logits)[:, 0]
-        if not torch.isfinite(probs).all():
+        if not all_finite(probs):
             raise ValueError("model returned non-finite probabilities")
         for (y, x), prob in zip(coords, probs, strict=True):
             full_prob[y : y + size, x : x + size] += prob * window
