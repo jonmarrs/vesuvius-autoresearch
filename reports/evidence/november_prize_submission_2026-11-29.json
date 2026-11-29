@@ -1,0 +1,87 @@
+{
+  "schema": "november-progress-prize-submission-v1",
+  "status": "SUBMITTED_VERIFIED",
+  "month": "2026-11",
+  "entry": "one bundled entry: two villa merges and the First Letters route checked at PHerc. 211 and 343",
+  "submitted_as": "individual contributor",
+  "submitted_by": "repository owner in their own browser, from a prefilled form link",
+  "form": {
+    "title": "November 2026 Progress Prizes",
+    "url": "https://docs.google.com/forms/d/e/1FAIpQLSeB6MC_--4UCCEGc3zalX57-uE4puRcE_vJoYJCrEt4uYaaaw/viewform"
+  },
+  "receipt": {
+    "source": "Google Forms response receipt",
+    "date_utc": "2026-11-29T15:39:52+00:00",
+    "date_pacific": "2026-11-29T07:39:52-08:00",
+    "timestamp_scope": "Date of the Google response receipt and Gmail delivery; no separate form response ID or submission timestamp is provided.",
+    "emailed_copy_received": true,
+    "email_recorded_with_response": true,
+    "terms_agreed": true,
+    "verified_at_utc": "2026-11-29T15:42:31+00:00",
+    "original_location": "the owner's Gmail inbox; not copied into this repository"
+  },
+  "deadline_pacific": "2026-11-30T23:59:00-08:00",
+  "deadline_utc": "2026-12-01T07:59:00+00:00",
+  "receipt_precedes_deadline": true,
+  "merged_villa_prs": [
+    2258,
+    2463
+  ],
+  "contribution_words": 723,
+  "submitted_public_fields": {
+    "urls": [
+      "https://github.com/ScrollPrize/villa/pull/2258",
+      "https://github.com/ScrollPrize/villa/pull/2463"
+    ],
+    "contribution": "(1) Which scroll data.\n- PHerc. 211, at the place where its First Letters prize was won (announced 2026-11-15): the winner's published surface, probability map and CT image (CC BY-NC 4.0), and our own band fit of the public CT, surface prediction, lasagna and spiral tracks around it.\n- PHerc. 343: the First Letters recipe's published surface and windings, and our own fit of its band.\n- PHerc. 0841: the recipe team's three labelled surfaces.\n- villa: the lasagna FlowSnap presets and the fiber volume's seed planes.\n\nAll of it on one RTX 4090, on a 4-core, 31 GB host.\n\n(2) How it increases the probability of reading.\n- Merged into villa this month:\n  - villa #2463, merged on 2026-11-24. Both lasagna FlowSnap presets failed before optimizing with an unknown loss-term error (villa #2458). They are used by fit.py and offered in VC3D's config picker, and now load.\n  - villa #2258, merged on 2026-11-01, keeps fractional seed planes on the fiber volume's global grid. Its effect is small (seed counts change by at most 0.34%), so it is supporting work.\n- The First Letters route, end to end on one consumer GPU, checked at two places with known text. Our unrefined spiral fit, read by the winning reader (Studio), draws the winner's letters at PHerc. 211: r = 0.82 against the winner's map, reversed planes −0.05. At PHerc. 343 our fit's windings give r = 0.90 and draw the same letters. With the recipe's released readers the same place gives r = 0.53 and no readable letter, so the reader was the missing piece, not the geometry.\n- Choices for reading a band, each tested at the known place:\n  - a fit declared to turn the wrong way reads the text as well as the published direction (r 0.841 against 0.8247), so a scroll whose winding direction is not published can still be read band by band;\n  - Studio reads best at the depth the band reads use, with no shift;\n  - subdividing and re-snapping the windings puts more of them on the sheet but reads no better;\n  - the PHerc. 306B team's glyph network ranks a window on the known text 2nd of 467 in a whole band read, so it can order where to look first. It does not separate text from texture.\n- Submission images: our wrapper around the recipe's make_submission_image.py adds a reversed-plane control and a flattening check. A defect in that script's reading orientation is reported upstream: on 36 of the 57 catalogued volumes with both flags set, it would turn the image by 180 degrees.\n\n(3) What it enables that was not possible before.\n- Reading a whole band of a scroll with the winning reader on one RTX 4090, with every step's cost published: at PHerc. 211, a 1,500-slice band fitted in 3 h 32 min and 80 windings read.\n- Reading a band of a scroll whose winding direction is not published.\n- A short list of where to look first in a band read.\n\n(4) Evidence.\n- Registered studies were pre-registered before their data; checks added after a result are labelled as such. Reports, records and scripts: https://github.com/jonmarrs/vesuvius-autoresearch (reports/first_letters_0211_*.md, reports/first_letters_343_*.md, reports/first_letters_0841_surface_control.md, reports/studio_published_tiling.md, repro/first_letters/).\n- Every figure in those reports is bound by a test to the record that produced it.\n- villa #2463's case: the review reproduced the error on main and loaded both presets at the PR's head.\n\nRequired disclosure.\n\n- Predictions that failed this month, as each report states:\n  - the reader control: READER_PARTLY predicted, READER_AGREES found;\n  - Reader V3: V3_CLOSER predicted, V3_NO_CLOSER found, short of its margin;\n  - Studio's published tiling: adoption predicted, the winner's tiling kept;\n  - the wrong-direction fit: a partial read predicted, an equal one found;\n  - the glyph network: a high rank on w035 predicted, 2nd found, on w033.\n- Our own addition raised a rank: the glyph network's best window on the text is one our version adds at each winding's end. On the team's own window grid the text ranks 9th of 400.\n- Licences: Studio's weights and outputs and the glyph network's weights are CC BY-NC 4.0 (non-commercial), and we use them under that licence. Studio's training includes a fragment, PHerc0343P, that may come from the same roll as PHerc. 343.\n- ScrollGT, inkdelta and inkagree are evaluation tools and are not claimed here."
+  },
+  "verification": {
+    "all_prepared_fields_match": true,
+    "comparison": "Receipt HTML answer values after CRLF-to-LF normalization; paragraphs preserved; compared byte for byte with the prepared text.",
+    "discord_field": "Prepared blank; the owner filled it in at submission. Its value is private.",
+    "submitted_contribution_txt_sha256": "0c909600127fdb5c6a475d1499024d72bcce57627dce38f0b4245c1458809263",
+    "submitted_urls_txt_sha256": "309141822aa094d68419ec0b405c40c690e71d0534a464de8d1b60dc57f936a7",
+    "text_hash_scope": "UTF-8 text with LF newlines and one trailing newline"
+  },
+  "preparation": {
+    "source_commit": "b7f02e43dc6ea6bfc2219b3f366a8d3ddc98fe92",
+    "source_document_sha256": {
+      "docs/PRIZE_FILING_2026-11_DRAFT.md": "0125e850c1a635385e252d18b39520e7078804a7098cd823e578cc17b707bcbd"
+    },
+    "conversion": "The draft's \"What is your contribution?\" section from (1) to the end of \"Required disclosure — include it\", as plain text: hard-wrapped lines joined, '*' bullets as '-', link text kept where the link is in the URL field, emphasis and code marks removed.",
+    "edits_from_draft": [
+      {
+        "from": "\n\nLeft out on purpose: Studio's skip of windows that hold no CT. Its timings were measured on an eligible scroll's windings, and whether that item is filed is the owner's decision (above).",
+        "to": "",
+        "reason": "A note for the owner: it names an eligible scroll's windings and the owner's decision."
+      },
+      {
+        "from": "are CC BY-NC 4.0, used with the owner's approval.",
+        "to": "are CC BY-NC 4.0 (non-commercial), and we use them under that licence.",
+        "reason": "In the draft, the owner means this repository's owner; in the form it would read as the licensor's approval."
+      }
+    ],
+    "prefill_check": "On 2026-11-29 Google's prefilled form returned all five prepared values exactly (name, team, URLs, contribution, terms).",
+    "filing_day_checks": {
+      "rollover_check": "scripts/check_prize_form_rollover.py exit 0 at 2026-11-28T17:13:27Z; title matches, accepting responses",
+      "progress_section": "34_prizes.md Progress section byte-identical to villa 9c343a164 (2026-11-05)",
+      "upstream_claims": "scripts/check_filing_upstream_claims.py --month 2026-11: PASS (#2258 merged 2026-11-01, #2463 merged 2026-11-24)",
+      "draft_tests": "tests/test_november_prize_draft.py: 32 passed at b7f02e43"
+    }
+  },
+  "open_villa_prs_at_filing": [
+    2465,
+    2501,
+    2711
+  ],
+  "redaction": {
+    "public_fields": "Contribution URLs and text, individual classification, receipt dates, verification results and content hashes only.",
+    "private_fields_not_recorded": [
+      "email",
+      "full name",
+      "Discord display name",
+      "receipt message IDs",
+      "raw receipt and headers"
+    ]
+  }
+}

@@ -10,6 +10,11 @@ unread scrolls with a published recipe, landing measured fiber fixes upstream,
 and fixing the tool defects that campaign hits. New research claims need
 measurements; internal tooling and merged PR counts alone do not establish impact.
 
+**November Progress Prize: entry filed** on November 29. The
+[submitted entry and receipt verification](docs/PRIZE_FILING_2026-11_SUBMITTED.md)
+record one bundle: villa #2258 and #2463, and the First Letters route on one RTX 4090,
+checked at PHerc. 211 and PHerc. 343.
+
 **October Progress Prize: engineering entry filed.** The
 [submitted entry and receipt verification](docs/PRIZE_FILING_2026-10_SUBMITTED.md)
 record the three Villa fixes. Villa #2141 and #2259, merged the next day, went in a
