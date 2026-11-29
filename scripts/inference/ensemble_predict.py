@@ -153,6 +153,8 @@ def ensemble_predict():
             raise ValueError("checkpoint config must be an object")
         config = checkpoint.get("config", {})
         validate_checkpoint_metadata(config)
+        state = checkpoint["model_state_dict"]
+        del checkpoint
         member_patch_size = config.get("patch_size", args.patch_size)
         layers = config.get("num_layers", 16)
         base_feat = config.get("base_feat", 64)
@@ -199,8 +201,8 @@ def ensemble_predict():
             use_ridges=use_ridges,
             multi_task_heads=config.get("multi_task_heads", False),
         )
-        model.load_state_dict(checkpoint["model_state_dict"], strict=True)
-        del checkpoint
+        model.load_state_dict(state, strict=True)
+        del state
         models.append((model.to(device).eval(), use_ridges, layers))
         configs.append(config)
 

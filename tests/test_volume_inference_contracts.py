@@ -668,6 +668,68 @@ def test_ensemble_handles_ct_and_ridge_models_with_different_depths(
 
 
 @pytest.mark.parametrize("mode,depths", [("single", (2,)), ("ensemble", (2, 3))])
+def test_regional_prediction_releases_unused_checkpoint_storage(
+    tmp_path, monkeypatch, mode, depths
+):
+    configs = [
+        {"patch_size": 8, "num_layers": layers, "base_feat": 4} for layers in depths
+    ]
+    runner, argv, _, _, checkpoints = setup_prediction(tmp_path, monkeypatch, mode, configs)
+    argv.extend(["--artifact_stem", "region", "--disable_tta"])
+    for path in checkpoints:
+        saved = torch.load(path, weights_only=True)
+        saved["model_state_dict"]["bias"].fill_(1)
+        saved["optimizer"] = {"unused": torch.zeros(64)}
+        torch.save(saved, path)
+
+    module = single if mode == "single" else ensemble
+    factory = "build_prediction_model" if mode == "single" else "build_inference_model"
+    build = getattr(module, factory)
+    load = module.load_checkpoint
+    open_volume = module.FastVesuviusVolume
+    optimizer_storage = []
+    weight_storage = []
+    at_construction = []
+    at_transfer = []
+    at_volume_open = []
+
+    def track_checkpoint(*args, **kwargs):
+        loaded = load(*args, **kwargs)
+        optimizer_storage.append(ref(loaded["optimizer"]["unused"].untyped_storage()))
+        weight_storage.append(ref(loaded["model_state_dict"]["bias"].untyped_storage()))
+        return loaded
+
+    def track_volume(*args, **kwargs):
+        at_volume_open.append([storage() is None for storage in optimizer_storage])
+        return open_volume(*args, **kwargs)
+
+    def track_model(*args, **kwargs):
+        at_construction.append(optimizer_storage[-1]() is None)
+        model = build(*args, **kwargs)
+        transfer = model.to
+        saved_weights = weight_storage[-1]
+
+        def track_transfer(*args, **kwargs):
+            at_transfer.append(saved_weights() is None)
+            return transfer(*args, **kwargs)
+
+        monkeypatch.setattr(model, "to", track_transfer)
+        return model
+
+    monkeypatch.setattr(module, "load_checkpoint", track_checkpoint)
+    monkeypatch.setattr(module, "FastVesuviusVolume", track_volume)
+    monkeypatch.setattr(module, factory, track_model)
+    runner()
+
+    assert at_construction == at_transfer == [True] * len(depths)
+    assert at_volume_open == [[True] * len(depths)]
+    expected = torch.tensor(1.0).sigmoid().item()
+    for task in ("ink", "fiber"):
+        probabilities = np.load(tmp_path / "out" / f"region_{task}.npy")
+        np.testing.assert_allclose(probabilities, expected, rtol=1e-6)
+
+
+@pytest.mark.parametrize("mode,depths", [("single", (2,)), ("ensemble", (2, 3))])
 @pytest.mark.parametrize("shard", [False, True])
 def test_regional_predictors_release_models_before_blend_normalization(
     tmp_path, monkeypatch, mode, depths, shard
