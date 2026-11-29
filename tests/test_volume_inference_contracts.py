@@ -67,13 +67,19 @@ def test_blend_normalization_checks_only_extrema(monkeypatch, dtype, complete):
     if not complete:
         weights[0, 0] = 0
     isfinite = torch.isfinite
+    aminmax = torch.aminmax
     checked_sizes = []
 
     def observe_check(plane):
         checked_sizes.append(plane.numel())
         return isfinite(plane)
 
+    def avoid_strided_copy(plane):
+        assert plane.is_contiguous()
+        return aminmax(plane)
+
     monkeypatch.setattr(torch, "isfinite", observe_check)
+    monkeypatch.setattr(torch, "aminmax", avoid_strided_copy)
     actual = inference_helpers.normalize_blend(values, weights, complete)
     assert checked_sizes == [2, 2]
     expected = values / torch.where(weights > 0, weights, torch.ones_like(weights))
@@ -930,6 +936,29 @@ def test_mirror_pass_releases_logits_before_next_forward():
     torch.testing.assert_close(
         fiber, batch.square().mean(dim=2).sigmoid()[:, 0], rtol=0, atol=0
     )
+
+
+def test_inference_tile_checks_use_scalar_extrema(monkeypatch):
+    block = torch.linspace(0, 1, 32).reshape(2, 4, 4).transpose(-1, -2)
+    isfinite = torch.isfinite
+    checked_sizes = []
+
+    def observe_check(tensor):
+        checked_sizes.append(tensor.numel())
+        return isfinite(tensor)
+
+    def model(batch, *, return_fiber):
+        assert return_fiber
+        return batch.mean(dim=2), batch
+
+    monkeypatch.setattr(torch, "isfinite", observe_check)
+    batch = inference_helpers.prepare_volume_input(block, False, 2, 4, "cpu")
+    ink, fiber = multitask_probabilities(model, batch, disable_tta=True)
+
+    expected = block.mean(dim=0).sigmoid()[None]
+    assert checked_sizes == [2, 2, 2]
+    torch.testing.assert_close(ink, expected, rtol=0, atol=0)
+    torch.testing.assert_close(fiber, expected, rtol=0, atol=0)
 
 
 @pytest.mark.parametrize("qc_logit", [-5.0, 0.0, 5.0, float("inf")])

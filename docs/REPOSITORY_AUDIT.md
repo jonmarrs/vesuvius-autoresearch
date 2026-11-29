@@ -2975,3 +2975,22 @@ A CPU fixture with a 16-by-256-by-256 float32 tile observed 4.25 MiB of
 previous logits at the start of each later forward before the change and
 zero afterward. Ink and fiber probabilities matched exactly. This measures
 retained output storage. Representative GPU and process peaks remain open.
+
+## Bound tile validation and strided blend allocations (2026-11-29 UTC)
+
+This pass starts from main `202d2b6a` and follows up on blend validation
+and regional inference memory. Input tiles and model logits used full
+elementwise finiteness checks. The combined minimum and maximum reduction
+also copied each noncontiguous blend plane into a contiguous buffer.
+
+The shared validation now checks scalar extrema for supported floating
+tensors. Contiguous inputs use the combined reduction. Strided views use
+separate reductions that operate directly on their layout. The checks
+continue to reject NaN and infinity.
+
+Torch 2.9.1 CPU traces with inputs already resident measured cumulative
+operator allocations of 15.69 MiB before and 1.25 MiB after for preparing
+one 16-by-256-by-256 float32 tile and converting its supplied logits to
+probabilities. A complete 4096-by-4096 strided blend fell from about 192 MiB
+to 64 MiB. Outputs matched exactly in both fixtures. Representative GPU
+and process peak measurements remain open.

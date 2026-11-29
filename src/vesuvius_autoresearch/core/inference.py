@@ -200,6 +200,22 @@ def hann2d(height, width, device="cpu"):
     return torch.outer(wy, wx)
 
 
+def _validation_extent(tensor):
+    # The extrema propagate NaN and keep the elementwise checks scalar-sized.
+    if (
+        tensor.layout == torch.strided
+        and tensor.device.type in ("cpu", "cuda")
+        and tensor.dtype
+        in (torch.float16, torch.bfloat16, torch.float32, torch.float64)
+        and tensor.numel()
+    ):
+        if tensor.is_contiguous():
+            return torch.stack(torch.aminmax(tensor))
+        # The combined reduction can make a full contiguous copy of a view.
+        return torch.stack((tensor.amin(), tensor.amax()))
+    return tensor
+
+
 def prepare_volume_input(block, use_ridges, layers, size, device):
     """Convert a normalized loader result to one validated B/C/Z/H/W batch."""
     if not isinstance(block, torch.Tensor):
@@ -210,7 +226,7 @@ def prepare_volume_input(block, use_ridges, layers, size, device):
     if (
         tuple(block.shape) != expected
         or not block.is_floating_point()
-        or not torch.isfinite(block).all()
+        or not torch.isfinite(_validation_extent(block)).all()
     ):
         raise ValueError(f"volume patch must be finite with shape {expected}")
     return block.unsqueeze(0).to(device)
@@ -227,7 +243,7 @@ def _multitask_view_probabilities(model, batch):
         if (
             not isinstance(output, torch.Tensor)
             or not output.is_floating_point()
-            or not torch.isfinite(output).all()
+            or not torch.isfinite(_validation_extent(output)).all()
         ):
             raise ValueError(
                 "model output logits must be finite floating-point tensors"
@@ -278,23 +294,11 @@ def multitask_inference_recipe(disable_tta, gaussian_blend, use_ridges=False):
     }
 
 
-def _blend_validation_extent(plane):
-    # aminmax propagates NaN and lets the checks operate on two values.
-    if (
-        plane.layout == torch.strided
-        and plane.device.type in ("cpu", "cuda")
-        and plane.dtype in (torch.float16, torch.bfloat16, torch.float32, torch.float64)
-        and plane.numel()
-    ):
-        return torch.stack(torch.aminmax(plane))
-    return plane
-
-
 def normalize_blend(values, weights, complete=True):
     """Divide by actual positive weights, leaving unprocessed shard pixels zero."""
-    if not torch.isfinite(_blend_validation_extent(values)).all():
+    if not torch.isfinite(_validation_extent(values)).all():
         raise ValueError("prediction blend must be finite")
-    weight_extent = _blend_validation_extent(weights)
+    weight_extent = _validation_extent(weights)
     if not torch.isfinite(weight_extent).all():
         raise ValueError("prediction blend must be finite")
     if complete:
