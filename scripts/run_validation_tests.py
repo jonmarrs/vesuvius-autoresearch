@@ -114,6 +114,7 @@ VALIDATION_TESTS = [
     "tests/test_fibers_cli.py",
     "tests/test_fiber_eval_trace.py",
     "tests/test_checkpoint_tool_contracts.py",
+    "tests/test_checkpoint_gate_519_followups.py",
     "tests/test_active_learning.py",
     "tests/test_uncertainty_handoff.py",
     "tests/test_active_learning_queue_contracts.py",
