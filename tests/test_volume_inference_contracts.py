@@ -234,16 +234,18 @@ def test_shard_coverage_counts_positive_weights_in_bounded_blocks(monkeypatch):
 
 @pytest.mark.parametrize("strided", [False, True])
 def test_export_quantization_preserves_pixels_in_bounded_blocks(monkeypatch, strided):
-    values = np.linspace(-0.25, 1.25, 1024 * 1024, dtype=np.float32).reshape(1024, 1024)
+    values = np.linspace(-0.25, 1.25, 1025 * 1024, dtype=np.float32).reshape(1025, 1024)
     if strided:
         values = values[::2, ::-1]
     before = values.copy()
     clip = np.clip
     expected = (clip(values, 0, 1) * 255).astype(np.uint8)
     sizes = []
+    scratch = []
 
     def track_blocks(block, *args, **kwargs):
         sizes.append(block.size)
+        scratch.append(kwargs.get("out"))
         return clip(block, *args, **kwargs)
 
     values.setflags(write=False)
@@ -255,6 +257,8 @@ def test_export_quantization_preserves_pixels_in_bounded_blocks(monkeypatch, str
     assert actual.dtype == np.uint8
     assert sum(sizes) == values.size
     assert max(sizes) <= 262144
+    assert all(block is not None for block in scratch)
+    assert all(np.shares_memory(block, scratch[0]) for block in scratch)
 
 
 def _fresh_coherence():
