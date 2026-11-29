@@ -461,3 +461,63 @@ def test_failed_preprocessing_preserves_the_previous_prediction_set(
         p.relative_to(out): p.read_bytes() for p in out.rglob("*") if p.is_file()
     } == before
     assert all(not model.inputs for model in models)
+
+
+# --- CTReadCounts: each loader worker in its own pair of counters ------------------------------------------------
+
+
+def test_each_worker_counts_in_its_own_pair_and_the_snapshot_sums_them(monkeypatch):
+    counts = loader.CTReadCounts(2)
+    for worker, raised in (
+        (None, False),
+        (0, False),
+        (0, True),
+        (1, False),
+        (1, False),
+        (1, True),
+    ):
+        info = None if worker is None else SimpleNamespace(id=worker)
+        monkeypatch.setattr(torch.utils.data, "get_worker_info", lambda info=info: info)
+        counts.record(raised=raised)
+    # The main process's pair first, then one pair a worker: no two writers share a counter.
+    assert list(counts._slots) == [1, 0, 1, 1, 2, 1]
+    assert counts.snapshot() == {"returned": 4, "raised": 2}
+
+
+def test_a_backend_call_that_raises_is_counted_as_raised(tmp_path, monkeypatch):
+    counts = loader.CTReadCounts()
+    volume = _volume(tmp_path, read_counts=counts)
+
+    def unreadable(*args):
+        raise OSError("chunk unreadable")
+
+    monkeypatch.setattr(volume.vol, "get_chunk", unreadable)
+    with pytest.raises(OSError, match="chunk unreadable"):
+        volume.read_ct(0, 0, 0, 4, 8, 8)
+    assert counts.snapshot() == {"returned": 0, "raised": 1}
+
+
+def test_both_training_datasets_count_their_reads(tmp_path):
+    import json
+
+    from PIL import Image
+
+    source = tmp_path / "ct.zarr"
+    array = zarr.open(
+        str(source), mode="w", shape=(4, 32, 32), chunks=(4, 16, 16), dtype="u1"
+    )
+    array[:] = 64
+    Image.fromarray(np.full((32, 32), 255, np.uint8)).save(tmp_path / "labels.png")
+    (tmp_path / "patches.json").write_text(json.dumps({"patches": [{"y": 0, "x": 0}]}))
+    labeled_counts, unlabeled_counts = loader.CTReadCounts(), loader.CTReadCounts()
+    labeled = loader.VesuviusLabeledDataset(
+        str(source), str(tmp_path / "labels.png"), patches_json=str(tmp_path / "patches.json"), patch_size=16,
+        num_layers=4, cache_dir=str(tmp_path / "cache"), jitter=False, read_counts=labeled_counts,
+    )  # fmt: skip
+    unlabeled = loader.VesuviusS3Dataset(
+        str(source), patch_size=16, num_layers=4, read_counts=unlabeled_counts
+    )
+    labeled[0]
+    unlabeled[0]
+    assert labeled_counts.snapshot() == {"returned": 1, "raised": 0}
+    assert unlabeled_counts.snapshot() == {"returned": 1, "raised": 0}
