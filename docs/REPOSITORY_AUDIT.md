@@ -3064,3 +3064,19 @@ Torch CPU operator allocations fell from 144 MiB to 80 MiB. The fixture
 includes positive, zero and negative weights. Its normalized values
 matched exactly and both source planes matched their original contents.
 Representative GPU and process peak measurements remain open.
+
+## Bound the shard coverage mask (2026-11-29 UTC)
+
+This pass starts from main `2c3ea570` and follows up on
+[coverage-count allocations](#reduce-regional-coverage-count-allocations-2026-11-25-utc).
+Large contiguous shard weight planes used a full-size boolean mask to
+count positive weights. Coverage reporting now reuses one comparison
+buffer of at most 1 MiB and sums the block counts on the weights' device.
+Complete predictions still report full coverage directly. Small inputs
+and noncontiguous views use the direct count.
+
+On a 4096-by-4096 float32 weight plane, cumulative Torch CPU operator
+allocations fell from about 16 MiB to 1 MiB. The positive, zero and
+negative samples produced the same fraction, and the inputs were
+unchanged. This measures the coverage calculation. Representative GPU
+and process peak measurements remain open.

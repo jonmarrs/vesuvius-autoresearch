@@ -309,7 +309,19 @@ def blend_coverage_fraction(weights, *, complete):
     """Report coverage after normalization has validated a complete region."""
     if complete:
         return 1.0
-    return int(torch.count_nonzero(weights > 0).item()) / weights.numel()
+    total = weights.numel()
+    block_elements = 1024**2
+    if total <= block_elements or not weights.is_contiguous():
+        return int(torch.count_nonzero(weights > 0).item()) / total
+
+    mask = weights.new_empty((block_elements,), dtype=torch.bool)
+    # Coverage is a count. Detaching also permits the out= comparison on dual tensors.
+    blocks = weights.detach().view(-1).split(block_elements)
+    counts = [
+        torch.count_nonzero(torch.gt(block, 0, out=mask[: block.numel()]))
+        for block in blocks
+    ]
+    return int(torch.stack(counts).sum().item()) / total
 
 
 def quantize_probabilities(probabilities: np.ndarray) -> np.ndarray:
