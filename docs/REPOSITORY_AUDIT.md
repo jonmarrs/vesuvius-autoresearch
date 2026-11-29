@@ -3011,3 +3011,20 @@ change and 64 MiB afterward. The exported pixels matched exactly. The
 regression covers complete and remainder batches and a batch size larger
 than the tile count. These observations cover input storage. Representative
 GPU and process peak measurements remain open.
+
+## Bound strict normalization and production output checks (2026-11-29 UTC)
+
+This pass starts from main `fbe913bb` and follows up on
+[tile validation](#bound-tile-validation-and-strided-blend-allocations-2026-11-29-utc).
+The strict loader still used a full elementwise finiteness check after
+conversion to float32. Production also used these checks on its batched
+ink logits and probabilities. Those paths now share the existing
+scalar-extrema validation. The checks still catch overflow introduced by
+conversion, nonfinite logits before sigmoid, and nonfinite probabilities
+after resizing.
+
+In a synthetic local Zarr run with sixteen 16-by-256-by-256 input tiles
+and one production batch, cumulative Torch CPU operator allocations fell
+from 218.25 MiB to 92.25 MiB. Every exported pixel matched. Regression
+coverage includes full and remainder batches and the interpolated
+output path. Representative GPU and process peak measurements remain open.

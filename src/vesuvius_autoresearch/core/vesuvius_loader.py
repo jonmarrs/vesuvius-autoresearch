@@ -29,6 +29,7 @@ from vesuvius_autoresearch.fibers.provenance import atomic_file
 
 from .file_capture import MAX_VALIDATION_IMAGE_BYTES, capture_bytes
 from .patch_catalog import read_patch_catalog
+from .tensor_validation import all_finite
 
 
 def frangi_vesselness_zcollapsed(ct_np, sigma=2.0):
@@ -458,7 +459,7 @@ class FastVesuviusVolume:
             result = patch.float()
         else:
             result = torch.from_numpy(patch).float()
-        if self.strict_reads and not torch.isfinite(result).all():
+        if self.strict_reads and not all_finite(result):
             raise ValueError(f"{self.uri}: normalized model input must be finite")
         return result
 
