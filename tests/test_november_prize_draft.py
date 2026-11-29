@@ -629,3 +629,280 @@ def test_the_seam_trim_revision_states_finding_140s_addendum_2():
         d["verdict"] == "GAIN_HOLDS_AFTER_2434" and "(`GAIN_HOLDS_AFTER_2434`)" in text
     )
     assert "16 of the 22 figures the PR quotes are the same" in text
+
+
+# --- the open-PR record's script, run against a stand-in for gh --------------------------------------------------
+
+RECORDER = ROOT / "scripts/record_villa_open_prs.py"
+
+
+def _recorder():
+    spec = importlib.util.spec_from_file_location(
+        "record_villa_open_prs_under_test", RECORDER
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _comment(login: str, body: str, at: str) -> dict:
+    return {"author": {"login": login}, "body": body, "createdAt": at}
+
+
+BODY_2501 = "\n".join(
+    [
+        "Refuse a pyramid level whose depth contradicts its Z scale. The pixel evidence is below.",
+        "| Comparison | Level 0 | Level 2 |",
+        "|---|---|---|",
+        "| Same-index 4×4 mean, median of the 17 slices | 0.999964 |",
+        "| 4-deep pool, median of the 17 slices | 0.5 | 0.18166 |",
+        "   The issue reporter reported an ink_9um AUC of 0.54 on the truncated level 2.   ",
+        "Thanks to @EhimenNathan and @AndreasHad04 for the pixel evidence.",
+    ]
+)
+# What gh would return for each object read, before it keeps only the --json fields asked for.
+GH_OBJECTS = {
+    ("pr", "2463", "ScrollPrize/villa"): {
+        "number": 2463,
+        "title": "lasagna: flow-gate channels",
+        "state": "MERGED",
+        "mergedAt": "2026-11-24T14:10:01Z",
+        "createdAt": "2026-11-06T19:27:56Z",
+        "author": {"login": "jonmarrs", "name": "Jon"},
+        "comments": [
+            _comment(
+                "villa-review",
+                "Looks right. I recommend merging.",
+                "2026-11-18T01:00:00Z",
+            ),
+            _comment(
+                "villa-review",
+                "Re-checked. I recommend merging.",
+                "2026-11-20T20:28:46Z",
+            ),
+            _comment("someone", "I recommend merging.", "2026-11-21T00:00:00Z"),
+            _comment("villa-review", "One question first.", "2026-11-22T00:00:00Z"),
+        ],
+        "body": "",
+    },
+    ("pr", "2465", "ScrollPrize/villa"): {
+        "number": 2465,
+        "title": "docs: uint8/uint16 mix",
+        "state": "OPEN",
+        "mergedAt": None,
+        "createdAt": "2026-11-06T19:28:33Z",
+        "author": {"login": "jonmarrs"},
+        "comments": [
+            _comment("someone", "I recommend merging.", "2026-11-20T00:00:00Z")
+        ],
+        "body": "",
+    },
+    ("pr", "2501", "ScrollPrize/villa"): {
+        "number": 2501,
+        "title": "Refuse a pyramid level whose depth contradicts its Z scale (fixes #2107)",
+        "state": "OPEN",
+        "mergedAt": None,
+        "createdAt": "2026-11-10T18:28:04Z",
+        "author": {"login": "jonmarrs"},
+        "comments": [
+            _comment(
+                "villa-review",
+                "First pass.\nThis PR ports an older rule.",
+                "2026-11-15T00:00:00Z",
+            ),
+            _comment(
+                "villa-review",
+                "I recommend merging.\n  This PR ports Bryant Le's rule from #2256.  ",
+                "2026-11-22T05:12:19Z",
+            ),
+            _comment("someone", "This PR ports nothing.", "2026-11-23T00:00:00Z"),
+        ],
+        "body": BODY_2501,
+    },
+    ("issue", "2107", "ScrollPrize/villa"): {
+        "title": "ink/ label bucket: level 2 holds only 17 of 65 slices",
+        "author": {"login": "EhimenNathan", "name": "Ehimen"},
+        "state": "OPEN",
+    },
+    ("pr", "2256", "ScrollPrize/villa"): {
+        "author": {"login": "bnleft", "name": "Bryant Le"},
+        "state": "CLOSED",
+        "closedAt": "2026-11-06T08:14:48Z",
+    },
+    ("issue", "2", "Nieuwlaar/pherc343-first-letters"): {
+        "state": "OPEN",
+        "comments": [{"body": "a"}, {"body": "b"}],
+        "createdAt": "2026-11-23T03:11:52Z",
+    },
+}
+
+
+def _stand_in_gh(objects: dict, calls: list):
+    def gh(*args: str) -> dict:
+        calls.append(args)
+        kind, verb, number, flag, repo, json_flag, fields = args
+        assert (verb, flag, json_flag) == ("view", "-R", "--json"), args
+        found = objects.get((kind, number, repo))
+        if found is None:
+            raise subprocess.CalledProcessError(1, ["gh", *args])
+        return {field: found[field] for field in fields.split(",")}
+
+    return gh
+
+
+def _record(tmp_path, monkeypatch, objects=None):
+    module = _recorder()
+    calls: list = []
+    monkeypatch.setattr(module, "gh", _stand_in_gh(objects or GH_OBJECTS, calls))
+    out = tmp_path / "villa_open_prs.json"
+    before = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
+    module.main(str(out))
+    after = dt.datetime.now(dt.timezone.utc)
+    return out, json.loads(out.read_text()), calls, (before, after)
+
+
+def test_the_recorder_writes_what_gh_reports(tmp_path, monkeypatch, capsys):
+    out, record, _, (before, after) = _record(tmp_path, monkeypatch)
+    stamp = record.pop("checked_at_utc")
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", stamp)
+    assert before <= _utc(stamp) <= after
+    assert record == {
+        "how": "scripts/record_villa_open_prs.py: gh pr view / gh issue view (read-only)",
+        "prs": {
+            "2463": {
+                "title": "lasagna: flow-gate channels",
+                "state": "MERGED",
+                "merged_at": "2026-11-24T14:10:01Z",
+                "created_at": "2026-11-06T19:27:56Z",
+                "author": "jonmarrs",
+                # villa-review's latest recommendation; another author's, and a later review without one, do not count.
+                "villa_review_recommends_merging_at": "2026-11-20T20:28:46Z",
+            },
+            "2465": {
+                "title": "docs: uint8/uint16 mix",
+                "state": "OPEN",
+                "merged_at": None,
+                "created_at": "2026-11-06T19:28:33Z",
+                "author": "jonmarrs",
+                "villa_review_recommends_merging_at": None,
+            },
+            "2501": {
+                "title": "Refuse a pyramid level whose depth contradicts its Z scale (fixes #2107)",
+                "state": "OPEN",
+                "merged_at": None,
+                "created_at": "2026-11-10T18:28:04Z",
+                "author": "jonmarrs",
+                "villa_review_recommends_merging_at": "2026-11-22T05:12:19Z",
+            },
+        },
+        "pr_2501": {
+            # The figure is the row's last cell.
+            "recomputed_level2_chunk_correlations": {
+                "Same-index 4×4 mean, median of the 17 slices": 0.999964,
+                "4-deep pool, median of the 17 slices": 0.18166,
+            },
+            "reporter_auc_line": "The issue reporter reported an ink_9um AUC of 0.54 on the truncated level 2.",
+            "credit_line": "Thanks to @EhimenNathan and @AndreasHad04 for the pixel evidence.",
+            # From villa-review's latest comment, not an earlier one or another author's.
+            "review_port_and_renderer_line": "This PR ports Bryant Le's rule from #2256.",
+        },
+        "orientation_issue": {
+            "url": "https://github.com/Nieuwlaar/pherc343-first-letters/issues/2",
+            "state": "OPEN",
+            "comments": 2,
+            "createdAt": "2026-11-23T03:11:52Z",
+        },
+        "issue_2107": {
+            "title": "ink/ label bucket: level 2 holds only 17 of 65 slices",
+            "author": "EhimenNathan",
+            "state": "OPEN",
+        },
+        "pr_2256": {
+            "author": "bnleft",
+            "author_name": "Bryant Le",
+            "state": "CLOSED",
+            "closed_at": "2026-11-06T08:14:48Z",
+        },
+    }
+    text = out.read_text()
+    assert text.endswith("}\n") and "4×4" in text
+    assert capsys.readouterr().out == text
+
+
+def test_the_recorder_only_views(tmp_path, monkeypatch):
+    _, _, calls, _ = _record(tmp_path, monkeypatch)
+    assert {(kind, verb) for kind, verb, *_ in calls} == {
+        ("pr", "view"),
+        ("issue", "view"),
+    }
+    assert {(kind, number, repo) for kind, _, number, _, repo, *_ in calls} == set(
+        GH_OBJECTS
+    )
+
+
+def test_an_author_without_a_name_is_recorded_as_none(tmp_path, monkeypatch):
+    objects = dict(GH_OBJECTS)
+    objects[("pr", "2256", "ScrollPrize/villa")] = {
+        "author": {"login": "bnleft"},
+        "state": "CLOSED",
+        "closedAt": "2026-11-06T08:14:48Z",
+    }
+    _, record, _, _ = _record(tmp_path, monkeypatch, objects)
+    assert record["pr_2256"]["author_name"] is None
+
+
+@pytest.mark.parametrize("hits", [0, 2])
+def test_a_quoted_line_must_be_the_only_one(hits):
+    text = "\n".join(["intro"] + ["  needle here  "] * hits)
+    with pytest.raises(SystemExit, match=f"'needle': {hits} lines"):
+        _recorder().line_with(text, "needle")
+    assert (
+        _recorder().line_with("intro\n  needle here  \nend", "needle") == "needle here"
+    )
+
+
+def test_gh_reads_the_cli_s_json_and_stops_on_its_failure(tmp_path, monkeypatch):
+    module = _recorder()
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    args_file = tmp_path / "args"
+    gh = bin_dir / "gh"
+    gh.write_text(
+        "#!/bin/sh\n"
+        f'printf "%s\\n" "$@" > {args_file}\n'
+        'if [ "$3" = "404" ]; then echo "not found" >&2; exit 1; fi\n'
+        'echo \'{"state": "OPEN"}\'\n'
+    )
+    gh.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    assert module.gh("pr", "view", "1", "-R", "o/r", "--json", "state") == {
+        "state": "OPEN"
+    }
+    assert args_file.read_text().split() == [
+        "pr",
+        "view",
+        "1",
+        "-R",
+        "o/r",
+        "--json",
+        "state",
+    ]
+    with pytest.raises(subprocess.CalledProcessError):
+        module.gh("pr", "view", "404", "-R", "o/r", "--json", "state")
+
+
+@pytest.mark.parametrize("day", ["2026-11-23", "2026-11-24"])
+def test_each_committed_record_has_the_recorder_s_shape(tmp_path, monkeypatch, day):
+    _, fresh, _, _ = _record(tmp_path, monkeypatch)
+    committed = json.loads(
+        (ROOT / f"reports/evidence/villa_open_prs_{day}.json").read_text()
+    )
+
+    def keys(record):
+        return {
+            name: sorted(value) if isinstance(value, dict) else None
+            for name, value in record.items()
+        } | {f"prs/{n}": sorted(pr) for n, pr in record["prs"].items()}
+
+    assert keys(committed) == keys(fresh)
+    assert committed["how"] == fresh["how"]
