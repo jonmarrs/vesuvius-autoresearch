@@ -11,7 +11,7 @@ import pytest
 import torch
 from test_volume_inference_contracts import setup_prediction
 
-from scripts import active_learning_sampler
+from scripts import active_learning_sampler, uncertainty_artifacts
 from scripts.inference import ensemble_predict as ensemble, predict as single
 from vesuvius_autoresearch.core import regional_memory as memory
 from vesuvius_autoresearch.core.villa_inference import GaussianBlender
@@ -426,12 +426,14 @@ def test_single_releases_normalized_tensors_after_last_device_use(
     original_cpu = torch.Tensor.cpu
     score = active_learning_sampler.identify_uncertain_patches
     stage_mask = single.stage_mask
+    validate_mask_destination = uncertainty_artifacts.validate_destination
     normalized = []
     normalized_storage = []
     copied_to_host = []
     mask_storage = []
     staged_masks = []
     host_masks = []
+    mask_at_validation = []
     observations = {}
 
     def capture_normalized(*args, **kwargs):
@@ -473,6 +475,10 @@ def test_single_releases_normalized_tensors_after_last_device_use(
         host_masks.append(ref(mask))
         return stage_mask(mask, *args, **kwargs)
 
+    def observe_mask_destination(*args, **kwargs):
+        mask_at_validation.append(host_masks[0]() is not None)
+        return validate_mask_destination(*args, **kwargs)
+
     monkeypatch.setattr(single, "normalize_blend", capture_normalized)
     monkeypatch.setattr(torch.Tensor, "cpu", copy_to_host)
     monkeypatch.setattr(memory.RegionalMemoryProfile, "sample", observe_phase)
@@ -480,10 +486,14 @@ def test_single_releases_normalized_tensors_after_last_device_use(
         active_learning_sampler, "identify_uncertain_patches", observe_score
     )
     monkeypatch.setattr(single, "stage_mask", observe_mask_stage)
+    monkeypatch.setattr(
+        uncertainty_artifacts, "validate_destination", observe_mask_destination
+    )
     run()
 
     assert copied_to_host == [(11, 13)] * 2
     assert staged_masks == ([(False, np.dtype(bool))] if mask_mode == "score" else [])
+    assert mask_at_validation == ([False, False] if mask_mode == "score" else [])
     expected = {
         "inference_complete": [mask_mode == "score", False],
         "metadata_ready": [False, False],

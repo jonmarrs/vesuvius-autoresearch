@@ -148,6 +148,7 @@ def stage_mask(
     if mask.dtype.kind not in "buif":
         raise ValueError("proofreader mask must contain real binary values")
     values = _binary_mask_snapshot(mask, shape)
+    del mask
     if metadata is not None and not isinstance(metadata, dict):
         raise ValueError("mask metadata must be a finite JSON object")
     try:
@@ -188,7 +189,7 @@ def stage_mask(
                     array[slices] = values[slices]
         array.attrs.update(attributes)
         mask_voxels = int(values.size)
-        del values, mask
+        del values
         yield {
             "status": "EXPORTED" if count else "EMPTY",
             "path": str(path.resolve()),

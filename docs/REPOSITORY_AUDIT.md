@@ -3267,3 +3267,19 @@ to 16.50 MiB respectively. Both snapshots matched exactly. The
 float32 fixture's published Zarr files matched byte for byte. These
 measurements cover the snapshot operation. Representative end-to-end
 memory and timing measurements remain open.
+
+## Release the host uncertainty mask after snapshot capture (2026-11-29 UTC)
+
+This pass starts from main `d0d9b22d` and follows up on
+[uncertainty mask lifetime](#release-the-uncertainty-mask-tensor-before-zarr-staging-2026-11-26-utc).
+The regional caller and staging context both kept references to the
+original host mask while the writer used its independent boolean
+snapshot. The caller now hands the array to the context before entering
+it, and staging releases the original immediately after capture.
+
+A synthetic 4096-by-4096 boolean mask retained 16 MiB of original host
+array storage at Zarr creation before the change and zero afterward.
+All staged Zarr files matched byte for byte. The CLI fixture checks
+release before destination validation and publication. Capture still
+needs both arrays for its duration. Representative whole-process and
+GPU peak measurements remain open.

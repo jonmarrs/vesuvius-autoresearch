@@ -913,27 +913,26 @@ def predict():
                     uncertainty_input = None
                     host_mask = device_mask.detach().cpu().numpy()
                     del device_mask
-                    args.uncertainty_export = pending_mask.enter_context(
-                        stage_mask(
-                            host_mask,
-                            uncertainty_path,
-                            overwrite=True,
-                            sources=uncertainty_sources,
-                            metadata={
-                                "source_uri": args.uri,
-                                "position_xyz": [args.x, args.y, args.z],
-                                "voxel_size_um": args.voxel_size_um,
-                                "model_num_layers": num_layers,
-                                "artifact_stem": base_name,
-                                "checkpoint_sha256": args.checkpoint_sha256,
-                                "normalized_entropy_threshold": 0.2,
-                                "score_kind": "normalized_binary_entropy",
-                                "inference_recipe": args.inference_recipe,
-                                "coverage_fraction": args.coverage_fraction,
-                            },
-                        )
+                    mask_stage = stage_mask(
+                        host_mask,
+                        uncertainty_path,
+                        overwrite=True,
+                        sources=uncertainty_sources,
+                        metadata={
+                            "source_uri": args.uri,
+                            "position_xyz": [args.x, args.y, args.z],
+                            "voxel_size_um": args.voxel_size_um,
+                            "model_num_layers": num_layers,
+                            "artifact_stem": base_name,
+                            "checkpoint_sha256": args.checkpoint_sha256,
+                            "normalized_entropy_threshold": 0.2,
+                            "score_kind": "normalized_binary_entropy",
+                            "inference_recipe": args.inference_recipe,
+                            "coverage_fraction": args.coverage_fraction,
+                        },
                     )
                     del host_mask
+                    args.uncertainty_export = pending_mask.enter_context(mask_stage)
                     args.uncertainty_export["normalized_entropy_threshold"] = 0.2
                 except ImportError as exc:
                     uncertainty_input = None
