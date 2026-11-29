@@ -944,3 +944,30 @@ def test_lightning_is_given_a_path_never_a_buffer(source):
     ):
         checkpoints.load_lightning_checkpoint(_FakeLightning, source)
     assert _FakeLightning.loads == []
+
+
+# --- the zip signature ------------------------------------------------------------------------------------------
+
+
+def test_an_empty_zip_archive_is_not_a_torch_zip(tmp_path):
+    # zipfile.is_zipfile accepts an archive that is only its end record (PK\x05\x06); torch.load reads a zip only
+    # when the file starts with a local-file header (PK\x03\x04), so the gate follows torch.
+    empty = tmp_path / "empty.pt"
+    zipfile.ZipFile(empty, "w").close()
+    assert zipfile.is_zipfile(empty) and empty.read_bytes()[:4] == b"PK\x05\x06"
+    assert not checkpoints.checkpoint_is_zip(empty)
+    with pytest.raises(ValueError, match=NON_ZIP):
+        refusal.require_zip_checkpoint(empty)
+    with pytest.raises(ValueError, match=NON_ZIP):
+        checkpoints.require_audited_checkpoint(empty)
+
+
+def test_a_checkpoint_held_as_bytes_is_read_by_its_first_four_bytes(tmp_path):
+    path = tmp_path / "w.pt"
+    torch.save({"w": torch.zeros(1)}, path)
+    blob = path.read_bytes()
+    assert refusal.read_signature(blob) == b"PK\x03\x04"
+    assert refusal.read_signature(memoryview(blob)) == b"PK\x03\x04"
+    assert checkpoints.checkpoint_is_zip(bytearray(blob))
+    refusal.require_zip_checkpoint(blob)
+    checkpoints.require_audited_checkpoint(blob)
