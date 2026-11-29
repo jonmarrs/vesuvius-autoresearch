@@ -118,6 +118,66 @@ def test_blend_normalization_preserves_empty_and_nonreal_inputs():
     )
 
 
+def test_float32_shard_reuses_denominator_storage(monkeypatch):
+    values = torch.tensor([[0.2, 0.75, 0.0], [0.4, 0.7, 0.0]])
+    weights = torch.tensor([[0.3, 1.5, -0.0], [-0.5, 1.25, 0.0]])
+    before = (values.clone(), weights.clone())
+    where = torch.where
+    expected = values / where(weights > 0, weights, weights.new_ones(()))
+    denominators = []
+
+    def observe_denominator(*args):
+        denominator = where(*args)
+        denominators.append(denominator)
+        return denominator
+
+    monkeypatch.setattr(torch, "where", observe_denominator)
+    actual = inference_helpers.normalize_blend(values, weights, complete=False)
+
+    assert len(denominators) == 1 and actual is denominators[0]
+    torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+    torch.testing.assert_close((values, weights), before, rtol=0, atol=0)
+
+
+@pytest.mark.parametrize("grad_field", ["values", "weights"])
+def test_shard_normalization_preserves_gradients(grad_field):
+    values = torch.tensor([[0.2, 0.75]], requires_grad=grad_field == "values")
+    weights = torch.tensor([[0.3, 0.0]], requires_grad=grad_field == "weights")
+    operand = values if grad_field == "values" else weights
+    expected = values / torch.where(weights > 0, weights, weights.new_ones(()))
+    actual = inference_helpers.normalize_blend(values, weights, complete=False)
+    torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+    torch.testing.assert_close(
+        torch.autograd.grad(actual.sum(), operand),
+        torch.autograd.grad(expected.sum(), operand),
+        rtol=0,
+        atol=0,
+    )
+
+
+def test_empty_shard_normalization_preserves_forward_gradient():
+    empty = torch.empty(2, 0)
+    forward_ad = torch.autograd.forward_ad
+    with forward_ad.dual_level():
+        values = forward_ad.make_dual(empty, torch.empty_like(empty))
+        actual = inference_helpers.normalize_blend(values, empty, complete=False)
+        result, tangent = forward_ad.unpack_dual(actual)
+        assert tangent is not None
+        assert result.shape == tangent.shape == empty.shape
+
+
+@pytest.mark.parametrize("cast_values", [False, True])
+def test_shard_normalization_preserves_broadcast_and_promotion(cast_values):
+    values = torch.tensor([[0.2, 0.75], [0.4, 0.5]])
+    weights = torch.tensor([[0.3, 0.0]])
+    if cast_values:
+        values = values.double()
+        weights = weights.repeat(2, 1)
+    expected = values / torch.where(weights > 0, weights, weights.new_ones(()))
+    actual = inference_helpers.normalize_blend(values, weights, complete=False)
+    torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+
+
 @pytest.mark.parametrize("strided", [False, True])
 def test_export_quantization_preserves_pixels_in_bounded_blocks(monkeypatch, strided):
     values = np.linspace(-0.25, 1.25, 1024 * 1024, dtype=np.float32).reshape(1024, 1024)

@@ -290,7 +290,19 @@ def normalize_blend(values, weights, complete=True):
         if not (weight_extent > 0).all():
             raise ValueError("complete prediction has uncovered pixels")
         return values / weights
-    return values / torch.where(weights > 0, weights, weights.new_ones(()))
+    denominator = torch.where(weights > 0, weights, weights.new_ones(()))
+    if (
+        values.dtype == denominator.dtype == torch.float32
+        and values.shape == denominator.shape
+        and values.device == denominator.device
+        and values.is_contiguous()
+        and denominator.is_contiguous()
+        and not (values.requires_grad or denominator.requires_grad)
+        and values.numel()
+    ):
+        # The selection owns its storage. Reuse it for the normalized plane.
+        return torch.div(values, denominator, out=denominator)
+    return values / denominator
 
 
 def blend_coverage_fraction(weights, *, complete):
