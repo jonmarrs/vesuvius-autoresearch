@@ -3198,3 +3198,21 @@ the 64 MiB output mask. Every mask element matched. The regression checks
 the block bound, a short final block, source preservation and rejection of
 a nonfinite value in the last block. Representative GPU and whole-process
 peaks remain open.
+
+## Bound the shard normalization mask (2026-11-29 UTC)
+
+This pass starts from main `516ebe2c` and follows up on
+[denominator reuse](#reuse-the-shard-blend-denominator-for-normalized-output-2026-11-29-utc).
+Large contiguous float32 shard planes still allocated a full-size
+boolean comparison before selecting the denominator. CPU and CUDA now
+write each selection directly into the denominator through a reusable
+mask of at most 1 MiB. Division reuses the denominator when gradients
+are absent. Validation reads detached operands, and forward-mode
+gradients use the ordinary differentiable division path.
+
+On a synthetic 4096-by-4096 float32 CPU shard with inputs already
+resident, peak traced Torch allocations fell from 80 MiB to 65 MiB,
+including the 64 MiB output. Normalized values matched exactly. The
+regression checks repeated mask use, a short final block, unchanged
+inputs and output storage reuse. Representative whole-process and GPU
+peaks remain open.

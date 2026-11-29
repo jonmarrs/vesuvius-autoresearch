@@ -155,15 +155,20 @@ def test_shard_normalization_preserves_gradients(grad_field):
     )
 
 
-def test_empty_shard_normalization_preserves_forward_gradient():
-    empty = torch.empty(2, 0)
+@pytest.mark.parametrize("width", [0, 4])
+def test_shard_normalization_preserves_forward_gradient(width):
+    values = torch.arange(2 * width, dtype=torch.float32).reshape(2, width)
+    weights = torch.full_like(values, 0.5)
+    weights[:, ::2] = 0
     forward_ad = torch.autograd.forward_ad
     with forward_ad.dual_level():
-        values = forward_ad.make_dual(empty, torch.empty_like(empty))
-        actual = inference_helpers.normalize_blend(values, empty, complete=False)
-        result, tangent = forward_ad.unpack_dual(actual)
-        assert tangent is not None
-        assert result.shape == tangent.shape == empty.shape
+        values = forward_ad.make_dual(values, torch.ones_like(values))
+        weights = forward_ad.make_dual(weights, torch.ones_like(weights))
+        expected = values / torch.where(weights > 0, weights, weights.new_ones(()))
+        actual = inference_helpers.normalize_blend(values, weights, complete=False)
+        torch.testing.assert_close(
+            forward_ad.unpack_dual(actual), forward_ad.unpack_dual(expected), rtol=0, atol=0
+        )
 
 
 @pytest.mark.parametrize("cast_values", [False, True])
@@ -176,6 +181,34 @@ def test_shard_normalization_preserves_broadcast_and_promotion(cast_values):
     expected = values / torch.where(weights > 0, weights, weights.new_ones(()))
     actual = inference_helpers.normalize_blend(values, weights, complete=False)
     torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+
+
+def test_shard_normalization_reuses_one_bounded_mask(monkeypatch):
+    weights = torch.arange(1025 * 2048, dtype=torch.float32).reshape(1025, 2048)
+    weights.remainder_(7).sub_(3)
+    values = torch.randn(weights.shape, generator=torch.Generator().manual_seed(7))
+    before = (values.clone(), weights.clone())
+    where = torch.where
+    expected = values / where(weights > 0, weights, weights.new_ones(()))
+    masks = []
+    selections = []
+
+    def observe_selection(mask, covered, fallback, **kwargs):
+        masks.append(mask)
+        result = where(mask, covered, fallback, **kwargs)
+        selections.append(result)
+        return result
+
+    monkeypatch.setattr(torch, "where", observe_selection)
+    actual = inference_helpers.normalize_blend(values, weights, complete=False)
+
+    assert [mask.numel() for mask in masks] == [1024**2, 1024**2, 2048]
+    assert all(mask.untyped_storage() is masks[0].untyped_storage() for mask in masks)
+    assert all(
+        block.untyped_storage() is actual.untyped_storage() for block in selections
+    )
+    torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+    torch.testing.assert_close((values, weights), before, rtol=0, atol=0)
 
 
 def test_shard_coverage_counts_positive_weights_in_bounded_blocks(monkeypatch):

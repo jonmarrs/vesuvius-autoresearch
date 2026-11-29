@@ -23,6 +23,8 @@ from .inference_constants import (  # noqa: F401 (re-exported)
 )
 from .tensor_validation import all_finite, validation_extent
 
+_SHARD_MASK_BLOCK_ELEMENTS = 1024**2
+
 
 def depth_window(z, num_layers, depth, margin=DEPTH_MARGIN):
     """Slices to read for a model window starting at z, as validation reads them.
@@ -280,29 +282,55 @@ def multitask_inference_recipe(disable_tta, gaussian_blend, use_ridges=False):
 
 
 def normalize_blend(values, weights, complete=True):
-    """Divide by actual positive weights, leaving unprocessed shard pixels zero."""
-    if not all_finite(values):
+    """Normalize by positive weights, using one for uncovered shard pixels."""
+    if not all_finite(values.detach()):
         raise ValueError("prediction blend must be finite")
-    weight_extent = validation_extent(weights)
+    weight_extent = validation_extent(weights.detach())
     if not torch.isfinite(weight_extent).all():
         raise ValueError("prediction blend must be finite")
     if complete:
         if not (weight_extent > 0).all():
             raise ValueError("complete prediction has uncovered pixels")
         return values / weights
-    denominator = torch.where(weights > 0, weights, weights.new_ones(()))
-    if (
-        values.dtype == denominator.dtype == torch.float32
-        and values.shape == denominator.shape
-        and values.device == denominator.device
+    can_reuse = (
+        values.dtype == weights.dtype == torch.float32
+        and values.shape == weights.shape
+        and values.device == weights.device
         and values.is_contiguous()
-        and denominator.is_contiguous()
-        and not (values.requires_grad or denominator.requires_grad)
-        and values.numel()
+        and values.numel() > 0
+        and not any(
+            tensor.requires_grad
+            or torch.autograd.forward_ad.unpack_dual(tensor).tangent is not None
+            for tensor in (values, weights)
+        )
+    )
+    fallback = weights.new_ones(())
+    if (
+        can_reuse
+        and weights.device.type in ("cpu", "cuda")
+        and weights.is_contiguous()
+        and weights.numel() > _SHARD_MASK_BLOCK_ELEMENTS
     ):
+        denominator = _select_shard_denominator(weights, fallback)
+    else:
+        denominator = torch.where(weights > 0, weights, fallback)
+    if can_reuse and denominator.is_contiguous():
         # The selection owns its storage. Reuse it for the normalized plane.
         return torch.div(values, denominator, out=denominator)
     return values / denominator
+
+
+def _select_shard_denominator(weights, fallback):
+    denominator = torch.empty_like(weights)
+    mask = weights.new_empty((_SHARD_MASK_BLOCK_ELEMENTS,), dtype=torch.bool)
+    for block, output in zip(
+        weights.view(-1).split(_SHARD_MASK_BLOCK_ELEMENTS),
+        denominator.view(-1).split(_SHARD_MASK_BLOCK_ELEMENTS),
+        strict=True,
+    ):
+        covered = torch.gt(block, 0, out=mask[: block.numel()])
+        torch.where(covered, block, fallback, out=output)
+    return denominator
 
 
 def blend_coverage_fraction(weights, *, complete):
@@ -310,7 +338,7 @@ def blend_coverage_fraction(weights, *, complete):
     if complete:
         return 1.0
     total = weights.numel()
-    block_elements = 1024**2
+    block_elements = _SHARD_MASK_BLOCK_ELEMENTS
     if total <= block_elements or not weights.is_contiguous():
         return int(torch.count_nonzero(weights > 0).item()) / total
 
