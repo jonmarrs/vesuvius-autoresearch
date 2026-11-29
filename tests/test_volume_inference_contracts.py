@@ -909,6 +909,29 @@ def test_spatial_mirrors_are_undone_before_probability_average():
     torch.testing.assert_close(actual_fiber, torch.stack(expected_fiber).mean(0))
 
 
+def test_mirror_pass_releases_logits_before_next_forward():
+    previous_logits = []
+
+    def model(batch, *, return_fiber):
+        assert return_fiber
+        assert all(logit() is None for logit in previous_logits)
+        ink = batch.mean(dim=2)
+        fiber = batch.square()
+        previous_logits.extend((ref(ink), ref(fiber)))
+        return ink, fiber
+
+    batch = torch.arange(24, dtype=torch.float32).reshape(1, 1, 2, 3, 4) / 12
+    with torch.no_grad():
+        ink, fiber = multitask_probabilities(model, batch)
+
+    assert len(previous_logits) == 8
+    assert all(logit() is None for logit in previous_logits)
+    torch.testing.assert_close(ink, batch.mean(dim=2).sigmoid()[:, 0], rtol=0, atol=0)
+    torch.testing.assert_close(
+        fiber, batch.square().mean(dim=2).sigmoid()[:, 0], rtol=0, atol=0
+    )
+
+
 @pytest.mark.parametrize("qc_logit", [-5.0, 0.0, 5.0, float("inf")])
 def test_the_qc_head_does_not_scale_served_ink(qc_logit):
     """The QC head is fit to the patch's mean fiber target, not to quality. As a

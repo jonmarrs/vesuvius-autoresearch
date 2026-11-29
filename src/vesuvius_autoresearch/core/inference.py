@@ -216,6 +216,35 @@ def prepare_volume_input(block, use_ridges, layers, size, device):
     return block.unsqueeze(0).to(device)
 
 
+def _multitask_view_probabilities(model, batch):
+    """Convert one mirror pass to planar probabilities."""
+    b, _, _, height, width = batch.shape
+    outputs = model(batch, return_fiber=True)
+    if not isinstance(outputs, tuple) or len(outputs) != 2:
+        raise ValueError("model output must contain ink and fiber logits")
+    ink, fiber = outputs
+    for output in outputs:
+        if (
+            not isinstance(output, torch.Tensor)
+            or not output.is_floating_point()
+            or not torch.isfinite(output).all()
+        ):
+            raise ValueError(
+                "model output logits must be finite floating-point tensors"
+            )
+    if (
+        tuple(ink.shape) != (b, 1, height, width)
+        or fiber.ndim != 5
+        or tuple(fiber.shape[:2]) != (b, 1)
+        or fiber.shape[2] < 1
+        or tuple(fiber.shape[-2:]) != (height, width)
+    ):
+        raise ValueError(
+            "model output dimensions do not match the input batch and region"
+        )
+    return torch.sigmoid(ink), torch.sigmoid(fiber.mean(dim=2))
+
+
 def multitask_probabilities(model, batch, disable_tta=False):
     """Ink and depth-collapsed fiber probabilities, with optional TTA.
 
@@ -227,33 +256,10 @@ def multitask_probabilities(model, batch, disable_tta=False):
     """
     mirrors = ((),) if disable_tta else ((), (-1,), (-2,), (-2, -1))
     result_ink = result_fiber = None
-    b, _, _, height, width = batch.shape
     for dims in mirrors:
-        outputs = model(batch.flip(dims) if dims else batch, return_fiber=True)
-        if not isinstance(outputs, tuple) or len(outputs) != 2:
-            raise ValueError("model output must contain ink and fiber logits")
-        ink, fiber = outputs
-        for output in outputs:
-            if (
-                not isinstance(output, torch.Tensor)
-                or not output.is_floating_point()
-                or not torch.isfinite(output).all()
-            ):
-                raise ValueError(
-                    "model output logits must be finite floating-point tensors"
-                )
-        if (
-            tuple(ink.shape) != (b, 1, height, width)
-            or fiber.ndim != 5
-            or tuple(fiber.shape[:2]) != (b, 1)
-            or fiber.shape[2] < 1
-            or tuple(fiber.shape[-2:]) != (height, width)
-        ):
-            raise ValueError(
-                "model output dimensions do not match the input batch and region"
-            )
-        prob_ink = torch.sigmoid(ink)
-        prob_fiber = torch.sigmoid(fiber.mean(dim=2))
+        prob_ink, prob_fiber = _multitask_view_probabilities(
+            model, batch.flip(dims) if dims else batch
+        )
         if dims:
             prob_ink, prob_fiber = prob_ink.flip(dims), prob_fiber.flip(dims)
         result_ink = prob_ink if result_ink is None else result_ink + prob_ink
