@@ -3248,3 +3248,22 @@ time over nine runs fell from about 170 ms to 4 ms. The staged float32
 Zarr stores matched byte for byte. The regression covers a strided mask
 and mutation of its source during chunk writing. The timing covers
 snapshot capture. Whole-process and GPU peak measurements remain open.
+
+## Reuse numeric proofreader mask validation buffers (2026-11-29 UTC)
+
+This pass starts from main `70e3ff42` and follows up on
+[bounded proofreader staging](#bound-proofreader-mask-staging-allocations-2026-11-26-utc).
+The old numeric path allocated membership-test arrays for each block.
+The first nonzero sample now determines whether the mask uses 0/1 or
+0/255. A bounded capture buffer and comparison buffer are reused across
+blocks. The writer still rejects mixed encodings and nonfinite values
+before publication.
+
+Median CPU capture time over nine synthetic 4096-by-4096 runs fell
+from about 80 ms to 28 ms for sparse float32 0/1 input and from 106 ms
+to 7 ms for mixed foreground and background uint8 0/255 input. Peak
+traced allocations fell from 18.00 MiB to 17.25 MiB and from 19.25 MiB
+to 16.50 MiB respectively. Both snapshots matched exactly. The
+float32 fixture's published Zarr files matched byte for byte. These
+measurements cover the snapshot operation. Representative end-to-end
+memory and timing measurements remain open.
