@@ -272,16 +272,30 @@ def multitask_inference_recipe(disable_tta, gaussian_blend, use_ridges=False):
     }
 
 
+def _blend_validation_extent(plane):
+    # aminmax propagates NaN and lets the checks operate on two values.
+    if (
+        plane.layout == torch.strided
+        and plane.device.type in ("cpu", "cuda")
+        and plane.dtype in (torch.float16, torch.bfloat16, torch.float32, torch.float64)
+        and plane.numel()
+    ):
+        return torch.stack(torch.aminmax(plane))
+    return plane
+
+
 def normalize_blend(values, weights, complete=True):
     """Divide by actual positive weights, leaving unprocessed shard pixels zero."""
-    if not torch.isfinite(values).all() or not torch.isfinite(weights).all():
+    if not torch.isfinite(_blend_validation_extent(values)).all():
         raise ValueError("prediction blend must be finite")
-    covered = weights > 0
+    weight_extent = _blend_validation_extent(weights)
+    if not torch.isfinite(weight_extent).all():
+        raise ValueError("prediction blend must be finite")
     if complete:
-        if not covered.all():
+        if not (weight_extent > 0).all():
             raise ValueError("complete prediction has uncovered pixels")
         return values / weights
-    return values / torch.where(covered, weights, weights.new_ones(()))
+    return values / torch.where(weights > 0, weights, weights.new_ones(()))
 
 
 def blend_coverage_fraction(weights, *, complete):

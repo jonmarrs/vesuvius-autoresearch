@@ -2944,3 +2944,20 @@ validation allocations fell from about 16 MiB for uint8 and nonnative
 uint16, 80 MiB for float32, and 144 MiB for nonnative float64 to at most
 0.13 MiB across those cases. This measures decoded-chunk validation.
 Representative whole-process and GPU peaks remain open.
+
+## Bound blend validation allocations (2026-11-28 UTC)
+
+This pass starts from main `b7f02e43` and follows up on
+[blend normalization](#reduce-blend-normalization-allocations-2026-11-25-utc).
+The shared regional and production normalizer allocated full-plane
+finiteness checks, plus a full-plane coverage check for complete blends.
+It now checks the minimum and maximum of each supported floating-point
+plane. Complete blends verify positivity from the weight extrema.
+Partial blends still use a per-pixel coverage mask for division.
+
+On a 4096-by-4096 float32 plane with inputs already resident, Torch CPU
+operator allocations during normalization fell from about 304 MiB to
+64 MiB for complete predictions, and from 368 MiB to 144 MiB for shards.
+These are cumulative allocations including the result. Regression tests
+cover exact division on strided inputs, nonfinite values, and nonpositive
+weights. Representative process and GPU peak measurements remain open.

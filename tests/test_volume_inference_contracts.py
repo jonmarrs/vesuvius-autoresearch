@@ -57,6 +57,61 @@ def test_blend_normalization_avoids_full_size_fallbacks(monkeypatch, complete):
     assert fallbacks == expected_fallbacks
 
 
+@pytest.mark.parametrize(
+    "dtype", [torch.float16, torch.bfloat16, torch.float32, torch.float64]
+)
+@pytest.mark.parametrize("complete", [True, False])
+def test_blend_normalization_checks_only_extrema(monkeypatch, dtype, complete):
+    values = torch.full((16, 32), 0.25, dtype=dtype).T
+    weights = torch.full_like(values, 0.5)
+    if not complete:
+        weights[0, 0] = 0
+    isfinite = torch.isfinite
+    checked_sizes = []
+
+    def observe_check(plane):
+        checked_sizes.append(plane.numel())
+        return isfinite(plane)
+
+    monkeypatch.setattr(torch, "isfinite", observe_check)
+    actual = inference_helpers.normalize_blend(values, weights, complete)
+    assert checked_sizes == [2, 2]
+    expected = values / torch.where(weights > 0, weights, torch.ones_like(weights))
+    torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+
+
+@pytest.mark.parametrize("nonfinite", [float("nan"), float("inf"), -float("inf")])
+@pytest.mark.parametrize("field", ["values", "weights"])
+@pytest.mark.parametrize("complete", [True, False])
+def test_blend_normalization_rejects_nonfinite_samples(nonfinite, field, complete):
+    values = torch.ones((4, 8)).T
+    weights = torch.ones_like(values)
+    weights[0, 0] = 0
+    (values if field == "values" else weights)[-1, -1] = nonfinite
+
+    with pytest.raises(ValueError, match="blend must be finite"):
+        inference_helpers.normalize_blend(values, weights, complete)
+
+
+@pytest.mark.parametrize("uncovered", [-0.5, -0.0, 0.0])
+def test_complete_blend_rejects_nonpositive_weights(uncovered):
+    values = torch.ones(2)
+    weights = torch.tensor([1.0, uncovered])
+
+    with pytest.raises(ValueError, match="complete prediction has uncovered pixels"):
+        inference_helpers.normalize_blend(values, weights)
+
+
+def test_blend_normalization_preserves_empty_and_nonreal_inputs():
+    empty = torch.empty(0)
+    assert inference_helpers.normalize_blend(empty, empty).numel() == 0
+    values = torch.tensor([1 + 2j, 3 - 4j])
+    weights = torch.tensor([1, 2])
+    torch.testing.assert_close(
+        inference_helpers.normalize_blend(values, weights), values / weights
+    )
+
+
 @pytest.mark.parametrize("strided", [False, True])
 def test_export_quantization_preserves_pixels_in_bounded_blocks(monkeypatch, strided):
     values = np.linspace(-0.25, 1.25, 1024 * 1024, dtype=np.float32).reshape(1024, 1024)
