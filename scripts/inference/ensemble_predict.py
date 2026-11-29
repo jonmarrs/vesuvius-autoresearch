@@ -309,6 +309,7 @@ def ensemble_predict():
                 draw_empty_fiber_panel(axes[1], args.width, args.height)
                 axes[1].set_title("No fiber head in every member")
             axes[2].imshow(ct_slice, cmap="gray")
+            del ct_slice
             axes[2].imshow(ink, cmap="jet", alpha=0.5)
             axes[2].set_title("Ensemble Ink Overlay")
             bar_px, label = prediction_scale_bar(args.width, args.voxel_size_um)
@@ -335,7 +336,6 @@ def ensemble_predict():
             figure.savefig(
                 str(staging / artifacts.image.name), format=artifacts.image_format
             )
-        del ct_slice
         preview_files = artifacts.preview_files(staging)
         artifacts.validate_source_selection(args.uri)
         artifacts.validate(

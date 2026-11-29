@@ -814,6 +814,9 @@ def predict():
                 axes[1].set_title("No fiber head")
 
             axes[2].imshow(ct_slice, cmap="gray")
+            # Matplotlib owns the image copies. Coherence uses the original slice.
+            coherence_slice = ct_slice if args.compute_coherence else None
+            del ct_slice
             axes[2].imshow(prob_ink_final, cmap="jet", alpha=0.5)
             axes[2].set_title("Ink Overlay (Soft-Tiled)")
 
@@ -849,8 +852,6 @@ def predict():
             figure.savefig(
                 str(staging / artifacts.image.name), format=artifacts.image_format
             )
-        coherence_slice = ct_slice if args.compute_coherence else None
-        del ct_slice
         preview_files = artifacts.preview_files(staging)
         artifacts.validate_source_selection(args.uri)
         # Protect the current checkpoint link target as well as the file we read.

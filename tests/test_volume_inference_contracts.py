@@ -1642,10 +1642,13 @@ def test_failed_preview_render_preserves_prior_outputs_and_closes_figure(
 def test_preview_ct_lifetime_follows_last_consumer(
     tmp_path, monkeypatch, mode, compute_coherence
 ):
+    from matplotlib.figure import Figure
+
     runner, argv, _, _, _ = setup_prediction(tmp_path, monkeypatch, mode)
     argv.extend(["--disable_tta", "--artifact_stem", "region"])
     module = single if mode == "single" else ensemble
     read_ct = vesuvius_loader.FastVesuviusVolume.read_ct
+    tight_layout = Figure.tight_layout
     stage_outputs = module.stage_regional_outputs
     stage_metadata = module.stage_prediction_metadata
     preview_reads = []
@@ -1657,6 +1660,10 @@ def test_preview_ct_lifetime_follows_last_consumer(
             preview_reads.append(ref(data))
         return data
 
+    def observe_layout(figure, *args, **kwargs):
+        observations.append(("render", preview_reads[0]() is not None))
+        return tight_layout(figure, *args, **kwargs)
+
     def observe_outputs(*args, **kwargs):
         observations.append(("export", preview_reads[0]() is not None))
         return stage_outputs(*args, **kwargs)
@@ -1667,6 +1674,7 @@ def test_preview_ct_lifetime_follows_last_consumer(
         return stage_metadata(*args, **kwargs)
 
     monkeypatch.setattr(vesuvius_loader.FastVesuviusVolume, "read_ct", observe_read)
+    monkeypatch.setattr(Figure, "tight_layout", observe_layout)
     monkeypatch.setattr(module, "stage_regional_outputs", observe_outputs)
     monkeypatch.setattr(module, "stage_prediction_metadata", observe_metadata)
     if compute_coherence:
@@ -1682,7 +1690,7 @@ def test_preview_ct_lifetime_follows_last_consumer(
     runner()
 
     assert len(preview_reads) == 1
-    expected = [("export", compute_coherence)]
+    expected = [("render", compute_coherence), ("export", compute_coherence)]
     if compute_coherence:
         expected.append(("enrichment", False))
     assert observations == expected
