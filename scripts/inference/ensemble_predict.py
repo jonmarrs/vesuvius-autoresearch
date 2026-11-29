@@ -250,6 +250,7 @@ def ensemble_predict():
             batch = prepare_volume_input(
                 dataset.normalize(block), use_ridges_any, max_layers, patch_size, device
             )
+            del block
             ink_sum = torch.zeros_like(window)
             fiber_sum = torch.zeros_like(window) if full_fiber is not None else None
             for model, use_ridges, layers in models:
@@ -260,6 +261,8 @@ def ensemble_predict():
                 ink_sum += ink[0]
                 if fiber_sum is not None:
                     fiber_sum += fiber[0]
+                del model_input, ink, fiber
+            del batch
             full_ink[y : y + patch_size, x : x + patch_size] += (
                 ink_sum / len(models) * window
             )
@@ -268,10 +271,11 @@ def ensemble_predict():
                     fiber_sum / len(models) * window
                 )
             weights[y : y + patch_size, x : x + patch_size] += window
+            del ink_sum, fiber_sum
 
     # Normalization and publication use only the accumulated predictions.
     # The loop also leaves a reference to the final member.
-    del models, model
+    del models, model, window
     complete = args.num_parts == 1
     ink = normalize_blend(full_ink, weights, complete).cpu().numpy()
     del full_ink

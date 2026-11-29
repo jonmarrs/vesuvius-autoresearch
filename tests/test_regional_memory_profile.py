@@ -14,6 +14,7 @@ from test_volume_inference_contracts import setup_prediction
 from scripts import active_learning_sampler
 from scripts.inference import ensemble_predict as ensemble, predict as single
 from vesuvius_autoresearch.core import regional_memory as memory
+from vesuvius_autoresearch.core.villa_inference import GaussianBlender
 
 
 @pytest.mark.parametrize(
@@ -174,6 +175,82 @@ def test_profile_is_opt_in_and_preserves_predictions(tmp_path, monkeypatch, mode
         np.testing.assert_array_equal(
             np.load(tmp_path / f"out/region_{name}.npy"), before
         )
+
+
+@pytest.mark.parametrize("mode", ["single", "ensemble"])
+@pytest.mark.parametrize("shard, gaussian", [(False, False), (True, True)])
+def test_regional_releases_tile_buffers_before_next_read_and_blend(
+    tmp_path, monkeypatch, mode, shard, gaussian
+):
+    run, argv, _, _, _ = setup_prediction(tmp_path, monkeypatch, mode)
+    argv.extend(["--artifact_stem", "region"])
+    if shard:
+        argv.extend(["--num_parts", "2", "--part_id", "0"])
+    if not gaussian:
+        argv.append("--no-gaussian_blend")
+    module = single if mode == "single" else ensemble
+    read = module.read_model_block
+    prepare = module.prepare_volume_input
+    predict = module.multitask_probabilities
+    window_owner = GaussianBlender if gaussian else module
+    get_window = window_owner.get_weight_window
+    normalize = module.normalize_blend
+    tile_buffers = []
+    window_buffers = []
+    at_read = []
+    at_forward = []
+    at_blend = []
+
+    def live_names(buffers):
+        return [name for name, storage in buffers if storage() is not None]
+
+    def remember(buffers, name, tensor):
+        buffers.append((name, ref(tensor.untyped_storage())))
+        return tensor
+
+    def track_read(*args):
+        at_read.append(live_names(tile_buffers))
+        tile_buffers.clear()
+        return remember(tile_buffers, "CT", read(*args))
+
+    def track_input(*args):
+        # Simulate a transfer with separate source and device storage.
+        return remember(tile_buffers, "input", prepare(*args).clone())
+
+    def track_prediction(*args):
+        at_forward.append(live_names(tile_buffers))
+        ink, fiber = predict(*args)
+        remember(tile_buffers, "ink", ink)
+        remember(tile_buffers, "fiber", fiber)
+        return ink, fiber
+
+    def track_window(*args):
+        return remember(window_buffers, "window", get_window(*args))
+
+    def track_normalization(*args):
+        at_blend.append(live_names(tile_buffers + window_buffers))
+        return normalize(*args)
+
+    monkeypatch.setattr(module, "read_model_block", track_read)
+    monkeypatch.setattr(module, "prepare_volume_input", track_input)
+    monkeypatch.setattr(module, "multitask_probabilities", track_prediction)
+    monkeypatch.setattr(window_owner, "get_weight_window", track_window)
+    monkeypatch.setattr(module, "normalize_blend", track_normalization)
+    run()
+
+    assert len(at_read) > 1 and not any(at_read)
+    assert at_forward == [["input"]] * len(at_read)
+    assert len(window_buffers) == 1
+    assert at_blend == [[], []]
+    output = tmp_path / "out"
+    stem = "region_part0of2" if shard else "region"
+    if shard:
+        weights = np.load(output / f"{stem}_weight.npy")
+        expected = np.where(weights > 0, 0.5, 0.0)
+    else:
+        expected = np.full((11, 13), 0.5)
+    for task in ("ink", "fiber"):
+        np.testing.assert_array_equal(np.load(output / f"{stem}_{task}.npy"), expected)
 
 
 @pytest.mark.parametrize("mode", ["single", "ensemble"])
