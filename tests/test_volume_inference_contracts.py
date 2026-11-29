@@ -155,6 +155,17 @@ def test_shard_normalization_preserves_gradients(grad_field):
     )
 
 
+def test_empty_shard_normalization_preserves_forward_gradient():
+    empty = torch.empty(2, 0)
+    forward_ad = torch.autograd.forward_ad
+    with forward_ad.dual_level():
+        values = forward_ad.make_dual(empty, torch.empty_like(empty))
+        actual = inference_helpers.normalize_blend(values, empty, complete=False)
+        result, tangent = forward_ad.unpack_dual(actual)
+        assert tangent is not None
+        assert result.shape == tangent.shape == empty.shape
+
+
 @pytest.mark.parametrize("cast_values", [False, True])
 def test_shard_normalization_preserves_broadcast_and_promotion(cast_values):
     values = torch.tensor([[0.2, 0.75], [0.4, 0.5]])

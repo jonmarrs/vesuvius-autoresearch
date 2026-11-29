@@ -298,6 +298,7 @@ def normalize_blend(values, weights, complete=True):
         and values.is_contiguous()
         and denominator.is_contiguous()
         and not (values.requires_grad or denominator.requires_grad)
+        and values.numel()
     ):
         # The selection owns its storage. Reuse it for the normalized plane.
         return torch.div(values, denominator, out=denominator)
