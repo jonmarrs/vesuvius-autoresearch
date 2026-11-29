@@ -267,6 +267,7 @@ def multitask_probabilities(model, batch, disable_tta=False):
             prob_ink, prob_fiber = prob_ink.flip(dims), prob_fiber.flip(dims)
         result_ink = prob_ink if result_ink is None else result_ink + prob_ink
         result_fiber = prob_fiber if result_fiber is None else result_fiber + prob_fiber
+        del prob_ink, prob_fiber
     return result_ink[:, 0] / len(mirrors), result_fiber[:, 0] / len(mirrors)
 
 

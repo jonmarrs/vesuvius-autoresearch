@@ -1111,23 +1111,35 @@ def test_spatial_mirrors_are_undone_before_probability_average():
     torch.testing.assert_close(actual_fiber, torch.stack(expected_fiber).mean(0))
 
 
-def test_mirror_pass_releases_logits_before_next_forward():
+def test_mirror_pass_releases_logits_and_probability_scratch(monkeypatch):
     previous_logits = []
+    previous_probabilities = []
+    flip = torch.Tensor.flip
+
+    def observe_flip(tensor, dims):
+        mirrored = flip(tensor, dims)
+        if tensor.ndim == 4:
+            previous_probabilities.append(ref(mirrored.untyped_storage()))
+        return mirrored
 
     def model(batch, *, return_fiber):
         assert return_fiber
         assert all(logit() is None for logit in previous_logits)
+        assert all(storage() is None for storage in previous_probabilities)
         ink = batch.mean(dim=2)
         fiber = batch.square()
         previous_logits.extend((ref(ink), ref(fiber)))
         return ink, fiber
 
     batch = torch.arange(24, dtype=torch.float32).reshape(1, 1, 2, 3, 4) / 12
+    monkeypatch.setattr(torch.Tensor, "flip", observe_flip)
     with torch.no_grad():
         ink, fiber = multitask_probabilities(model, batch)
 
     assert len(previous_logits) == 8
     assert all(logit() is None for logit in previous_logits)
+    assert len(previous_probabilities) == 6
+    assert all(storage() is None for storage in previous_probabilities)
     torch.testing.assert_close(ink, batch.mean(dim=2).sigmoid()[:, 0], rtol=0, atol=0)
     torch.testing.assert_close(
         fiber, batch.square().mean(dim=2).sigmoid()[:, 0], rtol=0, atol=0
