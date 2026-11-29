@@ -262,8 +262,10 @@ record stays absent.
 Checkpoint loading and hashing use the same captured bytes. The default capture
 limit is 4 GiB; use `--max-checkpoint-bytes N` to set a positive byte limit below
 the system read limit. Nonregular files, oversized captures and observed changes
-during capture fail before deserialization. The byte limit is not an RSS limit:
-the serialized capture and deserialized tensors can coexist in host memory.
+during capture fail before deserialization. Captures up to 8 MiB stay in
+memory. Larger checkpoints are copied in 1 MiB blocks to a temporary file and
+closed after decoding. Allow temporary space for one copy of a large checkpoint,
+including during dry runs. Deserialized tensors still use host memory.
 The recorded digest identifies those loaded bytes, even if the path is replaced
 later; it does not verify the CT data, training history or scientific validity.
 See the [production architecture review](DESIGN_ARCHITECTURE_REVIEW_PRODUCTION_PLANNING.md)

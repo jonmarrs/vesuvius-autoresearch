@@ -1,10 +1,12 @@
 """Production artifact paths must not replace model or source-volume inputs."""
 
 import hashlib
+import io
 import json
 import os
 import subprocess
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -48,13 +50,31 @@ def test_production_refuses_output_paths_that_replace_inputs(
     assert model.batches == []
 
 
+@pytest.mark.parametrize("large", [False, True])
 def test_production_metadata_identifies_the_loaded_checkpoint_bytes(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, large
 ):
     out, argv, _ = production_fixture(tmp_path, monkeypatch)
     checkpoint = Path(argv[argv.index("--checkpoint") + 1])
+    if large:
+        saved = torch.load(checkpoint, weights_only=True)
+        saved["unused_optimizer"] = torch.zeros(3 * 1024**2)
+        torch.save(saved, checkpoint)
     digest = hashlib.sha256(checkpoint.read_bytes()).hexdigest()
+    load_checkpoint = production.load_checkpoint
+    parsed = []
+
+    def observe_snapshot(stream, **kwargs):
+        if large:
+            assert os.fstat(stream.fileno()).st_size == checkpoint.stat().st_size
+        else:
+            assert isinstance(stream, io.BytesIO)
+        parsed.append(stream)
+        return load_checkpoint(stream, **kwargs)
+
+    monkeypatch.setattr(production, "load_checkpoint", observe_snapshot)
     production.production_predict()
+    assert len(parsed) == 1 and parsed[0].closed
     metadata = json.loads(next(out.glob("*_meta.json")).read_text())
     assert metadata["checkpoint_sha256"] == digest
     assert metadata["checkpoint_size_bytes"] == checkpoint.stat().st_size
@@ -366,14 +386,15 @@ def test_the_recorded_digest_is_computed_from_the_captured_bytes(tmp_path, monke
     _, argv, _ = production_fixture(tmp_path, monkeypatch)
     checkpoint = Path(argv[argv.index("--checkpoint") + 1])
     original = checkpoint.read_bytes()
-    capture = production.capture_bytes
+    capture = production.capture_stream
 
+    @contextmanager
     def replace_after_capture(*args):
-        captured = capture(*args)
-        checkpoint.write_bytes(b"later checkpoint bytes")
-        return captured
+        with capture(*args) as captured:
+            checkpoint.write_bytes(b"later checkpoint bytes")
+            yield captured
 
-    monkeypatch.setattr(production, "capture_bytes", replace_after_capture)
+    monkeypatch.setattr(production, "capture_stream", replace_after_capture)
     result = production.production_predict([*argv[1:], "--dry-run"])
     assert result["checkpoint_sha256"] == hashlib.sha256(original).hexdigest()
     assert result["checkpoint_size_bytes"] == len(original)
@@ -390,15 +411,16 @@ def test_the_run_reads_the_array_its_plan_protected(tmp_path, monkeypatch):
     group.mkdir()
     (group / "0").symlink_to(planned, target_is_directory=True)
     _set(argv, "--uri", group)
-    capture = production.capture_bytes
+    capture = production.capture_stream
 
+    @contextmanager
     def repoint_after_planning(*args):
-        captured = capture(*args)
-        (group / "0").unlink()
-        (group / "0").symlink_to(other, target_is_directory=True)
-        return captured
+        with capture(*args) as captured:
+            (group / "0").unlink()
+            (group / "0").symlink_to(other, target_is_directory=True)
+            yield captured
 
-    monkeypatch.setattr(production, "capture_bytes", repoint_after_planning)
+    monkeypatch.setattr(production, "capture_stream", repoint_after_planning)
     result = production.production_predict([*argv[1:], "--dry-run"])
     assert result["source_array_path"] == str(planned.resolve())
     assert result["source_shape_zyx"] == [5, 20, 24]
@@ -440,13 +462,13 @@ def test_production_refuses_a_checkpoint_captured_from_a_different_path(
     checkpoint = Path(argv[argv.index("--checkpoint") + 1])
     other = tmp_path / "other.pt"
     other.write_bytes(checkpoint.read_bytes())
-    capture = production.capture_bytes
+    capture = production.capture_stream
 
     def capture_other(requested, limit):
         assert requested == checkpoint
         return capture(other, limit)
 
-    monkeypatch.setattr(production, "capture_bytes", capture_other)
+    monkeypatch.setattr(production, "capture_stream", capture_other)
     with pytest.raises(RuntimeError, match="checkpoint path changed while capturing"):
         production.production_predict()
     assert not model.batches

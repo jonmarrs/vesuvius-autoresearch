@@ -10,9 +10,14 @@ from pathlib import Path
 import pytest
 
 from scripts.text_snapshot import Snapshot, capture_bytes
-from vesuvius_autoresearch.core.file_capture import capture_sha256
+from vesuvius_autoresearch.core.file_capture import capture_sha256, capture_stream
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def capture_stream_to_completion(path, limit):
+    with capture_stream(path, limit):
+        pass
 
 
 @pytest.mark.parametrize("limit", [-2, 0, True, 1.5, "128"])
@@ -136,7 +141,9 @@ def test_binary_capture_does_not_require_utf8(tmp_path):
 
 
 @pytest.mark.parametrize("replacement", [b"longer file", b"x", b"other"])
-@pytest.mark.parametrize("capture", [capture_bytes, capture_sha256])
+@pytest.mark.parametrize(
+    "capture", [capture_bytes, capture_sha256, capture_stream_to_completion]
+)
 def test_changed_descriptor_is_rejected_even_below_the_budget(
     tmp_path, monkeypatch, replacement, capture
 ):
@@ -159,7 +166,9 @@ def test_changed_descriptor_is_rejected_even_below_the_budget(
     assert len(inspections) == 2
 
 
-@pytest.mark.parametrize("capture", [capture_bytes, capture_sha256])
+@pytest.mark.parametrize(
+    "capture", [capture_bytes, capture_sha256, capture_stream_to_completion]
+)
 def test_a_descriptor_that_under_reports_its_size_is_not_captured_truncated(
     tmp_path, monkeypatch, capture
 ):
@@ -187,7 +196,9 @@ def test_a_capture_names_the_file_a_link_resolves_to(tmp_path):
     assert capture_bytes(link, 16) == (target.resolve(), b"\x01\x02")
 
 
-@pytest.mark.parametrize("capture", [capture_bytes, capture_sha256])
+@pytest.mark.parametrize(
+    "capture", [capture_bytes, capture_sha256, capture_stream_to_completion]
+)
 def test_a_file_growing_while_captured_is_read_one_byte_past_its_size(
     tmp_path, monkeypatch, capture
 ):
@@ -211,7 +222,9 @@ def test_a_file_growing_while_captured_is_read_one_byte_past_its_size(
         capture(path, 8)
 
 
-@pytest.mark.parametrize("capture", [capture_bytes, capture_sha256])
+@pytest.mark.parametrize(
+    "capture", [capture_bytes, capture_sha256, capture_stream_to_completion]
+)
 def test_a_same_size_rewrite_with_its_mtime_restored_is_still_seen(
     tmp_path, monkeypatch, capture
 ):

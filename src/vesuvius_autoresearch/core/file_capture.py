@@ -3,10 +3,13 @@
 import hashlib
 import os
 import stat
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
+from io import BytesIO
 from pathlib import Path
+from tempfile import TemporaryFile
 
 MAX_VALIDATION_IMAGE_BYTES = 512 * 1024**2
+_CAPTURE_MEMORY_LIMIT = 8 * 1024**2
 
 
 def _nonblocking_open(path, flags):
@@ -47,14 +50,37 @@ def capture_bytes(path, limit):
     return path, data
 
 
+def _read_blocks(stream, remaining):
+    while remaining:
+        block = stream.read(min(1 << 20, remaining))
+        if not block:
+            return
+        remaining -= len(block)
+        yield block
+
+
+@contextmanager
+def capture_stream(path, limit):
+    """Yield the resolved path, seekable snapshot, SHA-256 and byte count."""
+    digest = hashlib.sha256()
+    with ExitStack() as cleanup:
+        with _open_bounded_file(path, limit) as (resolved, stream, remaining):
+            backing = (
+                TemporaryFile() if remaining - 1 > _CAPTURE_MEMORY_LIMIT else BytesIO()
+            )
+            snapshot = cleanup.enter_context(backing)
+            for block in _read_blocks(stream, remaining):
+                snapshot.write(block)
+                digest.update(block)
+        size = snapshot.tell()
+        snapshot.seek(0)
+        yield resolved, snapshot, digest.hexdigest(), size
+
+
 def capture_sha256(path, limit) -> str:
     """Hash a bounded regular file with a fixed-size read buffer."""
     digest = hashlib.sha256()
     with _open_bounded_file(path, limit) as (_, stream, remaining):
-        while remaining:
-            block = stream.read(min(1 << 20, remaining))
-            if not block:
-                break
+        for block in _read_blocks(stream, remaining):
             digest.update(block)
-            remaining -= len(block)
     return digest.hexdigest()
