@@ -904,3 +904,43 @@ def test_a_site_is_named_by_its_innermost_function():
         ("a tool", "inner", 3),
         ("a tool", "<module>", 5),
     ]
+
+
+# --- LOW-2's edges ----------------------------------------------------------------------------------------------
+
+
+def test_a_url_after_a_directory_is_refused_even_when_a_file_has_that_name(
+    tmp_path, monkeypatch
+):
+    # fsspec splits at the first "://" wherever it is, so Lightning would read "sub/hf" as a protocol, while torch
+    # would open the local file. Neither gets to choose: the gate refuses the name.
+    monkeypatch.chdir(tmp_path)
+    name = "sub/hf://scrollprize/w.pt"
+    (tmp_path / "sub/hf:/scrollprize").mkdir(parents=True)
+    torch.save({"w": torch.zeros(1)}, tmp_path / "sub/hf:/scrollprize/w.pt")
+    assert refusal.is_url_like(name)
+    with pytest.raises(ValueError, match="refusing a checkpoint URL"):
+        refusal.require_zip_checkpoint(name)
+    with pytest.raises(ValueError, match="refusing a checkpoint URL"):
+        checkpoints.load_checkpoint(name, weights_only=True)
+    with pytest.raises(ValueError, match="refusing a checkpoint URL"):
+        refusal.local_checkpoint_path(name)
+
+
+@pytest.mark.parametrize("name", ["x:w.pt", "Z:w.pt"])
+def test_a_one_letter_scheme_is_a_scheme(name):
+    # The rule is "starts with a scheme", and a URI scheme may be one letter. fsspec reads these as local names
+    # today; the gate does not rely on fsspec's list of protocols.
+    assert refusal.is_url_like(name)
+    with pytest.raises(ValueError, match="refusing a checkpoint URL"):
+        refusal.local_checkpoint_path(name)
+
+
+@pytest.mark.parametrize("source", [io.BytesIO(b"PK\x03\x04"), b"PK\x03\x04", 7])
+def test_lightning_is_given_a_path_never_a_buffer(source):
+    _FakeLightning.loads = []
+    with pytest.raises(
+        TypeError, match="a checkpoint path must be a str or os.PathLike"
+    ):
+        checkpoints.load_lightning_checkpoint(_FakeLightning, source)
+    assert _FakeLightning.loads == []
