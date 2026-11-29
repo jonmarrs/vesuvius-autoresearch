@@ -3233,3 +3233,18 @@ from 66 MiB to 18 MiB. The mask decisions and every file in the staged
 Zarr output matched. A CLI regression checks the dtype after a simulated
 separate device-to-host transfer. Representative whole-process and GPU
 measurements remain open.
+
+## Capture boolean proofreader masks in one pass (2026-11-29 UTC)
+
+This pass starts from main `4cf60fb1` and follows up on
+[boolean regional masks](#keep-regional-uncertainty-masks-boolean-until-staging-2026-11-29-utc).
+Proofreader staging ran the numeric encoding checks on boolean inputs.
+It now captures their logical values into an independent snapshot in
+one pass. Numeric inputs still use bounded validation for 0/1 and 0/255.
+
+On a synthetic sparse 4096-by-4096 boolean input, peak traced allocations
+during the CPU snapshot fell from 19.51 MiB to 16.00 MiB. Median capture
+time over nine runs fell from about 170 ms to 4 ms. The staged float32
+Zarr stores matched byte for byte. The regression covers a strided mask
+and mutation of its source during chunk writing. The timing covers
+snapshot capture. Whole-process and GPU peak measurements remain open.
