@@ -2994,3 +2994,20 @@ one 16-by-256-by-256 float32 tile and converting its supplied logits to
 probabilities. A complete 4096-by-4096 strided blend fell from about 192 MiB
 to 64 MiB. Outputs matched exactly in both fixtures. Representative GPU
 and process peak measurements remain open.
+
+## Reuse the production host batch buffer (2026-11-29 UTC)
+
+This pass starts from main `6938cc5b` and follows up on
+[production memory](#profile-memory-in-production-inference-2026-11-25-utc).
+Production retained the prepared CPU tiles while stacking and running
+each batch. The runner now copies each tile directly into a reusable host
+buffer sized to the smaller of the requested batch size and tile count.
+The final forward uses only the filled rows, and the buffer is released
+before blend normalization.
+
+A synthetic local Zarr run with sixteen 16-by-256-by-256 float32 input
+tiles observed 128 MiB of host input storage at model entry before the
+change and 64 MiB afterward. The exported pixels matched exactly. The
+regression covers complete and remainder batches and a batch size larger
+than the tile count. These observations cover input storage. Representative
+GPU and process peak measurements remain open.

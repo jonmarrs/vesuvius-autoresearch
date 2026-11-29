@@ -221,16 +221,15 @@ def production_predict(argv=None):
         memory_profile.sample("models_loaded")
     ys = tile_starts(args.height, size, args.stride)
     xs = tile_starts(args.width, size, args.stride)
+    tiles_total = len(ys) * len(xs)
+    batch_capacity = min(args.batch_size, tiles_total)
     full_prob = torch.zeros((args.height, args.width), device=device)
     full_count = torch.zeros_like(full_prob)
     window = hann2d(size, size, device=device)
-    patches, coords = [], []
+    coords = []
 
-    def flush(model, full_prob, full_count):
-        if not patches:
-            return
-        batch = torch.stack(patches).to(device)
-        logits = model(batch)
+    def flush(model, batch, full_prob, full_count):
+        logits = model(batch.to(device))
         if isinstance(logits, tuple):
             logits = logits[0]
         if (
@@ -239,7 +238,7 @@ def production_predict(argv=None):
             or not torch.isfinite(logits).all()
         ):
             raise ValueError("model must return finite floating-point ink logits")
-        if logits.ndim != 4 or logits.shape[:2] != (len(patches), 1):
+        if logits.ndim != 4 or logits.shape[:2] != (len(coords), 1):
             raise ValueError(
                 "model must return ink logits with shape (batch, 1, height, width)"
             )
@@ -253,12 +252,12 @@ def production_predict(argv=None):
         for (y, x), prob in zip(coords, probs, strict=True):
             full_prob[y : y + size, x : x + size] += prob * window
             full_count[y : y + size, x : x + size] += window
-        patches.clear()
         coords.clear()
 
-    print(f"Starting production inference ({len(ys) * len(xs)} tiles)...")
+    print(f"Starting production inference ({tiles_total} tiles)...")
     start = time.time()
     with torch.inference_mode():
+        host_batch = None
         for y in tqdm(ys, desc="Rows"):
             for x in xs:
                 block = read_model_block(
@@ -267,18 +266,22 @@ def production_predict(argv=None):
                 patch = prepare_volume_input(
                     dataset.normalize(block), use_ridges, args.num_layers, size, "cpu"
                 )[0]
-                patches.append(patch)
+                if host_batch is None:
+                    host_batch = patch.new_empty((batch_capacity, *patch.shape))
+                host_batch[len(coords)].copy_(patch)
+                del block, patch
                 coords.append((y, x))
-                if len(patches) >= args.batch_size:
-                    flush(model, full_prob, full_count)
-        flush(model, full_prob, full_count)
-        del model
+                if len(coords) == batch_capacity:
+                    flush(model, host_batch, full_prob, full_count)
+        if coords:
+            flush(model, host_batch[: len(coords)], full_prob, full_count)
+        del model, host_batch
         final_prob = normalize_blend(full_prob, full_count).cpu().numpy()
     # Quantization and export only use the normalized host array.
     del full_prob, full_count
     if memory_profile is not None:
         memory_profile.sample("inference_complete")
-    args.tiles_total = args.tiles_processed = len(ys) * len(xs)
+    args.tiles_total = args.tiles_processed = tiles_total
     final_uint8 = quantize_probabilities(final_prob)
     print(f"Inference complete in {time.time() - start:.1f}s")
 
