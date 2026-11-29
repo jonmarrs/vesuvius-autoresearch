@@ -944,3 +944,46 @@ def test_the_trainer_opens_a_dangling_mask_only_when_it_places_patches(
         # patch is discovered.
         with pytest.raises(FileNotFoundError, match="mask.png"):
             train.train(config)
+
+
+# --- training_volume_path on its own: a local file URI, decoded once and not followed through links ------------
+
+
+def test_a_file_uri_is_decoded_without_following_the_volumes_link(tmp_path):
+    from scripts.training.input_paths import training_volume_path
+
+    stored = tmp_path / "stored.zarr"
+    stored.mkdir()
+    visible = tmp_path / "visible #1"
+    visible.mkdir()
+    alias = visible / "surface_volume.zarr"
+    alias.symlink_to(stored, target_is_directory=True)
+    uri = alias.as_uri()  # percent-encoded: visible%20%231
+    assert training_volume_path(uri) == str(alias)
+    assert training_volume_path("FILE" + uri[len("file") :]) == str(alias)
+    assert training_volume_path(uri.replace("file://", "file://localhost", 1)) == str(
+        alias
+    )
+
+
+def test_validation_labels_are_found_beside_a_file_uri_volume(tmp_path):
+    from scripts.training.input_paths import validation_label_path
+
+    root = tmp_path / "held out #1"
+    _volume(root, depth=4)
+    Image.fromarray(np.zeros((32, 32), np.uint8)).save(root / "inklabels_refined.png")
+    uri = (root / "surface_volume.zarr").as_uri()
+    assert validation_label_path(uri) == str(root / "inklabels_refined.png")
+
+
+def test_a_pseudo_label_is_named_by_the_decoded_segment(tmp_path):
+    from scripts.training.input_paths import training_label_path
+
+    root = tmp_path / "seg #1"
+    _volume(root, depth=4)
+    pseudo = tmp_path / "pseudo"
+    pseudo.mkdir()
+    Image.fromarray(np.zeros((32, 32), np.uint8)).save(pseudo / "seg #1_pseudo.png")
+    config = ExperimentConfig(pseudo_label_dir=str(pseudo), use_confidence_weight=True)
+    uri = (root / "surface_volume.zarr").as_uri()
+    assert training_label_path(uri, config) == str(pseudo / "seg #1_pseudo.png")
