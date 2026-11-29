@@ -363,13 +363,25 @@ def probability_stats(probabilities: np.ndarray) -> dict[str, float]:
 
 def quantize_probabilities(probabilities: np.ndarray) -> np.ndarray:
     """Convert to 8-bit export pixels with bounded scratch arrays."""
+    block_elements = 262_144
     image = np.empty_like(probabilities, dtype=np.uint8, subok=False)
+    scratch = (
+        np.empty(min(probabilities.size, block_elements), dtype=np.float32)
+        if probabilities.dtype == np.float32
+        else None
+    )
     with np.nditer(
         [probabilities, image],
         flags=["external_loop", "buffered", "zerosize_ok"],
         op_flags=[["readonly"], ["writeonly"]],
-        buffersize=262144,
+        buffersize=block_elements,
     ) as blocks:
         for values, pixels in blocks:
-            pixels[...] = np.clip(values, 0, 1) * 255
+            if scratch is None:
+                pixels[...] = np.clip(values, 0, 1) * 255
+                continue
+            block = scratch[: values.size]
+            np.clip(values, 0, 1, out=block)
+            np.multiply(block, 255, out=block)
+            pixels[...] = block
     return image

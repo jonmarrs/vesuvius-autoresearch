@@ -3283,3 +3283,19 @@ All staged Zarr files matched byte for byte. The CLI fixture checks
 release before destination validation and publication. Capture still
 needs both arrays for its duration. Representative whole-process and
 GPU peak measurements remain open.
+
+## Reuse float32 probability quantization scratch (2026-11-29 UTC)
+
+This pass starts from main `c11fae89` and follows up on
+[bounded export quantization](#bound-probability-to-image-conversion-allocations-2026-11-25-utc).
+Each float32 block allocated separate clipping and scaling arrays.
+Regional and production exports now reuse one buffer of at most 1 MiB
+for both operations. The buffer uses the original float32 precision,
+and the uint8 assignment retains the existing truncation behavior.
+
+With a synthetic 4096-by-4096 input already resident, peak traced CPU
+allocations fell from 18 MiB to 17 MiB, including the 16 MiB image.
+The pixels matched exactly for contiguous and strided inputs, including
+values around quantization thresholds. The regression verifies buffer
+reuse and a short final block. Representative whole-process and GPU
+peak measurements remain open.
