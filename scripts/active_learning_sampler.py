@@ -31,7 +31,11 @@ from vesuvius_autoresearch.core.inference import (
     positive_integer,
     ridge_depth_context,
 )
+from vesuvius_autoresearch.core.tensor_validation import validation_extent
 from vesuvius_autoresearch.core.vesuvius_loader import VesuviusLabeledDataset
+
+_ENTROPY_BLOCK_ELEMENTS = 262_144
+_MAX_BINARY_ENTROPY = -np.log(0.5)
 
 
 def calculate_entropy(probs):
@@ -39,8 +43,18 @@ def calculate_entropy(probs):
     if not isinstance(probs, torch.Tensor) or probs.is_complex():
         raise ValueError("probabilities must be a real tensor")
     probs = probs if probs.dtype == torch.float64 else probs.float()
-    if not torch.isfinite(probs).all() or not ((probs >= 0) & (probs <= 1)).all():
+    _validate_entropy_range(probs)
+    return _binary_entropy(probs)
+
+
+def _validate_entropy_range(probs):
+    # The extrema propagate NaN, which fails the same bounds as infinity.
+    extent = validation_extent(probs.detach())
+    if not ((extent >= 0) & (extent <= 1)).all():
         raise ValueError("probabilities must be finite in [0,1]")
+
+
+def _binary_entropy(probs):
     # 1e-8 underflows in float16, making endpoint terms 0 * log(0) = NaN.
     # xlogy defines those terms as zero; promote low-precision maps for scoring.
     complement = 1 - probs
@@ -48,6 +62,13 @@ def calculate_entropy(probs):
     del complement
     entropy = torch.xlogy(probs, probs).neg_()
     return entropy.sub_(complement_term)
+
+
+def _threshold_entropy(entropy, threshold):
+    if entropy.ndim == 3:
+        entropy = entropy.mean(dim=0)
+    entropy.div_(_MAX_BINARY_ENTROPY).clamp_(0, 1)
+    return entropy > threshold
 
 
 def minimum_distance(value):
@@ -234,18 +255,26 @@ def identify_uncertain_patches(probs, threshold=0.2):
     ):
         raise ValueError("uncertainty probabilities must be nonempty H/W or C/H/W")
 
-    entropy = calculate_entropy(probs)
-    if entropy.dim() == 3:
-        entropy = entropy.mean(dim=0)
+    if (
+        probs.ndim == 2
+        and probs.dtype == torch.float32
+        and probs.device.type in ("cpu", "cuda")
+        and probs.is_contiguous()
+        and probs.numel() > _ENTROPY_BLOCK_ELEMENTS
+    ):
+        # Validate once to avoid synchronizing the device for each block.
+        probs = probs.detach()
+        _validate_entropy_range(probs)
+        mask = torch.empty_like(probs)
+        for block, destination in zip(
+            probs.view(-1).split(_ENTROPY_BLOCK_ELEMENTS),
+            mask.view(-1).split(_ENTROPY_BLOCK_ELEMENTS),
+            strict=True,
+        ):
+            destination.copy_(_threshold_entropy(_binary_entropy(block), threshold))
+        return mask
 
-    # Normalize entropy to [0, 1]
-    max_entropy = -0.5 * np.log(0.5) - (1 - 0.5) * np.log(1 - 0.5)
-    entropy /= max_entropy
-    entropy.clamp_(0, 1)
-
-    uncertain = entropy > threshold
-    del entropy
-    return uncertain.float()
+    return _threshold_entropy(calculate_entropy(probs), threshold).float()
 
 
 def export_for_proofreader(

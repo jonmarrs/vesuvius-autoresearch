@@ -3180,3 +3180,21 @@ allocation across four operations. The accumulated values and window
 matched exactly. The CLI fixtures check buffer reuse and exported
 probabilities for a complete Hann region and a Gaussian shard.
 Representative whole-process and GPU peak measurements remain open.
+
+## Bound regional uncertainty scoring scratch space (2026-11-29 UTC)
+
+This pass starts from main `ea2b3c1c` and follows up on
+[uncertainty entropy allocations](#reduce-uncertainty-entropy-allocations-2026-11-26-utc).
+Optional regional mask export still scored the complete probability
+plane at once. Large contiguous float32 planes on CPU and CUDA now
+validate the probability range once, score at most 262,144 pixels at a
+time, and write into the final float32 mask. The existing entropy formula,
+normalization and strict threshold apply to each block. Channel maps
+continue to average entropy across channels before thresholding.
+
+With a synthetic 4096-by-4096 CPU probability plane already resident,
+peak traced Torch allocations fell from 128 MiB to 66 MiB, including
+the 64 MiB output mask. Every mask element matched. The regression checks
+the block bound, a short final block, source preservation and rejection of
+a nonfinite value in the last block. Representative GPU and whole-process
+peaks remain open.
