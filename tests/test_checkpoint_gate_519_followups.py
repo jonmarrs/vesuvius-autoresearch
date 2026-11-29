@@ -767,3 +767,140 @@ def test_an_interrupt_during_the_copy_leaves_no_copy_behind(tmp_path):
     assert result.returncode != 0
     assert not (run_dir / "work/gate/gp_checksum").exists()
     assert list((run_dir / "work/tmp").glob("gpck.*")) == [], result.stderr
+
+
+# --- LOW-3, repository-wide: no new site unpickles around the helpers -----------------------------------------
+
+# Where a checkpoint may be unpickled whole. load_lightning_checkpoint and load_checkpoint audit the pickle before
+# they hand the path to Lightning or torch; any other site would unpickle whatever the checkpoint names.
+UNPICKLING_HOMES = {
+    ("src/vesuvius_autoresearch/core/checkpoint_tools.py", "load_lightning_checkpoint"),
+    ("src/vesuvius_autoresearch/core/checkpoint_tools.py", "load_checkpoint"),
+}
+# villa and its preserved copy are upstream code; the tests build refused checkpoints on purpose. The scan reads
+# keywords as written, so a load that sets weights_only through a dict (repro/gp_winner/infer_resenc.py's patched
+# torch.load, after its own audit) is not counted.
+NOT_OURS = ("villa/", "repro/villa_preserved/", "tests/")
+
+
+def _call_name(call: ast.Call) -> str:
+    func = call.func
+    return func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")
+
+
+def _can_unpickle(call: ast.Call) -> bool:
+    """A Lightning load, or a torch load that is not plainly weights_only=True."""
+    name = _call_name(call)
+    if name == "load_from_checkpoint":
+        return True
+    if name != "load":
+        return False
+    weights_only = [k.value for k in call.keywords if k.arg == "weights_only"]
+    if weights_only:
+        return not (
+            isinstance(weights_only[0], ast.Constant) and weights_only[0].value is True
+        )
+    func = call.func
+    # torch.load without the keyword follows the installed torch's default; json.load and the like are not counted.
+    return (
+        isinstance(func, ast.Attribute)
+        and isinstance(func.value, ast.Name)
+        and func.value.id == "torch"
+    )
+
+
+def _unpickling_sites(relative: str, source: str) -> list[tuple[str, str, int]]:
+    sites = []
+
+    def visit(node: ast.AST, scope: str) -> None:
+        for child in ast.iter_child_nodes(node):
+            inner = (
+                child.name
+                if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef))
+                else scope
+            )
+            if isinstance(child, ast.Call) and _can_unpickle(child):
+                sites.append((relative, scope, child.lineno))
+            visit(child, inner)
+
+    visit(ast.parse(source, filename=relative), "<module>")
+    return sites
+
+
+def _repository_unpickling_sites() -> list[tuple[str, str, int]]:
+    listed = subprocess.run(
+        ["git", "ls-files", "*.py"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    sites = []
+    for relative in listed.stdout.split():
+        path = ROOT / relative
+        if relative.startswith(NOT_OURS) or not path.is_file():
+            continue
+        sites += _unpickling_sites(relative, path.read_text(encoding="utf-8"))
+    return sites
+
+
+def test_only_the_audited_helpers_unpickle_a_checkpoint():
+    outside = [
+        f"{relative}:{line} in {scope}"
+        for relative, scope, line in _repository_unpickling_sites()
+        if (relative, scope) not in UNPICKLING_HOMES
+    ]
+    assert outside == []
+
+
+def test_the_helpers_are_the_unpickling_sites_the_scan_finds():
+    # The scan is not blind: it finds the two loads the helpers make, and nothing else.
+    homes = {(relative, scope) for relative, scope, _ in _repository_unpickling_sites()}
+    assert homes == UNPICKLING_HOMES
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Model.load_from_checkpoint(path)",
+        "Model.load_from_checkpoint(path, weights_only=True)",
+        "torch.load(path, weights_only=False)",
+        "torch.load(path)",
+        "torch.load(path, map_location='cpu', weights_only=flag)",
+        "load(path, weights_only=False)",
+        "torch.load(path, weights_only=0)",
+    ],
+)
+def test_the_scan_counts_each_way_to_unpickle(line):
+    source = f"import torch\n\n\ndef run(path, flag):\n    return {line}\n"
+    assert _unpickling_sites("a new tool", source) == [("a new tool", "run", 5)]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "torch.load(path, weights_only=True)",
+        "torch.load(path, map_location='cpu', weights_only=True, mmap=True)",
+        "json.load(path)",
+        "np.load(path)",
+        "load_checkpoint(path, weights_only=False)",
+        "load_lightning_checkpoint(Model, path)",
+    ],
+)
+def test_the_scan_leaves_safe_loads_alone(line):
+    source = f"import json\n\n\ndef run(path):\n    return {line}\n"
+    assert _unpickling_sites("a new tool", source) == []
+
+
+def test_a_site_is_named_by_its_innermost_function():
+    source = (
+        "def outer(path):\n"
+        "    def inner():\n"
+        "        return torch.load(path, weights_only=False)\n"
+        "    return inner\n"
+        "torch.load('x', weights_only=False)\n"
+    )
+    assert _unpickling_sites("a tool", source) == [
+        ("a tool", "inner", 3),
+        ("a tool", "<module>", 5),
+    ]
