@@ -3163,3 +3163,20 @@ layout fell from 64 MiB to zero and the PNG matched byte for byte. Both
 CLI fixtures check the source lifetime at layout and export. The optional
 coherence fixture verifies that scoring receives the original slice.
 Whole-process and GPU peak measurements remain open.
+
+## Reuse ensemble tile sums during blending (2026-11-29 UTC)
+
+This pass starts from main `8c7e3b59` and follows up on
+[regional tile buffers](#release-regional-tile-buffers-after-their-last-use-2026-11-29-utc).
+The ensemble divided each sum by the member count and multiplied it by
+the window, allocating a tile-sized result for each operation. It now
+averages and weights each sum in place after the final member has
+contributed. The window and the operation order are preserved.
+
+In a synthetic three-member float32 CPU blend with 256-by-256 tiles,
+the ink and fiber division and multiplication outputs allocated 1 MiB
+per tile before the change and zero after. This is cumulative output
+allocation across four operations. The accumulated values and window
+matched exactly. The CLI fixtures check buffer reuse and exported
+probabilities for a complete Hann region and a Gaussian shard.
+Representative whole-process and GPU peak measurements remain open.

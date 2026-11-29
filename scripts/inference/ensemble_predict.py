@@ -246,6 +246,7 @@ def ensemble_predict():
         f"Ensemble inference: {len(models)} models, {len(tiles)}/{args.tiles_total} tiles"
     )
     with torch.no_grad():
+        member_count = len(models)
         for y, x in tiles:
             block = read_model_block(
                 dataset, args.z, args.y + y, args.x + x, max_layers, patch_size
@@ -266,13 +267,12 @@ def ensemble_predict():
                     fiber_sum += fiber[0]
                 del model_input, ink, fiber
             del batch
-            full_ink[y : y + patch_size, x : x + patch_size] += (
-                ink_sum / len(models) * window
-            )
+            # Reuse each tile sum after the last member has contributed.
+            ink_sum.div_(member_count).mul_(window)
+            full_ink[y : y + patch_size, x : x + patch_size] += ink_sum
             if full_fiber is not None and fiber_sum is not None:
-                full_fiber[y : y + patch_size, x : x + patch_size] += (
-                    fiber_sum / len(models) * window
-                )
+                fiber_sum.div_(member_count).mul_(window)
+                full_fiber[y : y + patch_size, x : x + patch_size] += fiber_sum
             weights[y : y + patch_size, x : x + patch_size] += window
             del ink_sum, fiber_sum
 
