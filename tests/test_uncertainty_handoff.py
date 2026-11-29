@@ -99,21 +99,23 @@ def test_proofreader_mask_validates_in_bounded_blocks(
     tmp_path, monkeypatch, foreground
 ):
     # The stride and byte order exercise buffered iteration without a dense copy.
-    backing = np.zeros((513, 1026), dtype=">f4")
+    backing = np.zeros((1025, 1026), dtype=">f4")
     mask = backing[:, ::2]
-    mask[0, 0] = mask[-1, -1] = foreground
-    isin = np.isin
-    checked_sizes = []
+    mask[513, 0] = mask[-1, -1] = foreground
+    not_equal = np.not_equal
+    checked = []
 
-    def track_values(values, *args, **kwargs):
-        checked_sizes.append(values.size)
-        return isin(values, *args, **kwargs)
+    def track_values(values, encoding, **kwargs):
+        if encoding == foreground:
+            checked.append(kwargs["out"])
+        return not_equal(values, encoding, **kwargs)
 
-    monkeypatch.setattr(np, "isin", track_values)
+    monkeypatch.setattr(np, "not_equal", track_values)
     path = tmp_path / "mask"
     record = export_for_proofreader(mask, path)
 
-    assert checked_sizes and max(checked_sizes) <= 262_144
+    assert [block.size for block in checked] == [262_144, mask.size - 2 * 262_144]
+    assert checked[0].base is checked[1].base
     assert record["uncertain_voxels"] == 2
     np.testing.assert_array_equal(zarr.open(str(path), mode="r")[:], (mask != 0)[None])
 
@@ -147,12 +149,15 @@ def test_strided_boolean_mask_is_captured_without_numeric_validation(
     np.testing.assert_array_equal(array[:], expected)
 
 
-def test_mixed_mask_encodings_across_blocks_preserve_existing_store(tmp_path):
+@pytest.mark.parametrize("first,last", [(1, 255), (255, 1), (1, np.nan)])
+def test_mixed_mask_encodings_across_blocks_preserve_existing_store(
+    tmp_path, first, last
+):
     path = tmp_path / "mask"
     original = np.ones((2, 3), dtype=np.bool_)
     export_for_proofreader(original, path)
-    mixed = np.zeros((513, 513), dtype=np.uint8)
-    mixed[0, 0], mixed[-1, -1] = 1, 255
+    mixed = np.zeros((513, 513), dtype=np.float32)
+    mixed[0, 0], mixed[-1, -1] = first, last
 
     with pytest.raises(ValueError, match="finite binary"):
         export_for_proofreader(mixed, path, overwrite=True)

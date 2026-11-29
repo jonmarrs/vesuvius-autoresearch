@@ -95,7 +95,10 @@ def _binary_mask_snapshot(mask, shape):
     if mask.dtype == np.bool_:
         return np.not_equal(mask, False, out=values)
 
-    allow_one = allow_255 = True
+    block_size = min(mask.size, _MASK_BLOCK_ELEMENTS)
+    capture_buffer = np.empty(block_size, dtype=mask.dtype)
+    invalid_buffer = np.empty(block_size, dtype=np.bool_)
+    foreground = 0
     with np.nditer(
         [mask, values],
         flags=["external_loop", "buffered"],
@@ -105,14 +108,22 @@ def _binary_mask_snapshot(mask, shape):
     ) as blocks:
         for source, destination in blocks:
             # Validate and convert the same captured values, even for direct views.
-            captured = source.copy()
-            allow_one = allow_one and bool(np.isin(captured, [0, 1]).all())
-            allow_255 = allow_255 and bool(np.isin(captured, [0, 255]).all())
-            if not (allow_one or allow_255):
+            captured = capture_buffer[: source.size]
+            np.copyto(captured, source)
+            np.not_equal(captured, 0, out=destination)
+            if foreground == 0:
+                # The first nonzero value fixes the encoding for the whole mask.
+                foreground = captured[destination.argmax()]
+                if foreground == 0:
+                    continue
+
+            invalid = invalid_buffer[: source.size]
+            np.not_equal(captured, foreground, out=invalid)
+            np.logical_and(destination, invalid, out=invalid)
+            if foreground not in (1, 255) or invalid.any():
                 raise ValueError(
                     "proofreader mask must contain finite binary 0/1 or 0/255 values"
                 )
-            np.not_equal(captured, 0, out=destination)
     return values
 
 
