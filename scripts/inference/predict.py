@@ -908,7 +908,7 @@ def predict():
                     )
 
                     device_mask = identify_uncertain_patches(
-                        uncertainty_input, threshold=0.2
+                        uncertainty_input, threshold=0.2, as_bool=True
                     )
                     uncertainty_input = None
                     host_mask = device_mask.detach().cpu().numpy()

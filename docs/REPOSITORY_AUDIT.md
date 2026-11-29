@@ -3216,3 +3216,20 @@ including the 64 MiB output. Normalized values matched exactly. The
 regression checks repeated mask use, a short final block, unchanged
 inputs and output storage reuse. Representative whole-process and GPU
 peaks remain open.
+
+## Keep regional uncertainty masks boolean until staging (2026-11-29 UTC)
+
+This pass starts from main `066348c1` and follows up on
+[bounded uncertainty scoring](#bound-regional-uncertainty-scoring-scratch-space-2026-11-29-utc).
+Single-model inference expanded its binary mask to float32 on the device
+and transferred the expanded array to the host before the writer built its
+boolean snapshot. The regional command now requests a boolean mask and
+passes it through to the existing writer. The scorer's default return
+type and the proofreader store's float32 encoding are preserved.
+
+On a synthetic 4096-by-4096 CPU map, the returned mask went from
+64 MiB to 16 MiB, and peak traced Torch allocations during scoring fell
+from 66 MiB to 18 MiB. The mask decisions and every file in the staged
+Zarr output matched. A CLI regression checks the dtype after a simulated
+separate device-to-host transfer. Representative whole-process and GPU
+measurements remain open.
