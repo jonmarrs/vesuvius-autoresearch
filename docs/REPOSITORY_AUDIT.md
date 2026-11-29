@@ -3028,3 +3028,22 @@ and one production batch, cumulative Torch CPU operator allocations fell
 from 218.25 MiB to 92.25 MiB. Every exported pixel matched. Regression
 coverage includes full and remainder batches and the interpolated
 output path. Representative GPU and process peak measurements remain open.
+
+## Release regional tile buffers after their last use (2026-11-29 UTC)
+
+This pass starts from main `a889113e` and follows up on regional input
+and blend memory. Both prediction loops kept the previous tile's source,
+prepared input and probability tensors through the next source read.
+The final tile and blend window also stayed live during normalization.
+
+The loops now release each tile's buffers after the corresponding
+transfer, prediction or accumulation. They release the window before
+normalization. The fixtures verify these lifetimes and exact probabilities
+for single and ensemble predictions, complete regions and shards, and
+Hann and Gaussian blending.
+
+A synthetic local Zarr run with 16-by-256-by-256 float32 tiles and a
+separate simulated device copy observed 8.50 MiB of previous tile storage
+at the next read and 8.75 MiB of tile and window storage at normalization.
+Both counts fell to zero. These measurements cover the tracked tensors.
+Representative GPU and process peak measurements remain open.

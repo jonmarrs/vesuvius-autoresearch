@@ -725,8 +725,7 @@ def predict():
         from vesuvius_autoresearch.core.villa_inference import GaussianBlender
 
         print("Using Gaussian blending window...")
-        _blender = GaussianBlender(patch_size)
-        weight_window = _blender.get_weight_window(device)
+        weight_window = GaussianBlender(patch_size).get_weight_window(device)
     else:
         weight_window = get_weight_window(patch_size, device)
 
@@ -752,9 +751,11 @@ def predict():
         x = prepare_volume_input(
             dataset.normalize(block), use_ridges, num_layers, patch_size, device
         )
+        del block
 
         with torch.no_grad():
             ink_batch, fiber_batch = multitask_probabilities(model, x, args.disable_tta)
+            del x
             prob_ink = ink_batch[0]
 
             # Accumulate with weight window
@@ -768,9 +769,10 @@ def predict():
             full_weight[y_off : y_off + patch_size, x_off : x_off + patch_size] += (
                 weight_window
             )
+            del ink_batch, fiber_batch, prob_ink
 
     # Blend normalization only needs the accumulated predictions.
-    del model
+    del model, weight_window
     complete = args.num_parts == 1
     full_prob_ink = normalize_blend(full_prob_ink, full_weight, complete)
     if full_prob_fiber is not None:
