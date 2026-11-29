@@ -253,6 +253,53 @@ def test_regional_releases_tile_buffers_before_next_read_and_blend(
         np.testing.assert_array_equal(np.load(output / f"{stem}_{task}.npy"), expected)
 
 
+@pytest.mark.parametrize("shard, gaussian", [(False, False), (True, True)])
+def test_ensemble_blends_directly_from_its_tile_sum_buffers(
+    tmp_path, monkeypatch, shard, gaussian
+):
+    configs = [{"patch_size": 8, "num_layers": 2, "base_feat": 4}] * 2
+    run, argv, _, _, _ = setup_prediction(tmp_path, monkeypatch, "ensemble", configs)
+    argv.extend(["--artifact_stem", "region", "--disable_tta"])
+    if shard:
+        argv.extend(["--num_parts", "2", "--part_id", "0"])
+    if not gaussian:
+        argv.append("--no-gaussian_blend")
+
+    zeros_like = torch.zeros_like
+    add = torch.Tensor.__iadd__
+    tile_sums = []
+    blend_inputs = []
+
+    def track_sum(tensor, *args, **kwargs):
+        result = zeros_like(tensor, *args, **kwargs)
+        if result.shape == (8, 8):
+            tile_sums.append(ref(result))
+        return result
+
+    def track_add(target, values):
+        # Only the three strided regional accumulator views receive tile blends.
+        if target.shape == (8, 8) and target.stride() == (13, 1):
+            blend_inputs.append(any(source() is values for source in tile_sums))
+        return add(target, values)
+
+    monkeypatch.setattr(torch, "zeros_like", track_sum)
+    monkeypatch.setattr(torch.Tensor, "__iadd__", track_add)
+    run()
+
+    tile_count = len(tile_sums) // 2
+    assert tile_count > 1
+    assert blend_inputs == [True, True, False] * tile_count
+    output = tmp_path / "out"
+    stem = "region_part0of2" if shard else "region"
+    if shard:
+        weights = np.load(output / f"{stem}_weight.npy")
+        expected = np.where(weights > 0, 0.5, 0.0)
+    else:
+        expected = np.full((11, 13), 0.5)
+    for task in ("ink", "fiber"):
+        np.testing.assert_array_equal(np.load(output / f"{stem}_{task}.npy"), expected)
+
+
 @pytest.mark.parametrize("mode", ["single", "ensemble"])
 @pytest.mark.parametrize("shard", [False, True])
 def test_regional_releases_host_export_arrays_before_metadata(
