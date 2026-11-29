@@ -43,6 +43,7 @@ from vesuvius_autoresearch.core.inference import (
     normalize_blend,
     positive_number,
     prepare_volume_input,
+    probability_stats,
     read_model_block,
     region_tiles,
     ridge_depth_context,
@@ -357,6 +358,11 @@ def ensemble_predict():
                 origin_xyz=[args.x, args.y, args.z],
             ) as exports,
         ):
+            del outputs, blend_weights
+            ink_stats = probability_stats(ink)
+            del ink
+            fiber_stats = probability_stats(fiber) if fiber is not None else None
+            del fiber
             pending_metadata.enter_context(
                 stage_prediction_metadata(
                     artifacts.metadata,
@@ -364,19 +370,9 @@ def ensemble_predict():
                     configs[0],
                     exports["ink"],
                     output_img,
-                    {
-                        "mean": float(ink.mean()),
-                        "std": float(ink.std()),
-                        "max": float(ink.max()),
-                    },
+                    ink_stats,
                     fiber_zarr_path=exports.get("fiber"),
-                    fiber_stats={
-                        "mean": float(fiber.mean()),
-                        "std": float(fiber.std()),
-                        "max": float(fiber.max()),
-                    }
-                    if fiber is not None
-                    else None,
+                    fiber_stats=fiber_stats,
                     extra_metadata={
                         "ensemble_checkpoints": [
                             str(path) for path in checkpoint_paths

@@ -255,6 +255,53 @@ def test_regional_releases_tile_buffers_before_next_read_and_blend(
 
 @pytest.mark.parametrize("mode", ["single", "ensemble"])
 @pytest.mark.parametrize("shard", [False, True])
+def test_regional_releases_host_export_arrays_before_metadata(
+    tmp_path, monkeypatch, mode, shard
+):
+    run, argv, _, _, _ = setup_prediction(tmp_path, monkeypatch, mode)
+    argv.extend(["--artifact_stem", "region", "--disable_tta"])
+    if shard:
+        argv.extend(["--num_parts", "2", "--part_id", "0"])
+    module = single if mode == "single" else ensemble
+    stage_outputs = module.stage_regional_outputs
+    stage_metadata = module.stage_prediction_metadata
+    planes = {}
+    at_metadata = []
+
+    def track_outputs(artifacts, outputs, preview_files, *, blend_weights, **kwargs):
+        planes.update({kind: ref(array) for kind, (array, _) in outputs.items()})
+        if blend_weights is not None:
+            planes["weights"] = ref(blend_weights)
+        return stage_outputs(
+            artifacts, outputs, preview_files, blend_weights=blend_weights, **kwargs
+        )
+
+    def track_metadata(*args, **kwargs):
+        at_metadata.append(
+            [kind for kind, plane in planes.items() if plane() is not None]
+        )
+        return stage_metadata(*args, **kwargs)
+
+    monkeypatch.setattr(module, "stage_regional_outputs", track_outputs)
+    monkeypatch.setattr(module, "stage_prediction_metadata", track_metadata)
+    run()
+
+    assert set(planes) == ({"ink", "fiber", "weights"} if shard else {"ink", "fiber"})
+    assert at_metadata == [[]]
+    output = tmp_path / "out"
+    stem = "region_part0of2" if shard else "region"
+    record = json.loads((output / f"{stem}_meta.json").read_text())
+    for task in ("ink", "fiber"):
+        plane = np.load(output / f"{stem}_{task}.npy")
+        assert record[f"{task}_stats"] == {
+            "mean": float(plane.mean()),
+            "std": float(plane.std()),
+            "max": float(plane.max()),
+        }
+
+
+@pytest.mark.parametrize("mode", ["single", "ensemble"])
+@pytest.mark.parametrize("shard", [False, True])
 def test_release_regional_blend_buffers_before_preview(
     tmp_path, monkeypatch, mode, shard
 ):
