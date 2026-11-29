@@ -605,6 +605,8 @@ def predict():
         raise ValueError("checkpoint and checkpoint config must be objects")
     config_dict = checkpoint.get("config", {})
     validate_checkpoint_metadata(config_dict)
+    state = checkpoint["model_state_dict"]
+    del checkpoint
     args.voxel_size_um = positive_number(
         config_dict.get(
             "voxel_size_um", config_dict.get("voxelsize", args.voxel_size_um)
@@ -699,8 +701,8 @@ def predict():
     memory_profile = RegionalMemoryProfile(device) if args.profile_memory else None
     model = build_prediction_model(config_dict, args, use_ridges)
     # Check complete weights on CPU before allocating the model on the device.
-    model.load_state_dict(checkpoint["model_state_dict"], strict=True)
-    del checkpoint
+    model.load_state_dict(state, strict=True)
+    del state
     model = model.to(device).eval()
     # A model without a fiber head returns its ink logits as "fiber": exported,
     # that was the ink map under the fiber prediction's name.

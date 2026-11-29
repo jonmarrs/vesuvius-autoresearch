@@ -3114,3 +3114,21 @@ Checkpoint identity, configuration, ink and fiber probabilities matched.
 Fixtures verify the digest after replacement of the original file and
 protection after checkpoint symlink retargeting. Large archives require
 temporary space for one copy. Whole-process and GPU peaks remain open.
+
+## Release unused regional checkpoint tensors before setup (2026-11-29 UTC)
+
+This pass starts from main `7c34cdf0` and applies the
+[production checkpoint lifetime fix](#release-production-checkpoint-storage-after-loading-2026-11-26-utc)
+to the regional commands. Single-model inference kept unused checkpoint
+tensors through CT open and model construction. Ensemble inference kept
+each member's unused tensors through that member's construction.
+
+Both commands now keep the validated config and the model state after
+checkpoint preflight. They release the saved state after strict loading
+on CPU and before device transfer. The regressions check the single and
+two-member paths and verify probabilities from the saved weights.
+
+In a synthetic single-model run, tracked optimizer storage at CT open
+and model construction fell from 128 MiB to zero. Both exported probability
+planes matched exactly. The tensors are still decoded, and whole-process
+and GPU peak measurements remain open.
