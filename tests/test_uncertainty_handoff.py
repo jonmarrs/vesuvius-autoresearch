@@ -272,6 +272,34 @@ def test_entropy_mask_shapes_endpoints_and_no_input_mutation():
         identify_uncertain_patches(torch.ones((3, 4), dtype=torch.complex64))
 
 
+def test_large_regional_uncertainty_bounds_entropy_scratch(monkeypatch):
+    probabilities = torch.rand((513, 512), generator=torch.Generator().manual_seed(7))
+    probabilities[-1, :3] = torch.tensor([0.0, 0.5, 1.0])
+    original = probabilities.clone()
+    # A strided view retains the general path for the reference.
+    strided = probabilities.T.contiguous().T
+    expected = identify_uncertain_patches(strided, threshold=0.2)
+    xlogy = torch.xlogy
+    block_sizes = []
+
+    def observe_entropy(left, right):
+        block_sizes.append(left.numel())
+        return xlogy(left, right)
+
+    monkeypatch.setattr(torch, "xlogy", observe_entropy)
+    actual = identify_uncertain_patches(probabilities, threshold=0.2)
+
+    assert block_sizes == [262_144, 262_144, 512, 512]
+    assert actual.is_contiguous()
+    torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+    torch.testing.assert_close(probabilities, original, rtol=0, atol=0)
+    probabilities[-1, -1] = float("nan")
+    block_sizes.clear()
+    with pytest.raises(ValueError, match="probabilities must be finite"):
+        identify_uncertain_patches(probabilities)
+    assert not block_sizes
+
+
 def test_skipped_export_is_not_advertised_as_current(tmp_path, monkeypatch):
     run, argv, _, _, _ = setup_prediction(tmp_path, monkeypatch, "single")
     argv.remove("--skip_active_learning")
