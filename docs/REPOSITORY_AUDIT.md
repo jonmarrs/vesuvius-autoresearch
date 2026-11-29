@@ -2961,3 +2961,17 @@ operator allocations during normalization fell from about 304 MiB to
 These are cumulative allocations including the result. Regression tests
 cover exact division on strided inputs, nonfinite values, and nonpositive
 weights. Representative process and GPU peak measurements remain open.
+
+## Release logits between regional mirror passes (2026-11-29 UTC)
+
+This pass starts from main `c15bef4a` and follows up on regional inference
+memory. During mirrored test-time augmentation, the shared prediction
+loop retained the previous ink and volumetric fiber logits until after
+the next model forward began.
+
+The per-mirror forward now validates and converts its logits within one
+call. Only the planar probabilities return to the mirror averaging loop.
+A CPU fixture with a 16-by-256-by-256 float32 tile observed 4.25 MiB of
+previous logits at the start of each later forward before the change and
+zero afterward. Ink and fiber probabilities matched exactly. This measures
+retained output storage. Representative GPU and process peaks remain open.
