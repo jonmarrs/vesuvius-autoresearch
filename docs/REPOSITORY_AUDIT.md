@@ -3299,3 +3299,17 @@ The pixels matched exactly for contiguous and strided inputs, including
 values around quantization thresholds. The regression verifies buffer
 reuse and a short final block. Representative whole-process and GPU
 peak measurements remain open.
+
+## Release aligned probabilities between mirror passes (2026-11-29 UTC)
+
+This pass starts from main `a37523f0` and follows up on
+[per-mirror logit lifetime](#release-logits-between-regional-mirror-passes-2026-11-29-utc).
+The regional TTA loop held each aligned probability pair after adding
+it to the running sums. It now releases those references before the
+next forward. The summation order and averaging are preserved.
+
+On a synthetic 16-by-256-by-256 float32 CPU tile, 512 KiB of previous-view
+probability storage was still live at the third and fourth forwards.
+That storage fell to zero, and both averaged planes matched exactly.
+The regression checks that the logits and aligned probabilities have
+been released. Representative whole-process and GPU peaks remain open.
