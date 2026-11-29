@@ -500,3 +500,10 @@ def test_cli_refuses_a_fifo_config_without_waiting_for_a_writer(workspace):
     assert report["setup_status"] == "blocked"
     assert "regular file" in check(report, "config")["message"]
     assert "Traceback" not in result.stderr
+
+
+def test_a_blocked_file_uri_stops_that_volumes_checks(workspace):
+    repo = save_config(workspace, uris=["file:train/surface_volume.zarr"])
+    report = status.inspect_workspace(repo)
+    names = [item["name"] for item in report["checks"]]
+    assert names.count("training[0]") == 1 and "training[0].labels" not in names
