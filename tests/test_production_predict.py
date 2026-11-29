@@ -101,6 +101,54 @@ def test_production_checkpoint_volume_edges_and_metadata(tmp_path, monkeypatch):
     assert metadata["scale_bar_cm"] is False
 
 
+@pytest.mark.parametrize("batch_size, expected_batches", [(4, [4, 2]), (32, [6])])
+def test_production_reuses_host_batch_without_retaining_tiles(
+    tmp_path, monkeypatch, batch_size, expected_batches
+):
+    out, argv, model = production_fixture(tmp_path, monkeypatch)
+    argv[argv.index("--batch-size") + 1] = str(batch_size)
+    prepare = production.prepare_volume_input
+    normalize = production.normalize_blend
+    tiles = []
+    batches = []
+    observed = []
+
+    def track_tile(*args):
+        tile = prepare(*args)
+        tiles.append(ref(tile.untyped_storage()))
+        return tile
+
+    def track_batch(_model, inputs):
+        batch = inputs[0]
+        storage = batch.untyped_storage()
+        tile_bytes = batch[0].numel() * batch.element_size()
+        observed.append(
+            (
+                sum(tile() is not None for tile in tiles),
+                storage.nbytes() // tile_bytes,
+                not batches or batches[0]() is storage,
+            )
+        )
+        batches.append(ref(storage))
+
+    def check_release_before_normalization(values, weights):
+        assert all(storage() is None for storage in batches)
+        return normalize(values, weights)
+
+    monkeypatch.setattr(production, "prepare_volume_input", track_tile)
+    monkeypatch.setattr(
+        production, "normalize_blend", check_release_before_normalization
+    )
+    model.register_forward_pre_hook(track_batch)
+    production.production_predict()
+
+    assert model.batches == expected_batches
+    assert observed == [(0, max(expected_batches), True)] * len(expected_batches)
+    store = next(out.glob("*.zarr"))
+    pixels = zarr.open_group(str(store), mode="r")["0"][:]
+    np.testing.assert_array_equal(pixels, np.full((1, 11, 13), 127, np.uint8))
+
+
 @pytest.mark.parametrize("state_key", ["model_state_dict", "model"])
 def test_production_releases_saved_checkpoint_storage(tmp_path, monkeypatch, state_key):
     out, _, model = production_fixture(tmp_path, monkeypatch)
