@@ -1034,3 +1034,21 @@ def test_the_lightning_helper_opens_the_file_it_audited(tmp_path, monkeypatch):
     _FakeLightning.loads = []
     checkpoints.load_lightning_checkpoint(_FakeLightning, name)
     assert _FakeLightning.loads == [(str(tmp_path / "w.pt"), {"weights_only": False})]
+
+
+def test_numpy_scalars_do_not_turn_an_audited_full_load_into_a_weights_only_one(
+    tmp_path,
+):
+    # allow_numpy_scalars widens a weights-only load. A weights_only=False load stays the audited full unpickle,
+    # which rebuilds what torch's weights-only unpickler would not, such as a defaultdict.
+    path = tmp_path / "w.pt"
+    torch.save({"state": collections.defaultdict(None, a=1)}, path)
+    loaded = checkpoints.load_checkpoint(
+        path,
+        weights_only=False,
+        allow_numpy_scalars=True,
+        allow={"collections.defaultdict"},
+    )
+    assert isinstance(loaded["state"], collections.defaultdict)
+    with pytest.raises(pickle.UnpicklingError):
+        checkpoints.load_checkpoint(path, weights_only=True, allow_numpy_scalars=True)
