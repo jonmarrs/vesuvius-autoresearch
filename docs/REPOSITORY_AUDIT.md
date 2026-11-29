@@ -3080,3 +3080,20 @@ allocations fell from about 16 MiB to 1 MiB. The positive, zero and
 negative samples produced the same fraction, and the inputs were
 unchanged. This measures the coverage calculation. Representative GPU
 and process peak measurements remain open.
+
+## Bound the production checkpoint snapshot in memory (2026-11-29 UTC)
+
+This pass starts from main `fe462eaf` and follows up on
+[production checkpoint storage](#release-production-checkpoint-storage-after-loading-2026-11-26-utc).
+Production held the complete serialized checkpoint in Python memory
+while Torch deserialized its tensors. It now captures large files in
+1 MiB blocks into temporary storage, hashing the same blocks that the
+decoder will read. The descriptor checks and byte budget still apply
+before decoding. Captures up to 8 MiB stay in memory, and both snapshot
+types close after the load.
+
+Loading a synthetic 128 MiB checkpoint reduced traced peak Python
+allocations from about 128 MiB to 2 MiB. The digest, size, configuration,
+and decoded tensors matched. The trace excludes native tensor allocations
+and the filesystem cache. Large snapshots require temporary file space
+for one checkpoint copy. Whole-process and GPU peak measurements remain open.

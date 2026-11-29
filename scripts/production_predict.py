@@ -6,8 +6,6 @@ is authoritative; tiling covers the requested region, including its boundaries.
 """
 
 import argparse
-import hashlib
-import io
 import json
 import math
 import sys
@@ -29,8 +27,8 @@ from scripts.inference.predict import (
     stage_vc3d_zarr,
 )
 from scripts.production_artifacts import ProductionArtifactPlan
-from scripts.text_snapshot import capture_bytes
 from vesuvius_autoresearch.core.checkpoint_tools import load_checkpoint
+from vesuvius_autoresearch.core.file_capture import capture_stream
 from vesuvius_autoresearch.core.inference import (
     INK_PROBABILITY,
     hann2d,
@@ -103,21 +101,22 @@ def production_predict(argv=None):
     # A project checkpoint is a zip of tensors plus plain config values. NumPy
     # scalars recorded beside those tensors are allowlisted; nothing else is.
     requested_checkpoint = args.checkpoint
-    checkpoint_path, checkpoint_bytes = capture_bytes(
-        plan.checkpoint, args.max_checkpoint_bytes
-    )
-    if checkpoint_path != plan.checkpoint:
-        raise RuntimeError("checkpoint path changed while capturing production inputs")
-    args.checkpoint = str(checkpoint_path)
-    args.checkpoint_sha256 = hashlib.sha256(checkpoint_bytes).hexdigest()
-    args.checkpoint_size_bytes = len(checkpoint_bytes)
-    ckpt = load_checkpoint(
-        io.BytesIO(checkpoint_bytes),
-        map_location="cpu",
-        weights_only=True,
-        allow_numpy_scalars=True,
-    )
-    del checkpoint_bytes
+    with capture_stream(plan.checkpoint, args.max_checkpoint_bytes) as (
+        checkpoint_path,
+        snapshot,
+        checkpoint_sha256,
+        checkpoint_size,
+    ):
+        if checkpoint_path != plan.checkpoint:
+            raise RuntimeError(
+                "checkpoint path changed while capturing production inputs"
+            )
+        args.checkpoint = str(checkpoint_path)
+        args.checkpoint_sha256 = checkpoint_sha256
+        args.checkpoint_size_bytes = checkpoint_size
+        ckpt = load_checkpoint(
+            snapshot, map_location="cpu", weights_only=True, allow_numpy_scalars=True
+        )
     if not isinstance(ckpt, dict) or not isinstance(ckpt.get("config"), dict):
         raise ValueError("checkpoint must contain a config object")
     config_dict = ckpt["config"]
