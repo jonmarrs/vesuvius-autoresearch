@@ -1052,3 +1052,44 @@ def test_numpy_scalars_do_not_turn_an_audited_full_load_into_a_weights_only_one(
     assert isinstance(loaded["state"], collections.defaultdict)
     with pytest.raises(pickle.UnpicklingError):
         checkpoints.load_checkpoint(path, weights_only=True, allow_numpy_scalars=True)
+
+
+@pytest.mark.parametrize("allow_numpy_scalars", [False, True])
+def test_a_weights_only_load_runs_nothing_a_zip_carries(tmp_path, allow_numpy_scalars):
+    # A weights-only load is not audited; torch's weights-only unpickler is what refuses os.system.
+    path = tmp_path / "w.pt"
+    torch.save({"x": _Touch(tmp_path / "ran")}, path)
+    with pytest.raises(pickle.UnpicklingError):
+        checkpoints.load_checkpoint(
+            path, weights_only=True, allow_numpy_scalars=allow_numpy_scalars
+        )
+    assert not (tmp_path / "ran").exists()
+
+
+def test_the_resenc_allowlist_admits_its_warmup_scheduler_and_the_detector_list_does_not(
+    tmp_path, monkeypatch
+):
+    # A stand-in for the warmup_scheduler package, so the pickle names the class the ResEnc checkpoint records.
+    import types
+
+    package = types.ModuleType("warmup_scheduler")
+    module = types.ModuleType("warmup_scheduler.scheduler")
+
+    class GradualWarmupScheduler:
+        pass
+
+    GradualWarmupScheduler.__module__ = "warmup_scheduler.scheduler"
+    GradualWarmupScheduler.__qualname__ = "GradualWarmupScheduler"
+    module.GradualWarmupScheduler = GradualWarmupScheduler
+    package.scheduler = module
+    monkeypatch.setitem(sys.modules, "warmup_scheduler", package)
+    monkeypatch.setitem(sys.modules, "warmup_scheduler.scheduler", module)
+    path = tmp_path / "resenc.pt"
+    torch.save({"lr_schedulers": [GradualWarmupScheduler()]}, path)
+    checkpoints.require_audited_checkpoint(
+        path, allow=checkpoints.RESENC_CHECKPOINT_ALLOW
+    )
+    with pytest.raises(ValueError, match="GradualWarmupScheduler"):
+        checkpoints.require_audited_checkpoint(
+            path, allow=checkpoints.CHECKPOINT_CLASS_ALLOW
+        )
