@@ -3148,3 +3148,18 @@ weight storage at metadata staging before the change and zero afterward.
 The saved arrays, coverage fraction and statistics matched exactly.
 Fixtures cover complete and sharded predictions in both commands.
 Whole-process and GPU peak measurements remain open.
+
+## Release the original preview CT slice before rendering (2026-11-29 UTC)
+
+This pass starts from main `81edfee7` and follows up on
+[preview CT slice cleanup](#release-the-preview-ct-slice-after-its-last-use-2026-11-26-utc).
+Both regional commands kept the original normalized slice through layout
+and image rendering after Matplotlib had copied it for the two CT panels.
+They now release it after the second CT image call. Single-model inference
+keeps the original only when requested fiber coherence still needs it.
+
+In a synthetic 4096-by-4096 Agg preview, original CT array storage at
+layout fell from 64 MiB to zero and the PNG matched byte for byte. Both
+CLI fixtures check the source lifetime at layout and export. The optional
+coherence fixture verifies that scoring receives the original slice.
+Whole-process and GPU peak measurements remain open.
