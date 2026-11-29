@@ -272,7 +272,8 @@ def test_entropy_mask_shapes_endpoints_and_no_input_mutation():
         identify_uncertain_patches(torch.ones((3, 4), dtype=torch.complex64))
 
 
-def test_large_regional_uncertainty_bounds_entropy_scratch(monkeypatch):
+@pytest.mark.parametrize("as_bool", [False, True])
+def test_large_regional_uncertainty_bounds_entropy_scratch(monkeypatch, as_bool):
     probabilities = torch.rand((513, 512), generator=torch.Generator().manual_seed(7))
     probabilities[-1, :3] = torch.tensor([0.0, 0.5, 1.0])
     original = probabilities.clone()
@@ -287,11 +288,13 @@ def test_large_regional_uncertainty_bounds_entropy_scratch(monkeypatch):
         return xlogy(left, right)
 
     monkeypatch.setattr(torch, "xlogy", observe_entropy)
-    actual = identify_uncertain_patches(probabilities, threshold=0.2)
+    actual = identify_uncertain_patches(probabilities, threshold=0.2, as_bool=as_bool)
 
     assert block_sizes == [262_144, 262_144, 512, 512]
     assert actual.is_contiguous()
-    torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+    assert expected.dtype == torch.float32
+    assert actual.dtype == (torch.bool if as_bool else torch.float32)
+    torch.testing.assert_close(actual.float(), expected, rtol=0, atol=0)
     torch.testing.assert_close(probabilities, original, rtol=0, atol=0)
     probabilities[-1, -1] = float("nan")
     block_sizes.clear()

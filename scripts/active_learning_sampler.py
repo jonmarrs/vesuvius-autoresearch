@@ -227,10 +227,10 @@ class ActiveLearningSampler:
         return catalog[selected], uncertainties[selected]
 
 
-def identify_uncertain_patches(probs, threshold=0.2):
-    """
-    Identifies high-entropy (uncertain) regions in a probability map.
-    probs: (H, W) or (C, H, W) tensor
+def identify_uncertain_patches(probs, threshold=0.2, *, as_bool=False):
+    """Identify high-entropy pixels in an H/W or C/H/W probability map.
+
+    Return a float32 0/1 mask by default or a boolean mask when requested.
     """
     try:
         if isinstance(threshold, (bool, np.bool_)):
@@ -255,6 +255,7 @@ def identify_uncertain_patches(probs, threshold=0.2):
     ):
         raise ValueError("uncertainty probabilities must be nonempty H/W or C/H/W")
 
+    mask_dtype = torch.bool if as_bool else torch.float32
     if (
         probs.ndim == 2
         and probs.dtype == torch.float32
@@ -265,7 +266,7 @@ def identify_uncertain_patches(probs, threshold=0.2):
         # Validate once to avoid synchronizing the device for each block.
         probs = probs.detach()
         _validate_entropy_range(probs)
-        mask = torch.empty_like(probs)
+        mask = torch.empty_like(probs, dtype=mask_dtype)
         for block, destination in zip(
             probs.view(-1).split(_ENTROPY_BLOCK_ELEMENTS),
             mask.view(-1).split(_ENTROPY_BLOCK_ELEMENTS),
@@ -274,7 +275,7 @@ def identify_uncertain_patches(probs, threshold=0.2):
             destination.copy_(_threshold_entropy(_binary_entropy(block), threshold))
         return mask
 
-    return _threshold_entropy(calculate_entropy(probs), threshold).float()
+    return _threshold_entropy(calculate_entropy(probs), threshold).to(dtype=mask_dtype)
 
 
 def export_for_proofreader(

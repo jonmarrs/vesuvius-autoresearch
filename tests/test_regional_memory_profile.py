@@ -469,7 +469,7 @@ def test_single_releases_normalized_tensors_after_last_device_use(
         return mask
 
     def observe_mask_stage(mask, *args, **kwargs):
-        staged_masks.append(mask_storage[0]() is not None)
+        staged_masks.append((mask_storage[0]() is not None, mask.dtype))
         host_masks.append(ref(mask))
         return stage_mask(mask, *args, **kwargs)
 
@@ -483,7 +483,7 @@ def test_single_releases_normalized_tensors_after_last_device_use(
     run()
 
     assert copied_to_host == [(11, 13)] * 2
-    assert staged_masks == ([False] if mask_mode == "score" else [])
+    assert staged_masks == ([(False, np.dtype(bool))] if mask_mode == "score" else [])
     expected = {
         "inference_complete": [mask_mode == "score", False],
         "metadata_ready": [False, False],
