@@ -7,6 +7,7 @@ import os
 import subprocess
 import sys
 from datetime import datetime
+from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -1162,6 +1163,33 @@ def test_an_export_changed_while_it_is_read_is_refused(tmp_path, monkeypatch):
     monkeypatch.setattr(sessions, "_capture_tiff", capture_then_touch)
     with pytest.raises(ValueError, match="changed during verification"):
         _verify(tmp_path, progress, ct)
+
+
+@pytest.mark.parametrize("edge", [8, 176])
+def test_tiff_samples_and_digest_share_a_bounded_snapshot(tmp_path, monkeypatch, edge):
+    path = tmp_path / "crop.tif"
+    expected = np.arange(edge**3, dtype=np.uint16).reshape((edge,) * 3)
+    tifffile.imwrite(path, expected, photometric="minisblack")
+    raw = path.read_bytes()
+    fingerprint = {"bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
+    open_tiff = tifffile.TiffFile
+    streams = []
+
+    def open_snapshot(stream, **kwargs):
+        streams.append(stream)
+        path.write_bytes(b"changed after capture")
+        return open_tiff(stream, **kwargs)
+
+    monkeypatch.setattr(tifffile, "TiffFile", open_snapshot)
+    values, record = sessions._capture_tiff(
+        path, edge, sessions.DEFAULT_LIMITS["max_file_bytes"], "image"
+    )
+
+    assert record == fingerprint
+    np.testing.assert_array_equal(values, expected)
+    assert len(streams) == 1
+    assert isinstance(streams[0], BytesIO) == (len(raw) <= 8 * 1024**2)
+    assert streams[0].closed
 
 
 def test_an_approved_count_of_true_is_not_the_number_one(tmp_path):

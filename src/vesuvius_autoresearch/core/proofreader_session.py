@@ -7,7 +7,6 @@ resume position. Keep sources stable and serialize the GUI and verification.
 from __future__ import annotations
 
 import hashlib
-import io
 import json
 import math
 import os
@@ -15,7 +14,7 @@ import stat
 from itertools import product
 from pathlib import Path
 
-from .file_capture import capture_bytes, capture_sha256_and_size
+from .file_capture import capture_bytes, capture_sha256_and_size, capture_stream
 from .new_artifacts import publish_new_file
 from .prediction_artifacts import validate_output_file
 
@@ -388,9 +387,12 @@ def _export_inventory(root, approved, budget):
 def _capture_tiff(path, edge, limit, role):
     import tifffile
 
-    _, raw = capture_bytes(path, limit)
     try:
-        with tifffile.TiffFile(io.BytesIO(raw), _multifile=False) as tiff:
+        # A disk-backed snapshot can have a numeric file descriptor as its name.
+        with (
+            capture_stream(path, limit) as (_, snapshot, digest, encoded_size),
+            tifffile.TiffFile(snapshot, name=Path(path).name, _multifile=False) as tiff,
+        ):
             if len(tiff.series) != 1:
                 raise ValueError(f"expected one TIFF series: {path}")
             series = tiff.series[0]
@@ -415,7 +417,7 @@ def _capture_tiff(path, edge, limit, role):
                     or not counts
                     or sum(counts) != planes * depth * rows * row_bytes
                     or any(
-                        o <= 0 or n <= 0 or o + n > len(raw)
+                        o <= 0 or n <= 0 or o + n > encoded_size
                         for o, n in zip(offsets, counts, strict=True)
                     )
                 ):
@@ -429,7 +431,7 @@ def _capture_tiff(path, edge, limit, role):
     except tifffile.TiffFileError as exc:
         # a structure tifffile cannot parse is refused as the other malformed exports are
         raise ValueError(f"unreadable proofreader TIFF: {path}: {exc}") from exc
-    return values, {"bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
+    return values, {"bytes": encoded_size, "sha256": digest}
 
 
 def _open_edited_labels(path, shape, budget):
