@@ -536,3 +536,128 @@ def test_the_patch_turns_the_checked_file_into_the_joins_only_one(tmp_path):
         == sr.JOINS_STITCH_SHA256
         == sr.sha(JOINS_PINS / "stitch_a18fa07c1.py")
     )
+
+
+# Addendum 6: the fold-copies trim.
+
+
+def test_kept_main_with_copies_folds_a_second_copy_and_still_counts_a_distinct_fiber():
+    copy = [
+        _line(0, 107),
+        _line(0, 107, y=2.83),
+    ]  # 2.83 voxels apart along their whole length
+    assert sr.kept_main(copy, [_line(0, 107, y=1.0)], copies=True) == {
+        "fibers": 2, "lost": 0, "absorbed": 0, "not_kept": 0, "copies": 1}  # fmt: skip
+    assert (
+        sr.kept_main(copy, [_line(0, 107, y=1.0)])["absorbed"] == 2
+    )  # addendum 4's count is unchanged
+    distinct = [
+        _line(0, 107),
+        _line(0, 107, y=5.0),
+    ]  # 5 apart, both within 2.5 of a fiber written between them
+    assert sr.kept_main(distinct, [_line(0, 107, y=2.5)], copies=True) == {
+        "fibers": 2, "lost": 0, "absorbed": 2, "not_kept": 2, "copies": 0}  # fmt: skip
+    inside = [
+        _line(0, 460),
+        _line(100, 200, y=0.5),
+    ]  # a short copy inside the other's span
+    assert sr.kept_main(inside, [_line(0, 460)], copies=True)["copies"] == 1
+    join = [_line(0, 243), _line(180, 460, y=0.3)]  # a join stays a join
+    assert sr.kept_main(join, [_line(0, 460)], copies=True) == {
+        "fibers": 2, "lost": 0, "absorbed": 0, "not_kept": 0, "copies": 0}  # fmt: skip
+    assert sr.kept_main([_line(0, 243)], [], copies=True)["lost"] == 1
+
+
+def _results_copies(gains, joins=0.04, lost_main=5, lost_copies=5):
+    out, a4 = {}, {}
+    for i, g in enumerate(gains):
+        out[f"c{i}"] = {
+            "rows": {"main": _row(10.0, lost=lost_main), "joins": _row(10.0 * (1 + joins), lost=5),
+                     "copies": _row(10.0 * (1 + g), cov=0.49, dup=0.09, lost=lost_copies)},
+            "kept": {"joins": {"lost": 0, "absorbed": 0, "not_kept": 0, "copies": 0},
+                     "copies": {"lost": 0, "absorbed": 0, "not_kept": 0, "copies": 3}},
+            "check": {"joins": {"kept": True, "rounds": 2}, "copies": {"kept": True, "rounds": 2}},
+            "seconds": {"main": 100.0, "joins": 140.0, "copies": 150.0},
+        }  # fmt: skip
+        a4[f"c{i}"] = {"rows": {"main": _row(10.0), "checked": _row(10.6)}}
+    return out, a4
+
+
+def test_the_addendum_6_verdict_lines_are_addendum_3s():
+    keeps = sr.summary_copies(*_results_copies([0.07] * 8))
+    assert sr.verdict_copies(keeps, 0) == "COPIES_KEEPS_THE_GAIN"
+    assert sr.verdict_copies(keeps, 1) == "COPIES_CHECK_DOES_NOT_HOLD"
+    assert (
+        sr.verdict_copies(
+            sr.summary_copies(*_results_copies([0.07] * 8, lost_copies=8)), 0
+        )
+        == "COPIES_PARTLY"
+    )
+    assert (
+        sr.verdict_copies(sr.summary_copies(*_results_copies([0.05] * 8)), 0)
+        == "COPIES_PARTLY"
+    )
+    assert (
+        sr.verdict_copies(sr.summary_copies(*_results_copies([0.029] * 8)), 0)
+        == "COPIES_LOSES_THE_GAIN"
+    )
+    assert (sr.verdict_copies(sr.summary_copies(*_results_copies([0.07] * 5 + [-0.01] * 3)), 0)
+            == "COPIES_LOSES_THE_GAIN")  # fmt: skip
+    s = sr.summary_copies(*_results_copies([0.05] * 8))
+    # checked +6%, joins +4%, copies +5%: half the gap recovered on every cube
+    assert s["recovered_median"] == pytest.approx(0.5) and s["recovered_range"] == [
+        0.5,
+        0.5,
+    ]
+    assert s["joins_median_gain_tol4"] == pytest.approx(0.04) and s[
+        "checked_median_gain_tol4"
+    ] == pytest.approx(0.06)
+    assert (
+        s["kept"]["copies"] == {"lost": 0, "absorbed": 0, "copies": 24}
+        and s["cubes_with_copies"] == 8
+    )
+    assert s["copies_over_main_seconds_median"] == 1.5
+    assert "`COPIES_KEEPS_THE_GAIN`" in REG and "`COPIES_CHECK_DOES_NOT_HOLD`" in REG
+
+
+def test_addendum_6_names_its_files():
+    assert f"`{sr.COPIES_STITCH_SHA256[:8]}…`" in REG and f"`{sr.COPIES_COMMIT}`" in REG
+    assert "repro/fibers/villa_fiber_generator_copies_a82e0db02.patch" in REG
+    text = (
+        ROOT / "repro/fibers/villa_fiber_generator_copies_a82e0db02.patch"
+    ).read_text()
+    assert "+def _uncovered(fibers, written, radius, apart=CUT_END, copy=None):" in text
+    runner = (ROOT / "repro/fibers/run_afv_generator_seam_copies.sh").read_text()
+    assert "stitch_a18fa07c1.py" in runner and "stitch_a82e0db02.py" in runner
+    assert "reports/afv_generator_seam_copies.json" in runner and "--a4" in runner
+
+
+COPIES_PINS = GEN / "seam_copies_pins"
+
+
+@pytest.mark.skipif(
+    not (COPIES_PINS / "stitch_a18fa07c1.py").exists(),
+    reason="the generator's local pinned files",
+)
+def test_the_patch_turns_the_joins_only_file_into_the_fold_copies_one(tmp_path):
+    import subprocess
+
+    target = tmp_path / "vesuvius/src/vesuvius/fiber_spline_generator/extend/stitch.py"
+    target.parent.mkdir(parents=True)
+    target.write_bytes((COPIES_PINS / "stitch_a18fa07c1.py").read_bytes())
+    assert sr.sha(target) == sr.JOINS_STITCH_SHA256
+    text = (
+        ROOT / "repro/fibers/villa_fiber_generator_copies_a82e0db02.patch"
+    ).read_text()
+    (section,) = [s for s in text.split("diff --git ") if s.startswith("a/vesuvius/src/vesuvius/fiber_spline_generator/extend/stitch.py")]  # fmt: skip
+    (tmp_path / "stitch.patch").write_text("diff --git " + section)
+    subprocess.run(
+        ["patch", "-p1", "-s", "-i", str(tmp_path / "stitch.patch")],
+        cwd=tmp_path,
+        check=True,
+    )
+    assert (
+        sr.sha(target)
+        == sr.COPIES_STITCH_SHA256
+        == sr.sha(COPIES_PINS / "stitch_a82e0db02.py")
+    )

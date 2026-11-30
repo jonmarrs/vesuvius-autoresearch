@@ -1092,13 +1092,21 @@ def span_on(line: np.ndarray, points) -> tuple[float, float, float]:
     return worst, lo, hi
 
 
-def kept_main(main, other, radius: float = COVER_RADIUS, apart: float = APART) -> dict:
+def kept_main(
+    main,
+    other,
+    radius: float = COVER_RADIUS,
+    apart: float = APART,
+    copies: bool = False,
+) -> dict:
     """How the fibers `main` writes fare in `other` (each a list of (points, family)), apart from trim_zone's check.
 
     A main fiber is lost when no fiber of `other` of its family lies within `radius` voxels of every point of it (its
     segments sampled every 0.25 voxels; exact distance to the other fiber's segments). Each kept main fiber belongs to
     its closest cover; two belonging to the same fiber are absorbed when neither reaches `apart` voxels past the
-    other along it.
+    other along it. With `copies` (addendum 6), such a pair is instead a copy folded when the fiber inside the other's
+    span lies within `radius` voxels of that other main fiber at every point; the inner one is counted under
+    `copies`, and only pairs that are not copies are absorbed.
     """
     from scipy.spatial import cKDTree
 
@@ -1121,16 +1129,29 @@ def kept_main(main, other, radius: float = COVER_RADIUS, apart: float = APART) -
             continue
         _d, s0, s1, c = covers[0]
         spans.setdefault(c, []).append((n, s0, s1))
-    absorbed = set()
+
+    def copy_of(inner: int, outer: int) -> bool:
+        return span_on(sampled(main[inner][0], 0.25), main[outer][0])[0] <= radius
+
+    absorbed, folded = set(), set()
     for rows in spans.values():
         for k, (a, a0, a1) in enumerate(rows):
             for b, b0, b1 in rows[k + 1 :]:
-                if (a0 <= b0 + apart and a1 >= b1 - apart) or (
-                    b0 <= a0 + apart and b1 >= a1 - apart
-                ):
+                b_inside = a0 <= b0 + apart and a1 >= b1 - apart
+                a_inside = b0 <= a0 + apart and b1 >= a1 - apart
+                if not (b_inside or a_inside):
+                    continue
+                if copies and b_inside and copy_of(b, a):
+                    folded.add(b)
+                elif copies and a_inside and copy_of(a, b):
+                    folded.add(a)
+                else:
                     absorbed.update((a, b))
-    return {"fibers": len(main), "lost": len(lost), "absorbed": len(absorbed),
-            "not_kept": len(set(lost) | absorbed)}  # fmt: skip
+    out = {"fibers": len(main), "lost": len(lost), "absorbed": len(absorbed),
+           "not_kept": len(set(lost) | absorbed)}  # fmt: skip
+    if copies:
+        out["copies"] = len(folded - absorbed)
+    return out
 
 
 def stitch_joins(blocks, joins, reach_low_xyz, reach_high_xyz, black):
@@ -1452,6 +1473,290 @@ def record_joins(args) -> None:
                                              "scroll3", "confirm")}, indent=1))  # fmt: skip
 
 
+# Addendum 6: the fold-copies trim, the owner's villa branch fiber-trim-fold-copies at a82e0db02 (on 6be48f2ea; not
+# pushed). As a18fa07c1, except that a written fiber may hold one of main's fibers inside another's span when the
+# inner one lies within MATCH_RADIUS of the other along its whole length: a second copy of the fiber.
+COPIES_COMMIT = "a82e0db02"
+COPIES_STITCH_SHA256 = (
+    "2ff4cb053e421e628eb69a0e2cfe4ec85e080ca7b429ea80f0987803147315e7"
+)
+A4_RECORD = ROOT / "reports" / "afv_generator_seam_joins.json"
+COPIES_ARMS = ("main", "joins", "copies")
+
+
+def load_copies(args):
+    """Gate the #2434 package and both pinned files, put the package on the path, and load the two trims."""
+    problems = package_problems(args.pr1934, args.pr)
+    for path, want, what in ((args.joins, JOINS_STITCH_SHA256, f"{JOINS_COMMIT}'s"),
+                             (args.copies, COPIES_STITCH_SHA256, f"{COPIES_COMMIT}'s")):  # fmt: skip
+        if sha(path) != want:
+            problems.append(f"{path.name} sha256 {sha(path)[:16]}, not {what}")
+    if problems:
+        raise SystemExit("gate failed: " + "; ".join(problems))
+    bs.load(args.pr, args.joins)
+    sc.scrollgt_on_path()
+    if not joins_a_shared_end():
+        raise SystemExit(
+            "gate failed: the loaded stitcher does not join at a shared end point"
+        )
+    return module(args.joins, "stitch_joins"), module(args.copies, "stitch_copies")
+
+
+def copies_arms(blocks, joins, copies, reach_low, reach_high, row_of, label: str):
+    """main, the joins-only trim (a18fa07c1) and the fold-copies trim (a82e0db02), each written and scored."""
+    from vesuvius.afv_spline_generator.cleanup import ExteriorBlack
+    from vesuvius.afv_spline_generator.extend.catalog import Catalog
+
+    written, seconds, checks = {}, {}, {}
+    start = time.perf_counter()
+    written["main"] = xd.stitch_blocks(blocks, sc.untrimmed, reach_low, reach_high,
+                                       ExteriorBlack(reach_low, reach_high), Catalog)  # fmt: skip
+    seconds["main"] = round(time.perf_counter() - start, 1)
+    for arm, mod in (("joins", joins), ("copies", copies)):
+        inner_main, written[arm], checks[arm] = stitch_joins(blocks, mod, reach_low, reach_high,
+                                                             ExteriorBlack(reach_low, reach_high))  # fmt: skip
+        seconds[arm] = checks[arm]["seconds"]["total"]
+        checks[arm]["main_identical"] = digest(inner_main) == digest(written["main"])
+    pairs = {
+        arm: [(np.asarray(t["points"], np.float64), int(t["family"])) for t in w]
+        for arm, w in written.items()
+    }
+    rows = {
+        arm: row_of([p for p, _f in v], [f for _p, f in v]) for arm, v in pairs.items()
+    }
+    kept = {
+        arm: kept_main(pairs["main"], pairs[arm], copies=True)
+        for arm in ("joins", "copies")
+    }
+    for arm in rows:
+        extra = (f" lost {kept[arm]['lost']} absorbed {kept[arm]['absorbed']} copies {kept[arm]['copies']}"
+                 if arm in kept else "")  # fmt: skip
+        print(
+            f"{label} {arm:8s} written {len(pairs[arm]):5d} {seconds[arm]:7.1f}s{extra}",
+            flush=True,
+        )
+    for arm, check in checks.items():
+        print(f"{label} {arm} kept {check['kept']} rounds {check['failed_by_round']} main identical "
+              f"{check['main_identical']}", flush=True)  # fmt: skip
+    return rows, kept, checks, seconds
+
+
+def copies_cube(args) -> None:
+    """Addendum 6 on one cube: main, the joins-only trim and the fold-copies trim, all with #2434."""
+    cubes, _key = SETS[args.set]
+    if args.cube not in cubes:
+        raise SystemExit(f"{args.cube} is not in set {args.set}")
+    out_dir = args.out / args.set / args.cube
+    if (out_dir / "result.json").exists():
+        raise SystemExit(f"{out_dir / 'result.json'} exists: each cube runs once")
+    recorded = json.loads(args.a4.read_text())["cubes"][args.set][args.cube]["rows"]
+    fields = args.fields / args.cube
+    joins, copies = load_copies(args)
+    from scrollgt.fibers.target import load_fiber_target
+    from vesuvius.afv_spline_generator import cli
+
+    if args.set == "scroll3":
+        import zarr
+
+        ct = np.asarray(zarr.open(str(bs.CT / f"{args.cube}.zarr"), mode="r")[:])
+        skel, _, _ = load_fiber_target(bs.SG / "data" / f"fibers_{args.cube}")
+    else:
+        ct, skel = sc.cube_image(args.cube), sc.ground_truth(args.cube)
+    n = ct.shape[0]
+    shape = np.asarray(ct.shape[::-1])
+    blocks = sc.blocks_of(
+        cli, "real", ct, lambda arm, i, sl: np.load(fields / f"prob_real_{i}.npy")
+    )
+    blocks = [(lo, hi, o, s, c, (lambda i=i: np.load(fields / f"prob_real_{i}.npy")))
+              for i, (lo, hi, o, s, c, _f) in enumerate(blocks)]  # fmt: skip
+    ref = np.load(fields / "one_main_fibers.npz")
+    reference = ([ref["points"][a:b] for a, b in zip(ref["offsets"][:-1], ref["offsets"][1:], strict=True)],
+                 [int(f) for f in ref["family"]])  # fmt: skip
+    zero = np.zeros(3, int)
+    rows, kept, checks, seconds = copies_arms(
+        blocks, joins, copies, zero, shape,
+        lambda fibers, families: score(fibers, families, skel, reference, n), args.cube)  # fmt: skip
+    problems = [f"{arm} does not reproduce addendum 4's row" for arm in ("main", "joins")
+                if json.loads(json.dumps(rows[arm])) != recorded[arm]]  # fmt: skip
+    problems += [f"the {arm} arm's own main stitch differs from main" for arm, c in checks.items()
+                 if not c["main_identical"]]  # fmt: skip
+    out = {"finding": 140, "addendum": 6, "set": args.set, "cube": args.cube, "size": n, "block": n // 2,
+           "rows": rows, "kept": kept, "check": checks, "seconds": seconds, "reproduced": not problems,
+           "problems": problems, "sha256": {"joins_stitch": sha(args.joins), "copies_stitch": sha(args.copies),
+                                            **PACKAGE_2434_SHA256}}  # fmt: skip
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "result.json").write_text(json.dumps(out, indent=1))
+    print(f"{args.cube}: {problems or 'reproduced'}", flush=True)
+
+
+def zone_copies(args) -> None:
+    """Addendum 6 on finding 107's 1024³ zone: the three arms, main and joins gated on addendum 4's rows."""
+    import afv_generator_default_zone as dz
+
+    out_file = args.out / "zone" / "result.json"
+    if out_file.exists():
+        raise SystemExit(f"{out_file} exists: the zone runs once")
+    work = args.work
+    recorded = json.loads((work / "result.json").read_text())
+    missing = [i for i in range(8) if not (work / f"prob_block_{i}.npy").exists()]
+    if missing or recorded["identity_problems"]:
+        raise SystemExit(
+            f"gate failed: fields missing {missing}, identity {recorded['identity_problems']}"
+        )
+    a4_zone = json.loads(args.a4.read_text())["zone"]["rows"]
+    joins, copies = load_copies(args)
+    from scrollgt.fibers.target import load_fiber_target
+    from vesuvius.afv_spline_generator import cli
+
+    ct = np.load(work / "context.npy", mmap_mode="r")
+    if dz.file_sha256(work / "context.npy") != recorded["context_sha256"]:
+        raise SystemExit("gate failed: the scan is not finding 107's")
+    shape_xyz = np.asarray(ct.shape[::-1])
+    reach_low, reach_high = dz.read_box(shape_xyz)
+    blocks = []
+    for i, (origin, size, low, high) in enumerate(dz.block_crops(cli, shape_xyz)):
+        sl = tuple(
+            slice(int(a), int(b)) for a, b in zip(low[::-1], high[::-1], strict=True)
+        )
+        blocks.append((low, high, origin, size, np.asarray(ct[sl]),
+                       (lambda i=i: np.load(work / f"prob_block_{i}.npy"))))  # fmt: skip
+    skel, _, _ = load_fiber_target(bs.SG / "data" / f"fibers_{dz.CUBE}")
+    rows, kept, checks, seconds = copies_arms(
+        blocks, joins, copies, reach_low, reach_high,
+        lambda fibers, families: zone_row(fibers, families, skel, dz), "zone")  # fmt: skip
+    problems = [f"{arm} does not reproduce addendum 4's zone row" for arm in ("main", "joins")
+                if json.loads(json.dumps(rows[arm])) != a4_zone[arm]]  # fmt: skip
+    problems += [f"the {arm} arm's own main stitch differs from main" for arm, c in checks.items()
+                 if not c["main_identical"]]  # fmt: skip
+    out = {"finding": 140, "addendum": 6, "cube": dz.CUBE, "zone": dz.ZONE, "block": dz.BLOCK, "rows": rows,
+           "kept": kept, "check": checks, "seconds": seconds, "reproduced": not problems, "problems": problems,
+           "sha256": {"joins_stitch": sha(args.joins), "copies_stitch": sha(args.copies),
+                      "context": recorded["context_sha256"], **PACKAGE_2434_SHA256}}  # fmt: skip
+    out_file.parent.mkdir(parents=True, exist_ok=True)
+    out_file.write_text(json.dumps(out, indent=1))
+    print(f"zone: {problems or 'reproduced'}", flush=True)
+
+
+def summary_copies(results: dict, a4_cubes: dict) -> dict:
+    """The fold-copies trim over main, with the joins-only trim beside it and addendum 4's checked trim, over one
+    set's cubes. `recovered` is, per cube, the share of the checked trim's gain over the joins-only trim's that the
+    fold-copies trim reaches: (copies - joins) / (checked - joins), where checked beats joins."""
+    g = {c: gain(r["rows"]["copies"], r["rows"]["main"]) for c, r in results.items()}
+    g2 = {
+        c: gain(r["rows"]["copies"], r["rows"]["main"], "tol2")
+        for c, r in results.items()
+    }
+    g_joins = {
+        c: gain(r["rows"]["joins"], r["rows"]["main"]) for c, r in results.items()
+    }
+    g_checked = {
+        c: gain(a4_cubes[c]["rows"]["checked"], a4_cubes[c]["rows"]["main"])
+        for c in results
+    }
+    recovered = {
+        c: (g[c] - g_joins[c]) / (g_checked[c] - g_joins[c])
+        for c in results
+        if g_checked[c] > g_joins[c]
+    }
+
+    def cov(arm):
+        return round(statistics.median(r["rows"][arm]["tol4"]["coverage"] / r["rows"]["main"]["tol4"]["coverage"] - 1
+                                       for r in results.values()), 4)  # fmt: skip
+
+    return {
+        "cubes": len(results),
+        "up_tol4": sum(v > 0 for v in g.values()),
+        "median_gain_tol4": round(statistics.median(g.values()), 4),
+        "gain_tol4_range": [round(min(g.values()), 4), round(max(g.values()), 4)],
+        "median_gain_tol2": round(statistics.median(g2.values()), 4),
+        "joins_median_gain_tol4": round(statistics.median(g_joins.values()), 4),
+        "checked_median_gain_tol4": round(statistics.median(g_checked.values()), 4),
+        "recovered_median": round(statistics.median(recovered.values()), 4) if recovered else None,
+        "recovered_range": [round(min(recovered.values()), 4), round(max(recovered.values()), 4)] if recovered else None,
+        "merges_tol2": {a: sum(r["rows"][a]["tol2"]["merges"] for r in results.values()) for a in COPIES_ARMS},
+        "duplicated_share_median": {a: round(statistics.median(r["rows"][a]["duplicated_share"]
+                                                               for r in results.values()), 4) for a in COPIES_ARMS},
+        "lost_crossings": {a: sum(r["rows"][a]["crossings"]["lost"] for r in results.values()) for a in COPIES_ARMS},
+        "coverage_tol4_median_change": {a: cov(a) for a in ("joins", "copies")},
+        "kept": {a: {k: sum(r["kept"][a][k] for r in results.values()) for k in ("lost", "absorbed", "copies")}
+                 for a in ("joins", "copies")},
+        "cubes_with_copies": sum(r["kept"]["copies"]["copies"] > 0 for r in results.values()),
+        "trims_kept_on": sum(r["check"]["copies"]["kept"] for r in results.values()),
+        "rounds": sorted(r["check"]["copies"]["rounds"] for r in results.values()),
+        "copies_over_main_seconds_median": round(statistics.median(r["seconds"]["copies"] / r["seconds"]["main"]
+                                                                   for r in results.values()), 2),
+        "by_cube_gain_tol4": {c: round(v, 4) for c, v in g.items()},
+    }  # fmt: skip
+
+
+def verdict_copies(s3: dict, not_kept_anywhere: int) -> str:
+    """Addendum 3's lines, for the fold-copies trim; any fiber lost or a distinct one absorbed fails the check."""
+    if not_kept_anywhere:
+        return "COPIES_CHECK_DOES_NOT_HOLD"
+    lost = s3["lost_crossings"]
+    if (
+        s3["up_tol4"] >= UP_LINE
+        and s3["median_gain_tol4"] >= KEEP_MEDIAN
+        and lost["copies"] <= lost["main"] + LOST_MARGIN
+    ):
+        return "COPIES_KEEPS_THE_GAIN"
+    if s3["median_gain_tol4"] < LOSE_MEDIAN or s3["up_tol4"] <= 5:
+        return "COPIES_LOSES_THE_GAIN"
+    return "COPIES_PARTLY"
+
+
+def record_copies(args) -> None:
+    """Addendum 6's record, written once: the verdict on Scroll 3, Scrolls 1 and 5, and the zone, described."""
+    if args.record.exists():
+        raise SystemExit(f"{args.record} exists: the record is written once")
+    a4 = json.loads(args.a4.read_text())
+    results = {s: {p.parent.name: json.loads(p.read_text()) for p in sorted((args.out / s).glob("*/result.json"))}
+               for s in SETS}  # fmt: skip
+    zone_file = args.out / "zone" / "result.json"
+    zone = json.loads(zone_file.read_text()) if zone_file.exists() else None
+    missing = [
+        f"{s}/{c}"
+        for s, (cubes, _k) in SETS.items()
+        for c in cubes
+        if c not in results[s]
+    ]
+    missing += [] if zone else ["zone"]
+    problems = [
+        f"{s}/{c}: {p}"
+        for s, rs in results.items()
+        for c, r in rs.items()
+        for p in r["problems"]
+    ]
+    problems += [f"zone: {p}" for p in zone["problems"]] if zone else []
+    complete = len(results["scroll3"]) == len(SETS["scroll3"][0])
+    s3 = (
+        summary_copies(results["scroll3"], a4["cubes"]["scroll3"]) if complete else None
+    )
+    anywhere = sum(
+        r["kept"]["copies"]["not_kept"] for rs in results.values() for r in rs.values()
+    )
+    anywhere += zone["kept"]["copies"]["not_kept"] if zone else 0
+    record = {
+        "finding": 140,
+        "addendum": 6,
+        "verdict": "DOES_NOT_RUN" if problems or missing or s3 is None else verdict_copies(s3, anywhere),
+        "problems": problems,
+        "missing": missing,
+        "not_kept_with_copies_anywhere": anywhere,
+        "scroll3": s3,
+        "confirm": summary_copies(results["confirm"], a4["cubes"]["confirm"]) if results["confirm"] else None,
+        "zone": {k: zone[k] for k in ("rows", "kept", "check", "seconds")} if zone else None,
+        "lines": {"up": UP_LINE, "keep_median": KEEP_MEDIAN, "lose_median": LOSE_MEDIAN, "lost_margin": LOST_MARGIN,
+                  "cover_radius": COVER_RADIUS, "apart": APART},
+        "sha256": {"copies_stitch": COPIES_STITCH_SHA256, "joins_stitch": JOINS_STITCH_SHA256,
+                   "patch_2434": PATCH_2434_SHA256, **PACKAGE_2434_SHA256},
+        "cubes": results,
+    }  # fmt: skip
+    args.record.write_text(json.dumps(record, indent=1) + "\n")
+    print(json.dumps({k: record[k] for k in ("verdict", "problems", "missing", "not_kept_with_copies_anywhere",
+                                             "scroll3", "confirm")}, indent=1))  # fmt: skip
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -1509,7 +1814,26 @@ def main() -> None:
     r4 = sub.add_parser("recordjoins")
     for name in ("--out", "--record"):
         r4.add_argument(name, type=Path, required=True)
+    copies_args = ("--out", "--pr", "--pr1934", "--joins", "--copies", "--a4")
+    a6 = sub.add_parser("copies")
+    a6.add_argument("set", choices=sorted(SETS))
+    a6.add_argument("cube")
+    for name in ("--fields", *copies_args):
+        a6.add_argument(name, type=Path, required=True)
+    z6 = sub.add_parser("zonecopies")
+    for name in ("--work", *copies_args):
+        z6.add_argument(name, type=Path, required=True)
+    r6 = sub.add_parser("recordcopies")
+    for name in ("--out", "--a4", "--record"):
+        r6.add_argument(name, type=Path, required=True)
     a = ap.parse_args()
+    if a.cmd in ("copies", "zonecopies", "recordcopies"):
+        {
+            "copies": copies_cube,
+            "zonecopies": zone_copies,
+            "recordcopies": record_copies,
+        }[a.cmd](a)
+        return
     if a.cmd in ("joins", "zonejoins", "recordjoins"):
         {"joins": joins_cube, "zonejoins": zone_joins, "recordjoins": record_joins}[
             a.cmd
