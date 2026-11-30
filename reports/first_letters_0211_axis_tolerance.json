@@ -1,0 +1,997 @@
+{
+ "finding": 141,
+ "registration": "docs/preregistration/2026-11-29_first_letters_axis_tolerance.md",
+ "registration_commit": "54f8ac8f",
+ "scroll": "PHerc0211",
+ "band": [
+  7650,
+  9150
+ ],
+ "verdict": "TOLERATES_15_SHEETS_PARTLY",
+ "summary": {
+  "finding": 141,
+  "arms": {
+   "long": {
+    "verdict": "AXIS_READS_ALIKE",
+    "registered": {
+     "right": {
+      "r": 0.8247,
+      "control_wrong_side": -0.0471,
+      "control_slid": {
+       "down": 0.1015,
+       "up": 0.1141,
+       "right": 0.0131,
+       "left": 0.0475,
+       "largest_absolute": 0.1141
+      },
+      "cell_share": 0.8309
+     },
+     "wrong": {
+      "r": 0.8161,
+      "control_wrong_side": -0.0714,
+      "control_slid": {
+       "down": 0.0853,
+       "up": 0.0957,
+       "right": 0.0241,
+       "left": 0.0642,
+       "largest_absolute": 0.0957
+      },
+      "cell_share": 0.7552
+     }
+    },
+    "outer_verdict": "OUTER_WINDINGS_HOLD"
+   },
+   "cross": {
+    "verdict": "AXIS_READS_PARTLY",
+    "registered": {
+     "right": {
+      "r": 0.8247,
+      "control_wrong_side": -0.0471,
+      "control_slid": {
+       "down": 0.1015,
+       "up": 0.1141,
+       "right": 0.0131,
+       "left": 0.0475,
+       "largest_absolute": 0.1141
+      },
+      "cell_share": 0.8309
+     },
+     "wrong": {
+      "r": 0.8362,
+      "control_wrong_side": -0.0348,
+      "control_slid": {
+       "down": 0.0965,
+       "up": 0.0993,
+       "right": 0.0341,
+       "left": 0.0844,
+       "largest_absolute": 0.0993
+      },
+      "cell_share": 0.6496
+     }
+    },
+    "outer_verdict": "OUTER_WINDINGS_HOLD"
+   }
+  },
+  "verdict": "TOLERATES_15_SHEETS_PARTLY"
+ },
+ "arms": {
+  "long": {
+   "shift_dy_dx": [
+    104,
+    509
+   ],
+   "between": {
+    "level": 2,
+    "gap": 2,
+    "by_z": {
+     "7700": {
+      "distance_voxels": 519.5,
+      "sheets": 13
+     },
+     "8000": {
+      "distance_voxels": 519.5,
+      "sheets": 16
+     },
+     "8400": {
+      "distance_voxels": 519.5,
+      "sheets": 13
+     },
+     "8800": {
+      "distance_voxels": 519.5,
+      "sheets": 15
+     },
+     "9100": {
+      "distance_voxels": 519.5,
+      "sheets": 17
+     }
+    },
+    "sheets_median": 15.0
+   },
+   "geometry": {
+    "finding": 141,
+    "published_axis_fit": {
+     "bins": {
+      "0-500": {
+       "windings": 29,
+       "excess_median": 0.2801
+      },
+      "500-1000": {
+       "windings": 31,
+       "excess_median": 0.1169
+      },
+      "1000-1500": {
+       "windings": 26,
+       "excess_median": 0.1895
+      },
+      "1500-": {
+       "windings": 34,
+       "excess_median": 0.0
+      }
+     },
+     "outer_windings": 26,
+     "outer_excess_median": 0.1895
+    },
+    "shifted_fit": {
+     "bins": {
+      "0-500": {
+       "windings": 4,
+       "excess_median": 0.0019
+      },
+      "500-1000": {
+       "windings": 48,
+       "excess_median": 0.0889
+      },
+      "1000-1500": {
+       "windings": 28,
+       "excess_median": 0.2067
+      },
+      "1500-": {
+       "windings": 40,
+       "excess_median": 0.0
+      }
+     },
+     "outer_windings": 28,
+     "outer_excess_median": 0.2067
+    },
+    "outer_verdict": "OUTER_WINDINGS_HOLD"
+   },
+   "choose": {
+    "winner_points_in_band": 539518,
+    "windings": 120,
+    "chosen": [
+     "w026",
+     "w021",
+     "w022",
+     "w031"
+    ],
+    "points_within_accept": {
+     "w026": 132977,
+     "w021": 102052,
+     "w022": 91256,
+     "w031": 68300,
+     "w025": 52939,
+     "w027": 50659,
+     "w032": 46588,
+     "w023": 27168
+    },
+    "described": {
+     "winner_points_within_2_of_any_winding": 0.2676,
+     "winner_points_within_accept_of_any_winding": 0.7695
+    },
+    "rule": "the 4 raw windings with the most winner lattice points within 4.0 voxels"
+   },
+   "compare": {
+    "finding": 141,
+    "arms": {
+     "right": {
+      "windings": [
+       "w033",
+       "w034",
+       "w035",
+       "w036"
+      ],
+      "flipped": [
+       true,
+       true,
+       true,
+       true
+      ],
+      "normal_cosine_median": [
+       -0.9983,
+       -0.9967,
+       -0.9979,
+       -0.9962
+      ],
+      "sampled_along_the_winner": true
+     },
+     "wrong": {
+      "windings": [
+       "w026",
+       "w021",
+       "w022",
+       "w031"
+      ],
+      "flipped": [
+       true,
+       true,
+       true,
+       true
+      ],
+      "normal_cosine_median": [
+       -0.9981,
+       -0.9982,
+       -0.998,
+       -0.9967
+      ],
+      "sampled_along_the_winner": true
+     }
+    },
+    "mask_cells": 550482,
+    "f124_reproduced": true,
+    "registered": {
+     "right": {
+      "r": 0.8247,
+      "control_wrong_side": -0.0471,
+      "control_slid": {
+       "down": 0.1015,
+       "up": 0.1141,
+       "right": 0.0131,
+       "left": 0.0475,
+       "largest_absolute": 0.1141
+      },
+      "cell_share": 0.8309
+     },
+     "wrong": {
+      "r": 0.8161,
+      "control_wrong_side": -0.0714,
+      "control_slid": {
+       "down": 0.0853,
+       "up": 0.0957,
+       "right": 0.0241,
+       "left": 0.0642,
+       "largest_absolute": 0.0957
+      },
+      "cell_share": 0.7552
+     }
+    },
+    "verdict": "AXIS_READS_ALIKE",
+    "described": {
+     "each_arm_on_its_own_cells": {
+      "right": {
+       "cells": 457405,
+       "r": 0.8247,
+       "control_wrong_side": -0.0471,
+       "r_with_background": 0.7383,
+       "control_slid": {
+        "down": 0.1015,
+        "up": 0.1141,
+        "right": 0.0131,
+        "left": 0.0475,
+        "largest_absolute": 0.1141
+       },
+       "overlap": 0.7574,
+       "control_overlap_slid": {
+        "down": 0.4082,
+        "up": 0.4071,
+        "right": 0.3832,
+        "left": 0.4154,
+        "largest": 0.4154
+       },
+       "cell_share": 0.8309
+      },
+      "wrong": {
+       "cells": 415702,
+       "r": 0.8161,
+       "control_wrong_side": -0.0714,
+       "r_with_background": 0.7225,
+       "control_slid": {
+        "down": 0.0853,
+        "up": 0.0957,
+        "right": 0.0241,
+        "left": 0.0642,
+        "largest_absolute": 0.0957
+       },
+       "overlap": 0.743,
+       "control_overlap_slid": {
+        "down": 0.4042,
+        "up": 0.3941,
+        "right": 0.3899,
+        "left": 0.4122,
+        "largest": 0.4122
+       },
+       "cell_share": 0.7552
+      }
+     },
+     "both_arms_on_their_common_cells": {
+      "cells": 397574,
+      "cell_share": 0.7222,
+      "right": {
+       "cells": 397574,
+       "r": 0.8324,
+       "control_wrong_side": -0.0586,
+       "r_with_background": 0.7357,
+       "control_slid": {
+        "down": 0.1033,
+        "up": 0.1096,
+        "right": 0.0079,
+        "left": 0.0366,
+        "largest_absolute": 0.1096
+       },
+       "overlap": 0.7562,
+       "control_overlap_slid": {
+        "down": 0.4041,
+        "up": 0.4042,
+        "right": 0.3825,
+        "left": 0.4102,
+        "largest": 0.4102
+       }
+      },
+      "wrong": {
+       "cells": 397574,
+       "r": 0.8241,
+       "control_wrong_side": -0.0734,
+       "r_with_background": 0.7266,
+       "control_slid": {
+        "down": 0.0858,
+        "up": 0.0969,
+        "right": 0.0141,
+        "left": 0.0603,
+        "largest_absolute": 0.0969
+       },
+       "overlap": 0.7481,
+       "control_overlap_slid": {
+        "down": 0.4031,
+        "up": 0.394,
+        "right": 0.3838,
+        "left": 0.4085,
+        "largest": 0.4085
+       }
+      }
+     },
+     "only_the_wrong_arm_reaches": 0.0329,
+     "by_winding": {
+      "right": {
+       "w033": {
+        "cells": 164315,
+        "r": 0.8737
+       },
+       "w034": {
+        "cells": 95215,
+        "r": 0.7776
+       },
+       "w035": {
+        "cells": 133557,
+        "r": 0.8238
+       },
+       "w036": {
+        "cells": 64318,
+        "r": 0.7527
+       }
+      },
+      "wrong": {
+       "w026": {
+        "cells": 142698,
+        "r": 0.8349
+       },
+       "w021": {
+        "cells": 79701,
+        "r": 0.7934
+       },
+       "w022": {
+        "cells": 94056,
+        "r": 0.8127
+       },
+       "w031": {
+        "cells": 99247,
+        "r": 0.8206
+       }
+      }
+     },
+     "transfer_distance_voxels": {
+      "right": {
+       "p50": 1.94,
+       "p95": 3.45
+      },
+      "wrong": {
+       "p50": 2.05,
+       "p95": 3.58
+      }
+     }
+    },
+    "f137_verdict": "WRONG_HAND_READS_ALIKE"
+   },
+   "orient": {
+    "w026.tifxyz": {
+     "normal_cosine_median": -0.9964,
+     "covered_fraction": 0.9936,
+     "render": "flip"
+    },
+    "w021.tifxyz": {
+     "normal_cosine_median": -0.9954,
+     "covered_fraction": 0.9767,
+     "render": "flip"
+    },
+    "w022.tifxyz": {
+     "normal_cosine_median": -0.9956,
+     "covered_fraction": 0.9842,
+     "render": "flip"
+    },
+    "w031.tifxyz": {
+     "normal_cosine_median": -0.9941,
+     "covered_fraction": 0.9933,
+     "render": "flip"
+    }
+   },
+   "gpu_peak": {
+    "gpu_peak_mib_all_processes": 14481
+   },
+   "snap_report": {
+    "w026": {
+     "n_valid": 9175,
+     "frac_with_sheet": 0.987,
+     "frac_snapped": 1.0,
+     "median_abs_off": 1.24,
+     "p90_abs_off": 3.38,
+     "frac_rejected": 0.066,
+     "frac_already_on": 0.632
+    },
+    "w021": {
+     "n_valid": 7391,
+     "frac_with_sheet": 0.977,
+     "frac_snapped": 1.0,
+     "median_abs_off": 1.4,
+     "p90_abs_off": 3.72,
+     "frac_rejected": 0.095,
+     "frac_already_on": 0.554
+    },
+    "w022": {
+     "n_valid": 7755,
+     "frac_with_sheet": 0.979,
+     "frac_snapped": 1.0,
+     "median_abs_off": 2.73,
+     "p90_abs_off": 5.68,
+     "frac_rejected": 0.128,
+     "frac_already_on": 0.255
+    },
+    "w031": {
+     "n_valid": 11031,
+     "frac_with_sheet": 0.989,
+     "frac_snapped": 1.0,
+     "median_abs_off": 0.88,
+     "p90_abs_off": 3.15,
+     "frac_rejected": 0.058,
+     "frac_already_on": 0.703
+    }
+   },
+   "fit": {
+    "exit": 0,
+    "seconds": 10810,
+    "steps": 30000,
+    "gpu_peak_mib_all_processes": 10611
+   },
+   "gates": {
+    "between": {
+     "exit": 0,
+     "seconds": 1
+    },
+    "choose": {
+     "exit": 0,
+     "seconds": 56
+    },
+    "compare": {
+     "exit": 0,
+     "seconds": 15
+    },
+    "fit": {
+     "exit": 0,
+     "seconds": 10810
+    },
+    "flatten": {
+     "exit": 0,
+     "seconds": 256
+    },
+    "geometry": {
+     "exit": 0,
+     "seconds": 2
+    },
+    "infer": {
+     "exit": 0,
+     "seconds": 674
+    },
+    "orient": {
+     "exit": 0,
+     "seconds": 1
+    },
+    "planes": {
+     "exit": 0,
+     "seconds": 38
+    },
+    "quality": {
+     "exit": 0,
+     "seconds": 394
+    },
+    "render": {
+     "exit": 0,
+     "seconds": 192
+    },
+    "shift": {
+     "exit": 0,
+     "seconds": 0
+    },
+    "snap": {
+     "exit": 0,
+     "seconds": 11
+    }
+   },
+   "seconds": 12450
+  },
+  "cross": {
+   "shift_dy_dx": [
+    333,
+    -68
+   ],
+   "between": {
+    "level": 2,
+    "gap": 2,
+    "by_z": {
+     "7700": {
+      "distance_voxels": 339.9,
+      "sheets": 15
+     },
+     "8000": {
+      "distance_voxels": 339.9,
+      "sheets": 18
+     },
+     "8400": {
+      "distance_voxels": 339.9,
+      "sheets": 15
+     },
+     "8800": {
+      "distance_voxels": 339.9,
+      "sheets": 12
+     },
+     "9100": {
+      "distance_voxels": 339.9,
+      "sheets": 13
+     }
+    },
+    "sheets_median": 15.0
+   },
+   "geometry": {
+    "finding": 141,
+    "published_axis_fit": {
+     "bins": {
+      "0-500": {
+       "windings": 29,
+       "excess_median": 0.2801
+      },
+      "500-1000": {
+       "windings": 31,
+       "excess_median": 0.1169
+      },
+      "1000-1500": {
+       "windings": 26,
+       "excess_median": 0.1895
+      },
+      "1500-": {
+       "windings": 34,
+       "excess_median": 0.0
+      }
+     },
+     "outer_windings": 26,
+     "outer_excess_median": 0.1895
+    },
+    "shifted_fit": {
+     "bins": {
+      "0-500": {
+       "windings": 26,
+       "excess_median": 0.0269
+      },
+      "500-1000": {
+       "windings": 34,
+       "excess_median": 0.163
+      },
+      "1000-1500": {
+       "windings": 26,
+       "excess_median": 0.233
+      },
+      "1500-": {
+       "windings": 34,
+       "excess_median": 0.0
+      }
+     },
+     "outer_windings": 26,
+     "outer_excess_median": 0.233
+    },
+    "outer_verdict": "OUTER_WINDINGS_HOLD"
+   },
+   "choose": {
+    "winner_points_in_band": 539518,
+    "windings": 120,
+    "chosen": [
+     "w034",
+     "w032",
+     "w020",
+     "w033"
+    ],
+    "points_within_accept": {
+     "w034": 121803,
+     "w032": 118142,
+     "w020": 15153,
+     "w033": 14929,
+     "w019": 8467,
+     "w017": 7845,
+     "w018": 6088,
+     "w035": 5499
+    },
+    "described": {
+     "winner_points_within_2_of_any_winding": 0.1422,
+     "winner_points_within_accept_of_any_winding": 0.549
+    },
+    "rule": "the 4 raw windings with the most winner lattice points within 4.0 voxels"
+   },
+   "compare": {
+    "finding": 141,
+    "arms": {
+     "right": {
+      "windings": [
+       "w033",
+       "w034",
+       "w035",
+       "w036"
+      ],
+      "flipped": [
+       true,
+       true,
+       true,
+       true
+      ],
+      "normal_cosine_median": [
+       -0.9983,
+       -0.9967,
+       -0.9979,
+       -0.9962
+      ],
+      "sampled_along_the_winner": true
+     },
+     "wrong": {
+      "windings": [
+       "w034",
+       "w032",
+       "w020",
+       "w033"
+      ],
+      "flipped": [
+       true,
+       true,
+       true,
+       true
+      ],
+      "normal_cosine_median": [
+       -0.998,
+       -0.9983,
+       -0.9862,
+       -0.9975
+      ],
+      "sampled_along_the_winner": true
+     }
+    },
+    "mask_cells": 550482,
+    "f124_reproduced": true,
+    "registered": {
+     "right": {
+      "r": 0.8247,
+      "control_wrong_side": -0.0471,
+      "control_slid": {
+       "down": 0.1015,
+       "up": 0.1141,
+       "right": 0.0131,
+       "left": 0.0475,
+       "largest_absolute": 0.1141
+      },
+      "cell_share": 0.8309
+     },
+     "wrong": {
+      "r": 0.8362,
+      "control_wrong_side": -0.0348,
+      "control_slid": {
+       "down": 0.0965,
+       "up": 0.0993,
+       "right": 0.0341,
+       "left": 0.0844,
+       "largest_absolute": 0.0993
+      },
+      "cell_share": 0.6496
+     }
+    },
+    "verdict": "AXIS_READS_PARTLY",
+    "described": {
+     "each_arm_on_its_own_cells": {
+      "right": {
+       "cells": 457405,
+       "r": 0.8247,
+       "control_wrong_side": -0.0471,
+       "r_with_background": 0.7383,
+       "control_slid": {
+        "down": 0.1015,
+        "up": 0.1141,
+        "right": 0.0131,
+        "left": 0.0475,
+        "largest_absolute": 0.1141
+       },
+       "overlap": 0.7574,
+       "control_overlap_slid": {
+        "down": 0.4082,
+        "up": 0.4071,
+        "right": 0.3832,
+        "left": 0.4154,
+        "largest": 0.4154
+       },
+       "cell_share": 0.8309
+      },
+      "wrong": {
+       "cells": 357617,
+       "r": 0.8362,
+       "control_wrong_side": -0.0348,
+       "r_with_background": 0.7321,
+       "control_slid": {
+        "down": 0.0965,
+        "up": 0.0993,
+        "right": 0.0341,
+        "left": 0.0844,
+        "largest_absolute": 0.0993
+       },
+       "overlap": 0.7642,
+       "control_overlap_slid": {
+        "down": 0.4265,
+        "up": 0.4078,
+        "right": 0.3914,
+        "left": 0.4319,
+        "largest": 0.4319
+       },
+       "cell_share": 0.6496
+      }
+     },
+     "both_arms_on_their_common_cells": {
+      "cells": 342617,
+      "cell_share": 0.6224,
+      "right": {
+       "cells": 342617,
+       "r": 0.8363,
+       "control_wrong_side": -0.055,
+       "r_with_background": 0.7527,
+       "control_slid": {
+        "down": 0.101,
+        "up": 0.1115,
+        "right": 0.0168,
+        "left": 0.0407,
+        "largest_absolute": 0.1115
+       },
+       "overlap": 0.7633,
+       "control_overlap_slid": {
+        "down": 0.4032,
+        "up": 0.3989,
+        "right": 0.3699,
+        "left": 0.3992,
+        "largest": 0.4032
+       }
+      },
+      "wrong": {
+       "cells": 342617,
+       "r": 0.8392,
+       "control_wrong_side": -0.0395,
+       "r_with_background": 0.7406,
+       "control_slid": {
+        "down": 0.0959,
+        "up": 0.1005,
+        "right": 0.0223,
+        "left": 0.0703,
+        "largest_absolute": 0.1005
+       },
+       "overlap": 0.763,
+       "control_overlap_slid": {
+        "down": 0.4142,
+        "up": 0.3947,
+        "right": 0.3742,
+        "left": 0.4166,
+        "largest": 0.4166
+       }
+      }
+     },
+     "only_the_wrong_arm_reaches": 0.0272,
+     "by_winding": {
+      "right": {
+       "w033": {
+        "cells": 164315,
+        "r": 0.8737
+       },
+       "w034": {
+        "cells": 95215,
+        "r": 0.7776
+       },
+       "w035": {
+        "cells": 133557,
+        "r": 0.8238
+       },
+       "w036": {
+        "cells": 64318,
+        "r": 0.7527
+       }
+      },
+      "wrong": {
+       "w034": {
+        "cells": 130044,
+        "r": 0.849
+       },
+       "w032": {
+        "cells": 139908,
+        "r": 0.8739
+       },
+       "w020": {
+        "cells": 24909,
+        "r": 0.5883
+       },
+       "w033": {
+        "cells": 62756,
+        "r": 0.8013
+       }
+      }
+     },
+     "transfer_distance_voxels": {
+      "right": {
+       "p50": 1.94,
+       "p95": 3.45
+      },
+      "wrong": {
+       "p50": 2.04,
+       "p95": 3.55
+      }
+     }
+    },
+    "f137_verdict": "WRONG_HAND_READS_PARTLY"
+   },
+   "orient": {
+    "w034.tifxyz": {
+     "normal_cosine_median": -0.9965,
+     "covered_fraction": 0.9832,
+     "render": "flip"
+    },
+    "w032.tifxyz": {
+     "normal_cosine_median": -0.9967,
+     "covered_fraction": 0.9816,
+     "render": "flip"
+    },
+    "w020.tifxyz": {
+     "normal_cosine_median": -0.9759,
+     "covered_fraction": 0.8861,
+     "render": "flip"
+    },
+    "w033.tifxyz": {
+     "normal_cosine_median": -0.9942,
+     "covered_fraction": 0.9816,
+     "render": "flip"
+    }
+   },
+   "gpu_peak": {
+    "gpu_peak_mib_all_processes": 14483
+   },
+   "snap_report": {
+    "w034": {
+     "n_valid": 11981,
+     "frac_with_sheet": 0.989,
+     "frac_snapped": 0.999,
+     "median_abs_off": 1.38,
+     "p90_abs_off": 5.27,
+     "frac_rejected": 0.1,
+     "frac_already_on": 0.506
+    },
+    "w032": {
+     "n_valid": 11251,
+     "frac_with_sheet": 0.988,
+     "frac_snapped": 0.999,
+     "median_abs_off": 1.56,
+     "p90_abs_off": 3.9,
+     "frac_rejected": 0.067,
+     "frac_already_on": 0.553
+    },
+    "w020": {
+     "n_valid": 6840,
+     "frac_with_sheet": 0.969,
+     "frac_snapped": 0.999,
+     "median_abs_off": 2.19,
+     "p90_abs_off": 5.58,
+     "frac_rejected": 0.155,
+     "frac_already_on": 0.324
+    },
+    "w033": {
+     "n_valid": 11610,
+     "frac_with_sheet": 0.986,
+     "frac_snapped": 1.0,
+     "median_abs_off": 3.47,
+     "p90_abs_off": 7.47,
+     "frac_rejected": 0.177,
+     "frac_already_on": 0.213
+    }
+   },
+   "fit": {
+    "exit": 0,
+    "seconds": 10437,
+    "steps": 30000,
+    "gpu_peak_mib_all_processes": 10199
+   },
+   "gates": {
+    "between": {
+     "exit": 0,
+     "seconds": 2
+    },
+    "choose": {
+     "exit": 0,
+     "seconds": 54
+    },
+    "compare": {
+     "exit": 0,
+     "seconds": 13
+    },
+    "fit": {
+     "exit": 0,
+     "seconds": 10437
+    },
+    "flatten": {
+     "exit": 0,
+     "seconds": 219
+    },
+    "geometry": {
+     "exit": 0,
+     "seconds": 3
+    },
+    "infer": {
+     "exit": 0,
+     "seconds": 702
+    },
+    "orient": {
+     "exit": 0,
+     "seconds": 1
+    },
+    "planes": {
+     "exit": 0,
+     "seconds": 38
+    },
+    "quality": {
+     "exit": 0,
+     "seconds": 372
+    },
+    "render": {
+     "exit": 0,
+     "seconds": 200
+    },
+    "shift": {
+     "exit": 0,
+     "seconds": 0
+    },
+    "snap": {
+     "exit": 0,
+     "seconds": 11
+    }
+   },
+   "seconds": 12052
+  }
+ },
+ "steps": {
+  "top": {
+   "check": {
+    "exit": 0,
+    "seconds": 4
+   },
+   "right_render": {
+    "exit": 0,
+    "seconds": 0
+   },
+   "summary": {
+    "exit": 0,
+    "seconds": 1
+   }
+  }
+ },
+ "sources": "the run's summary.json; per arm compare.json, geometry.json, between.json, choose.json, axis.json, orient.json, gpu_peak.json and gate/*.json under spiral_out/first_letters/pherc0211_control/work/axis_tolerance; the band's snap_e2e_axisTAG/snap_report.tsv and gate_full-axisTAG/fit.json",
+ "seconds": 24507
+}

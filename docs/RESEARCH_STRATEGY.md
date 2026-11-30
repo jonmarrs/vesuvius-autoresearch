@@ -514,6 +514,16 @@ band's middle slice the papyrus ends near w110 to w115, so the outermost winding
 peaked at 49.84%, under systemd-oomd's line. No automatic verdict was registered: the images stay on this machine and
 the owner reads them, with a look-first page in the glyph network's order.
 
+**A fit whose scroll axis is 15 sheets off still reads PHerc. 211's known text, alike along the crush and partly
+across it (November 30).** PHerc. 0191, 0257 and 0268 are eligible but have no published scroll axis, and villa's
+estimator lands 8 to 50 sheets off on two of the seven scrolls that have one. Finding 119's fit was run with the
+published axis moved 15 sheets along the crush and across it. Studio's read matches the winner's map at r 0.8161 on
+0.7552 of the mask cells along it and r 0.8362 on 0.6496 across it, against 0.8247 on 0.8309
+(`TOLERATES_15_SHEETS_PARTLY`, as predicted; [report](../reports/first_letters_0211_axis_tolerance.md), finding 141).
+Windings 1,000 to 1,500 voxels from the centre follow the sheets at least as well as the published fit's; within 500
+voxels they do not. As registered, a band read of PHerc. 0191 or 0257 on the estimated axis may be registered with
+the windings within 1,000 voxels of it marked unreliable in advance. It waits for disk, which the owner decides.
+
 **Kill criterion.** If three scrolls show nothing by the end of February 2027 with the positive control
 reproduced, stop, publish the nulls and meshes, and reassess.
 
