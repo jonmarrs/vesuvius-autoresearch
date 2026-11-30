@@ -3679,3 +3679,19 @@ inventory recheck fell from 2.082 MiB to 0.285 MiB with the initial
 inventory already resident. Both runs matched all 4,002 entries.
 The saved inventory and approved filename sets still grow with approval
 count. Real-source runtime and process RSS remain unmeasured.
+
+## Skip redundant proofreader label TIFF range scans (2026-11-30 UTC)
+
+This pass starts from main `ff614f58` and follows up on
+[decoded proofreader crop lifetimes](#release-decoded-proofreader-crops-after-comparison-2026-11-30-utc).
+Approved label TIFFs were scanned for both extrema even when their dtype
+guaranteed values in 0..255. The verifier now reuses the launcher's dtype
+check and scans only signed or wider integer labels. TIFF layout and
+digest validation still apply, and edited-label mode still compares
+each voxel against the edited Zarr.
+
+On a synthetic mapped 256³ uint8 label TIFF, the old check ran two
+reductions over 16,777,216 voxels each. The new check ran zero and
+produced the same verification report. The regression also covers packed
+Boolean TIFFs. Signed and wider integer cases still check their values.
+Real-source runtime and whole-process memory remain unmeasured.

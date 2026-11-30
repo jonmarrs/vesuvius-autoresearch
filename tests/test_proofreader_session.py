@@ -1140,6 +1140,34 @@ def test_an_image_that_is_not_the_recorded_ct_is_refused(tmp_path, change):
         _verify(tmp_path, progress, ct)
 
 
+@pytest.mark.parametrize("dtype", [np.bool_, np.uint8])
+def test_approved_bool_and_uint8_labels_need_no_range_scan(
+    tmp_path, monkeypatch, dtype
+):
+    label = np.zeros((EDGE,) * 3, dtype)
+    label[-1, -1, -1] = 1 if dtype is np.bool_ else 255
+    ct = _ct()
+    progress = _exports(tmp_path, ct, coords=((0, 0, 0),), label=label)
+    capture = sessions._capture_tiff
+
+    class NoRangeScan(np.ndarray):
+        def min(self, *args, **kwargs):
+            pytest.fail("scanned the minimum of an already bounded label dtype")
+
+        def max(self, *args, **kwargs):
+            pytest.fail("scanned the maximum of an already bounded label dtype")
+
+    def capture_label(path, edge, limit, role):
+        values, identity = capture(path, edge, limit, role)
+        if role == "label":
+            assert values.dtype == np.dtype(dtype)
+            values = values.view(NoRangeScan)
+        return values, identity
+
+    monkeypatch.setattr(sessions, "_capture_tiff", capture_label)
+    assert _verify(tmp_path, progress, ct)["pairs_verified"] == 1
+
+
 @pytest.mark.parametrize("value", [-1, 256])
 def test_a_label_outside_0_to_255_is_refused(tmp_path, value):
     label = np.zeros((EDGE,) * 3, np.int16)

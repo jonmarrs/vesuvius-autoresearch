@@ -145,6 +145,10 @@ def _recheck_source_states(source_states, budget, stage):
             raise ValueError(f"recorded {name} changed during {stage}")
 
 
+def _label_dtype_fits_uint8(dtype):
+    return dtype.kind == "b" or (dtype.kind == "u" and dtype.itemsize == 1)
+
+
 def validate_input_arrays(volume, labels, patch_size, *, max_label_chunk_bytes=None):
     """Check the pinned proofreader's grid and lossless categorical label contract."""
     if volume.shape != labels.shape:
@@ -159,9 +163,7 @@ def validate_input_arrays(volume, labels, patch_size, *, max_label_chunk_bytes=N
         )
     if volume.path == labels.path:
         raise ValueError("CT and categorical labels must be distinct inputs")
-    if labels.dtype.kind == "b" or (
-        labels.dtype.kind == "u" and labels.dtype.itemsize == 1
-    ):
+    if _label_dtype_fits_uint8(labels.dtype):
         return
     # Villa saves uint8 labels, so check wide or signed values before launch.
     if max_label_chunk_bytes is None:
@@ -626,7 +628,9 @@ def _verify_exports(root, progress, ct, config, budget, *, edited_label_path=Non
         label, label_id = _capture_tiff(
             root / "labelsTr" / patch["label_filename"], edge, limit, "label"
         )
-        if int(label.min()) < 0 or int(label.max()) > 255:
+        if not _label_dtype_fits_uint8(label.dtype) and (
+            int(label.min()) < 0 or int(label.max()) > 255
+        ):
             raise ValueError(f"approved categorical label outside 0..255 at {coords}")
         if edited is not None and not _zarr_crop_matches(
             edited, label, coords, edited.__getitem__, match_dtype=False
