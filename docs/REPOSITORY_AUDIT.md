@@ -3647,3 +3647,19 @@ incremental traced allocations during recheck fell from 4.130 MiB to
 0.002 MiB. The fingerprint, byte total and count matched. The initial
 inventory and the pending directory paths still use memory proportional
 to their size. Real-source runtime and process RSS remain unmeasured.
+
+## Avoid sorting the edited-label preflight inventory (2026-11-30 UTC)
+
+This pass starts from main `3ced6edc` and follows up on
+[proofreader directory traversal](#read-proofreader-source-files-as-the-directory-walk-discovers-them-2026-11-30-utc).
+The edited-label check built and sorted a full list of paths even though
+it used only the file states. It now records the states directly from
+the bounded tree walk. Receipt fingerprints still hash files in their
+established sorted order. The edited-label check retains its end-of-run
+comparison against the initial states.
+
+With 20,000 uncompressed chunks, peak traced allocations during edited
+Zarr preflight fell from 12.911 MiB to 8.625 MiB. Both runs retained
+20,002 entries and opened the same shape and dtype. The initial state
+dictionary still scales with tree size. Real-source runtime and process
+RSS remain unmeasured.

@@ -81,7 +81,7 @@ def _source_entries(root, budget):
                 yield path, info
 
 
-def _inventory(root, budget):
+def _fingerprint_inventory(root, budget):
     states, files, size = {}, [], 0
     for path, info in _source_entries(root, budget):
         states[path.relative_to(root).as_posix()] = _state(info)
@@ -112,7 +112,7 @@ def _fingerprint_source(path, budget):
     if not stat.S_ISDIR(root.lstat().st_mode):
         raise ValueError("proofreader source must be a nonsymlink directory")
     root = root.resolve()
-    files, before, size = _inventory(root, budget)
+    files, before, size = _fingerprint_inventory(root, budget)
     digest = hashlib.sha256()
     for path in files:
         file_digest, file_size = capture_sha256_and_size(path, budget["max_file_bytes"])
@@ -496,7 +496,10 @@ def _open_edited_labels(path, shape, budget):
         raise ValueError(f"missing edited-label Zarr: {path}") from exc
     if not stat.S_ISDIR(info.st_mode):
         raise ValueError(f"edited-label Zarr must be a nonsymlink directory: {path}")
-    _, states, _ = _inventory(path, budget)
+    states = {
+        entry.relative_to(path).as_posix(): _state(info)
+        for entry, info in _source_entries(path, budget)
+    }
     if ".zarray" not in states:
         raise ValueError(f"edited-label Zarr must be a bare Zarr v2 array: {path}")
     try:
