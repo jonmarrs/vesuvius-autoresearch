@@ -1326,6 +1326,36 @@ def test_approved_crops_are_released_before_the_next_tiff_decode(
     assert len(crops) == 6 and all(crop() is None for crop in crops)
 
 
+def test_approved_image_and_label_comparisons_use_bounded_blocks(tmp_path, monkeypatch):
+    ct = _CT(np.arange(16**3, dtype=">u2").reshape((16,) * 3))
+    coords = ((0, 0, 0),)
+    progress = _exports(
+        tmp_path, ct, coords=coords, label=np.ones((EDGE,) * 3, dtype=np.int16)
+    )
+    edited = _edited_store(tmp_path, ct, crops=coords)
+    block_limit = 100
+    monkeypatch.setattr(
+        sessions, "_CROP_COMPARE_BLOCK_VOXELS", block_limit, raising=False
+    )
+    array_equal = np.array_equal
+    sizes = []
+
+    def track_comparison(left, right, *args, **kwargs):
+        sizes.append(left.size)
+        assert left.size <= block_limit, "compared an entire crop at once"
+        return array_equal(left, right, *args, **kwargs)
+
+    monkeypatch.setattr(np, "array_equal", track_comparison)
+    assert _verify_edited(tmp_path, progress, ct, edited)["pairs_verified"] == 1
+    assert sum(sizes) == 2 * EDGE**3
+
+    zarr.open_array(str(edited), mode="r+")[EDGE - 1, EDGE - 1, EDGE - 1] = 2
+    with pytest.raises(
+        ValueError, match="approved label TIFF differs from edited-label"
+    ):
+        _verify_edited(tmp_path, progress, ct, edited)
+
+
 def test_invalid_edited_separator_cannot_hide_stored_labels(tmp_path):
     ct = _ct()
     progress = _exports(tmp_path, ct, label=np.zeros((EDGE,) * 3, dtype=np.uint8))

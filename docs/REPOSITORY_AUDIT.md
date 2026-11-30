@@ -3514,3 +3514,20 @@ verification and from 144.18 MiB to 96.16 MiB with edited-Zarr verification.
 Both reports matched exactly. Regressions observe crop lifetimes in both modes.
 Decoded arrays and comparison temporaries still contribute to the peak.
 Representative process RSS and interactive GUI behavior remain unmeasured.
+
+## Bound proofreader crop comparison allocations (2026-11-30 UTC)
+
+This pass starts from main `1c8ff3e5` and follows up on
+[decoded crop lifetimes](#release-decoded-proofreader-crops-after-comparison-2026-11-30-utc).
+Both image and edited-label equality checks allocated a crop-sized boolean
+array. They now compare at most 262,144 voxels at a time with NumPy's exact
+equality semantics. The regression observes bounded comparisons on both
+paths and detects an edited-label mismatch in the last block. It exercises
+a strided, nonnative-endian CT crop and a label TIFF with wider integers
+than the edited Zarr.
+
+With two resident 256-by-256-by-256 uint16 arrays, peak traced comparison
+allocations fell from 16.01 MiB to 0.25 MiB for two C-order inputs and from
+16.02 MiB to 0.75 MiB for mixed C and Fortran layouts. Decoded crop storage
+and Zarr read buffers remain part of the full verification workload.
+Representative process RSS and interactive GUI behavior remain unmeasured.
