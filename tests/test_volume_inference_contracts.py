@@ -100,12 +100,14 @@ def test_blend_normalization_rejects_nonfinite_samples(nonfinite, field, complet
 
 
 @pytest.mark.parametrize("uncovered", [-0.5, -0.0, 0.0])
-def test_complete_blend_rejects_nonpositive_weights(uncovered):
+@pytest.mark.parametrize("reuse_values", [False, True])
+def test_complete_blend_rejects_nonpositive_weights(uncovered, reuse_values):
     values = torch.ones(2)
-    weights = torch.tensor([1.0, uncovered])
+    weights = torch.tensor([0.5, uncovered])
 
     with pytest.raises(ValueError, match="complete prediction has uncovered pixels"):
-        inference_helpers.normalize_blend(values, weights)
+        inference_helpers.normalize_blend(values, weights, reuse_values=reuse_values)
+    torch.testing.assert_close(values, torch.ones_like(values), rtol=0, atol=0)
 
 
 def test_blend_normalization_preserves_empty_and_nonreal_inputs():
@@ -789,11 +791,11 @@ def test_regional_predictors_release_models_before_blend_normalization(
     target = single if mode == "single" else ensemble
     normalize = target.normalize_blend
 
-    def observe_normalization(*args):
+    def observe_normalization(*args, **kwargs):
         observed.append(
             [(model() is None, storage() is None) for model, storage in members]
         )
-        return normalize(*args)
+        return normalize(*args, **kwargs)
 
     if mode == "single":
         monkeypatch.setattr(

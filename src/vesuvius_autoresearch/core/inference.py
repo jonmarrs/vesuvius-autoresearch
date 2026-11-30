@@ -310,8 +310,12 @@ def multitask_inference_recipe(disable_tta, gaussian_blend, use_ridges=False):
     }
 
 
-def normalize_blend(values, weights, complete=True):
-    """Normalize by positive weights, using one for uncovered shard pixels."""
+def normalize_blend(values, weights, complete=True, *, reuse_values=False):
+    """Normalize by positive weights, using one for uncovered shard pixels.
+
+    For complete predictions, reuse_values allows division into a caller-owned
+    values plane with the same shape, device and floating dtype as weights.
+    """
     if not all_finite(values.detach()):
         raise ValueError("prediction blend must be finite")
     weight_extent = validation_extent(weights.detach())
@@ -320,6 +324,8 @@ def normalize_blend(values, weights, complete=True):
     if complete:
         if not (weight_extent > 0).all():
             raise ValueError("complete prediction has uncovered pixels")
+        if reuse_values:
+            return values.div_(weights)
         return values / weights
     can_reuse = (
         values.dtype == weights.dtype == torch.float32

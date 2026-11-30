@@ -3359,3 +3359,19 @@ both heads, or 1 MiB for ink alone. Probabilities and the tested gradients
 matched exactly. Regressions cover retained sum storage, scratch release
 and dtype promotion across views. Representative GPU and whole-process
 peak measurements remain open.
+
+## Reuse blend accumulators in complete predictions (2026-11-30 UTC)
+
+This pass starts from main `fdb821a7` and follows up on
+[blend normalization allocations](#reduce-blend-normalization-allocations-2026-11-25-utc).
+Complete predictions still allocated one output plane per division.
+The regional single-model, regional ensemble and production commands
+now divide into their own accumulators after validating the weights.
+The shared normalizer's default keeps inputs intact, and shards still
+retain their weights for export.
+
+On a synthetic 4096-by-4096 float32 CPU plane, division allocations fell
+from 64 MiB to zero and every normalized value matched. The CLI fixtures
+verify storage reuse, weight lifetime and exact published outputs.
+Coverage errors still fail before the accumulator is mutated.
+Representative whole-process and GPU peak measurements remain open.

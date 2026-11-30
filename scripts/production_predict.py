@@ -276,7 +276,9 @@ def production_predict(argv=None):
         if coords:
             flush(model, host_batch[: len(coords)], full_prob, full_count)
         del model, host_batch
-        final_prob = normalize_blend(full_prob, full_count).cpu().numpy()
+        final_prob = normalize_blend(
+            full_prob, full_count, reuse_values=True
+        ).cpu().numpy()
     # Quantization and export only use the normalized host array.
     del full_prob, full_count
     if memory_profile is not None:
