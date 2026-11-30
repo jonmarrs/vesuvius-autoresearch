@@ -563,3 +563,74 @@ def test_a_fortran_order_volume_is_read_in_its_own_layout(tmp_path):
     np.testing.assert_array_equal(
         source.get_chunk(1, 2, 3, 3, 4, 5), data[1:4, 2:6, 3:8]
     )
+
+
+@pytest.mark.parametrize(
+    ("where", "diagnostic"),
+    [
+        ("declared_root", "source and output paths must not overlap"),
+        ("linked_level", "source and output paths must not overlap"),
+        ("suffix", "benchmark report must end in .json"),
+    ],
+)
+def test_a_report_destination_is_refused_before_any_timed_read(
+    tmp_path, monkeypatch, capsys, where, diagnostic
+):
+    """#555 plans both the declared root and the selected array before timing: a destination in either, or one
+    without a .json suffix, is refused without a read. The linked level 0 is the case only the array path catches."""
+    selected, _ = volume(tmp_path, name="selected.zarr")
+    group = tmp_path / "group.zarr"
+    zarr.open_group(str(group), mode="w")
+    (group / "0").symlink_to(selected, target_is_directory=True)
+    output = {
+        "declared_root": group / "timings.json",
+        "linked_level": selected / "timings.json",
+        "suffix": tmp_path / "timings.txt",
+    }[where]
+    monkeypatch.setattr(
+        bench, "benchmark", lambda *a, **k: pytest.fail("the reads were timed")
+    )
+    assert bench.main(cli_args(group, output)) == 1
+    stdout, stderr = capsys.readouterr()
+    assert not stdout
+    assert diagnostic in stderr
+    assert not output.exists()
+
+
+def test_an_upper_case_json_suffix_is_a_json_report(tmp_path, capsys):
+    path, _ = volume(tmp_path)
+    output = tmp_path / "timings.JSON"
+    assert bench.main(cli_args(path, output)) == 0
+    assert json.loads(output.read_text())["source"] == str(path)
+    capsys.readouterr()
+
+
+def test_report_cannot_land_in_a_root_selected_after_preflight(
+    tmp_path, monkeypatch, capsys
+):
+    """The declared root is a link retargeted between planning and the benchmark open, to another group whose
+    level 0 is the same array. Only the measured root, not the measured array, contains the destination."""
+    array, _ = volume(tmp_path, name="array.zarr")
+    planned, measured = tmp_path / "planned.zarr", tmp_path / "measured.zarr"
+    for group in (planned, measured):
+        zarr.open_group(str(group), mode="w")
+        (group / "0").symlink_to(array, target_is_directory=True)
+    root = tmp_path / "input.zarr"
+    root.symlink_to(planned, target_is_directory=True)
+    output = measured / "timings.json"
+    benchmark = bench.benchmark
+
+    def retarget_then_measure(*args, **kwargs):
+        root.unlink()
+        root.symlink_to(measured, target_is_directory=True)
+        record = benchmark(*args, **kwargs)
+        assert record["source_input"] == str(measured)
+        assert record["source"] == str(array)
+        return record
+
+    monkeypatch.setattr(bench, "benchmark", retarget_then_measure)
+    assert bench.main(cli_args(root, output)) == 1
+    stdout, stderr = capsys.readouterr()
+    assert not stdout
+    assert "source and output paths must not overlap" in stderr
+    assert not output.exists()
