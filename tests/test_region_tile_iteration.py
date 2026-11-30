@@ -58,3 +58,42 @@ def test_shard_planning_has_a_small_memory_footprint():
     assert args.tiles_total == 61_009
     assert len(tiles) == len(range(2, 61_009, 5))
     assert peak < 256 * 1024, f"tile planning allocated {peak:,} traced bytes"
+
+
+# --- review of #572: the region check's deferred z and its nonnegative origin ------------------------------------
+
+
+def _region(**changes):
+    values = {
+        "width": 8,
+        "height": 8,
+        "stride": 4,
+        "x": 0,
+        "y": 0,
+        "z": None,
+        "part_id": 0,
+        "num_parts": 1,
+    }
+    return SimpleNamespace(**{**values, **changes})
+
+
+def test_the_region_check_defers_z_only_while_automatic_depth_has_no_source():
+    """A missing z is allowed only when automatic depth is asked for and no source is open yet; once the source's
+    shape is known, z is required like every other origin."""
+    from vesuvius_autoresearch.core.inference import validate_region
+
+    validate_region(_region(), 8, 2, allow_auto_z=True)
+    with pytest.raises(ValueError, match="z must be a nonnegative integer"):
+        validate_region(_region(), 8, 2)
+    with pytest.raises(ValueError, match="z must be a nonnegative integer"):
+        validate_region(_region(), 8, 2, (6, 24, 24), allow_auto_z=True)
+    validate_region(_region(z=0), 8, 2, (6, 24, 24), allow_auto_z=True)
+
+
+@pytest.mark.parametrize("name", ["x", "y", "part_id"])
+def test_the_region_check_refuses_a_negative_origin_or_part(name):
+    from vesuvius_autoresearch.core.inference import validate_region
+
+    validate_region(_region(z=0), 8, 2)
+    with pytest.raises(ValueError, match=f"{name} must be a nonnegative integer"):
+        validate_region(_region(z=0, **{name: -1}), 8, 2)
