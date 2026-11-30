@@ -3564,3 +3564,20 @@ allocations during the range scan rose from 8.19 MiB to 8.73 MiB with the
 larger read buffers. The per-file budget caps the decoded storage chunk.
 Codec scratch space and the returned block can coexist. Representative
 real-source scan time, process RSS and GUI allocation remain unmeasured.
+
+## Compare approved CT crops one storage chunk at a time (2026-11-30 UTC)
+
+This pass starts from main `40c6d411` and follows up on
+[proofreader crop comparison allocations](#bound-proofreader-crop-comparison-allocations-2026-11-30-utc).
+The checker requested the entire CT crop, allowing Zarr to hold the
+encoded chunks for that request and assemble a full decoded crop.
+It now requests each intersection of the crop and a CT storage chunk,
+compares it with the corresponding TIFF slice and releases the result.
+The regression covers a patch that crosses chunk boundaries on every
+axis and rejects a difference at its last voxel.
+
+In a synthetic uncompressed uint16 Zarr with 96-by-96-by-96 storage
+chunks, checking a 256-by-256-by-256 TIFF pair reduced peak traced
+allocations from 109.71 MiB to 35.53 MiB. The verification report matched
+exactly. TIFF and edited-label crop storage, real-source scan time and
+whole-process RSS remain open.
