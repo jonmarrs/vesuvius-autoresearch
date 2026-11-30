@@ -26,6 +26,7 @@ DEFAULT_LIMITS = {
     "max_entries": 100_000,
 }
 JSON_BYTES = 2 * 1024**2
+_CROP_COMPARE_BLOCK_VOXELS = 1 << 18
 
 
 def limits(**values):
@@ -481,9 +482,22 @@ def _open_edited_labels(path, shape, budget):
     return array, states
 
 
-def _verify_exports(root, progress, ct, config, budget, *, edited_label_path=None):
+def _crop_arrays_equal(left, right):
+    """Compare numeric crops without allocating a full-crop boolean array."""
     import numpy as np
 
+    if left.shape != right.shape:
+        return False
+    with np.nditer(
+        (left, right),
+        flags=["buffered", "external_loop", "zerosize_ok"],
+        op_flags=[["readonly"], ["readonly"]],
+        buffersize=_CROP_COMPARE_BLOCK_VOXELS,
+    ) as blocks:
+        return all(np.array_equal(a, b) for a, b in blocks)
+
+
+def _verify_exports(root, progress, ct, config, budget, *, edited_label_path=None):
     edge = config["patch_size"]
     approved = _approved_exports(progress, edge)
     if approved and 2 * len(approved) + 2 > budget["max_entries"]:
@@ -504,7 +518,7 @@ def _verify_exports(root, progress, ct, config, budget, *, edited_label_path=Non
         source = ct.get_chunk(*coords, edge, edge, edge)
         if image.dtype.newbyteorder("=") != source.dtype.newbyteorder(
             "="
-        ) or not np.array_equal(image, source):
+        ) or not _crop_arrays_equal(image, source):
             raise ValueError(
                 f"approved image TIFF differs from recorded CT at {coords}"
             )
@@ -518,7 +532,7 @@ def _verify_exports(root, progress, ct, config, budget, *, edited_label_path=Non
             raise ValueError(f"approved categorical label outside 0..255 at {coords}")
         if edited is not None:
             slices = tuple(slice(origin, origin + edge) for origin in coords)
-            if not np.array_equal(edited[slices], label):
+            if not _crop_arrays_equal(edited[slices], label):
                 raise ValueError(
                     f"approved label TIFF differs from edited-label Zarr at {coords}"
                 )
