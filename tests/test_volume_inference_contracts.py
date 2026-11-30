@@ -1114,13 +1114,21 @@ def test_spatial_mirrors_are_undone_before_probability_average():
 def test_mirror_pass_releases_logits_and_probability_scratch(monkeypatch):
     previous_logits = []
     previous_probabilities = []
+    first_probabilities = []
     flip = torch.Tensor.flip
+    sigmoid = torch.sigmoid
 
     def observe_flip(tensor, dims):
         mirrored = flip(tensor, dims)
         if tensor.ndim == 4:
             previous_probabilities.append(ref(mirrored.untyped_storage()))
         return mirrored
+
+    def observe_sigmoid(logits):
+        probability = sigmoid(logits)
+        if len(first_probabilities) < 2:
+            first_probabilities.append(ref(probability.untyped_storage()))
+        return probability
 
     def model(batch, *, return_fiber):
         assert return_fiber
@@ -1133,6 +1141,7 @@ def test_mirror_pass_releases_logits_and_probability_scratch(monkeypatch):
 
     batch = torch.arange(24, dtype=torch.float32).reshape(1, 1, 2, 3, 4) / 12
     monkeypatch.setattr(torch.Tensor, "flip", observe_flip)
+    monkeypatch.setattr(torch, "sigmoid", observe_sigmoid)
     with torch.no_grad():
         ink, fiber = multitask_probabilities(model, batch)
 
@@ -1140,10 +1149,31 @@ def test_mirror_pass_releases_logits_and_probability_scratch(monkeypatch):
     assert all(logit() is None for logit in previous_logits)
     assert len(previous_probabilities) == 6
     assert all(storage() is None for storage in previous_probabilities)
+    assert ink.untyped_storage() is first_probabilities[0]()
+    assert fiber.untyped_storage() is first_probabilities[1]()
     torch.testing.assert_close(ink, batch.mean(dim=2).sigmoid()[:, 0], rtol=0, atol=0)
     torch.testing.assert_close(
         fiber, batch.square().mean(dim=2).sigmoid()[:, 0], rtol=0, atol=0
     )
+
+
+def test_mirrored_inference_preserves_probability_dtype_promotion():
+    batch = torch.arange(24, dtype=torch.float32).reshape(1, 1, 2, 3, 4) / 12
+    dtypes = iter((torch.float32, torch.float64, torch.float64, torch.float64))
+
+    def model(values, *, return_fiber):
+        assert return_fiber
+        values = values.to(dtype=next(dtypes))
+        return values.mean(dim=2), values
+
+    first = batch.mean(dim=2).sigmoid()[:, 0]
+    later = batch.double().mean(dim=2).sigmoid()[:, 0]
+    expected = (first + later + later + later) / 4
+    with torch.no_grad():
+        ink, fiber = multitask_probabilities(model, batch)
+
+    torch.testing.assert_close(ink, expected, rtol=0, atol=0)
+    torch.testing.assert_close(fiber, expected, rtol=0, atol=0)
 
 
 def test_inference_tile_checks_use_scalar_extrema(monkeypatch):

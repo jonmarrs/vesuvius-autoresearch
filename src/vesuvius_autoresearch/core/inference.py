@@ -250,6 +250,12 @@ def _multitask_view_probabilities(model, batch, *, include_fiber):
     return ink_probability, fiber_probability
 
 
+def _accumulate_probability(total, probability, reuse):
+    if reuse and total.dtype == probability.dtype:
+        return total.add_(probability)
+    return total + probability
+
+
 def multitask_probabilities(model, batch, disable_tta=False, *, include_fiber=True):
     """Ink and depth-collapsed fiber probabilities, with optional TTA.
 
@@ -267,19 +273,27 @@ def multitask_probabilities(model, batch, disable_tta=False, *, include_fiber=Tr
     if disable_tta:
         return result_ink[:, 0], None if result_fiber is None else result_fiber[:, 0]
 
+    # With gradients disabled the fresh sigmoid outputs can hold the sums.
+    reuse_sums = not torch.is_grad_enabled()
     mirrors = ((-1,), (-2,), (-2, -1))
     for dims in mirrors:
         prob_ink, prob_fiber = _multitask_view_probabilities(
             model, batch.flip(dims), include_fiber=include_fiber
         )
         prob_ink = prob_ink.flip(dims)
-        result_ink = result_ink + prob_ink
+        result_ink = _accumulate_probability(result_ink, prob_ink, reuse_sums)
         del prob_ink
         if prob_fiber is not None:
             prob_fiber = prob_fiber.flip(dims)
-            result_fiber = result_fiber + prob_fiber
+            result_fiber = _accumulate_probability(result_fiber, prob_fiber, reuse_sums)
         del prob_fiber
     view_count = 1 + len(mirrors)
+    if reuse_sums:
+        result_ink.div_(view_count)
+        if result_fiber is not None:
+            result_fiber.div_(view_count)
+        return result_ink[:, 0], None if result_fiber is None else result_fiber[:, 0]
+
     ink = result_ink[:, 0] / view_count
     fiber = None if result_fiber is None else result_fiber[:, 0] / view_count
     return ink, fiber

@@ -3343,3 +3343,19 @@ for the measured operators fell by 512 KiB with a single view and
 3.75 MiB with four views. All requested probabilities matched exactly.
 The CLI fixtures cover single-model, ensemble and mixed-ensemble
 ink-only runs. Representative GPU and whole-process peaks remain open.
+
+## Reuse regional mirror sums during inference (2026-11-30 UTC)
+
+This pass starts from main `0acec2ab` and follows up on
+[mirror-pass probability storage](#release-aligned-probabilities-between-mirror-passes-2026-11-29-utc).
+With gradients disabled, the first view's probability planes now hold
+the running sums and final averages. An addition that needs dtype
+promotion still creates its result at the promoted precision. Runs with
+gradients enabled retain the existing out-of-place arithmetic.
+
+A synthetic four-view 16-by-256-by-256 float32 CPU tile avoided 2 MiB
+of cumulative output-plane allocations from addition and division with
+both heads, or 1 MiB for ink alone. Probabilities and the tested gradients
+matched exactly. Regressions cover retained sum storage, scratch release
+and dtype promotion across views. Representative GPU and whole-process
+peak measurements remain open.
