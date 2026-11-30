@@ -829,6 +829,39 @@ def test_recorded_launch_bounds_decoded_label_range_scan(
         assert configs and (output / sessions.RECORD_NAME).is_file()
 
 
+@pytest.mark.parametrize("last_label", [255, 256])
+def test_recorded_range_scan_reads_each_storage_chunk_once(
+    inputs, monkeypatch, capsys, last_label
+):
+    from volume_cartographer_wrapper.volume import FastLocalVolume
+
+    ct, labels, output = inputs
+    shape, chunks = (129, 8, 8), (80, 8, 8)
+    zarr.open(str(ct), mode="w", shape=shape, chunks=chunks, dtype="u1")
+    array = zarr.open(str(labels), mode="w", shape=shape, chunks=chunks, dtype="u2")
+    array[:] = 1
+    array[-1, -1, -1] = last_label
+    reads, buffers = [], []
+    get_chunk = FastLocalVolume.get_chunk
+
+    def track_read(self, *args):
+        reads.append((args, any(buffer() is not None for buffer in buffers)))
+        values = get_chunk(self, *args)
+        buffers.append(ref(values))
+        return values
+
+    monkeypatch.setattr(FastLocalVolume, "get_chunk", track_read)
+    status, configs = _launch(inputs, monkeypatch)
+
+    assert reads == [((0, 0, 0, *chunks), False), ((80, 0, 0, *chunks), False)]
+    assert all(buffer() is None for buffer in buffers)
+    if last_label == 256:
+        assert status == 1 and not configs and not output.exists()
+        assert "proofreader labels must be in 0..255" in capsys.readouterr().err
+    else:
+        assert status == 0 and configs and (output / sessions.RECORD_NAME).is_file()
+
+
 def test_recorded_launch_keeps_the_selected_ome_level_zero(tmp_path, monkeypatch):
     ct, labels = tmp_path / "ct.zarr", tmp_path / "labels.zarr"
     for path, dtype in ((ct, "u2"), (labels, "u1")):
