@@ -3462,3 +3462,21 @@ file backing, ordered digests, and snapshot closure. Existing alias collision
 checks still protect publication. Inputs should stay stable across the run.
 Large checkpoints need temporary space for one archive, and representative
 GPU memory and checkpoint load-time measurements remain open.
+
+## Stream proofreader source fingerprints (2026-11-30 UTC)
+
+This pass starts from main `1af55d13` and follows up on
+[proofreader input verification](#proofreader-input-stability-during-verification-2026-11-24-utc).
+The receipt builder and checker read entire encoded source files into
+memory to hash them. The previous file's bytes also stayed live during
+the next read. Both commands now stream the source hashes in 1 MiB blocks
+and record the count from the same read. Per-file stability checks and
+the before-and-after inventory still apply. Existing receipts use the
+same tree fingerprint.
+
+A synthetic uncompressed Zarr tree with two 64 MiB encoded chunks
+produced the same SHA-256, file count and byte total. Peak traced Python
+allocations during fingerprinting fell from 128.02 MiB to 2.02 MiB.
+The regression also covers an empty file and a final short read. Tree
+inventory memory still depends on the number of entries. Decoded crop
+memory, representative whole-process peaks and GUI behavior remain open.

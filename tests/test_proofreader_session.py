@@ -686,8 +686,37 @@ def test_links_and_special_sources_are_not_followed(inputs, monkeypatch, kind):
     assert result == 1 and not configs and not out.exists()
 
 
+def test_source_fingerprint_streams_files_and_keeps_the_receipt_format(
+    tmp_path, monkeypatch
+):
+    root = tmp_path / "ct.zarr"
+    root.mkdir()
+    files = {
+        ".zarray": b"{}",
+        "0.0.0": b"\xa3" * (2 * 1024**2 + 17),
+        "empty": b"",
+    }
+    expected = hashlib.sha256()
+    for name, raw in sorted(files.items()):
+        (root / name).write_bytes(raw)
+        entry = [name, len(raw), hashlib.sha256(raw).hexdigest()]
+        expected.update(json.dumps(entry, ensure_ascii=True).encode() + b"\n")
+
+    monkeypatch.setattr(
+        sessions,
+        "capture_bytes",
+        lambda *args: pytest.fail("source fingerprint buffered a whole file"),
+    )
+    assert sessions.fingerprint_source(root, sessions.DEFAULT_LIMITS) == {
+        "path": str(root.resolve()),
+        "file_count": len(files),
+        "encoded_bytes": sum(map(len, files.values())),
+        "tree_sha256": expected.hexdigest(),
+    }
+
+
 def test_source_change_during_capture_refuses_publication(inputs, monkeypatch):
-    original = sessions.capture_bytes
+    original = sessions.capture_sha256_and_size
 
     def capture(path, limit):
         result = original(path, limit)
@@ -695,7 +724,7 @@ def test_source_change_during_capture_refuses_publication(inputs, monkeypatch):
             (inputs[0] / "new").write_text("mutation")
         return result
 
-    monkeypatch.setattr(sessions, "capture_bytes", capture)
+    monkeypatch.setattr(sessions, "capture_sha256_and_size", capture)
     result, configs = _launch(inputs, monkeypatch)
     assert result == 1 and not configs and not inputs[2].exists()
 
@@ -704,7 +733,7 @@ def test_recorded_launch_rejects_ct_changed_during_label_capture(
     inputs, monkeypatch, capsys
 ):
     ct, labels, output = inputs
-    original = sessions.capture_bytes
+    original = sessions.capture_sha256_and_size
 
     def capture(path, limit):
         result = original(path, limit)
@@ -712,7 +741,7 @@ def test_recorded_launch_rejects_ct_changed_during_label_capture(
             zarr.open(str(ct), mode="r+")[0, 0, 0] = 19
         return result
 
-    monkeypatch.setattr(sessions, "capture_bytes", capture)
+    monkeypatch.setattr(sessions, "capture_sha256_and_size", capture)
     result, configs = _launch(inputs, monkeypatch)
     assert result == 1 and not configs and not output.exists()
     assert "recorded CT changed during receipt creation" in capsys.readouterr().err
