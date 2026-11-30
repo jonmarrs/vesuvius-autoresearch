@@ -313,8 +313,10 @@ def multitask_inference_recipe(disable_tta, gaussian_blend, use_ridges=False):
 def normalize_blend(values, weights, complete=True, *, reuse_values=False):
     """Normalize by positive weights, using one for uncovered shard pixels.
 
-    For complete predictions, reuse_values allows division into a caller-owned
-    values plane with the same shape, device and floating dtype as weights.
+    reuse_values allows division into a caller-owned values plane that is
+    independent of weights and matches their shape, device and floating dtype.
+    Shards can reuse values for contiguous float32 planes on CPU or CUDA
+    without gradients.
     """
     if not all_finite(values.detach()):
         raise ValueError("prediction blend must be finite")
@@ -340,12 +342,12 @@ def normalize_blend(values, weights, complete=True, *, reuse_values=False):
         )
     )
     fallback = weights.new_ones(())
-    if (
-        can_reuse
-        and weights.device.type in ("cpu", "cuda")
-        and weights.is_contiguous()
-        and weights.numel() > _SHARD_MASK_BLOCK_ELEMENTS
-    ):
+    can_select_blocks = (
+        can_reuse and weights.device.type in ("cpu", "cuda") and weights.is_contiguous()
+    )
+    if can_select_blocks and reuse_values:
+        return _normalize_shard_in_place(values, weights, fallback)
+    if can_select_blocks and weights.numel() > _SHARD_MASK_BLOCK_ELEMENTS:
         denominator = _select_shard_denominator(weights, fallback)
     else:
         denominator = torch.where(weights > 0, weights, fallback)
@@ -353,6 +355,25 @@ def normalize_blend(values, weights, complete=True, *, reuse_values=False):
         # The selection owns its storage. Reuse it for the normalized plane.
         return torch.div(values, denominator, out=denominator)
     return values / denominator
+
+
+def _select_shard_block(weights, fallback, mask, output):
+    covered = torch.gt(weights, 0, out=mask[: weights.numel()])
+    return torch.where(covered, weights, fallback, out=output)
+
+
+def _normalize_shard_in_place(values, weights, fallback):
+    size = min(weights.numel(), _SHARD_MASK_BLOCK_ELEMENTS)
+    denominator = weights.new_empty((size,))
+    mask = weights.new_empty((size,), dtype=torch.bool)
+    for value_block, weight_block in zip(
+        values.view(-1).split(size), weights.view(-1).split(size), strict=True
+    ):
+        selected = _select_shard_block(
+            weight_block, fallback, mask, denominator[: weight_block.numel()]
+        )
+        value_block.div_(selected)
+    return values
 
 
 def _select_shard_denominator(weights, fallback):
@@ -363,8 +384,7 @@ def _select_shard_denominator(weights, fallback):
         denominator.view(-1).split(_SHARD_MASK_BLOCK_ELEMENTS),
         strict=True,
     ):
-        covered = torch.gt(block, 0, out=mask[: block.numel()])
-        torch.where(covered, block, fallback, out=output)
+        _select_shard_block(block, fallback, mask, output)
     return denominator
 
 
