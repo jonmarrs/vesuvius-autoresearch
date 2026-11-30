@@ -1,6 +1,7 @@
 """Held-out volume guards work without arrays, ML imports, or source mutation."""
 
 from copy import deepcopy
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -429,34 +430,29 @@ def test_other_ports_non_ascii_digits_and_parameter_keys_stay_unverified(
     validate_training_split(config(uris=[training], val_uri=validation))
 
 
-@pytest.mark.parametrize(
-    "case", ["relative_bare", "linked_bare", "file_uri_group", "group_level_zero"]
-)
+@pytest.mark.parametrize("case", ["relative_bare", "linked_bare", "group_level_zero"])
 def test_the_selected_array_is_the_one_the_reader_opens(tmp_path, monkeypatch, case):
-    """#557 gives the reader, the launcher, the benchmark and these checks one selector. It decodes a file URI and
-    returns a resolved path: the bare array itself, else level 0 when level 0 is an array. A level 0 that is only
-    a group is not selected, as the reader would not open it as the volume."""
-    from volume_cartographer_wrapper.volume import local_volume_array_path
+    """#557 gives the reader, the launcher, the benchmark and these checks one stat-only selector. It returns a
+    resolved path: the bare array itself, else level 0 when level 0 is an array. A level 0 that is only a group is
+    not selected, as the reader would not open it as the volume. This module runs without Zarr installed, so it
+    calls the selector itself; the reader's file-URI decoding is tested beside the reader."""
+    from vesuvius_autoresearch.core.volume_paths import select_local_zarr_array
 
     monkeypatch.chdir(tmp_path)
     bare = tmp_path / "bare.zarr"
     bare.mkdir()
     (bare / ".zarray").write_bytes(b"stat only")
-    group = tmp_path / "a group #1.zarr"
+    group = tmp_path / "group.zarr"
     group.mkdir()
     (group / ".zgroup").write_bytes(b"stat only")
     if case == "relative_bare":
-        named, expected = "bare.zarr", bare.resolve()
+        named, expected = Path("bare.zarr"), bare.resolve()
     elif case == "linked_bare":
         named = tmp_path / "link.zarr"
         named.symlink_to(bare, target_is_directory=True)
         expected = bare.resolve()
-    elif case == "file_uri_group":
-        (group / "0").symlink_to(bare, target_is_directory=True)
-        named, expected = group.as_uri(), bare.resolve()
-        assert "%20%231" in named
     else:
         (group / "0").mkdir()
         (group / "0" / ".zgroup").write_bytes(b"stat only")
         named, expected = group, group.resolve()
-    assert local_volume_array_path(named) == expected
+    assert select_local_zarr_array(named) == expected
