@@ -1589,3 +1589,128 @@ def test_the_late_source_recheck_stops_at_the_stricter_entry_limit(
     with pytest.raises(ValueError, match="^proofreader source exceeds max_entries$"):
         sessions.verify_record(root, proofreader, budget)
     assert (ct / "extra").exists()
+
+
+def _receipt_inputs(tmp_path, label_dtype="u1"):
+    """Bare CT and label arrays, a stand-in pinned proofreader file and an empty session directory."""
+    ct, labels = tmp_path / "ct.zarr", tmp_path / "labels.zarr"
+    for path, dtype, value in ((ct, "u2", 7), (labels, label_dtype, 1)):
+        zarr.open(
+            str(path), mode="w", shape=(8, 16, 16), chunks=(4, 8, 8), dtype=dtype
+        )[:] = value
+    proofreader = tmp_path / "pinned_proofreader.txt"
+    proofreader.write_text("a stand-in for the pinned source")
+    root = (tmp_path / "session").resolve()
+    root.mkdir()
+    return ct, labels, proofreader, root
+
+
+@pytest.mark.parametrize(
+    ("case", "message"),
+    [
+        ("shape", "CT and categorical labels must have the same 3D shape/grid"),
+        ("float", "proofreader requires categorical integer labels"),
+        ("patch", "patch_size must fit every CT axis"),
+        ("same", "CT and categorical labels must be distinct inputs"),
+        ("minus_one", "proofreader labels must be in 0..255"),
+        ("256", "proofreader labels must be in 0..255"),
+        ("accepted", None),
+    ],
+)
+def test_the_input_arrays_must_suit_the_pinned_proofreader(tmp_path, case, message):
+    """#551 moved these checks from the launcher. A patch may equal an axis, and signed labels may hold 0 and
+    255; -1 and 256 are refused."""
+    from volume_cartographer_wrapper.volume import FastLocalVolume
+
+    dtype = {"float": "f4", "minus_one": "i2", "256": "u2", "accepted": "i2"}
+    ct, labels, _, _ = _receipt_inputs(tmp_path, dtype.get(case, "u1"))
+    if case == "shape":
+        zarr.open(str(labels), mode="w", shape=(8, 16, 8), dtype="u1")
+    if case in ("minus_one", "256", "accepted"):
+        array = zarr.open(str(labels), mode="r+")
+        array[0, 0, 0] = {"minus_one": -1, "256": 256, "accepted": 0}[case]
+        array[-1, -1, -1] = 255
+    volume = FastLocalVolume(ct)
+    label_volume = volume if case == "same" else FastLocalVolume(labels)
+    patch = 9 if case == "patch" else 8
+    if message is None:
+        assert sessions.validate_input_arrays(volume, label_volume, patch) is None
+    else:
+        with pytest.raises(ValueError) as refused:
+            sessions.validate_input_arrays(volume, label_volume, patch)
+        assert str(refused.value).startswith(message)
+
+
+@pytest.mark.parametrize(
+    ("patch", "dtype", "message"),
+    [
+        (8, "u2", "proofreader labels must be in 0..255"),
+        (9, "u1", "patch_size must fit every CT axis"),
+    ],
+)
+def test_receipt_creation_refuses_inputs_the_pinned_proofreader_cannot_use(
+    tmp_path, patch, dtype, message
+):
+    """A recorded launch's array checks run in receipt creation, with the config's own patch size."""
+    ct, labels, proofreader, root = _receipt_inputs(tmp_path, dtype)
+    if dtype == "u2":
+        zarr.open(str(labels), mode="r+")[0, 0, 0] = 300
+    config = sessions.recorded_config(ct, labels, root, patch)
+    with pytest.raises(ValueError) as refused:
+        sessions.create_record(config, proofreader, sessions.DEFAULT_LIMITS)
+    assert str(refused.value).startswith(message)
+    assert not (root / sessions.RECORD_NAME).exists()
+
+
+def test_receipt_creation_opens_no_array_until_both_sources_are_within_their_limits(
+    tmp_path, monkeypatch
+):
+    """The source limits come first: an over-limit metadata file is refused before either array is opened."""
+    from volume_cartographer_wrapper import volume
+
+    ct, labels, proofreader, root = _receipt_inputs(tmp_path)
+    assert (labels / ".zarray").stat().st_size > 64
+    original, opened = volume.FastLocalVolume, []
+
+    def open_volume(path):
+        opened.append(path)
+        return original(path)
+
+    monkeypatch.setattr(volume, "FastLocalVolume", open_volume)
+    config = sessions.recorded_config(ct, labels, root, 8)
+    budget = dict(sessions.DEFAULT_LIMITS, max_file_bytes=64)
+    with pytest.raises(ValueError, match="^proofreader source exceeds max_file_bytes$"):
+        sessions.create_record(config, proofreader, budget)
+    assert not opened
+    assert not (root / sessions.RECORD_NAME).exists()
+
+
+@pytest.mark.parametrize(
+    ("changed", "message"),
+    [
+        ("ct", "recorded CT changed during receipt creation"),
+        ("labels", "recorded labels changed during receipt creation"),
+        ("proofreader", "pinned proofreader source changed during receipt creation"),
+    ],
+)
+def test_receipt_creation_refuses_an_input_changed_while_the_arrays_are_checked(
+    tmp_path, monkeypatch, changed, message
+):
+    """Each source's inventory and the pinned source are checked again after the array checks, so a change made
+    between hashing and publication leaves no receipt."""
+    ct, labels, proofreader, root = _receipt_inputs(tmp_path)
+    original = sessions.validate_input_arrays
+
+    def check_then_change(volume, label_volume, patch_size):
+        original(volume, label_volume, patch_size)
+        if changed == "proofreader":
+            proofreader.write_text("another source")
+        else:
+            zarr.open(str(ct if changed == "ct" else labels), mode="r+")[0, 0, 0] = 2
+
+    monkeypatch.setattr(sessions, "validate_input_arrays", check_then_change)
+    config = sessions.recorded_config(ct, labels, root, 8)
+    with pytest.raises(ValueError) as refused:
+        sessions.create_record(config, proofreader, sessions.DEFAULT_LIMITS)
+    assert str(refused.value) == message
+    assert not (root / sessions.RECORD_NAME).exists()
