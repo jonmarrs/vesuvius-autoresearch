@@ -71,7 +71,8 @@ because the wrapper validates its source. Layout/content validation and hashing
 are outside read timing.
 
 Every warmup and measured read must return the expected shape and dtype and
-the same payload SHA-256. A changed or incompatible result fails the benchmark.
+the same payload SHA-256 over the raw voxel bytes in Z/Y/X index order. A
+changed or incompatible result fails the benchmark.
 This checks the selected bytes; it is not an atomic snapshot of all source files.
 Keep sources stable and use the raw repeated samples when assessing variability.
 
@@ -95,8 +96,9 @@ The report states that scope rather than labeling the ratio a native speedup.
 
 The default per-read decoded payload budget is 67,108,864 bytes (64 MiB),
 checked before either path decodes a block. Adjust --max-read-bytes explicitly
-for a suitable machine. Whole compressed chunks, returned arrays, hashes and
-decoder storage may require more memory; this is not a total-memory limit.
+for a suitable machine. Verification hashes C-contiguous reads directly and
+uses a buffer of at most 1 MiB for other layouts. Whole compressed chunks,
+returned arrays and decoder storage also contribute to process memory.
 
 JSON is printed to stdout. Optional --output publishes a new .json file by an
 adjacent temporary-file rename after all measurements and serialization succeed.
