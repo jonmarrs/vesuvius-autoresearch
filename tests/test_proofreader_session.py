@@ -1485,9 +1485,19 @@ def _verify_edited(root, progress, ct, path, **budget):
     )
 
 
-def test_approved_labels_equal_to_the_edited_zarr_crops_are_reported(tmp_path):
+def test_approved_labels_equal_to_the_edited_zarr_crops_are_reported(
+    tmp_path, monkeypatch
+):
     ct = _ct()
     progress = _exports(tmp_path, ct)
+    monkeypatch.setattr(
+        sessions,
+        "sorted",
+        lambda *args, **kwargs: pytest.fail(
+            "edited-label preflight sorted source paths"
+        ),
+        raising=False,
+    )
     report = _verify_edited(tmp_path, progress, ct, _edited_store(tmp_path, ct))
     assert report["pairs_verified"] == 2
     assert report["edited_labels"] == {
