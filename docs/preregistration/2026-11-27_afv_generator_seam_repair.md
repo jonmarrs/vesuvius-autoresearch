@@ -376,3 +376,80 @@ Scrolls 1 and 5 and r = 6 are described and decide nothing.
 
 **Cost.** CPU, about a minute per cube, on annotations already on this machine. It runs once, after this addendum is
 committed.
+
+## Addendum 6 (2026-11-30, before any run of the fold-copies trim on data)
+
+**Why.** Addendum 5 found `ANNOTATED_FIBERS_NEVER_THAT_CLOSE`. Distinct hand-traced fibers run within 3 voxels of
+each other, nearly parallel, for 16 voxels or more, along 0.22% of Scroll 3's annotated length; within 6 voxels, along
+3.0%. Its consequence was a reason, not a proof, to offer the review a trim that folds a second copy. That means one of
+main's fibers lying within 3 voxels of another of main's along its whole length, not merely within 3 voxels of the
+written fiber. The owner asked for that trim to be written and measured (2026-11-30).
+
+**The trim.** The owner's villa branch `fiber-trim-fold-copies` is at `a82e0db02`, on `6be48f2ea`, and is not pushed.
+Its `_uncovered` is `a18fa07c1`'s with one exception. A written fiber may hold one of main's fibers inside another's
+span, neither reaching 16 voxels past the other, when the inner one lies within `MATCH_RADIUS` (3 voxels) of the other
+along its whole length. The distance is measured between their points resampled every 0.5 voxels. Two of
+`6be48f2ea`'s tests are restated, and this is the point on which the trim departs from the review. The review's case 1
+(2.83 voxels apart over 107) and its 128-voxel case (a drift of 0.03 voxels a voxel, 1.02 apart at the end) are now
+written once; with the copy rule off, twice. A drift of 0.1 voxels a voxel (3.4 apart) keeps both. Two fibers 5 voxels
+apart, both within 2.5 of a fiber written between them, are refused. So is a fiber 4 voxels from the other past one
+point, though both lie within 2 voxels of the written fiber. The branch's stitch tests pass, apart from the known
+failure of the stub CT reader; the other generator modules fail identically with and without the change here, for want
+of the native reader and store.
+
+In 1,500 random seams (the seeds of addenda 3 and 4), the fold-copies trim folds a fiber in 28, as `c8c642293` did.
+None loses a fiber or absorbs a distinct one. It changes 154 seams and cuts near-duplicate length from 4,762 voxels to
+4,577, both as `c8c642293`. The fuzz makes its copies within 0.6 voxels of each other, so every fold it can produce is
+a copy. It does not test the distinct case; the tests above do.
+
+**Files.** `extend/stitch.py` at `a82e0db02` (sha256 `2ff4cb05…`) is `a18fa07c1`'s file (`2b184716…`) with the
+`stitch.py` part of `repro/fibers/villa_fiber_generator_copies_a82e0db02.patch` applied. `6be48f2ea` changes no
+source over `a18fa07c1`. Runner: `repro/fibers/run_afv_generator_seam_copies.sh`. Record:
+`reports/afv_generator_seam_copies.json`, written once.
+
+**Arms**, on addendum 2's cached fields and blocks, all with #2434, scored as addendum 3 scored them:
+- `main`: must equal addendum 4's recorded `main` row on every cube and on the zone;
+- `joins`: `a18fa07c1`'s trim; must equal addendum 4's recorded `joins` row on every cube and on the zone;
+- `copies`: the fold-copies trim. Its own stitch of main, and `joins`'s, must equal `main`'s written fibers exactly.
+
+If any gate fails, nothing is reported as a result.
+
+**Measure.** `kept_main` counts as in addendum 4, with one change for both trims. A pair it would call absorbed is
+instead a copy folded when the fiber inside the other's span lies within 3 voxels of that other main fiber at every
+point. The fiber is sampled every 0.25 voxels, and the distance is exact, to the other's segments. Copies are counted
+and kept; lost and absorbed fibers are not kept. Also described: per Scroll-3 cube where the checked trim beat the
+joins-only trim, the share of that difference the fold-copies trim reaches, (copies − joins) / (checked − joins). The
+checked trim's gain is taken from addendum 4's record.
+
+**Verdict, on the eight Scroll-3 cubes, with addendum 3's lines:**
+
+| verdict | rule |
+|---|---|
+| `COPIES_CHECK_DOES_NOT_HOLD` | with `copies`, any fiber main writes is lost or absorbed (not a copy), on any of the eighteen cubes or the zone |
+| `COPIES_KEEPS_THE_GAIN` | ERL at tolerance 4 up over main on at least 7 of 8, median gain at least +6%, and lost crossings at most main's plus 18 |
+| `COPIES_LOSES_THE_GAIN` | median gain under +3%, or up on 5 or fewer |
+| `COPIES_PARTLY` | otherwise |
+| `DOES_NOT_RUN` | a gate fails, or a step fails |
+
+**Predictions.**
+1. With `copies`, no fiber main writes is lost or absorbed anywhere. High confidence: the trim's copy test, between
+   resampled points, is never looser than the count's exact one.
+2. The fold-copies trim folds at least one copy on at least 7 of the 8 Scroll-3 cubes. Moderate.
+3. It reaches at least half of the checked trim's lead over the joins-only trim: median share at least 0.5 on Scroll
+   3. Low.
+4. `COPIES_PARTLY`. Low: `COPIES_KEEPS_THE_GAIN` needs +6%, and the checked trim reached +6.3%.
+5. `copies` takes at most twice `main`'s time at the median over the eighteen cubes. Moderate.
+
+**What each verdict does.**
+- **`COPIES_KEEPS_THE_GAIN` or `COPIES_PARTLY`:** the numbers go to the owner with `a82e0db02`. Offering it on #2711
+  is the owner's decision. That means a push, and a reply arguing, from addendum 5, that the review's case 1 is one
+  fiber written twice.
+- **`COPIES_LOSES_THE_GAIN`:** folding copies does not recover the gain, and #2711 stays at `6be48f2ea`.
+- **`COPIES_CHECK_DOES_NOT_HOLD`:** the copy rule lets a distinct fiber go, and nothing from it goes to #2711.
+
+**Limits.** Addendum 4's. The copy rule applies the annotation's standard: two traces within 3 voxels of each other
+along their whole length are one fiber. The review judged its 2.83-voxel case distinct, and this run cannot settle
+that; addendum 5 bears on it. `--extend` is not run.
+
+**Cost.** CPU, from the cached fields: three arms on each of the eighteen cubes and on the zone. About three and three
+quarter hours, as addendum 4 took. It runs once, after this addendum is committed.
