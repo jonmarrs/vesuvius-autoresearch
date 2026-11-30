@@ -228,3 +228,85 @@ def test_the_audit_refuses_a_ranking_that_does_not_reproduce_the_verdict():
     }
     with pytest.raises(AssertionError, match="does not reproduce"):
         audit_mod.audit(glyph, triage, {"windows": {}})
+
+
+# --- review of #566: the audit's whole record on rankings whose answers are known ---------------------------------
+
+
+def test_the_audit_leaves_unscored_windows_out_and_breaks_ties_by_winding_then_x0():
+    order = audit_mod.windows(_glyph({
+        "w011": [(0, 10.0), (1300, None)],
+        "w010": [(1300, 10.0), (0, 10.0), (1700, 10.0)],
+    }))  # fmt: skip
+    assert [(x["winding"], x["x0"], x["end"]) for x in order] == [
+        ("w010", 0, False),
+        ("w010", 1300, False),
+        ("w010", 1700, True),
+        ("w011", 0, False),
+    ]
+
+
+def _run(tmp_path, glyph, triage, place):
+    paths = [tmp_path / name for name in ("glyph.json", "triage.json", "place.json")]
+    for path, record in zip(paths, (glyph, triage, place), strict=True):
+        path.write_text(json.dumps(record))
+    out = tmp_path / "audit.json"
+    record = audit_mod.main([*map(str, paths), str(out)])
+    assert json.loads(out.read_text()) == record
+    return record
+
+
+def test_the_audit_record_on_fifty_windows(tmp_path):
+    """25 windings, each a grid window scoring i and an end window scoring 50 + i: the end windows take the first 25
+    ranks. The place is w112's grid window, 38th of 50 and 13th of the 25 grid windows."""
+    glyph = _glyph(
+        {f"w{100 + i}": [(0, float(i)), (1700, 50.0 + i)] for i in range(25)}
+    )
+    triage = {
+        "registered": {"best_place_rank": 38},
+        "described": {"place_windows": [{"winding": "w112", "x0": 0}]},
+    }
+    place = {"windows": {"w112": {"by_window": [{"x0": 0, "place_cells": 3000}]}}}
+    out = _run(tmp_path, glyph, triage, place)
+    assert (
+        out["registered"] is False and out["written"] == "after the result, to check it"
+    )
+    assert out["end_windows"] == {
+        "all": 25,
+        "share": 0.5,
+        "in_first": {"10": 10, "20": 20, "50": 25},
+        "glyph_median": 62.0,
+        "others_glyph_median": 12.0,
+    }
+    assert out["grid_only"] == {"windows": 25, "best_place_rank": 13}
+    assert out["best_place_window"] == {
+        "winding": "w112",
+        "x0": 0,
+        "end_window": False,
+        "place_cells": 3000,
+        "glyph": 12.0,
+        "below_first_rank": 62.0,
+        "above_next_rank": 1.0,
+        "above_rank_10": -53.0,
+    }
+    assert out["first_rank"] == {"winding": "w124", "x0": 1700, "end_window": True}
+
+
+def test_the_audit_record_on_ten_windows_with_the_place_first(tmp_path):
+    """Nine grid windows scoring 10 to 18 and one end window scoring 9: exactly ten windows, so the 10th rank exists;
+    with the place first, the next rank is the 2nd."""
+    windows = {f"w0{10 + i}": [(0, 10.0 + i)] for i in range(9)}
+    windows["w010"].append((1700, 9.0))
+    triage = {
+        "registered": {"best_place_rank": 1},
+        "described": {"place_windows": [{"winding": "w018", "x0": 0}]},
+    }
+    place = {"windows": {"w018": {"by_window": [{"x0": 0, "place_cells": 1200}]}}}
+    out = _run(tmp_path, _glyph(windows), triage, place)
+    assert out["windows"] == 10
+    best = out["best_place_window"]
+    assert (
+        best["below_first_rank"],
+        best["above_next_rank"],
+        best["above_rank_10"],
+    ) == (0.0, 1.0, 9.0)
