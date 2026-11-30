@@ -500,9 +500,6 @@ def _verify_exports(root, progress, ct, config, budget, *, edited_label_path=Non
         image, image_id = _capture_tiff(
             root / "imagesTr" / patch["image_filename"], edge, limit, "image"
         )
-        label, label_id = _capture_tiff(
-            root / "labelsTr" / patch["label_filename"], edge, limit, "label"
-        )
         coords = patch["coords"]
         source = ct.get_chunk(*coords, edge, edge, edge)
         if image.dtype.newbyteorder("=") != source.dtype.newbyteorder(
@@ -511,6 +508,12 @@ def _verify_exports(root, progress, ct, config, budget, *, edited_label_path=Non
             raise ValueError(
                 f"approved image TIFF differs from recorded CT at {coords}"
             )
+        # Release both image buffers before decoding the categorical labels.
+        del image, source
+
+        label, label_id = _capture_tiff(
+            root / "labelsTr" / patch["label_filename"], edge, limit, "label"
+        )
         if int(label.min()) < 0 or int(label.max()) > 255:
             raise ValueError(f"approved categorical label outside 0..255 at {coords}")
         if edited is not None:
@@ -519,6 +522,7 @@ def _verify_exports(root, progress, ct, config, budget, *, edited_label_path=Non
                 raise ValueError(
                     f"approved label TIFF differs from edited-label Zarr at {coords}"
                 )
+        del label
         pairs.append(
             {
                 "coords_zyx": coords,
