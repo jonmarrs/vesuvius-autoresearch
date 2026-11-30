@@ -19,10 +19,14 @@ from volume_cartographer_wrapper.volume import (
 REPO = Path(__file__).resolve().parents[1]
 
 
-def volume(tmp_path, *, shape=(4, 6, 8), chunks=(2, 3, 4), name="source.zarr"):
+def volume(
+    tmp_path, *, shape=(4, 6, 8), chunks=(2, 3, 4), name="source.zarr", order="C"
+):
     path = tmp_path / name
     data = np.arange(np.prod(shape), dtype=np.uint16).reshape(shape)
-    array = zarr.open(str(path), mode="w", shape=shape, chunks=chunks, dtype=data.dtype)
+    array = zarr.open(
+        str(path), mode="w", shape=shape, chunks=chunks, dtype=data.dtype, order=order
+    )
     array[:] = data
     return path, data
 
@@ -208,8 +212,11 @@ def test_group_zero_and_localhost_file_uri_are_explicit(tmp_path):
     np.testing.assert_array_equal(source.get_chunk(1, 1, 1), data[2:4, 3:6, 4:8])
 
 
-def test_benchmark_measures_identical_requested_values_and_records_limits(tmp_path):
-    path, data = volume(tmp_path)
+@pytest.mark.parametrize("order", ["C", "F"])
+def test_benchmark_measures_identical_requested_values_and_records_limits(
+    tmp_path, order
+):
+    path, data = volume(tmp_path, order=order)
     report = bench.benchmark(
         path, origin_zyx=(1, 2, 3), shape_zyx=(2, 3, 4), iterations=4, warmup=1
     )
@@ -231,6 +238,19 @@ def test_benchmark_measures_identical_requested_values_and_records_limits(tmp_pa
         / report["timings"]["wrapper_zarr"]["median_ns"]
     )
     assert np.isfinite(report["direct_over_wrapper_median_ratio"])
+
+
+def test_payload_hash_preserves_order_and_raw_bits_across_blocks(monkeypatch):
+    # These big-endian voxels contain distinct NaN payloads and signed zeros.
+    bits = np.array(
+        [0x7FC00001, 0x7FC00002, 0x80000000, 0, 0x3F800000, 0xBF800000],
+        dtype=">u4",
+    )
+    values = np.tile(bits, 8).astype(">u4").reshape(2, 3, 8).view(">f4")
+    monkeypatch.setattr(bench, "HASH_BLOCK_BYTES", 20)
+    for value in (values, np.asfortranarray(values), values[::-1, :, ::-2]):
+        expected = hashlib.sha256(value.tobytes(order="C")).hexdigest()
+        assert bench._payload_sha256(value) == expected
 
 
 @pytest.mark.parametrize(

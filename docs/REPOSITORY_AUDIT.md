@@ -3393,3 +3393,20 @@ zero weights, cumulative Torch operator allocations fell from about
 fixtures check both regional commands, scratch reuse, and validation of
 the final block before mutation. Representative whole-process and GPU
 peak measurements remain open.
+
+## Bound volume benchmark hash allocations (2026-11-30 UTC)
+
+This pass starts from main `ac7259b5` and follows up on the memory budget
+in the [local volume benchmark](LOCAL_VOLUME_READS.md#comparable-repeated-read-timings).
+Verification previously serialized every read into a new byte string and
+also made a full layout copy for Fortran-order arrays. It now hashes
+C-contiguous reads directly and uses at most 1 MiB of scratch voxel storage
+for other layouts. The report still hashes raw bytes in C index order, with
+verification outside the read samples.
+
+On synthetic 64 MiB float32 Zarr reads, the traced peak allocations during
+hashing fell from 64 MiB to about 1 KiB for C-order data and from 128 MiB to
+about 1 MiB for Fortran-order data. Both digests matched the previous
+implementation exactly. Tests exercise both stored layouts and verify raw
+big-endian values across blocks. The trace starts after decoding. End-to-end
+process memory and representative real-data throughput remain unmeasured.

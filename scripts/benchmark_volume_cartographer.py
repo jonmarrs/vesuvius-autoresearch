@@ -30,6 +30,7 @@ from volume_cartographer_wrapper.volume import (
 
 MAX_READ_BYTES = 64 * 1024**2
 MAX_REPEATS = 1000
+HASH_BLOCK_BYTES = 1024**2
 
 
 def integer(value, name, minimum, maximum=None):
@@ -59,6 +60,25 @@ def timed(call):
     if elapsed <= 0:
         raise ValueError("benchmark timer must produce a positive duration")
     return result, elapsed
+
+
+def _payload_sha256(value: np.ndarray) -> str:
+    """Hash raw voxel bytes in C index order while bounding layout copies."""
+    if value.flags.c_contiguous:
+        return hashlib.sha256(memoryview(value.view(np.uint8))).hexdigest()
+
+    digest = hashlib.sha256()
+    # Keep the input dtype. NumPy 2.2's type stubs omit the documented contig flag.
+    with np.nditer(
+        value,
+        flags=["buffered", "external_loop"],
+        op_flags=[["readonly", "contig"]],  # type: ignore[list-item]
+        order="C",
+        buffersize=HASH_BLOCK_BYTES // value.itemsize,
+    ) as blocks:
+        for block in blocks:
+            digest.update(memoryview(block.view(np.uint8)))
+    return digest.hexdigest()
 
 
 def benchmark(
@@ -106,7 +126,7 @@ def benchmark(
             or value.dtype != wrapper.dtype
         ):
             raise ValueError("benchmark read returned an incompatible shape or dtype")
-        digest = hashlib.sha256(np.ascontiguousarray(value).tobytes()).hexdigest()
+        digest = _payload_sha256(value)
         if payload_hash is None:
             payload_hash = digest
         elif digest != payload_hash:
