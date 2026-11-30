@@ -42,8 +42,8 @@ No code changed. No defect was found.
 ## Verified, no change needed
 
 - **The read, the plan and the record use the same file.** `capture_stream`, which later replaced #567's own
-  `resolve()`, resolves the link once, and the path it returns is the one hashed, recorded and protected. #567's own tests pin this: the record's path and hash are the
-  original file's after the link moves.
+  `resolve()`, resolves the link once, and the path it returns is the one hashed, recorded and protected. #567's
+  own tests pin this: the record's path and hash are the original file's after the link moves.
 - **Moving the link onto a planned output is refused at every stage.** Planning checks the link's target when it
   plans. The two checks before writing resolve it again, after inference and after staging.
 - **The uncertainty mask's sources are a second line.** The planned paths include the mask's folder, so a
