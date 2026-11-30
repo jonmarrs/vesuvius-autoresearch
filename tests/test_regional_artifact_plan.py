@@ -1151,3 +1151,132 @@ def test_the_uncertainty_mask_s_sources_name_the_link_and_the_file_it_read(tmp_p
         str(tmp_path / "model.pt"),
         str(out / "region.png"),
     ]
+
+
+# --- review of #569: an ensemble's member paths and links, at each of their checks -------------------------------
+
+
+def _ensemble(tmp_path, monkeypatch):
+    configs = [
+        {"patch_size": 8, "num_layers": depth, "base_feat": 4} for depth in (2, 3)
+    ]
+    return setup_prediction(tmp_path, monkeypatch, "ensemble", configs)
+
+
+def _linked_ensemble(tmp_path, monkeypatch):
+    """An ensemble whose first member is named through a link, with its record aimed at another file, and a function
+    that retargets the link onto that file."""
+    run, argv, models, _, checkpoints = _ensemble(tmp_path, monkeypatch)
+    first = Path(checkpoints[0])
+    link = tmp_path / "current.pt"
+    link.symlink_to(first)
+    argv[argv.index(str(first))] = str(link)
+    replacement = tmp_path / "replacement.pt"
+    replacement.write_bytes(first.read_bytes())
+    argv.extend(["--artifact_stem", "region", "--metadata_out", str(replacement)])
+
+    def retarget():
+        if link.resolve() != replacement:
+            link.unlink()
+            link.symlink_to(replacement)
+
+    return run, models, retarget
+
+
+def test_an_ensemble_link_retargeted_before_planning_is_refused_before_any_model_is_built(
+    tmp_path, monkeypatch
+):
+    from scripts.inference import ensemble_predict
+
+    run, models, retarget = _linked_ensemble(tmp_path, monkeypatch)
+    load = ensemble_predict.load_checkpoint
+
+    def load_then_retarget(*args, **kwargs):
+        loaded = load(*args, **kwargs)
+        retarget()
+        return loaded
+
+    monkeypatch.setattr(ensemble_predict, "load_checkpoint", load_then_retarget)
+    before = _tree(tmp_path)
+    with pytest.raises(ValueError, match="artifact collision"):
+        run()
+    assert not models
+    assert _tree(tmp_path) == before
+
+
+def test_an_ensemble_link_retargeted_during_inference_is_refused_before_any_output_is_staged(
+    tmp_path, monkeypatch
+):
+    from test_volume_inference_contracts import ConstantHeads
+
+    from scripts.inference import ensemble_predict
+
+    run, models, retarget = _linked_ensemble(tmp_path, monkeypatch)
+    forward = ConstantHeads.forward
+
+    def retarget_during_inference(self, *args, **kwargs):
+        retarget()
+        return forward(self, *args, **kwargs)
+
+    stage = ensemble_predict.stage_regional_outputs
+    staged = []
+
+    def recording_stage(*args, **kwargs):
+        staged.append(args[0])
+        return stage(*args, **kwargs)
+
+    monkeypatch.setattr(ConstantHeads, "forward", retarget_during_inference)
+    monkeypatch.setattr(ensemble_predict, "stage_regional_outputs", recording_stage)
+    before = _tree(tmp_path)
+    with pytest.raises(ValueError, match="current checkpoint target"):
+        run()
+    assert len(models) == 2 and staged == []
+    assert _tree(tmp_path) == before
+
+
+def test_an_ensemble_link_retargeted_after_staging_is_refused_before_anything_is_published(
+    tmp_path, monkeypatch
+):
+    from scripts.inference import ensemble_predict
+
+    run, models, retarget = _linked_ensemble(tmp_path, monkeypatch)
+    stats = ensemble_predict.probability_stats
+
+    def retarget_while_staging(*args, **kwargs):
+        retarget()
+        return stats(*args, **kwargs)
+
+    monkeypatch.setattr(ensemble_predict, "probability_stats", retarget_while_staging)
+    before = _tree(tmp_path)
+    with pytest.raises(ValueError, match="current checkpoint target"):
+        run()
+    assert len(models) == 2
+    assert _tree(tmp_path) == before
+
+
+def test_an_ensemble_member_spelled_as_a_url_is_refused_before_it_is_resolved(
+    tmp_path, monkeypatch
+):
+    """`s3:model.pt` is a local file here, but a loader would read that spelling as a URL. The check runs on the
+    spelling given, before `resolve()` turns it into an absolute path that no longer looks like one."""
+    run, argv, models, _, checkpoints = _ensemble(tmp_path, monkeypatch)
+    spelled = tmp_path / "s3:model.pt"
+    spelled.write_bytes(Path(checkpoints[0]).read_bytes())
+    argv[argv.index(checkpoints[0])] = "s3:model.pt"
+    before = _tree(tmp_path)
+    with pytest.raises(ValueError, match="refusing a checkpoint URL"):
+        run()
+    assert not models
+    assert _tree(tmp_path) == before
+
+
+def test_an_ensemble_member_that_is_a_folder_is_not_found(tmp_path, monkeypatch):
+    run, argv, models, _, checkpoints = _ensemble(tmp_path, monkeypatch)
+    folder = tmp_path / "member.pt"
+    folder.mkdir()
+    argv[argv.index(checkpoints[1])] = str(folder)
+    with pytest.raises(
+        FileNotFoundError, match="requested ensemble checkpoint not found"
+    ):
+        run()
+    assert not models
