@@ -116,7 +116,7 @@ def _recheck_source_states(source_states, budget, stage):
             raise ValueError(f"recorded {name} changed during {stage}")
 
 
-def validate_input_arrays(volume, labels, patch_size):
+def validate_input_arrays(volume, labels, patch_size, *, max_label_chunk_bytes=None):
     """Check the pinned proofreader's grid and lossless categorical label contract."""
     if volume.shape != labels.shape:
         raise ValueError("CT and categorical labels must have the same 3D shape/grid")
@@ -134,6 +134,13 @@ def validate_input_arrays(volume, labels, patch_size):
         labels.dtype.kind == "u" and labels.dtype.itemsize == 1
     ):
         return
+    if max_label_chunk_bytes is not None:
+        chunk_bytes = math.prod(labels.chunks) * labels.dtype.itemsize
+        if chunk_bytes > max_label_chunk_bytes:
+            raise ValueError(
+                f"decoded label chunk exceeds max_file_bytes={max_label_chunk_bytes}: "
+                f"{labels.path} ({chunk_bytes} bytes)"
+            )
     # Villa saves uint8 labels. Check wide/signed labels using bounded reads.
     block_shape = tuple(min(64, size) for size in labels.chunks)
     for origin in product(
@@ -195,7 +202,12 @@ def create_record(config, proofreader, budget):
 
     volume = FastLocalVolume(selected["volume_path"])
     labels = FastLocalVolume(selected["label_path"])
-    validate_input_arrays(volume, labels, config["patch_size"])
+    validate_input_arrays(
+        volume,
+        labels,
+        config["patch_size"],
+        max_label_chunk_bytes=budget["max_file_bytes"],
+    )
     _recheck_source_states(source_states, budget, "receipt creation")
     if _file_hash(proofreader) != proofreader_sha256:
         raise ValueError("pinned proofreader source changed during receipt creation")

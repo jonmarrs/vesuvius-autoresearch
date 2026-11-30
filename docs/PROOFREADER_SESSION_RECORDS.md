@@ -157,6 +157,11 @@ Both commands accept these positive integer limits:
 | `--max-file-bytes` | 64 MiB | Maximum captured bytes for one source file. |
 | `--max-entries` | 100,000 | Files and directories per selected source tree, including its root. |
 
+For a recorded launch, the per-file limit also caps the decoded storage
+chunk size before scanning wide or signed categorical labels. The check
+uses the declared chunk shape and dtype, including for a partial edge
+chunk. Boolean and uint8 labels use metadata-only range checks.
+
 With `--verify-approved-patches`, the checker also applies the effective limits
 to the two export directories as a combined set. The per-file limit bounds the
 decoded size of one TIFF, CT patch or CT chunk. For each pair the checker
