@@ -13,6 +13,8 @@
 #                        other way from the published direction: a control the sheet-following score should fail
 #          full-otherhand  as full, with only the direction declared the other way (finding 137; outer130 is not
 #                        full: it sets the gap expander to 133, villa's default is 130)
+#          full-axisTAG  as full, with only the scroll axis replaced: FL_AXIS names the umbilicus file the fit reads
+#                        in place of the published one (finding 141; TAG is lower-case letters and digits)
 #   STEPS  required for the smoke arms; refused for the others
 #
 # Writes R/work/fit_ARM/ (villa's own layout below it), R/logs/fit_ARM.log and a GPU-memory trace.
@@ -22,11 +24,16 @@ set -u
 ARM=${1:?usage: run_fit.sh full|smoke [STEPS]}
 OUTER=
 FLIP=
+AXIS=
 case "$ARM" in
   outer[1-9]*-otherhand-smoke) KIND=smoke; FLIP=1; OUTER=${ARM#outer}; OUTER=${OUTER%-otherhand-smoke} ;;
   outer[1-9]*-otherhand) KIND=full; FLIP=1; OUTER=${ARM#outer}; OUTER=${OUTER%-otherhand} ;;
   full) KIND=full ;;
   full-otherhand) KIND=full; FLIP=1 ;;
+  full-axis*)
+    case "${ARM#full-axis}" in ''|*[!a-z0-9]*) echo "unknown arm $ARM" >&2; exit 2 ;; esac
+    KIND=full; AXIS=${FL_AXIS:?"the $ARM arm needs FL_AXIS, the umbilicus file it reads"}
+    [ -s "$AXIS" ] || { echo "no umbilicus file at $AXIS" >&2; exit 2; } ;;
   smoke) KIND=smoke ;;
   outer[1-9]*-smoke) KIND=smoke; OUTER=${ARM#outer}; OUTER=${OUTER%-smoke} ;;
   outer[1-9]*) KIND=full; OUTER=${ARM#outer} ;;
@@ -73,6 +80,15 @@ import json, sys
 spec = json.load(open(sys.argv[1]))
 spec["spiral_outward_sense"] = sys.argv[3]
 json.dump(spec, open(sys.argv[2], "w"), indent=2)' "$R/dataset/spiral-scroll.json" "$DATASET/spiral-scroll.json" "$SENSE" || exit 2
+fi
+if [ -n "${AXIS:-}" ]; then
+  # A copy of the dataset that differs only in umbilicus.json.
+  DATASET=$OUT/dataset
+  mkdir -p "$DATASET"
+  ln -s "$R/dataset/tracks" "$DATASET/tracks"
+  cp "$R/dataset/spiral-scroll.json" "$DATASET/spiral-scroll.json"
+  cp "$AXIS" "$DATASET/umbilicus.json"
+  echo "FIT_AXIS $AXIS sha256 $(sha256sum < "$DATASET/umbilicus.json" | cut -d' ' -f1)"
 fi
 export FIT_SPIRAL_OUT_DIR=$OUT
 unset FIT_SPIRAL_RUN_TAG WANDB_MODE
