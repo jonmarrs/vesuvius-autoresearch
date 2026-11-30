@@ -3615,3 +3615,19 @@ Encoded size, encoded SHA-256 and decoded SHA-256 matched exactly.
 The file-backed mapping can still contribute to process RSS and uses the
 snapshot's temporary disk space. Real-source runtime, process RSS and
 interactive GUI behavior remain unmeasured.
+
+## Stream proofreader source inventory rechecks (2026-11-30 UTC)
+
+This pass starts from main `280c2dda` and follows up on
+[streamed source fingerprints](#stream-proofreader-source-fingerprints-2026-11-30-utc).
+The checker rebuilt a full inventory to compare it with the first.
+It now compares each observed entry with the saved inventory while
+walking the source again. The entry, file type and byte limits still
+apply to every pass. The fingerprint keeps its existing sorted file order.
+The same comparison handles the late CT, source-label and edited-Zarr checks.
+
+A synthetic source tree with 20,000 files had the same count, byte total
+and SHA-256. Peak traced allocations fell from 23.97 MiB to 17.18 MiB.
+The regression counts live states on both inventory passes. The initial
+inventory and the walk's pending paths still scale with the number of
+entries. Real-source runtime and process RSS remain unmeasured.
