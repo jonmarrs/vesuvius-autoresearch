@@ -272,10 +272,13 @@ def multitask_probabilities(model, batch, disable_tta=False, *, include_fiber=Tr
         prob_ink, prob_fiber = _multitask_view_probabilities(
             model, batch.flip(dims), include_fiber=include_fiber
         )
-        result_ink = result_ink + prob_ink.flip(dims)
-        if result_fiber is not None:
-            result_fiber = result_fiber + prob_fiber.flip(dims)
-        del prob_ink, prob_fiber
+        prob_ink = prob_ink.flip(dims)
+        result_ink = result_ink + prob_ink
+        del prob_ink
+        if prob_fiber is not None:
+            prob_fiber = prob_fiber.flip(dims)
+            result_fiber = result_fiber + prob_fiber
+        del prob_fiber
     view_count = 1 + len(mirrors)
     ink = result_ink[:, 0] / view_count
     fiber = None if result_fiber is None else result_fiber[:, 0] / view_count
