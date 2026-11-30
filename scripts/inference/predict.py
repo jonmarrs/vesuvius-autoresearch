@@ -779,9 +779,13 @@ def predict():
     # Blend normalization only needs the accumulated predictions.
     del model, weight_window
     complete = args.num_parts == 1
-    full_prob_ink = normalize_blend(full_prob_ink, full_weight, complete)
+    full_prob_ink = normalize_blend(
+        full_prob_ink, full_weight, complete, reuse_values=True
+    )
     if full_prob_fiber is not None:
-        full_prob_fiber = normalize_blend(full_prob_fiber, full_weight, complete)
+        full_prob_fiber = normalize_blend(
+            full_prob_fiber, full_weight, complete, reuse_values=True
+        )
     args.coverage_fraction = blend_coverage_fraction(full_weight, complete=complete)
     blend_weights = None if complete else full_weight.cpu().numpy()
     del full_weight

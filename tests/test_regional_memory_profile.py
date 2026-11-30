@@ -227,9 +227,9 @@ def test_regional_releases_tile_buffers_before_next_read_and_blend(
     def track_window(*args):
         return remember(window_buffers, "window", get_window(*args))
 
-    def track_normalization(*args):
+    def track_normalization(*args, **kwargs):
         at_blend.append(live_names(tile_buffers + window_buffers))
-        return normalize(*args)
+        return normalize(*args, **kwargs)
 
     monkeypatch.setattr(module, "read_model_block", track_read)
     monkeypatch.setattr(module, "prepare_volume_input", track_input)
@@ -349,7 +349,7 @@ def test_regional_releases_host_export_arrays_before_metadata(
 
 @pytest.mark.parametrize("mode", ["single", "ensemble"])
 @pytest.mark.parametrize("shard", [False, True])
-def test_release_regional_blend_buffers_before_preview(
+def test_regional_blend_buffer_lifetime_before_preview(
     tmp_path, monkeypatch, mode, shard
 ):
     run, argv, _, _, _ = setup_prediction(tmp_path, monkeypatch, mode)
@@ -364,8 +364,9 @@ def test_release_regional_blend_buffers_before_preview(
     weight_storage = None
     expected_weights = None
     observations = []
+    reused = []
 
-    def observe_blend(values, weights, complete):
+    def observe_blend(values, weights, complete, **kwargs):
         nonlocal raw_weights, weight_storage, expected_weights
         raw_probability_storage.append(ref(values.untyped_storage()))
         if raw_weights is None:
@@ -373,7 +374,9 @@ def test_release_regional_blend_buffers_before_preview(
             weight_storage = ref(weights.untyped_storage())
             if shard:
                 expected_weights = weights.numpy().copy()
-        return normalize(values, weights, complete)
+        normalized = normalize(values, weights, complete, **kwargs)
+        reused.append(normalized is values)
+        return normalized
 
     def observe_phase(self, phase):
         if phase == "inference_complete":
@@ -391,7 +394,8 @@ def test_release_regional_blend_buffers_before_preview(
     monkeypatch.setattr(memory.RegionalMemoryProfile, "sample", observe_phase)
     run()
 
-    assert observations == [(True, not shard, [True, True])]
+    assert reused == [not shard, not shard]
+    assert observations == [(True, not shard, [shard, shard])]
     output = tmp_path / "out"
     stem = "region_part0of2" if shard else "region"
     weight_file = output / f"{stem}_weight.npy"

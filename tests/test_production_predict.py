@@ -131,9 +131,9 @@ def test_production_reuses_host_batch_without_retaining_tiles(
         )
         batches.append(ref(storage))
 
-    def check_release_before_normalization(values, weights):
+    def check_release_before_normalization(values, weights, **kwargs):
         assert all(storage() is None for storage in batches)
-        return normalize(values, weights)
+        return normalize(values, weights, **kwargs)
 
     monkeypatch.setattr(production, "prepare_volume_input", track_tile)
     monkeypatch.setattr(
@@ -192,16 +192,19 @@ def test_production_releases_saved_checkpoint_storage(tmp_path, monkeypatch, sta
     np.testing.assert_array_equal(pixels, np.full((1, 11, 13), expected, np.uint8))
 
 
-def test_production_releases_blend_planes_before_export(tmp_path, monkeypatch):
+def test_production_reuses_blend_values_and_releases_weights(tmp_path, monkeypatch):
     out, _, _ = production_fixture(tmp_path, monkeypatch)
     normalize = production.normalize_blend
     quantize = production.quantize_probabilities
     blend_planes = []
     resident_at_quantization = []
+    reused = []
 
-    def remember_blend_planes(values, weights):
+    def remember_blend_planes(values, weights, **kwargs):
         blend_planes.extend((ref(values), ref(weights)))
-        return normalize(values, weights)
+        normalized = normalize(values, weights, **kwargs)
+        reused.append(normalized is values)
+        return normalized
 
     def check_planes_at_quantization(values):
         resident_at_quantization.extend(plane() is not None for plane in blend_planes)
@@ -213,6 +216,7 @@ def test_production_releases_blend_planes_before_export(tmp_path, monkeypatch):
     )
     production.production_predict()
 
+    assert reused == [True]
     assert resident_at_quantization == [False, False]
     store = next(out.glob("*.zarr"))
     pixels = zarr.open_group(str(store), mode="r")["0"][:]
@@ -268,9 +272,9 @@ def test_production_releases_model_before_blend_normalization(tmp_path, monkeypa
         )
         return model
 
-    def observe_normalization(*args):
+    def observe_normalization(*args, **kwargs):
         observed.append([value() is None for value in model_refs])
-        return normalize(*args)
+        return normalize(*args, **kwargs)
 
     monkeypatch.setattr(production, "build_prediction_model", build_model)
     monkeypatch.setattr(production, "normalize_blend", observe_normalization)

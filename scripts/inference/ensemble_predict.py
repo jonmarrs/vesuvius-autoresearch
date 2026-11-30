@@ -280,10 +280,10 @@ def ensemble_predict():
     # The loop also leaves a reference to the final member.
     del models, model, window
     complete = args.num_parts == 1
-    ink = normalize_blend(full_ink, weights, complete).cpu().numpy()
+    ink = normalize_blend(full_ink, weights, complete, reuse_values=True).cpu().numpy()
     del full_ink
     fiber = (
-        normalize_blend(full_fiber, weights, complete).cpu().numpy()
+        normalize_blend(full_fiber, weights, complete, reuse_values=True).cpu().numpy()
         if full_fiber is not None
         else None
     )
