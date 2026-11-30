@@ -179,6 +179,8 @@ CT read after comparison and releases the image before opening the label
 TIFF. Image and edited-label comparisons operate on blocks of up to
 262,144 voxels. The checker releases the label after verification and checks
 the CT, source labels and exports for ordinary changes during the reads.
+The final TIFF inventory check compares each entry with its saved state during
+the bounded directory walk.
 With `--verify-edited-labels`, the same limits apply separately to the encoded
 edited-label directory, and the decoded size of one edited-label chunk must
 fit the per-file limit. The checker saves the edited directory's file states

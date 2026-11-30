@@ -1326,18 +1326,26 @@ def test_a_cut_short_tiff_is_refused_with_its_reason(tmp_path, cut, message):
         _verify(tmp_path, progress, ct)
 
 
-def test_an_export_changed_while_it_is_read_is_refused(tmp_path, monkeypatch):
+@pytest.mark.parametrize(
+    ("add_stray", "message"),
+    [(False, "changed during verification"), (True, "unlisted proofreader export")],
+)
+def test_an_export_changed_while_it_is_read_is_refused(
+    tmp_path, monkeypatch, add_stray, message
+):
     ct = _ct()
     progress = _exports(tmp_path, ct, coords=((0, 0, 0),))
     capture = sessions._capture_tiff
 
-    def capture_then_touch(path, *args):
-        result = capture(path, *args)
+    def capture_then_change(path, edge, limit, role):
+        result = capture(path, edge, limit, role)
         os.utime(path, ns=(1, 1))  # same bytes, a new modification time
+        if add_stray and role == "label":
+            (path.parent / "stray.tif").write_bytes(b"unlisted")
         return result
 
-    monkeypatch.setattr(sessions, "_capture_tiff", capture_then_touch)
-    with pytest.raises(ValueError, match="changed during verification"):
+    monkeypatch.setattr(sessions, "_capture_tiff", capture_then_change)
+    with pytest.raises(ValueError, match=message):
         _verify(tmp_path, progress, ct)
 
 

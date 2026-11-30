@@ -91,14 +91,21 @@ def _fingerprint_inventory(root, budget):
     return sorted(files), states, size
 
 
-def _inventory_matches(root, budget, expected):
-    # Visit every entry so a changed source still receives the same budget and
-    # file-type checks. The count also detects paths removed from the tree.
+def _entries_match(entries, expected):
+    # Complete validation even after a mismatch. The count detects removals.
     count, matches = 0, True
-    for count, (path, info) in enumerate(_source_entries(root, budget), start=1):
-        if expected.get(path.relative_to(root).as_posix()) != _state(info):
+    for count, (path, info) in enumerate(entries, start=1):
+        if expected.get(path) != _state(info):
             matches = False
     return matches and count == len(expected)
+
+
+def _inventory_matches(root, budget, expected):
+    entries = (
+        (path.relative_to(root).as_posix(), info)
+        for path, info in _source_entries(root, budget)
+    )
+    return _entries_match(entries, expected)
 
 
 def fingerprint_source(path, budget):
@@ -382,8 +389,8 @@ def _approved_exports(progress, edge):
     return approved
 
 
-def _export_inventory(root, approved, budget):
-    states, encoded_bytes = {}, 0
+def _export_entries(root, approved, budget):
+    count, encoded_bytes = 0, 0
     for directory, key in (
         ("imagesTr", "image_filename"),
         ("labelsTr", "label_filename"),
@@ -398,7 +405,8 @@ def _export_inventory(root, approved, budget):
             raise ValueError(f"missing approved TIFF directory: {path}") from exc
         if not stat.S_ISDIR(info.st_mode):
             raise ValueError(f"proofreader export directory must not be linked: {path}")
-        states[path] = _state(info)
+        count += 1
+        yield path, info
         with os.scandir(path) as entries:
             for entry in entries:
                 if entry.name not in names:
@@ -407,7 +415,6 @@ def _export_inventory(root, approved, budget):
                 item = Path(entry.path)
                 info = entry.stat(follow_symlinks=False)
                 validate_output_file(item, info, label="proofreader export")
-                states[item] = _state(info)
                 encoded_bytes += info.st_size
                 if info.st_size > budget["max_file_bytes"]:
                     raise ValueError(
@@ -415,11 +422,12 @@ def _export_inventory(root, approved, budget):
                     )
                 if encoded_bytes > budget["max_source_bytes"]:
                     raise ValueError("proofreader exports exceed max_source_bytes")
+                count += 1
+                yield item, info
         if names:
             raise ValueError(f"missing approved TIFF in {path}: {min(names)}")
-    if len(states) > budget["max_entries"]:
+    if count > budget["max_entries"]:
         raise ValueError("proofreader exports exceed max_entries")
-    return states
 
 
 def _capture_tiff(path, edge, limit, role):
@@ -594,7 +602,9 @@ def _verify_exports(root, progress, ct, config, budget, *, edited_label_path=Non
     approved = _approved_exports(progress, edge)
     if approved and 2 * len(approved) + 2 > budget["max_entries"]:
         raise ValueError("proofreader exports exceed max_entries")
-    before = _export_inventory(root, approved, budget)
+    before = {
+        path: _state(info) for path, info in _export_entries(root, approved, budget)
+    }
     limit = budget["max_file_bytes"]
     if approved and max(edge**3, math.prod(ct.chunks)) * ct.dtype.itemsize > limit:
         raise ValueError("decoded CT patch or chunk exceeds max_file_bytes")
@@ -632,7 +642,7 @@ def _verify_exports(root, progress, ct, config, budget, *, edited_label_path=Non
                 "label": {"path": "labelsTr/" + patch["label_filename"], **label_id},
             }
         )
-    if _export_inventory(root, approved, budget) != before:
+    if not _entries_match(_export_entries(root, approved, budget), before):
         raise ValueError("proofreader exports changed during verification")
     report = {"pairs_verified": len(pairs), "pairs": pairs}
     if edited_label_path is not None:
