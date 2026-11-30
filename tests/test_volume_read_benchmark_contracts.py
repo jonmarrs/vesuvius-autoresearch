@@ -654,3 +654,17 @@ def test_report_cannot_land_in_a_root_selected_after_preflight(
     assert not stdout
     assert "source and output paths must not overlap" in stderr
     assert not output.exists()
+
+
+def test_the_reader_decodes_a_file_uri_before_it_selects_the_array(tmp_path):
+    """#557's shared selector works on paths. The reader's local_volume_array_path, which the proofreader launcher
+    and this benchmark also use, decodes a percent-encoded file URI first, then returns a group's linked level 0."""
+    from volume_cartographer_wrapper.volume import local_volume_array_path
+
+    array, _ = volume(tmp_path, name="array.zarr")
+    group = tmp_path / "a group #1.zarr"
+    zarr.open_group(str(group), mode="w")
+    (group / "0").symlink_to(array, target_is_directory=True)
+    uri = group.as_uri()
+    assert "%20%231" in uri
+    assert local_volume_array_path(uri) == array.resolve()
