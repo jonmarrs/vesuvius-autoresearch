@@ -654,3 +654,163 @@ to #2711 on 11-30 with addendum 4's numbers, before this addendum.
    often there is such a neighbour.
 3. **The reading of addendum 4's record is net:** it compares everything the two trims write differently, not the
    folded fibers alone.
+
+## Addendum 6: the fold-copies trim (decided)
+
+Registered at a0e7adfb (committed 09:46 PST on 11-30, pushed 09:48), before any run of the fold-copies trim on data.
+The run went from 09:48:19 to 12:40:54 PST on 11-30, on the CPU at nice 10, in its own systemd user unit. It was run
+by the commands that `repro/fibers/run_afv_generator_seam_copies.sh` records. Results:
+`reports/afv_generator_seam_copies.json`, written once by the runner's record step.
+
+Addendum 5 found that distinct hand-traced fibers almost never run within 3 voxels of each other along their length.
+The fold-copies trim, on the owner's villa branch `fiber-trim-fold-copies` at `a82e0db02` (on `6be48f2ea`, not
+pushed), is the joins-only trim with one exception. A written fiber may hold one of main's fibers inside another's
+span, neither reaching 16 voxels past the other, when the inner one lies within 3 voxels of the other along its whole
+length: a second copy of one fiber. Inputs:
+* Addendum 2's package: #1934's head with #2434's diff, behind addendum 2's package gate.
+* The joins-only trim: `extend/stitch.py` at `a18fa07c1` (sha256 `2b184716…`).
+* The fold-copies trim: `extend/stitch.py` at `a82e0db02` (sha256 `2ff4cb05…`). It is `a18fa07c1`'s file with the
+  `stitch.py` part of `repro/fibers/villa_fiber_generator_copies_a82e0db02.patch` applied.
+* Finding 140's cached fields, blocks and scoring.
+
+The gates passed on all nineteen runs: main and the joins-only trim each reproduced addendum 4's row exactly, and both
+trims' own stitches of main wrote main's fibers exactly.
+
+**Decision `COPIES_KEEPS_THE_GAIN`.** With the fold-copies trim, no fiber main writes was lost or absorbed on any of
+the eighteen cubes or the zone. On Scroll 3, ERLpen at τ = 4 rose over main on 8 of 8 cubes, by a median +6.1% (the
+line for keeping the gain: +6%; for losing it: +3%), and 155 crossings were lost against main's 172 (the line: 190).
+The median, +6.14%, clears the line by 0.14 points. By the registered rule, "the numbers go to the owner with
+`a82e0db02`. Offering it on #2711 is the owner's decision."
+
+**Folding copies gives back what the last round cost.** On Scroll 3, all with #2434, against the same main:
+
+| trim | ERLpen gain, τ = 4, median (range) | face crossings lost (main: 172) | written-twice share, median (main: 0.246) | main's fibers not kept, by the count of its addendum |
+|---|---|---|---|---|
+| #2711's head `8a7f76803` (addendum 2) | +9.0% (+3.6% to +17.3%) | 178 | 0.176 | 319 uncovered |
+| checked, `c8c642293` (addendum 3) | +6.3% (+3.5% to +12.6%) | 155 | 0.204 | 0 uncovered; 275 absorbed |
+| joins only, `a18fa07c1` (addendum 4) | +4.0% (+2.3% to +8.0%) | 155 | 0.231 | 0 lost or absorbed |
+| fold copies, `a82e0db02` (this addendum) | +6.1% (+3.1% to +12.4%) | 155 | 0.205 | 0 lost or absorbed; 134 folded as copies |
+
+The joins-only trim's row is this run's, and equals addendum 4's. The checked trim's 275 absorbed fibers are
+addendum 4's count, which has no copy rule.
+
+**Per cube, the fold-copies trim beside the joins-only and checked trims**
+
+The checked trim's column is addendum 4's record. The share is (fold copies − joins only) / (checked − joins only),
+where the checked trim leads.
+
+| cube | ERLpen τ = 4: main | joins only (over main) | fold copies (over main) | checked, addendum 4 (over main) | share of the checked trim's lead reached | main's fibers folded as copies / not kept | fibers failing `trim_zone`'s check (fold copies), each round | written-twice share: main / joins only / fold copies | crossings lost: main / joins only / fold copies | seconds: main / fold copies |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `s3_00994_00494_01994_512` | 37.72 | 40.17 (+6.5%) | 42.4 (+12.4%) | 42.47 (+12.6%) | 0.97 | 17 / 0 | 59, 0 | 0.247 / 0.230 / 0.200 | 29 / 26 / 26 | 61.8 / 94.2 |
+| `s3_00994_01994_00494_512` | 33.3 | 35.97 (+8.0%) | 36.6 (+9.9%) | 36.62 (+10.0%) | 0.97 | 15 / 0 | 36, 0 | 0.217 / 0.189 / 0.165 | 28 / 25 / 25 | 60.2 / 89.3 |
+| `s3_00994_02494_01494_512` | 29.82 | 30.82 (+3.4%) | 31.54 (+5.8%) | 31.54 (+5.8%) | 1.00 | 18 / 0 | 47, 0 | 0.245 / 0.233 / 0.210 | 18 / 16 / 16 | 64.0 / 98.8 |
+| `s3_01994_01494_00994_512` | 33.18 | 35.15 (+5.9%) | 36.02 (+8.6%) | 36.02 (+8.6%) | 1.00 | 10 / 0 | 36, 0 | 0.286 / 0.264 / 0.243 | 18 / 17 / 17 | 53.5 / 74.0 |
+| `s3_01994_01994_01494_512` | 36.71 | 37.57 (+2.3%) | 37.83 (+3.1%) | 38.0 (+3.5%) | 0.60 | 9 / 0 | 16, 0 | 0.175 / 0.168 / 0.152 | 15 / 14 / 14 | 53.7 / 70.9 |
+| `s3_02994_02494_01994_512` | 51.89 | 54.32 (+4.7%) | 55.06 (+6.1%) | 55.22 (+6.4%) | 0.82 | 35 / 0 | 47, 0 | 0.293 / 0.271 / 0.245 | 26 / 23 / 23 | 64.5 / 98.7 |
+| `s3_03494_01494_00494_512` | 25.2 | 25.85 (+2.6%) | 26.09 (+3.5%) | 26.09 (+3.5%) | 1.00 | 12 / 0 | 46, 0 | 0.249 / 0.234 / 0.222 | 13 / 11 / 11 | 59.9 / 88.7 |
+| `s3_04494_00994_01494_512` | 32.59 | 33.68 (+3.3%) | 34.6 (+6.2%) | 34.59 (+6.1%) | 1.01 | 18 / 0 | 42, 0 | 0.235 / 0.220 / 0.188 | 25 / 23 / 23 | 62.4 / 94.4 |
+| `s1_02494_01494_03994_512` | 34.31 | 34.93 (+1.8%) | 36.43 (+6.2%) | 36.43 (+6.2%) | 1.00 | 21 / 0 | 45, 1, 0 | 0.309 / 0.299 / 0.275 | 13 / 11 / 11 | 56.9 / 94.4 |
+| `s1_08994_02494_03494_512` | 46.86 | 49.4 (+5.4%) | 51.06 (+9.0%) | 51.72 (+10.4%) | 0.72 | 29 / 0 | 61, 0 | 0.290 / 0.273 / 0.244 | 17 / 16 / 16 | 61.1 / 84.3 |
+| `s1_09997_02497_03497_256` | 39.37 | 39.88 (+1.3%) | 41.0 (+4.1%) | 41.0 (+4.1%) | 1.00 | 3 / 0 | 11, 0 | 0.418 / 0.404 / 0.376 | 3 / 3 / 3 | 10.4 / 16.0 |
+| `s5_05497_01997_02997_256` | 39.91 | 42.6 (+6.7%) | 44.44 (+11.4%) | 45.17 (+13.2%) | 0.72 | 3 / 0 | 16, 0 | 0.504 / 0.487 / 0.467 | 2 / 2 / 2 | 10.1 / 15.5 |
+| `s5_05497_02497_02497_256` | 33.36 | 33.09 (−0.8%) | 33.76 (+1.2%) | 33.76 (+1.2%) | 1.00 | 4 / 0 | 17, 0 | 0.400 / 0.390 / 0.361 | 7 / 6 / 6 | 10.4 / 15.2 |
+| `s5_08994_02994_03994_512` | 43.48 | 44.58 (+2.5%) | 45.79 (+5.3%) | 45.79 (+5.3%) | 1.00 | 9 / 0 | 15, 0 | 0.212 / 0.199 / 0.177 | 8 / 6 / 6 | 48.4 / 59.9 |
+| `s5_08997_02497_04997_256` | 43.35 | 47.58 (+9.8%) | 49.16 (+13.4%) | 49.16 (+13.4%) | 1.00 | 4 / 0 | 11, 0 | 0.429 / 0.404 / 0.379 | 4 / 4 / 4 | 10.4 / 15.6 |
+| `s5_11497_05497_03997_256` | 45.67 | 48.4 (+6.0%) | 52.2 (+14.3%) | 52.2 (+14.3%) | 1.00 | 7 / 0 | 14, 0 | 0.521 / 0.503 / 0.465 | 2 / 2 / 2 | 12.4 / 20.6 |
+| `s5_15494_04494_02494_512` | 22.18 | 21.96 (−1.0%) | 22.97 (+3.6%) | 22.77 (+2.7%) | 1.25 | 17 / 0 | 34, 0 | 0.195 / 0.186 / 0.154 | 20 / 18 / 18 | 54.7 / 74.2 |
+| `s5_16997_03497_03997_256` | 22.22 | 22.39 (+0.8%) | 22.42 (+0.9%) | 22.16 (−0.3%) | — | 1 / 0 | 14, 0 | 0.417 / 0.398 / 0.395 | 8 / 8 / 8 | 11.6 / 18.0 |
+
+On the zone, the fold-copies trim's failing fibers went 166, 1, 0 (the joins-only trim's: 338, 1, 0) over three
+rounds each, it folded 83 of main's 5,770 fibers as copies and lost or absorbed none, and the fold-copies arm ran
+780.1 s against main's 479.2 s.
+
+**The figures villa #2711 quotes, with the fold-copies trim**
+
+main's and the joins-only trim's columns are addendum 4's: their rows are addendum 4's on every cube and on the zone.
+
+| figure, as #2711 quotes it | main | joins only | fold copies |
+|---|---|---|---|
+| zone: written-twice share | 0.120 | 0.106 | 0.091 |
+| zone: fibers written | 5,770 | 5,683 | 5,624 |
+| zone's cube: ERLpen gain, τ = 4 and τ = 2 | — | +4.2% and +1.5% | +6.5% and +3.2% |
+| zone's cube: merges, τ = 2 | 92 | 93 | 92 |
+| zone's cube: coverage, τ = 4 | — | +0.7% | +0.7% |
+| Scroll 3: ERLpen gain, τ = 4 | — | +4.0% (+2.3% to +8.0%), up on 8 of 8 | +6.1% (+3.1% to +12.4%), up on 8 of 8 |
+| Scroll 3: ERLpen gain, τ = 2 | — | +2.3% (+0.6% to +9.4%), up on 8 of 8 | +3.7% (+2.4% to +11.5%), up on 8 of 8 |
+| Scroll 3: merges, τ = 2, summed | 439 | 444 | 438 |
+| Scroll 3: written-twice share, median | 0.246 | 0.231 | 0.205 |
+| Scroll 3: face crossings whole / broken / lost | 853 / 279 / 172 | 988 / 161 / 155 | 992 / 157 / 155 |
+| Scroll 3: coverage, τ = 4, median | 0.3290 | 0.3315 | 0.3316 |
+| Scroll 3: fibers written, summed | 5,237 | 5,136 | 5,050 |
+| Scrolls 1 and 5, the four 512³ cubes: ERLpen gain, τ = 4 | — | +2.2% (−1.0% to +5.4%), up on 3 of 4 | +5.7% (+3.6% to +9.0%), up on 4 of 4 |
+| Scrolls 1 and 5, the four 512³ cubes: ERLpen gain, τ = 2, median | — | +0.8% | +3.0% |
+| Scrolls 1 and 5, the four 512³ cubes: merges, τ = 2, summed | 278 | 282 | 280 |
+| Scrolls 1 and 5, the four 512³ cubes: written-twice share, median | 0.251 | 0.236 | 0.211 |
+| Scrolls 1 and 5, all ten: ERLpen gain, τ = 4 | — | +2.2% (−1.0% to +9.8%), up on 8 of 10 | +5.7% (+0.9% to +14.3%), up on 10 of 10 |
+| Scrolls 1 and 5, all ten: ERLpen gain, τ = 2, median | — | +1.3% | +4.8% |
+| Scrolls 1 and 5, all ten: merges, τ = 2, summed | 326 | 329 | 327 |
+| Scrolls 1 and 5, all ten: face crossings lost | 84 | 76 | 76 |
+| Scrolls 1 and 5, all ten: coverage, τ = 4, largest change | — | 1.1% | 1.3% |
+| all eighteen: most crossings lost beyond main's, per cube | — | 0 | 0 |
+
+| prediction | registered | measured | held |
+|---|---|---|---|
+| P1 (high) | with the fold-copies trim, no fiber main writes is lost or absorbed anywhere | 0 on the eighteen cubes and the zone | yes |
+| P2 (moderate) | the fold-copies trim folds at least one copy on at least 7 of the 8 Scroll-3 cubes | 8 of 8 | yes |
+| P3 (low) | it reaches at least half of the checked trim's lead over the joins-only trim: median share at least 0.5 on Scroll 3 | 0.98 | yes |
+| P4 (low) | `COPIES_PARTLY` | `COPIES_KEEPS_THE_GAIN` | no |
+| P5 (moderate) | the fold-copies trim takes at most twice main's time at the median over the eighteen cubes | 1.51× | yes |
+
+**What it shows**
+1. **The copy rule holds on real data.** No fiber main writes was lost or absorbed on any of the nineteen runs, by a
+   count made separately from `trim_zone`'s. The trim folded 134 of main's fibers as copies on Scroll 3 (9 to 35 a
+   cube), 98 on Scrolls 1 and 5 (1 to 29 a cube) and 83 on the zone. The trims stood on all eighteen cubes and on the
+   zone. Its first rounds failed fewer fibers than the joins-only trim's (11 to 61 a cube against 16 to 124, and 166
+   on the zone against 338), since copies no longer fail. Seventeen cubes settled in one more round, and
+   `s1_02494_01494_03994_512` and the zone in two.
+2. **Folding copies recovers nearly all of the checked trim's gain.** Per Scroll-3 cube, the fold-copies trim reaches
+   a median 0.98 of the checked trim's lead over the joins-only trim (0.60 to 1.01). On Scrolls 1 and 5 its median is
+   +5.7% against the checked trim's +5.7% and the joins-only trim's +2.2%, and no cube fell. It rose over the
+   joins-only trim on every one of the eighteen cubes. On the zone's cube it gained +6.5%, against the checked trim's
+   +7.6% and the joins-only trim's +4.2%.
+3. **It folds about half as many fibers as the checked trim absorbed.** It folded 134 on Scroll 3, 98 on Scrolls 1
+   and 5 and 83 on the zone. Addendum 4 counted the checked trim absorbing 275, 209 and 180 there. Yet its
+   written-twice share on Scroll 3 (median 0.205) is the checked trim's (0.204), and its merges at τ = 2, summed over
+   Scroll 3, are the checked trim's 438. This run did not count the checked trim with the copy rule, so it cannot say
+   which of those absorptions were copies. It shows that folding only fibers within 3 voxels of another along their
+   whole length gets nearly the whole gain.
+4. **It loses exactly the joins-only trim's face crossings, and covers as much.** On every one of the eighteen cubes
+   the fold-copies trim lost as many crossings as the joins-only trim: fewer than main on 8 of 8 Scroll-3 cubes and on
+   5 of 10 on Scrolls 1 and 5, and more on none. Its coverage at τ = 4 rose over main's on 8 of 8 and on 10 of 10.
+5. **It costs what the joins-only trim costs.** The fold-copies arm took 1.51 times main's time at the median (1.24
+   to 1.66) over the eighteen cubes, 1.00 times the joins-only trim's, and 1.63 times main's on the zone.
+6. **The keep line is cleared narrowly.** The median, +6.14%, is 0.14 points over +6%, and the checked trim's +6.3%
+   was the most folding copies could be expected to give back. Prediction 4 (`COPIES_PARTLY`) failed by that margin.
+   One cube, `s3_01994_01994_01494_512`, gained +3.1%.
+
+**Checks made outside the run (not registered)**
+1. **villa's fifth review of #2711.** It was posted at 08:53 PST on 11-30, before this addendum was registered, and
+   was not read before registering. It accepts `6be48f2ea` on the earlier nested cases and blocks on a new one: two
+   same-family traces about 1.4 voxels apart through the range two blocks both read, with staggered ends. Main writes
+   paths over x 300–541 and 482–760; the trim writes one path from 300 to 760. Rebuilt as tests on the owner's villa
+   branch `fiber-trim-staggered` at `3abdfe78e` (on `6be48f2ea`; tests only; local, not pushed), the join is main's
+   own. The catalogue joins overlapping same-family traces whose median distance is within `overlap.MAX_MEDIAN`, 1.5
+   voxels. With straight ends, main writes one path at 1.4 voxels apart and two at 1.6. With ends bent where each
+   block's border cuts them, main writes two. The trim drops the bends, and the catalogue then joins the pair where it
+   joins it straight: at 1.4 and not at 1.6. Where one block fits both traces, the trim keeps both.
+2. **The fold-copies trim on that case.** With `3abdfe78e`'s tests applied to `a82e0db02`, the stitch tests pass as on
+   `6be48f2ea`: 32, and the known failure of the stub CT reader. The copy rule applies only to nested pairs, and the
+   staggered pair is not nested, so `a82e0db02` joins it where `6be48f2ea` does. It does not answer the fifth review.
+
+**What the verdict does.** By the registration, the numbers go to the owner with `a82e0db02`, and offering it on
+#2711 is the owner's decision. The registration wrote that offer as a push and a reply arguing, from addendum 5, that
+the review's case 1 is one fiber written twice. Since then the fifth review has accepted the nested cases and blocks
+on the staggered case, which `a82e0db02` does not change (check 2). Nothing was posted from this addendum.
+
+**Limits**
+1. Addendum 4's: cached fields from #1934's head, blocks of 256 and 128 (the zone at 512), and one hand tracing per
+   cube. `--extend` was not run.
+2. The copy rule applies the annotation's standard (addendum 5): two traces within 3 voxels of each other along their
+   whole length are one fiber. The review judged its 2.83-voxel case distinct, and this run cannot settle that.
+3. The checked trim was not counted with the copy rule (point 3 above).
+4. The keep line is cleared by 0.14 points on eight cubes.
