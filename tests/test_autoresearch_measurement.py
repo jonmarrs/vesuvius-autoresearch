@@ -2556,3 +2556,34 @@ def test_a_validation_image_is_read_within_the_fingerprint_s_byte_cap(
     monkeypatch.setattr(vesuvius_loader, "MAX_VALIDATION_IMAGE_BYTES", 8)
     with pytest.raises(ValueError, match="exceeds 8 bytes"):
         vesuvius_loader._read_validation_image(path, digest)
+
+
+# --- the validation scoring pair, on its own ---------------------------------------------------------------------
+
+
+def test_the_scoring_pair_must_be_the_batchs_own_size():
+    batch = torch.zeros(2, 1, 4, 8, 8)
+    small = torch.full((2, 1, 4, 4), 0.5)
+    with pytest.raises(ValueError, match=r"shape \(2, 1, 8, 8\)"):
+        train._validation_scoring_tensors(batch, small, small.clone())
+
+
+def test_a_saturated_half_precision_probability_is_scored_as_float32():
+    # Under autocast the probabilities can come back float16, and a confident pixel's sigmoid rounds to exactly 1.
+    batch = torch.zeros(2, 1, 4, 8, 8)
+    probabilities = torch.ones(2, 1, 8, 8, dtype=torch.float16)
+    probabilities[0, 0, 0, 0] = 0.0
+    prob, target = train._validation_scoring_tensors(
+        batch, probabilities, torch.ones(2, 8, 8)
+    )
+    assert prob.dtype == torch.float32 and prob.max() == 1.0 and prob.min() == 0.0
+    assert tuple(target.shape) == (2, 1, 8, 8)
+
+
+def test_an_incomplete_validation_sample_names_its_failed_batches(tmp_path):
+    path = _checkpoint(tmp_path / "best_model.pt")
+    assert _decide(path, complete=False) == (
+        False,
+        0.47,
+        "the validation sample is incomplete (failed batches)",
+    )
