@@ -246,3 +246,64 @@ def test_default_region_budget_uses_the_checkpoint_patch(tmp_path, monkeypatch, 
     assert record["resource_plan"]["width"] == 8
     assert record["resource_plan"]["height"] == 8
     assert record["resource_plan"]["accumulator_bytes"] == 768
+
+
+def test_the_reader_that_supplies_the_voxels_must_be_the_planned_array(
+    tmp_path, monkeypatch
+):
+    """With --z given, the CT is opened once, from the planned array's resolved path. If that path is swapped for a
+    link while it opens and put back after, the plan and a fresh selection both still name the planned array. Only
+    the reader's own path shows it opened another, so that check alone refuses before any model is built."""
+    run, argv, models, volume, _ = setup_prediction(tmp_path, monkeypatch, "single")
+    replacement = tmp_path / "replacement.zarr"
+    zarr.open_array(str(replacement), mode="w", shape=(6, 24, 24), dtype="u1")[:] = 128
+    held = tmp_path / "held.zarr"
+    original = single.FastVesuviusVolume
+
+    def swap_while_opening(*args, **kwargs):
+        volume.rename(held)
+        volume.symlink_to(replacement, target_is_directory=True)
+        try:
+            return original(*args, **kwargs)
+        finally:
+            volume.unlink()
+            held.rename(volume)
+
+    monkeypatch.setattr(single, "FastVesuviusVolume", swap_while_opening)
+    with pytest.raises(RuntimeError, match="changed while opening the regional volume"):
+        run()
+    assert not models
+    assert not (tmp_path / "out").exists()
+
+
+def test_auto_z_opens_the_selected_array_not_the_link_again(tmp_path, monkeypatch):
+    """Automatic depth selection resolves the level-0 link once and opens that array by its own path. A link
+    pointed elsewhere only while the reader opens, then back, does not move the reader or stop the run."""
+    run, argv, models, volume, _ = setup_prediction(tmp_path, monkeypatch, "single")
+    group = tmp_path / "linked.zarr"
+    zarr.open_group(str(group), mode="w")
+    level = group / "0"
+    level.symlink_to(volume, target_is_directory=True)
+    replacement = tmp_path / "replacement.zarr"
+    zarr.open_array(str(replacement), mode="w", shape=(8, 24, 24), dtype="u1")[:] = 128
+    argv[argv.index("--uri") + 1] = group.as_uri()
+    start = argv.index("--z")
+    del argv[start : start + 2]
+    original = single.FastVesuviusVolume
+    opened = []
+
+    def flip_while_opening(*args, **kwargs):
+        level.unlink()
+        level.symlink_to(replacement, target_is_directory=True)
+        try:
+            reader = original(*args, **kwargs)
+        finally:
+            level.unlink()
+            level.symlink_to(volume, target_is_directory=True)
+        opened.append(reader.vol.path)
+        return reader
+
+    monkeypatch.setattr(single, "FastVesuviusVolume", flip_while_opening)
+    run()
+    assert models
+    assert opened == [volume]
