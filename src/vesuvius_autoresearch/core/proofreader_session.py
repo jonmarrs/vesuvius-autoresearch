@@ -512,6 +512,36 @@ def _crop_arrays_equal(left, right):
         return all(np.array_equal(a, b) for a, b in blocks)
 
 
+def _ct_crop_matches(ct, image, coords):
+    """Compare each CT storage-chunk intersection with its TIFF region."""
+    axes = []
+    for origin, size, extent, chunk in zip(
+        coords, image.shape, ct.shape, ct.chunks, strict=True
+    ):
+        stop = origin + size
+        if origin < 0 or stop > extent:
+            return False
+        intersections = []
+        for chunk_start in range(origin // chunk * chunk, stop, chunk):
+            start = max(origin, chunk_start)
+            end = min(stop, chunk_start + chunk)
+            intersections.append(
+                (start, end - start, slice(start - origin, end - origin))
+            )
+        axes.append(intersections)
+
+    dtype = image.dtype.newbyteorder("=")
+    for region in product(*axes):
+        starts, sizes, slices = zip(*region, strict=True)
+        source = ct.get_chunk(*starts, *sizes)
+        if source.dtype.newbyteorder("=") != dtype or not _crop_arrays_equal(
+            image[slices], source
+        ):
+            return False
+        del source
+    return True
+
+
 def _verify_exports(root, progress, ct, config, budget, *, edited_label_path=None):
     edge = config["patch_size"]
     approved = _approved_exports(progress, edge)
@@ -530,15 +560,11 @@ def _verify_exports(root, progress, ct, config, budget, *, edited_label_path=Non
             root / "imagesTr" / patch["image_filename"], edge, limit, "image"
         )
         coords = patch["coords"]
-        source = ct.get_chunk(*coords, edge, edge, edge)
-        if image.dtype.newbyteorder("=") != source.dtype.newbyteorder(
-            "="
-        ) or not _crop_arrays_equal(image, source):
+        if not _ct_crop_matches(ct, image, coords):
             raise ValueError(
                 f"approved image TIFF differs from recorded CT at {coords}"
             )
-        # Release both image buffers before decoding the categorical labels.
-        del image, source
+        del image
 
         label, label_id = _capture_tiff(
             root / "labelsTr" / patch["label_filename"], edge, limit, "label"

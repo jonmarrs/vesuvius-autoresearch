@@ -1008,6 +1008,43 @@ def test_approved_pairs_equal_to_the_recorded_ct_are_verified_and_hashed(tmp_pat
                               "sha256": hashlib.sha256(raw).hexdigest()}  # fmt: skip
 
 
+def test_ct_crop_is_compared_one_storage_chunk_at_a_time(tmp_path, monkeypatch):
+    ct = _ct()
+    coords = (5, 6, 7)
+    progress = _exports(tmp_path, ct, coords=(coords,))
+    requests, buffers = [], []
+    get_chunk = ct.get_chunk
+
+    def track_ct(*args):
+        requests.append(args)
+        assert all(buffer() is None for buffer in buffers)
+        values = get_chunk(*args)
+        buffers.append(ref(values))
+        return values
+
+    monkeypatch.setattr(ct, "get_chunk", track_ct)
+    report = _verify(tmp_path, progress, ct)
+    assert report["pairs_verified"] == 1
+    assert report["pairs"][0]["coords_zyx"] == list(coords)
+    assert requests == [
+        (5, 6, 7, 3, 2, 1),
+        (5, 6, 8, 3, 2, 7),
+        (5, 8, 7, 3, 6, 1),
+        (5, 8, 8, 3, 6, 7),
+        (8, 6, 7, 5, 2, 1),
+        (8, 6, 8, 5, 2, 7),
+        (8, 8, 7, 5, 6, 1),
+        (8, 8, 8, 5, 6, 7),
+    ]
+    assert all(buffer() is None for buffer in buffers)
+
+    ct.data[12, 13, 14] ^= 1
+    with pytest.raises(
+        ValueError, match="approved image TIFF differs from recorded CT"
+    ):
+        _verify(tmp_path, progress, ct)
+
+
 def test_no_approvals_and_no_export_folders_verify_nothing(tmp_path):
     progress = {
         "progress_log": [],
