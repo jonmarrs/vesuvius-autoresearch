@@ -3695,3 +3695,21 @@ reductions over 16,777,216 voxels each. The new check ran zero and
 produced the same verification report. The regression also covers packed
 Boolean TIFFs. Signed and wider integer cases still check their values.
 Real-source runtime and whole-process memory remain unmeasured.
+
+## Align regular proofreader label scans with storage chunks (2026-11-30 UTC)
+
+This pass starts from main `d668e467` and follows up on
+[recorded launch scan alignment](#scan-recorded-proofreader-labels-on-storage-chunk-boundaries-2026-11-30-utc).
+The regular launch used a fixed sub-block grid that could straddle
+storage chunks. It now subdivides each storage chunk independently,
+preserving the 64-voxel per-axis request limit. The launcher test checks
+request boundaries and verifies that value 255 passes and 256 is refused
+at the final voxel of a partial chunk. Recorded launches still request
+one storage chunk at a time within their decoded-byte limit.
+
+For a synthetic 129-by-131-by-133 uint16 Zarr with eight Zlib-compressed
+96³ chunks, decoder calls fell from 64 to 27. Peak traced allocations
+during the range scan went from 7.699 MiB to 7.550 MiB. The regular
+launcher can still decode one large chunk repeatedly and its request
+size limits the returned array. Real-source runtime and process RSS
+remain unmeasured.
