@@ -1522,3 +1522,70 @@ def test_unreadable_edited_zarr_metadata_is_refused_with_the_checkers_own_error(
     with pytest.raises(ValueError) as refused:
         _verify_edited(tmp_path, progress, ct, path)
     assert str(refused.value) == f"invalid edited-label Zarr metadata: {path}"
+
+
+@pytest.mark.parametrize(("role", "name"), [("ct", "CT"), ("labels", "labels")])
+def test_the_default_check_names_a_source_changed_while_progress_is_read(
+    tmp_path, monkeypatch, role, name
+):
+    """#549's default-mode recheck, without villa: a voxel rewritten after its source was hashed, while the progress
+    log is read, is refused as a change during session verification. The file list is unchanged; only the chunk's
+    own state is."""
+    root, proofreader, _ = _session_without_villa(tmp_path)
+    source = tmp_path / f"{role}.zarr"
+    files = sorted(p for p in source.rglob("*") if p.is_file())
+    original = sessions.capture_bytes
+
+    def capture(path, limit):
+        result = original(path, limit)
+        if Path(path) == root / sessions.PROGRESS_NAME:
+            zarr.open(str(source), mode="r+")[0, 0, 0] = 22
+        return result
+
+    monkeypatch.setattr(sessions, "capture_bytes", capture)
+    with pytest.raises(ValueError) as refused:
+        sessions.verify_record(root, proofreader, sessions.DEFAULT_LIMITS)
+    assert str(refused.value) == f"recorded {name} changed during session verification"
+    assert sorted(p for p in source.rglob("*") if p.is_file()) == files
+
+
+def test_the_default_check_reports_inputs_and_progress_without_reading_an_export(
+    tmp_path, monkeypatch
+):
+    """With neither export check asked for, no approved TIFF is read and the report says so: the receipt's own
+    hash, no export results and the narrower scope."""
+    root, proofreader, _ = _session_without_villa(tmp_path)
+    monkeypatch.setattr(
+        sessions, "_capture_tiff", lambda *a: pytest.fail("an approved TIFF was read")
+    )
+    report = sessions.verify_record(root, proofreader, sessions.DEFAULT_LIMITS)
+    receipt = (root / sessions.RECORD_NAME).read_bytes()
+    assert report["input_record_matches"] is True
+    assert report["input_record_sha256"] == hashlib.sha256(receipt).hexdigest()
+    assert report["approved_patch_files_verified"] is False
+    assert "approved_exports" not in report["progress"]
+    assert report["scope"].startswith("Configured input bytes and logged context only;")
+
+
+def test_the_late_source_recheck_stops_at_the_stricter_entry_limit(
+    tmp_path, monkeypatch
+):
+    """The recheck walks each source within the stricter of the caller's and the receipt's limits, as the
+    fingerprint did: a CT that gains an entry past that limit while progress is read is refused for its size."""
+    root, proofreader, _ = _session_without_villa(tmp_path)
+    ct, labels = tmp_path / "ct.zarr", tmp_path / "labels.zarr"
+    entries = 1 + len(list(ct.rglob("*")))
+    assert entries == 1 + len(list(labels.rglob("*")))
+    original = sessions.capture_bytes
+
+    def capture(path, limit):
+        result = original(path, limit)
+        if Path(path) == root / sessions.PROGRESS_NAME:
+            (ct / "extra").write_bytes(b"")
+        return result
+
+    monkeypatch.setattr(sessions, "capture_bytes", capture)
+    budget = dict(sessions.DEFAULT_LIMITS, max_entries=entries)
+    with pytest.raises(ValueError, match="^proofreader source exceeds max_entries$"):
+        sessions.verify_record(root, proofreader, budget)
+    assert (ct / "extra").exists()
