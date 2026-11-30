@@ -1169,6 +1169,32 @@ def test_inference_tile_checks_use_scalar_extrema(monkeypatch):
     torch.testing.assert_close(fiber, expected, rtol=0, atol=0)
 
 
+def test_single_view_inference_reuses_validated_probabilities(monkeypatch):
+    batch = torch.arange(24, dtype=torch.float32).reshape(1, 1, 2, 3, 4) / 12
+    sigmoid = torch.sigmoid
+    probabilities = []
+    calls = []
+
+    def model(values, *, return_fiber):
+        assert values is batch and return_fiber
+        calls.append(values)
+        return values.mean(dim=2), values.square()
+
+    def record_probabilities(logits):
+        result = sigmoid(logits)
+        probabilities.append(result)
+        return result
+
+    monkeypatch.setattr(torch, "sigmoid", record_probabilities)
+    outputs = multitask_probabilities(model, batch, disable_tta=True)
+
+    assert len(calls) == 1
+    assert len(probabilities) == 2
+    for output, expected in zip(outputs, probabilities, strict=True):
+        assert output.untyped_storage() is expected.untyped_storage()
+        torch.testing.assert_close(output, expected[:, 0], rtol=0, atol=0)
+
+
 @pytest.mark.parametrize("qc_logit", [-5.0, 0.0, 5.0, float("inf")])
 def test_the_qc_head_does_not_scale_served_ink(qc_logit):
     """The QC head is fit to the patch's mean fiber target, not to quality. As a

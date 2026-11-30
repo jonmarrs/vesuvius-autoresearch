@@ -257,18 +257,19 @@ def multitask_probabilities(model, batch, disable_tta=False):
     production checkpoint's ink by at most 0.09 (median 1.6e-5 over plausible
     inputs), and its exported uint8 maps were blank.
     """
-    mirrors = ((),) if disable_tta else ((), (-1,), (-2,), (-2, -1))
-    result_ink = result_fiber = None
+    result_ink, result_fiber = _multitask_view_probabilities(model, batch)
+    if disable_tta:
+        return result_ink[:, 0], result_fiber[:, 0]
+
+    mirrors = ((-1,), (-2,), (-2, -1))
     for dims in mirrors:
-        prob_ink, prob_fiber = _multitask_view_probabilities(
-            model, batch.flip(dims) if dims else batch
-        )
-        if dims:
-            prob_ink, prob_fiber = prob_ink.flip(dims), prob_fiber.flip(dims)
-        result_ink = prob_ink if result_ink is None else result_ink + prob_ink
-        result_fiber = prob_fiber if result_fiber is None else result_fiber + prob_fiber
+        prob_ink, prob_fiber = _multitask_view_probabilities(model, batch.flip(dims))
+        prob_ink, prob_fiber = prob_ink.flip(dims), prob_fiber.flip(dims)
+        result_ink = result_ink + prob_ink
+        result_fiber = result_fiber + prob_fiber
         del prob_ink, prob_fiber
-    return result_ink[:, 0] / len(mirrors), result_fiber[:, 0] / len(mirrors)
+    view_count = 1 + len(mirrors)
+    return result_ink[:, 0] / view_count, result_fiber[:, 0] / view_count
 
 
 def multitask_inference_recipe(disable_tta, gaussian_blend, use_ridges=False):
