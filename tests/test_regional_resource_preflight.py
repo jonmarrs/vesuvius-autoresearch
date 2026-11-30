@@ -307,3 +307,158 @@ def test_auto_z_opens_the_selected_array_not_the_link_again(tmp_path, monkeypatc
     run()
     assert models
     assert opened == [volume]
+
+
+# --- review of #570: the ensemble's bounds, reader and source checks, each on its own ----------------------------
+
+
+def _ensemble_run(tmp_path, monkeypatch, depths=(2, 3)):
+    configs = [
+        {"patch_size": 8, "num_layers": depth, "base_feat": 4} for depth in depths
+    ]
+    return setup_prediction(tmp_path, monkeypatch, "ensemble", configs)
+
+
+@pytest.mark.parametrize(
+    ("depths", "option", "value"), [((2, 3), "--x", "12"), ((3, 2), "--z", "4")]
+)
+def test_the_ensemble_refuses_a_region_past_the_volume_before_inference(
+    tmp_path, monkeypatch, depths, option, value
+):
+    """The volume is 6 x 24 x 24. x 12 with width 13 ends at 25. z 4 holds the last member's 2 layers but not the
+    deepest member's 3, and the bounds are the deepest member's."""
+    run, argv, models, _, _ = _ensemble_run(tmp_path, monkeypatch, depths)
+    argv[argv.index(option) + 1] = value
+    with pytest.raises(
+        ValueError, match=r"requested region exceeds volume shape \(6, 24, 24\)"
+    ):
+        run()
+    assert len(models) == 2 and not any(model.inputs for model in models)
+    assert not (tmp_path / "out").exists()
+
+
+def test_the_ensemble_refuses_a_volume_replaced_as_it_is_opened(tmp_path, monkeypatch):
+    run, _, models, volume, _ = _ensemble_run(tmp_path, monkeypatch)
+    replacement = tmp_path / "replacement.zarr"
+    zarr.open_array(str(replacement), mode="w", shape=(6, 24, 24), dtype="u1")[:] = 128
+    reader = ensemble.FastVesuviusVolume
+
+    def replace_then_open(*args, **kwargs):
+        volume.rename(tmp_path / "original.zarr")
+        volume.symlink_to(replacement, target_is_directory=True)
+        return reader(*args, **kwargs)
+
+    monkeypatch.setattr(ensemble, "FastVesuviusVolume", replace_then_open)
+    with pytest.raises(
+        RuntimeError,
+        match="CT source selection changed while opening the ensemble volume",
+    ):
+        run()
+    assert len(models) == 2 and not any(model.inputs for model in models)
+    assert not (tmp_path / "out").exists()
+
+
+def _linked_level(tmp_path, argv, volume):
+    """Point the run at an OME group whose level 0 links to the volume, beside a prior record; return a function that
+    moves that link to a replacement array, and the record."""
+    group = tmp_path / "linked.zarr"
+    zarr.open_group(str(group), mode="w")
+    level = group / "0"
+    level.symlink_to(volume, target_is_directory=True)
+    replacement = tmp_path / "replacement.zarr"
+    zarr.open_array(str(replacement), mode="w", shape=(6, 24, 24), dtype="u1")[:] = 128
+    argv[argv.index("--uri") + 1] = group.as_uri()
+    argv.extend(["--artifact_stem", "region"])
+    output = tmp_path / "out"
+    output.mkdir()
+    metadata = output / "region_meta.json"
+    metadata.write_bytes(b"prior metadata")
+
+    def retarget():
+        if level.resolve() != replacement:
+            level.unlink()
+            level.symlink_to(replacement, target_is_directory=True)
+
+    return retarget, metadata
+
+
+def test_the_ensemble_rechecks_the_ct_after_inference_before_any_output_is_staged(
+    tmp_path, monkeypatch
+):
+    from test_volume_inference_contracts import ConstantHeads
+
+    run, argv, models, volume, _ = _ensemble_run(tmp_path, monkeypatch)
+    retarget, metadata = _linked_level(tmp_path, argv, volume)
+    forward = ConstantHeads.forward
+
+    def retarget_during_inference(self, *args, **kwargs):
+        retarget()
+        return forward(self, *args, **kwargs)
+
+    stage = ensemble.stage_regional_outputs
+    staged = []
+
+    def recording_stage(*args, **kwargs):
+        staged.append(args[0])
+        return stage(*args, **kwargs)
+
+    monkeypatch.setattr(ConstantHeads, "forward", retarget_during_inference)
+    monkeypatch.setattr(ensemble, "stage_regional_outputs", recording_stage)
+    with pytest.raises(
+        RuntimeError, match="CT source selection changed after regional output planning"
+    ):
+        run()
+    assert all(model.inputs for model in models) and staged == []
+    assert (
+        list(metadata.parent.iterdir()) == [metadata]
+        and metadata.read_bytes() == b"prior metadata"
+    )
+
+
+def test_the_ensemble_rechecks_the_ct_after_staging_before_anything_is_published(
+    tmp_path, monkeypatch
+):
+    run, argv, _, volume, _ = _ensemble_run(tmp_path, monkeypatch)
+    retarget, metadata = _linked_level(tmp_path, argv, volume)
+    stats = ensemble.probability_stats
+
+    def retarget_while_staging(*args, **kwargs):
+        retarget()
+        return stats(*args, **kwargs)
+
+    monkeypatch.setattr(ensemble, "probability_stats", retarget_while_staging)
+    with pytest.raises(
+        RuntimeError, match="CT source selection changed after regional output planning"
+    ):
+        run()
+    assert (
+        list(metadata.parent.iterdir()) == [metadata]
+        and metadata.read_bytes() == b"prior metadata"
+    )
+
+
+def test_the_plan_refuses_another_group_even_with_the_same_level_zero(tmp_path):
+    """Two OME groups whose level 0 is the same array: the plan names the group it planned, so moving the requested
+    link to the other group is a change of source, though the array read would be the same."""
+    from scripts.regional_prediction_artifacts import RegionalArtifactPlan
+
+    array = tmp_path / "ct.zarr"
+    zarr.open_array(str(array), mode="w", shape=(6, 24, 24), dtype="u1")
+    groups = []
+    for name in ("a.zarr", "b.zarr"):
+        group = tmp_path / name
+        zarr.open_group(str(group), mode="w")
+        (group / "0").symlink_to(array, target_is_directory=True)
+        groups.append(group)
+    link = tmp_path / "current.zarr"
+    link.symlink_to(groups[0], target_is_directory=True)
+    plan = RegionalArtifactPlan.create(
+        "region", tmp_path / "out" / "region.png", None, str(link), []
+    )
+    plan.validate_source_selection(str(link))
+    link.unlink()
+    link.symlink_to(groups[1], target_is_directory=True)
+    with pytest.raises(
+        RuntimeError, match="CT source selection changed after regional output planning"
+    ):
+        plan.validate_source_selection(str(link))
