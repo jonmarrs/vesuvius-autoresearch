@@ -794,6 +794,41 @@ def test_recorded_launch_bounds_metadata_before_opening_arrays(
     assert not opened
 
 
+@pytest.mark.parametrize(
+    ("dtype", "limit", "expected_status", "expected_reads"),
+    [("u2", 4096, 1, 0), ("u2", 16384, 0, 1), ("u1", 4096, 0, 0)],
+)
+def test_recorded_launch_bounds_decoded_label_range_scan(
+    inputs, monkeypatch, capsys, dtype, limit, expected_status, expected_reads
+):
+    from volume_cartographer_wrapper.volume import FastLocalVolume
+
+    _, labels, output = inputs
+    array = zarr.open(
+        str(labels), mode="w", shape=(8, 16, 16), chunks=(8, 32, 32), dtype=dtype
+    )
+    array[:] = 1
+    assert (labels / "0.0.0").stat().st_size < limit
+    reads = []
+    get_chunk = FastLocalVolume.get_chunk
+
+    def track_read(self, *args, **kwargs):
+        reads.append(self.path)
+        return get_chunk(self, *args, **kwargs)
+
+    monkeypatch.setattr(FastLocalVolume, "get_chunk", track_read)
+    status, configs = _launch(
+        inputs, monkeypatch, extra=("--max-file-bytes", str(limit))
+    )
+    assert status == expected_status
+    assert reads == [labels.resolve()] * expected_reads
+    if expected_status:
+        assert not configs and not output.exists()
+        assert "decoded label chunk exceeds max_file_bytes" in capsys.readouterr().err
+    else:
+        assert configs and (output / sessions.RECORD_NAME).is_file()
+
+
 def test_recorded_launch_keeps_the_selected_ome_level_zero(tmp_path, monkeypatch):
     ct, labels = tmp_path / "ct.zarr", tmp_path / "labels.zarr"
     for path, dtype in ((ct, "u2"), (labels, "u1")):
@@ -1826,8 +1861,8 @@ def test_receipt_creation_refuses_an_input_changed_while_the_arrays_are_checked(
     ct, labels, proofreader, root = _receipt_inputs(tmp_path)
     original = sessions.validate_input_arrays
 
-    def check_then_change(volume, label_volume, patch_size):
-        original(volume, label_volume, patch_size)
+    def check_then_change(volume, label_volume, patch_size, **kwargs):
+        original(volume, label_volume, patch_size, **kwargs)
         if changed == "proofreader":
             proofreader.write_text("another source")
         else:

@@ -3531,3 +3531,19 @@ allocations fell from 16.01 MiB to 0.25 MiB for two C-order inputs and from
 16.02 MiB to 0.75 MiB for mixed C and Fortran layouts. Decoded crop storage
 and Zarr read buffers remain part of the full verification workload.
 Representative process RSS and interactive GUI behavior remain unmeasured.
+
+## Bound decoded label chunks during recorded proofreader launch (2026-11-30 UTC)
+
+This pass starts from main `fb1e13de` and follows up on
+[recorded launch input checks](#recorded-proofreader-launch-input-stability-2026-11-24-utc).
+The recorded launch enforced its byte limit on encoded files, then the
+range scan for wide or signed labels could decode a larger storage chunk.
+A compressed uint16 fixture passed a 4 KiB file limit and reached the GUI
+subprocess with a 16 KiB decoded chunk.
+
+The launcher now checks the declared chunk shape and dtype against
+`max_file_bytes` before the range scan. The regression refuses the
+oversized chunk before voxel decoding, receipt publication, or subprocess launch.
+It also accepts the exact 16 KiB limit and verifies the metadata-only
+path for uint8 labels. The cap applies to the recorded preflight scan.
+Interactive GUI allocation and real-source process RSS remain unmeasured.
