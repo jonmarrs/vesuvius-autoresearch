@@ -1103,3 +1103,114 @@ def test_the_described_comparisons_point_the_right_way(tmp_path):
     assert described["r_difference_bootstrap"]["low"] > 0
     # Reader V3 carries the same strokes cleanly; the weakened ensemble carries them under noise
     assert described["gp_r_with_reader_v3"] > described["gp_r_with_ensemble"]
+
+
+# --- the pickle audit: rules #519's docstrings state, each on its own (review of #519) -----------------------------
+
+
+def test_a_pickle_in_front_of_a_zip_is_not_a_zip_checkpoint(tmp_path):
+    """The module docstring's case: a pickle placed before a zip is refused outright, with the offline-conversion
+    message, before zipfile ever slides the central directory to find the archive behind it."""
+    path = tmp_path / "prefixed.pt"
+    benign = pickle.dumps({"ok": 1}, protocol=2)
+    path.write_bytes(
+        benign + _stored_zip([("archive/data.pkl", benign)] + _torch_records())
+    )
+    _assert_non_zip_refused(path)
+
+
+def test_a_record_before_the_first_listed_member_is_refused(tmp_path):
+    """Every offset agrees and nothing trails the archive, but a local record the directory does not list sits at
+    offset 0. A torch zip's first listed member starts there, so the file is refused as shifted."""
+    import struct
+    import zipfile
+
+    hidden_name, hidden = b"archive/data.pkl", pickle.dumps(os.system, protocol=2)
+    crc = zipfile.crc32(hidden) & 0xFFFFFFFF
+    record = struct.pack("<IHHHHHIIIHH", 0x04034B50, 20, 0, 0, 0, 0, crc, len(hidden),
+                         len(hidden), len(hidden_name), 0) + hidden_name + hidden  # fmt: skip
+    benign = pickle.dumps({"ok": 1}, protocol=2)
+    body = _stored_zip([("archive/data.pkl", benign)] + _torch_records())
+    out, shift = bytearray(record + body), len(record)
+    eocd = body.rfind(b"PK\x05\x06")
+    at = shift + struct.unpack_from("<I", body, eocd + 16)[0]
+    struct.pack_into("<I", out, shift + eocd + 16, at)
+    while out[at : at + 4] == b"PK\x01\x02":
+        offset = struct.unpack_from("<I", out, at + 42)[0]
+        struct.pack_into("<I", out, at + 42, offset + shift)
+        at += 46 + struct.unpack_from("<H", out, at + 28)[0]
+    path = tmp_path / "unlisted.pt"
+    path.write_bytes(bytes(out))
+    with zipfile.ZipFile(path) as archive:
+        assert archive.read("archive/data.pkl") == benign
+    result = audit.audit(path, set())
+    assert result["passes"] is False
+    assert result["message"] == audit.SHIFTED_ZIP
+
+
+@pytest.mark.parametrize("layer", ["central directory", "record list"])
+def test_each_layer_refuses_member_names_equal_but_for_case(tmp_path, layer):
+    """The two duplicate checks are separate: the central directory's, then the list torch's reader returns."""
+    import zipfile
+
+    path = tmp_path / "cased.pt"
+    benign = pickle.dumps({"ok": 1}, protocol=2)
+    _write_named(
+        path,
+        _torch_records() + [("archive/data.pkl", benign), ("archive/DATA.pkl", benign)],
+    )
+    with pytest.raises(audit._DuplicateNames):
+        if layer == "central directory":
+            with zipfile.ZipFile(path) as archive:
+                audit._refuse_duplicates(archive.infolist())
+        else:
+            audit._torch_pickles(path)
+
+
+def test_a_frame_past_its_stop_refuses_even_benign_bytes_after_it():
+    """pickle.load reads a whole frame, so the next load starts at the frame's end. The bytes between STOP and that
+    end are never loaded, and a scan that read them as a pickle would audit what does not run."""
+    import struct
+
+    body = (
+        b"N." + b"\x80\x04K\x01."
+    )  # None, STOP, then a harmless pickle inside the same frame
+    data = b"\x80\x04\x95" + struct.pack("<Q", len(body)) + body
+    assert audit.imported(data) == ({}, ["unreadable pickle"])
+
+
+def test_names_read_before_a_pickle_breaks_are_still_reported():
+    """A member that imports and then breaks is refused as unreadable, and the import it made is still listed."""
+    assert audit.imported(b"\x80\x02cposix\nsystem\n)R") == (
+        {"posix.system": 1},
+        ["unreadable pickle"],
+    )
+
+
+def test_a_skipped_long_string_breaks_a_stack_global_pair():
+    """A string too long to keep is still a push. The unpickler's STACK_GLOBAL would take it and "dict", so
+    "builtins" two pushes back must not be paired with "dict" and pass as allowed."""
+    raw = b"x" * (audit._MAX_ARG_BYTES + 1)
+    long_name = b"X" + len(raw).to_bytes(4, "little") + raw  # BINUNICODE
+    data = _proto4(
+        _string("SHORT_BINUNICODE", "builtins"),
+        long_name,
+        _string("SHORT_BINUNICODE", "dict") + b"\x93",
+    )
+    names, refused = audit.imported(data)
+    assert names == {}
+    assert refused == [
+        "STACK_GLOBAL whose names are not two strings pushed just before it"
+    ]
+
+
+@pytest.mark.parametrize("member", ["empty", "absent"])
+def test_a_zip_with_no_pickle_to_rebuild_is_refused(tmp_path, member):
+    path = tmp_path / f"{member}.pt"
+    if member == "empty":
+        _zip_of(path, b"")
+    else:
+        _write_named(path, _torch_records())
+    result = audit.audit(path, set())
+    assert result["passes"] is False
+    assert result["refused_opcodes"] == ["no pickle"]
