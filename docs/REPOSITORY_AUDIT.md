@@ -3480,3 +3480,20 @@ allocations during fingerprinting fell from 128.02 MiB to 2.02 MiB.
 The regression also covers an empty file and a final short read. Tree
 inventory memory still depends on the number of entries. Decoded crop
 memory, representative whole-process peaks and GUI behavior remain open.
+
+## Bound proofreader TIFF snapshot memory (2026-11-30 UTC)
+
+This pass starts from main `058c729d` and follows up on
+[approved proofreader export verification](#approved-proofreader-export-verification-2026-11-17-utc).
+TIFF verification kept the full encoded file in Python memory through decoding.
+It now decodes and identifies the same seekable snapshot, which uses temporary
+disk space for encoded TIFFs over 8 MiB. The encoded size still bounds strip
+offsets and byte counts, and both snapshot types close after decoding.
+
+A synthetic uncompressed 320-by-320-by-320 uint16 TIFF used 125.18 MiB of peak
+traced allocations before the change and 63.19 MiB afterward. The encoded
+byte count, SHA-256 and decoded voxel bytes matched exactly. The regression
+checks each backing type with an original path that changes after capture.
+The export inventory still detects ordinary changes during verification.
+Decoded crops still occupy memory. Representative process RSS and GUI
+behavior remain unmeasured.

@@ -95,9 +95,11 @@ with strip byte counts that match the page dimensions.
 The image must match the recorded CT crop voxel for voxel and preserve its
 dtype. The labels must be integers or booleans in `0..255`. On success,
 `progress.approved_exports` reports the pair count, coordinates, relative
-paths, sizes and SHA-256 digests of the bytes decoded. A saved log with zero
-approvals reports zero pairs. NumPy, Zarr and tifffile are sufficient for the
-array checks alongside the pinned Villa source file.
+paths, sizes and SHA-256 digests of the bytes decoded. Encoded TIFF snapshots
+larger than 8 MiB use temporary disk space for one file at a time. The decoded
+crop still occupies memory. A saved log with zero approvals reports zero pairs.
+NumPy, Zarr and tifffile are sufficient for the array checks alongside the pinned
+Villa source file.
 
 This verifies file and CT consistency. Assess the edited categorical labels
 with a separate review.
