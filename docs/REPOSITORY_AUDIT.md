@@ -3328,3 +3328,18 @@ allocation from division. Both probability planes and the test gradients
 matched exactly with augmentation enabled and disabled. A regression checks
 the single forward and reused probability storage. Representative
 whole-process and GPU peaks remain open.
+
+## Skip fiber probability work for ink-only regional exports (2026-11-30 UTC)
+
+This pass starts from main `f125fced` and follows up on
+[fiber accumulator allocation](#skip-unused-regional-fiber-accumulators-2026-11-25-utc).
+Ink-only runs skipped the regional fiber accumulator but still reduced
+and averaged fiber probabilities on every tile. Both regional commands
+now request fiber probabilities only when the run will publish them.
+The model forward and validation still check both logits.
+
+For a synthetic 16-by-256-by-256 float32 CPU tile, cumulative allocations
+for the measured operators fell by 512 KiB with a single view and
+3.75 MiB with four views. All requested probabilities matched exactly.
+The CLI fixtures cover single-model, ensemble and mixed-ensemble
+ink-only runs. Representative GPU and whole-process peaks remain open.

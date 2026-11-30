@@ -219,7 +219,7 @@ def prepare_volume_input(block, use_ridges, layers, size, device):
     return block.unsqueeze(0).to(device)
 
 
-def _multitask_view_probabilities(model, batch):
+def _multitask_view_probabilities(model, batch, *, include_fiber):
     """Convert one mirror pass to planar probabilities."""
     b, _, _, height, width = batch.shape
     outputs = model(batch, return_fiber=True)
@@ -245,11 +245,15 @@ def _multitask_view_probabilities(model, batch):
         raise ValueError(
             "model output dimensions do not match the input batch and region"
         )
-    return torch.sigmoid(ink), torch.sigmoid(fiber.mean(dim=2))
+    ink_probability = torch.sigmoid(ink)
+    fiber_probability = torch.sigmoid(fiber.mean(dim=2)) if include_fiber else None
+    return ink_probability, fiber_probability
 
 
-def multitask_probabilities(model, batch, disable_tta=False):
+def multitask_probabilities(model, batch, disable_tta=False, *, include_fiber=True):
     """Ink and depth-collapsed fiber probabilities, with optional TTA.
+
+    With include_fiber=False, validate the model outputs and return None for fiber.
 
     QC logits are not requested. The QC head is trained to predict the patch's
     mean fiber target (train.py's loss_qc), not a quality score, so it sits below
@@ -257,19 +261,25 @@ def multitask_probabilities(model, batch, disable_tta=False):
     production checkpoint's ink by at most 0.09 (median 1.6e-5 over plausible
     inputs), and its exported uint8 maps were blank.
     """
-    result_ink, result_fiber = _multitask_view_probabilities(model, batch)
+    result_ink, result_fiber = _multitask_view_probabilities(
+        model, batch, include_fiber=include_fiber
+    )
     if disable_tta:
-        return result_ink[:, 0], result_fiber[:, 0]
+        return result_ink[:, 0], None if result_fiber is None else result_fiber[:, 0]
 
     mirrors = ((-1,), (-2,), (-2, -1))
     for dims in mirrors:
-        prob_ink, prob_fiber = _multitask_view_probabilities(model, batch.flip(dims))
-        prob_ink, prob_fiber = prob_ink.flip(dims), prob_fiber.flip(dims)
-        result_ink = result_ink + prob_ink
-        result_fiber = result_fiber + prob_fiber
+        prob_ink, prob_fiber = _multitask_view_probabilities(
+            model, batch.flip(dims), include_fiber=include_fiber
+        )
+        result_ink = result_ink + prob_ink.flip(dims)
+        if result_fiber is not None:
+            result_fiber = result_fiber + prob_fiber.flip(dims)
         del prob_ink, prob_fiber
     view_count = 1 + len(mirrors)
-    return result_ink[:, 0] / view_count, result_fiber[:, 0] / view_count
+    ink = result_ink[:, 0] / view_count
+    fiber = None if result_fiber is None else result_fiber[:, 0] / view_count
+    return ink, fiber
 
 
 def multitask_inference_recipe(disable_tta, gaussian_blend, use_ridges=False):
