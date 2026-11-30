@@ -966,3 +966,65 @@ def test_the_strategy_states_the_record_s_merge_and_check_times():
                 1,
             )
             assert link in open_list[1].split("were open and unmerged", 1)[0]
+
+
+# --- review of #573: the route's figures in the body and the answers, held to their records -----------------------
+
+
+def _report_record(stem):
+    return json.loads((ROOT / f"reports/{stem}.json").read_text())
+
+
+def _form_answers():
+    head = '\n## "What is your contribution?"\n'
+    return " ".join(
+        DRAFT.split(head, 1)[1].split("\n## Filing-day checklist\n", 1)[0].split()
+    )
+
+
+def _signed(value):
+    """Two places, with the draft's minus sign."""
+    return f"{value:.2f}".replace("-", "−")
+
+
+def test_the_route_s_correlations_in_the_body_and_the_answers_are_their_records():
+    """The end-to-end read at PHerc. 211, our own fit at PHerc. 343, and the released readers at PHerc. 211: each r and
+    its controls, where the body states them and where the answers repeat them."""
+    answers = _form_answers()
+    e2e = _report_record("first_letters_0211_studio_e2e")["registered"]
+    own = _report_record("first_letters_343_studio_own")["registered"]
+    control = _report_record("first_letters_0211_reader_control")["registered"]
+    assert (f"give r = {_signed(e2e['r'])} against the winner's map (reversed planes "
+            f"{_signed(e2e['control_wrong_side'])}, slid {_signed(e2e['control_slid']['largest_absolute'])})") in TEXT  # fmt: skip
+    assert (f"draws the winner's letters at PHerc. 211: r = {_signed(e2e['r'])} against the winner's map, reversed "
+            f"planes {_signed(e2e['control_wrong_side'])}.") in answers  # fmt: skip
+    assert (f"give r = {_signed(own['r'])} against Studio's map of that surface (reversed planes "
+            f"{_signed(own['control_wrong_side'])}, slid {_signed(own['control_slid']['largest_absolute'])})") in TEXT  # fmt: skip
+    assert (
+        f"At PHerc. 343 our fit's windings give r = {_signed(own['r'])} and draw the same letters."
+        in answers
+    )
+    assert f"r = {_signed(control['r'])} against controls of {_signed(control['control_slid']['largest_absolute'])} and below" in TEXT  # fmt: skip
+    assert (
+        f"the same place gives r = {_signed(control['r'])} and no readable letter"
+        in answers
+    )
+
+
+def test_the_band_s_cost_and_its_read_in_the_body_and_the_answers_are_their_records():
+    """The 1,500-slice fit's steps and time, and the whole-band read's windings."""
+    answers = _form_answers()
+    band = _report_record("first_letters_0211_winner_band")
+    fit = band["steps"]["fit_full"]
+    slices = f"{band['band'][1] - band['band'][0]:,}"
+    hours, minutes = fit["seconds"] // 3600, fit["seconds"] % 3600 // 60
+    windings = _report_record("first_letters_0211_band_triage")["windings_read"]
+    assert f"the recipe's {fit['steps']:,}-step fit of a {slices}-slice band around the surface ({hours} h {minutes} min," in TEXT  # fmt: skip
+    assert (
+        f"a {slices}-slice band fitted in {hours} h {minutes} min and {windings} windings read"
+        in answers
+    )
+    assert (
+        f"the way we read eligible bands: {windings} windings, and every window scored"
+        in TEXT
+    )
