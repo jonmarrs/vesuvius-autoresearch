@@ -1007,3 +1007,147 @@ def test_existing_outputs_keep_their_kinds(tmp_path):
     (out / "region_ink.npy").mkdir()
     with pytest.raises(ValueError):
         _plan(tmp_path)
+
+
+# --- review of #567: a single prediction's checkpoint link, at each of its checks ---------------------------------
+
+
+def _linked_single(tmp_path, monkeypatch):
+    """A single prediction run on a link to its checkpoint, with its record aimed at another file, and a function that
+    retargets the link onto that file."""
+    run, argv, models, _, checkpoints = setup_prediction(
+        tmp_path, monkeypatch, "single"
+    )
+    checkpoint = Path(checkpoints[0])
+    link = tmp_path / "current.pt"
+    link.symlink_to(checkpoint)
+    argv[argv.index(str(checkpoint))] = str(link)
+    replacement = tmp_path / "replacement.pt"
+    replacement.write_bytes(checkpoint.read_bytes())
+    argv.extend(["--artifact_stem", "region", "--metadata_out", str(replacement)])
+
+    def retarget():
+        if link.resolve() != replacement:
+            link.unlink()
+            link.symlink_to(replacement)
+
+    return run, models, retarget
+
+
+def test_a_link_retargeted_before_planning_is_refused_before_any_model_is_built(
+    tmp_path, monkeypatch
+):
+    from scripts.inference import predict
+
+    run, models, retarget = _linked_single(tmp_path, monkeypatch)
+    load = predict.load_checkpoint
+
+    def load_then_retarget(*args, **kwargs):
+        loaded = load(*args, **kwargs)
+        retarget()
+        return loaded
+
+    monkeypatch.setattr(predict, "load_checkpoint", load_then_retarget)
+    before = _tree(tmp_path)
+    with pytest.raises(ValueError, match="artifact collision"):
+        run()
+    assert not models
+    assert _tree(tmp_path) == before
+
+
+def test_a_link_retargeted_during_inference_is_refused_before_any_output_is_staged(
+    tmp_path, monkeypatch
+):
+    from test_volume_inference_contracts import ConstantHeads
+
+    from scripts.inference import predict
+
+    run, models, retarget = _linked_single(tmp_path, monkeypatch)
+    forward = ConstantHeads.forward
+
+    def retarget_during_inference(self, *args, **kwargs):
+        retarget()
+        return forward(self, *args, **kwargs)
+
+    stage = predict.stage_regional_outputs
+    staged = []
+
+    def recording_stage(*args, **kwargs):
+        staged.append(args[0])
+        return stage(*args, **kwargs)
+
+    monkeypatch.setattr(ConstantHeads, "forward", retarget_during_inference)
+    monkeypatch.setattr(predict, "stage_regional_outputs", recording_stage)
+    before = _tree(tmp_path)
+    with pytest.raises(ValueError, match="current checkpoint target"):
+        run()
+    assert models and staged == []
+    assert _tree(tmp_path) == before
+
+
+def test_a_link_retargeted_after_staging_is_refused_before_anything_is_published(
+    tmp_path, monkeypatch
+):
+    from scripts.inference import predict
+
+    run, models, retarget = _linked_single(tmp_path, monkeypatch)
+    stats = predict.probability_stats
+
+    def retarget_while_staging(*args, **kwargs):
+        retarget()
+        return stats(*args, **kwargs)
+
+    monkeypatch.setattr(predict, "probability_stats", retarget_while_staging)
+    before = _tree(tmp_path)
+    with pytest.raises(ValueError, match="current checkpoint target"):
+        run()
+    assert models
+    assert _tree(tmp_path) == before
+
+
+def test_a_standalone_record_names_the_file_a_checkpoint_link_points_to(tmp_path):
+    from argparse import Namespace
+
+    from scripts.inference.predict import write_prediction_metadata
+
+    target = tmp_path / "model.pt"
+    target.write_bytes(b"weights")
+    link = tmp_path / "current.pt"
+    link.symlink_to(target)
+    base = {"uri": "local_data/scroll/0", "x": 10, "y": 20, "z": 30, "width": 64, "height": 64, "patch_size": 64,
+            "voxel_size_um": 7.91}  # fmt: skip
+    for name, extra, expected in (
+        ("linked", {"checkpoint": str(link)}, str(target.resolve())),
+        ("none", {}, None),
+    ):
+        path = tmp_path / f"{name}.json"
+        write_prediction_metadata(
+            path,
+            Namespace(**base, **extra),
+            {"patch_size": 64},
+            "ink.zarr",
+            "prediction.png",
+            {"mean": 0.1, "std": 0.2, "max": 0.3},
+        )
+        assert json.loads(path.read_text())["checkpoint_path"] == expected
+
+
+def test_the_uncertainty_mask_s_sources_name_the_link_and_the_file_it_read(tmp_path):
+    from scripts.inference import predict
+
+    args = SimpleNamespace(
+        checkpoint="current.pt",
+        resolved_checkpoint_path=str(tmp_path / "model.pt"),
+        metadata_out=None,
+        uri=str(tmp_path / "ct.zarr"),
+    )
+    out = tmp_path / "out"
+    target, sources = predict._uncertainty_sources(
+        args, "region", str(out), str(out / "region.png")
+    )
+    assert target == out / "region_uncertain"
+    assert sources[:3] == [
+        "current.pt",
+        str(tmp_path / "model.pt"),
+        str(out / "region.png"),
+    ]
