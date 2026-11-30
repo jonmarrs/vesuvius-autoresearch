@@ -36,6 +36,7 @@ from scripts.regional_prediction_artifacts import (
 )
 from vesuvius_autoresearch.core.checkpoint_refusal import require_zip_checkpoint
 from vesuvius_autoresearch.core.checkpoint_tools import load_checkpoint
+from vesuvius_autoresearch.core.file_capture import capture_stream
 from vesuvius_autoresearch.core.inference import (
     blend_coverage_fraction,
     multitask_inference_recipe,
@@ -135,19 +136,29 @@ def ensemble_predict():
         checkpoint_paths.append(Path(requested_path).resolve())
 
     models, configs = [], []
+    checkpoint_sha256s = []
     memory_profile = None
     patch_size, voxel_size_um = args.patch_size, args.voxel_size_um
     ridge_settings: tuple[float, int] | None = None
     max_layers = 0
     for checkpoint_path in checkpoint_paths:
-        # The loader checks the signature and reads weights on this same handle.
-        with checkpoint_path.open("rb") as handle:
+        with capture_stream(checkpoint_path, sys.maxsize) as (
+            resolved_path,
+            snapshot,
+            digest,
+            _,
+        ):
+            if resolved_path != checkpoint_path:
+                raise RuntimeError(
+                    f"ensemble checkpoint selection changed while capturing: {checkpoint_path}"
+                )
             checkpoint = load_checkpoint(
-                handle,
+                snapshot,
                 map_location="cpu",
                 weights_only=True,
                 allow_numpy_scalars=True,
             )
+        checkpoint_sha256s.append(digest)
         if not isinstance(checkpoint, dict) or not isinstance(
             checkpoint.get("config", {}), dict
         ):
@@ -377,6 +388,7 @@ def ensemble_predict():
                         "ensemble_checkpoints": [
                             str(path) for path in checkpoint_paths
                         ],
+                        "ensemble_checkpoint_sha256s": checkpoint_sha256s,
                         "ensemble_model_configs": configs,
                         "ensemble_max_layers": max_layers,
                         "model_config_scope": "first_ensemble_member",

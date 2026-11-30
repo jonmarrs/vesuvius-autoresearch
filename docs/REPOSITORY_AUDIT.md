@@ -3444,3 +3444,21 @@ The fixture also observed the 4 MiB logit buffer released before
 probability validation. Normalized values and exported pixels matched
 exactly. Regressions cover full and remainder batches and the float16
 promotion path. Representative GPU and whole-process peaks remain open.
+
+## Bind ensemble checkpoint digests to loaded weights (2026-11-30 UTC)
+
+This pass starts from main `a8f2ba97` and follows up on
+[ensemble checkpoint symlinks](#ensemble-checkpoint-symlinks-2026-11-24-utc).
+The ensemble recorded resolved paths but lacked hashes of the loaded
+checkpoints. One fixture replaced valid weights at the same paths during
+decoding and the command silently used the replacements. Another redirected
+a resolved member path after preflight and the command still published a
+prediction.
+
+The ensemble now captures one member at a time and decodes the snapshot
+whose SHA-256 it records. A capture that resolves to a different path
+fails before decoding that member. The fixtures cover in-memory and temporary
+file backing, ordered digests, and snapshot closure. Existing alias collision
+checks still protect publication. Inputs should stay stable across the run.
+Large checkpoints need temporary space for one archive, and representative
+GPU memory and checkpoint load-time measurements remain open.

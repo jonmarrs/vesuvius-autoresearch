@@ -1,5 +1,7 @@
 """Regional exports must keep model/data inputs and every artifact distinct."""
 
+import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -54,8 +56,6 @@ def test_custom_metadata_cannot_replace_an_input_or_prediction(
 def test_prediction_binds_a_retargeted_checkpoint_link_to_loaded_weights(
     tmp_path, monkeypatch, mode, metadata_overlaps_checkpoint
 ):
-    import hashlib
-
     from scripts.inference import ensemble_predict, predict
 
     configs = None
@@ -106,6 +106,78 @@ def test_prediction_binds_a_retargeted_checkpoint_link_to_loaded_weights(
     assert link.resolve() == replacement
     assert checkpoint.read_bytes() == original_bytes
     assert replacement.read_bytes() == b"a different checkpoint target"
+
+
+def test_ensemble_records_the_digest_of_each_loaded_snapshot(tmp_path, monkeypatch):
+    config = {"patch_size": 8, "num_layers": 2, "base_feat": 4}
+    run, _, models, _, checkpoints = setup_prediction(
+        tmp_path, monkeypatch, "ensemble", [config, config]
+    )
+    paths = [Path(path) for path in checkpoints]
+    load = torch.load
+    originals = []
+    for index, path in enumerate(paths):
+        checkpoint = load(path, weights_only=True)
+        checkpoint["model_state_dict"]["bias"].fill_(index)
+        if index:
+            checkpoint["unused_optimizer"] = torch.zeros(9 * 1024**2, dtype=torch.uint8)
+        torch.save(checkpoint, path)
+        originals.append(checkpoint)
+    digests = [hashlib.sha256(path.read_bytes()).hexdigest() for path in paths]
+    sizes = [path.stat().st_size for path in paths]
+    streams = []
+
+    def replace_before_decode(stream, **kwargs):
+        index = len(streams)
+        if streams:
+            assert streams[-1].closed
+        streams.append(stream)
+        checkpoint = originals[index]
+        checkpoint["model_state_dict"]["bias"].fill_(2)
+        torch.save(checkpoint, paths[index])
+        return load(stream, **kwargs)
+
+    monkeypatch.setattr(torch, "load", replace_before_decode)
+    run()
+
+    assert [model.bias.item() for model in models] == [0, 1]
+    record = json.loads(next((tmp_path / "out").glob("*_meta.json")).read_text())
+    assert record["ensemble_checkpoints"] == checkpoints
+    assert record["ensemble_checkpoint_sha256s"] == digests
+    assert all(
+        digest != hashlib.sha256(path.read_bytes()).hexdigest()
+        for path, digest in zip(paths, digests, strict=True)
+    )
+    assert len(streams) == 2 and all(stream.closed for stream in streams)
+    assert isinstance(streams[0], io.BytesIO)
+    assert not isinstance(streams[1], io.BytesIO)
+    assert sizes[0] < 8 * 1024**2 < sizes[1]
+
+
+def test_ensemble_refuses_a_member_redirected_after_preflight(tmp_path, monkeypatch):
+    from scripts.inference import ensemble_predict
+
+    config = {"patch_size": 8, "num_layers": 2, "base_feat": 4}
+    run, _, models, _, checkpoints = setup_prediction(
+        tmp_path, monkeypatch, "ensemble", [config, config]
+    )
+    second = Path(checkpoints[1])
+    replacement = second.with_name("replacement.pt")
+    replacement.write_bytes(second.read_bytes())
+    load = ensemble_predict.load_checkpoint
+
+    def redirect_after_decode(*args, **kwargs):
+        result = load(*args, **kwargs)
+        if not second.is_symlink():
+            second.unlink()
+            second.symlink_to(replacement)
+        return result
+
+    monkeypatch.setattr(ensemble_predict, "load_checkpoint", redirect_after_decode)
+    with pytest.raises(RuntimeError, match="ensemble checkpoint selection changed"):
+        run()
+    assert len(models) == 1
+    assert not (tmp_path / "out").exists()
 
 
 @pytest.mark.parametrize("mode", ["single", "ensemble"])

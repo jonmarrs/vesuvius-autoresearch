@@ -396,9 +396,12 @@ OME axes are z/y/x in micrometers. Scale and translation use the same calibrated
 voxel size as the fitted overlay scale bar. The ink and fiber exports record
 the source URI and region origin. Metadata records dimensions, calibration,
 output paths, configuration, inference recipe, and completeness. Single-model
-and production records include the checkpoint path. Ensembles record all
-checkpoint paths/configurations and maximum loaded depth; the legacy
-`model_config` field identifies the first member.
+and production records include the checkpoint path and SHA-256. Ensembles
+record `ensemble_checkpoints`, `ensemble_checkpoint_sha256s`, and
+`ensemble_model_configs` in member order, as well as maximum loaded depth.
+The `model_config` field identifies the first member. Each ensemble digest is
+computed from the same snapshot used to load that member's weights.
+Archives larger than 8 MiB use temporary file space for one member at a time.
 
 Input tensors and output logits must be finite floating-point arrays of the
 expected dimensions. Invalid data or heads fail before output export. JSON
