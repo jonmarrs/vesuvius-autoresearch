@@ -416,6 +416,42 @@ def test_production_rejects_nonfinite_logits_before_sigmoid(
     assert not out.exists()
 
 
+@pytest.mark.parametrize("dtype", [torch.float32, torch.float16])
+def test_production_weights_owned_probabilities_without_losing_precision(
+    tmp_path, monkeypatch, dtype
+):
+    out, _, model = production_fixture(tmp_path, monkeypatch)
+    forward = model.forward
+    monkeypatch.setattr(model, "forward", lambda x: forward(x).to(dtype) + 1)
+    sigmoid = torch.sigmoid
+    all_finite = production.all_finite
+    logit_refs, probabilities, retained_logits = [], [], []
+
+    def track_sigmoid(logits):
+        logit_refs.append(ref(logits.untyped_storage()))
+        result = sigmoid(logits)
+        probabilities.append((result, result.clone()))
+        return result
+
+    def track_validation(tensor):
+        if tensor.ndim == 3:
+            retained_logits.append(logit_refs[-1]() is not None)
+        return all_finite(tensor)
+
+    monkeypatch.setattr(torch, "sigmoid", track_sigmoid)
+    monkeypatch.setattr(production, "all_finite", track_validation)
+    production.production_predict()
+
+    assert model.batches == [4, 2]
+    window = production.hann2d(8, 8)
+    for actual, initial in probabilities:
+        expected = initial[:, 0] * window if dtype == torch.float32 else initial[:, 0]
+        assert torch.equal(actual[:, 0], expected)
+    assert retained_logits == [False, False]
+    pixels = zarr.open(str(next(out.glob("*.zarr")) / "0"), mode="r")[:]
+    np.testing.assert_array_equal(pixels, np.full((1, 11, 13), 186, np.uint8))
+
+
 def test_production_rejects_nonfinite_probabilities_after_resize(tmp_path, monkeypatch):
     out, _, model = production_fixture(tmp_path, monkeypatch)
     monkeypatch.setattr(model, "forward", lambda x: torch.zeros(len(x), 1, 4, 4))

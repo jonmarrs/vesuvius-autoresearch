@@ -247,10 +247,19 @@ def production_predict(argv=None):
                 logits, size=(size, size), mode="bilinear", align_corners=False
             )
         probs = torch.sigmoid(logits)[:, 0]
+        del logits
         if not all_finite(probs):
             raise ValueError("model returned non-finite probabilities")
+        # Sigmoid owns this buffer. Reuse it when weighting preserves precision.
+        weighted_in_place = (
+            torch.promote_types(probs.dtype, window.dtype) == probs.dtype
+        )
+        if weighted_in_place:
+            probs.mul_(window)
         for (y, x), prob in zip(coords, probs, strict=True):
-            full_prob[y : y + size, x : x + size] += prob * window
+            full_prob[y : y + size, x : x + size] += (
+                prob if weighted_in_place else prob * window
+            )
             full_count[y : y + size, x : x + size] += window
         coords.clear()
 

@@ -3426,3 +3426,21 @@ benchmark fell from 128.49 MiB to 64.49 MiB in C order and from 128.46 MiB
 to 65.14 MiB in Fortran order. The SHA-256 digests matched exactly. This
 trace covers benchmark allocations on the fixture. Process RSS and
 representative real-data throughput remain open.
+
+## Reuse production batch probabilities for blending (2026-11-30 UTC)
+
+This pass starts from main `eb5e0d92` and follows up on
+[production output validation](#bound-strict-normalization-and-production-output-checks-2026-11-29-utc).
+The production command kept the batch logits through blending and
+allocated a weighted result for each tile. It now releases the logits
+after sigmoid and applies the window to the owned probability batch
+in place when the product retains its dtype. A product that promotes
+precision still uses the original per-tile operation.
+
+In a synthetic local Zarr run with sixteen 256-by-256 float32 tiles,
+weighted multiplication used one operation and zero output allocation,
+down from sixteen operations and 4 MiB of cumulative output allocation.
+The fixture also observed the 4 MiB logit buffer released before
+probability validation. Normalized values and exported pixels matched
+exactly. Regressions cover full and remainder batches and the float16
+promotion path. Representative GPU and whole-process peaks remain open.
