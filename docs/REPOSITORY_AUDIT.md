@@ -3631,3 +3631,19 @@ and SHA-256. Peak traced allocations fell from 23.97 MiB to 17.18 MiB.
 The regression counts live states on both inventory passes. The initial
 inventory and the walk's pending paths still scale with the number of
 entries. Real-source runtime and process RSS remain unmeasured.
+
+## Read proofreader source files as the directory walk discovers them (2026-11-30 UTC)
+
+This pass starts from main `81c93d6d` and follows up on
+[streamed inventory rechecks](#stream-proofreader-source-inventory-rechecks-2026-11-30-utc).
+Even a flat directory previously queued all paths before validating any
+files. The walk now validates each file during directory iteration. It
+queues only subdirectories and checks each one before opening it. The
+same budgets apply, including the root and subdirectories in the entry
+count. A nested fixture checks the unchanged fingerprint order.
+
+For a flat 20,000-file tree with the original inventory already resident,
+incremental traced allocations during recheck fell from 4.130 MiB to
+0.002 MiB. The fingerprint, byte total and count matched. The initial
+inventory and the pending directory paths still use memory proportional
+to their size. Real-source runtime and process RSS remain unmeasured.

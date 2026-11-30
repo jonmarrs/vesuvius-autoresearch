@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import sys
+from contextlib import contextmanager
 from datetime import datetime
 from io import BytesIO
 from pathlib import Path
@@ -696,10 +697,13 @@ def test_source_fingerprint_streams_files_and_keeps_the_receipt_format(
     files = {
         ".zarray": b"{}",
         "0.0.0": b"\xa3" * (2 * 1024**2 + 17),
+        "0/0/0": b"nested",
         "empty": b"",
     }
     expected = hashlib.sha256()
-    for name, raw in sorted(files.items()):
+    for name in sorted(files, key=Path):
+        raw = files[name]
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
         (root / name).write_bytes(raw)
         entry = [name, len(raw), hashlib.sha256(raw).hexdigest()]
         expected.update(json.dumps(entry, ensure_ascii=True).encode() + b"\n")
@@ -750,6 +754,37 @@ def test_source_fingerprint_rechecks_without_retaining_duplicate_states(
     assert len(states) == 2 * entries
     assert peak <= entries + 1
     assert all(state() is None for state in states)
+
+
+def test_source_recheck_validates_files_as_directory_entries_are_read(
+    tmp_path, monkeypatch
+):
+    for index in range(8):
+        (tmp_path / f"{index}.0.0").write_bytes(b"voxels")
+    _, snapshot = sessions._fingerprint_source(tmp_path, sessions.DEFAULT_LIMITS)
+    validated = set()
+    scan = os.scandir
+    validate = sessions.validate_output_file
+
+    @contextmanager
+    def track_scan(path):
+        with scan(path) as entries:
+
+            def tracked_entries():
+                for entry in entries:
+                    yield entry
+                    assert Path(entry.path) in validated
+
+            yield tracked_entries()
+
+    def track_validation(path, *args, **kwargs):
+        validate(path, *args, **kwargs)
+        validated.add(path)
+
+    monkeypatch.setattr(os, "scandir", track_scan)
+    monkeypatch.setattr(sessions, "validate_output_file", track_validation)
+    assert sessions._inventory_matches(tmp_path, sessions.DEFAULT_LIMITS, snapshot)
+    assert len(validated) == 8
 
 
 def test_source_change_during_capture_refuses_publication(inputs, monkeypatch):

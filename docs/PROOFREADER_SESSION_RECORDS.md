@@ -36,7 +36,8 @@ which processes each source file in blocks of at most 1 MiB. Source files
 must be regular and have no symlinks or hard links within the selected tree.
 Inventory and stat checks before and after capture detect ordinary mutation.
 Each source recheck walks the tree within the same limits and compares entries
-against the saved inventory one at a time. Keep inputs stable and serialize
+against the saved inventory one at a time. The walk validates files as they
+are discovered and queues only directories. Keep inputs stable and serialize
 launch, GUI use and verification.
 For a recorded launch, the source limits and fingerprints are checked before
 opening the Zarr arrays for grid and label-range checks. The launcher rechecks
