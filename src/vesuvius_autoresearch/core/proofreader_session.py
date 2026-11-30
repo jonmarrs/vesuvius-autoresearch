@@ -52,19 +52,19 @@ def _state(info):
     )
 
 
-def _inventory(root, budget):
-    stack, states, files, size = [root], {}, [], 0
+def _source_entries(root, budget):
+    stack, count, size = [root], 0, 0
     while stack:
         path = stack.pop()
         info = path.lstat()
-        states[path.relative_to(root).as_posix()] = _state(info)
-        if len(states) > budget["max_entries"]:
+        count += 1
+        if count > budget["max_entries"]:
             raise ValueError("proofreader source exceeds max_entries")
         if stat.S_ISDIR(info.st_mode):
             with os.scandir(path) as entries:
                 for entry in entries:
                     # Bound discovery too, before retaining a huge directory listing.
-                    if len(stack) + len(states) >= budget["max_entries"]:
+                    if len(stack) + count >= budget["max_entries"]:
                         raise ValueError("proofreader source exceeds max_entries")
                     stack.append(Path(entry.path))
         else:
@@ -74,8 +74,27 @@ def _inventory(root, budget):
             size += info.st_size
             if size > budget["max_source_bytes"]:
                 raise ValueError("proofreader source exceeds max_source_bytes")
+        yield path, info
+
+
+def _inventory(root, budget):
+    states, files, size = {}, [], 0
+    for path, info in _source_entries(root, budget):
+        states[path.relative_to(root).as_posix()] = _state(info)
+        if not stat.S_ISDIR(info.st_mode):
             files.append(path)
+            size += info.st_size
     return sorted(files), states, size
+
+
+def _inventory_matches(root, budget, expected):
+    # Visit every entry so a changed source still receives the same budget and
+    # file-type checks. The count also detects paths removed from the tree.
+    count, matches = 0, True
+    for count, (path, info) in enumerate(_source_entries(root, budget), start=1):
+        if expected.get(path.relative_to(root).as_posix()) != _state(info):
+            matches = False
+    return matches and count == len(expected)
 
 
 def fingerprint_source(path, budget):
@@ -95,8 +114,7 @@ def _fingerprint_source(path, budget):
         file_digest, file_size = capture_sha256_and_size(path, budget["max_file_bytes"])
         entry = [path.relative_to(root).as_posix(), file_size, file_digest]
         digest.update(json.dumps(entry, ensure_ascii=True).encode() + b"\n")
-    _, after, _ = _inventory(root, budget)
-    if before != after:
+    if not _inventory_matches(root, budget, before):
         raise ValueError("proofreader source changed while fingerprinting")
     return (
         {
@@ -105,13 +123,13 @@ def _fingerprint_source(path, budget):
             "encoded_bytes": size,
             "tree_sha256": digest.hexdigest(),
         },
-        after,
+        before,
     )
 
 
 def _recheck_source_states(source_states, budget, stage):
     for role, (path, snapshot) in source_states.items():
-        if _inventory(path, budget)[1] != snapshot:
+        if not _inventory_matches(path, budget, snapshot):
             name = "CT" if role == "ct" else role
             raise ValueError(f"recorded {name} changed during {stage}")
 
@@ -611,7 +629,7 @@ def _verify_exports(root, progress, ct, config, budget, *, edited_label_path=Non
         raise ValueError("proofreader exports changed during verification")
     report = {"pairs_verified": len(pairs), "pairs": pairs}
     if edited_label_path is not None:
-        if _inventory(edited_label_path, budget)[1] != edited_state:
+        if not _inventory_matches(edited_label_path, budget, edited_state):
             raise ValueError("edited-label Zarr changed during export verification")
         report["edited_labels"] = {
             "path": edited_label_path.name,

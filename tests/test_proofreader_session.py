@@ -717,6 +717,41 @@ def test_source_fingerprint_streams_files_and_keeps_the_receipt_format(
     }
 
 
+def test_source_fingerprint_rechecks_without_retaining_duplicate_states(
+    tmp_path, monkeypatch
+):
+    root = tmp_path / "ct.zarr"
+    root.mkdir()
+    for index in range(32):
+        (root / f"{index}.0.0").write_bytes(b"")
+    states = []
+    peak = 0
+    capture_state = sessions._state
+
+    class TrackedState:
+        def __init__(self, value):
+            self.value = value
+
+        def __eq__(self, other):
+            return isinstance(other, TrackedState) and self.value == other.value
+
+    def track_state(info):
+        nonlocal peak
+        result = TrackedState(capture_state(info))
+        states.append(ref(result))
+        peak = max(peak, sum(state() is not None for state in states))
+        return result
+
+    monkeypatch.setattr(sessions, "_state", track_state)
+    report = sessions.fingerprint_source(root, sessions.DEFAULT_LIMITS)
+
+    entries = 1 + report["file_count"]
+    assert entries == 33
+    assert len(states) == 2 * entries
+    assert peak <= entries + 1
+    assert all(state() is None for state in states)
+
+
 def test_source_change_during_capture_refuses_publication(inputs, monkeypatch):
     original = sessions.capture_sha256_and_size
 
