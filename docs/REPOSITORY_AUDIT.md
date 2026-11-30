@@ -3663,3 +3663,19 @@ Zarr preflight fell from 12.911 MiB to 8.625 MiB. Both runs retained
 20,002 entries and opened the same shape and dtype. The initial state
 dictionary still scales with tree size. Real-source runtime and process
 RSS remain unmeasured.
+
+## Stream proofreader TIFF export inventory rechecks (2026-11-30 UTC)
+
+This pass starts from main `c5173113` and applies the
+[source inventory comparison](#stream-proofreader-source-inventory-rechecks-2026-11-30-utc)
+to TIFF exports. The final export check previously built a second state
+dictionary. It now compares each entry against the saved inventory and
+still finishes the walk after a state mismatch to check filenames, file
+types and resource limits. The late-change regression also checks that
+an unlisted TIFF is reported after an earlier file state changed.
+
+With 2,000 synthetic export pairs, peak traced allocations during the
+inventory recheck fell from 2.082 MiB to 0.285 MiB with the initial
+inventory already resident. Both runs matched all 4,002 entries.
+The saved inventory and approved filename sets still grow with approval
+count. Real-source runtime and process RSS remain unmeasured.
