@@ -110,3 +110,33 @@ def test_a_window_at_the_end_is_cut_to_the_image():
     assert lf.reading_columns(3400, 6000, False) == (3400, 6000)
     assert lf.reading_columns(3400, 6000, True) == (0, 2600)
     assert lf.reading_columns(5000, 6000, False) == (5000, 6000)
+
+
+def test_windings_marked_near_the_estimated_axis_are_marked_on_the_look_first_page(
+    tmp_path,
+):
+    s = _summary(tmp_path)
+    (s / "near_axis.json").write_text(json.dumps({"threshold_voxels": 1000.0, "windings": {
+        "w010": {"distance_voxels": 400.0, "near": True}, "w011": {"distance_voxels": 1500.0, "near": False}}}))  # fmt: skip
+    out = lf.build(s, RECORD, first=2)
+    assert {r["winding"]: r["near_axis"] for r in out["order"]} == {
+        "w010": True,
+        "w011": False,
+    }
+    page = (s / "look_first.html").read_text()
+    marked = "w010</a>" + lf.NEAR_AXIS_NOTE
+    assert (
+        page.count(marked) == 1 + 3
+    )  # the first two include one w010 window; the table has all three
+    assert (
+        "w011</a>" + lf.NEAR_AXIS_NOTE not in page
+        and "This read's scroll axis is estimated" in page
+    )
+
+
+def test_a_read_on_a_published_axis_has_no_mark(tmp_path):
+    s = _summary(tmp_path)
+    out = lf.build(s, RECORD, first=2)
+    assert all("near_axis" not in r for r in out["order"])
+    page = (s / "look_first.html").read_text()
+    assert lf.NEAR_AXIS_NOTE not in page and "estimated" not in page

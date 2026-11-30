@@ -335,3 +335,58 @@ def test_the_command_line_reads_the_fit_excess_and_the_geometry(tmp_path, capsys
     assert (
         "<td>0.25</td><td>0.75</td>" in page and (out / "trust" / "w010.png").exists()
     )
+
+
+# A read on an estimated scroll axis (finding 141's rule): windings nearer the axis than the registered distance
+# are marked unreliable before anyone looks.
+
+
+def test_the_axis_distance_is_the_median_over_nodes_in_the_slice_plane():
+    xyz, valid = _arc(QUARTER, ROWS, radius=300.0)
+    assert bi.axis_distance(xyz, valid, AXIS) == 300.0
+    valid[:, :6] = False  # the distance ignores nodes that do not exist
+    xyz[:, :6] = 0.0
+    assert bi.axis_distance(xyz, valid, AXIS) == 300.0
+    assert bi.axis_distance(xyz, np.zeros_like(valid), AXIS) is None
+
+
+def test_windings_near_the_estimated_axis_are_marked_on_the_page_and_in_a_record(
+    tmp_path,
+):
+    windings = {
+        "w010": _arc(QUARTER, ROWS, radius=400.0),
+        "w011": _arc(QUARTER, ROWS, radius=1200.0),
+    }
+    out, finals, umbilicus = _summary(tmp_path, windings)
+    page = bi.build(out, finals, umbilicus, False, False, near_axis=1000.0).read_text()
+    record = json.loads((out / "near_axis.json").read_text())
+    assert record["threshold_voxels"] == 1000.0
+    assert record["windings"] == {
+        "w010": {"distance_voxels": 400.0, "near": True},
+        "w011": {"distance_voxels": 1200.0, "near": False},
+    }
+    assert f"<td>400.0<br><b>{bi.NEAR_AXIS_NOTE}</b></td>" in page
+    assert (
+        "<td>1200.0</td>" in page and page.count(bi.NEAR_AXIS_NOTE) == 2
+    )  # the two rows' one mark, the note's one
+    assert (
+        "The 1 windings nearer than 1000 voxels" in page
+        and "<th>from the axis</th>" in page
+    )
+
+
+def test_a_page_on_a_published_axis_has_no_axis_column_or_record(tmp_path):
+    out, finals, umbilicus = _summary(tmp_path, {"w010": _arc(QUARTER, ROWS)})
+    page = bi.build(out, finals, umbilicus, False, False).read_text()
+    assert "from the axis" not in page and bi.NEAR_AXIS_NOTE not in page
+    assert not (out / "near_axis.json").exists()
+
+
+def test_the_command_line_takes_the_near_axis_distance(tmp_path):
+    out, finals, umbilicus = _summary(tmp_path, {"w010": _arc(QUARTER, ROWS)})
+    assert bi.main([str(out), "--finals", str(finals), "--umbilicus", str(umbilicus), "--top-to-bottom", "false",
+                    "--left-handed", "false", "--near-axis", "50"]) == 0  # fmt: skip
+    assert json.loads((out / "near_axis.json").read_text())["windings"]["w010"] == {
+        "distance_voxels": 100.0,
+        "near": False,
+    }
