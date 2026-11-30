@@ -3581,3 +3581,19 @@ chunks, checking a 256-by-256-by-256 TIFF pair reduced peak traced
 allocations from 109.71 MiB to 35.53 MiB. The verification report matched
 exactly. TIFF and edited-label crop storage, real-source scan time and
 whole-process RSS remain open.
+
+## Compare edited-label crops one storage chunk at a time (2026-11-30 UTC)
+
+This pass starts from main `191ea1fa` and follows up on
+[chunk-by-chunk CT comparison](#compare-approved-ct-crops-one-storage-chunk-at-a-time-2026-11-30-utc).
+The edited-label check still read each full crop from Zarr. It now uses
+the same chunk-intersection logic as the CT check, with the edited store's
+own chunk geometry. The regression verifies that a uint16 label TIFF can
+match a uint8 store, that each read buffer is released before the next
+read, and that a discrepancy at the last voxel is rejected.
+
+For a synthetic 256-by-256-by-256 TIFF pair and an uncompressed edited-label
+Zarr with 96-by-96-by-96 chunks, peak traced allocations fell from 55.09 MiB
+to 18.00 MiB and the verification report matched exactly. The verifier still
+decodes one complete TIFF at a time. Representative real-source scan time
+and whole-process RSS remain unmeasured.
