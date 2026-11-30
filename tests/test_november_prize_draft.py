@@ -906,3 +906,63 @@ def test_each_committed_record_has_the_recorder_s_shape(tmp_path, monkeypatch, d
 
     assert keys(committed) == keys(fresh)
     assert committed["how"] == fresh["how"]
+
+
+def _merged_list() -> str:
+    """The "Merged in November" entries: the section up to the open list's lead."""
+    lead = "**Open, and recommended for merging by villa's review**"
+    return _section("Merged in November").split(lead, 1)[0]
+
+
+def _merged_entry(number: str) -> str:
+    entries = " ".join(_merged_list().split())
+    return entries.split(f"[villa #{number}]", 1)[1].split("* [villa #", 1)[0]
+
+
+def test_a_merged_pr_keeps_the_record_s_recommendation_date():
+    """A PR moved up from the open list keeps the date villa's review recommended it, as the record gives it."""
+    merged = [n for n, pr in OPEN_PRS["prs"].items() if pr["state"] == "MERGED"]
+    assert merged
+    for number in merged:
+        stamp = OPEN_PRS["prs"][number]["villa_review_recommends_merging_at"]
+        day = _utc(stamp).astimezone(PACIFIC).date().isoformat()
+        assert (
+            f"recommended for merging by villa's review on {day} Pacific"
+            in _merged_entry(number)
+        )
+
+
+def test_the_draft_counts_its_november_merges():
+    entries = re.findall(r"^\* \[villa #\d+\]", _merged_list(), re.M)
+    words = {2: "two", 3: "three", 4: "four", 5: "five"}
+    assert (
+        f"villa #2258, the first of November's {words[len(entries)]} merges so far"
+        in TEXT
+    )
+
+
+def test_the_strategy_states_the_record_s_merge_and_check_times():
+    """The research strategy's upstream note gives the merge's time and the check's time in Pacific, as the record
+    does. It names the PRs still open, and its short merge commit is the one the draft links."""
+    strategy = " ".join((ROOT / "docs/RESEARCH_STRATEGY.md").read_text().split())
+    checked = _utc(OPEN_PRS["checked_at_utc"]).astimezone(PACIFIC)
+    for number, pr in OPEN_PRS["prs"].items():
+        link = f"[#{number}](https://github.com/ScrollPrize/villa/pull/{number})"
+        if pr["state"] == "MERGED":
+            merged = _utc(pr["merged_at"]).astimezone(PACIFIC)
+            note = strategy.split(f"{link} merged on ", 1)[1]
+            assert note.startswith(
+                f"November {merged.day} ({merged:%H:%M} Pacific, merge commit `"
+            )
+            short = note.split("`", 2)[1]
+            commit = re.search(
+                r"\(https://github\.com/ScrollPrize/villa/commit/([0-9a-f]{40})\)",
+                _merged_entry(number),
+            )
+            assert len(short) >= 7 and commit and commit.group(1).startswith(short)
+        else:
+            open_list = strategy.split(
+                f"At the November {checked.day} upstream check ({checked:%H:%M} Pacific),",
+                1,
+            )
+            assert link in open_list[1].split("were open and unmerged", 1)[0]
