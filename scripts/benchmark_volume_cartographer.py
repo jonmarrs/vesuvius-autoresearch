@@ -145,6 +145,8 @@ def benchmark(
                 durations[name].append(elapsed)
             # Hash, layout and content checks are outside the timed read.
             validate(value)
+            # Release the decoded region before the next read allocates its own.
+            del value
     summaries = {
         name: {
             "samples_ns": samples,
