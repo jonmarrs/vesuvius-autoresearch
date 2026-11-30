@@ -115,3 +115,12 @@ def test_the_disk_needed_follows_finding_129s_sizes():
         and "what to free is the owner's decision" in FLAT
     )
     assert "Nothing of PHerc. 0125 enters the November filing" in FLAT
+
+
+def test_an_empty_declared_direction_is_no_declaration(tmp_path):
+    """`${FL_SENSE:?...}` refuses an empty FL_SENSE as it refuses an unset one, so a direction cannot be declared
+    by setting the variable to nothing."""
+    run = _env(tmp_path, FL_SENSE="")
+    assert run.returncode != 0
+    assert "PHerc0125 has no published direction: set FL_SENSE" in run.stderr
+    assert not run.stdout
