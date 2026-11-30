@@ -106,6 +106,11 @@ class FastLocalVolume:
         self.chunks = self._axis_sizes(self._zarr.chunks, "chunk geometry")
         if self._zarr.dtype.kind not in "uifb":
             raise ValueError("local volume must contain real numeric or boolean voxels")
+        # Zarr 2 opens any order value and fails, or reads another layout, at the first chunk.
+        if self._zarr.order not in ("C", "F"):
+            raise ValueError(
+                f"invalid Zarr memory order for {self.path}: {self._zarr.order!r}"
+            )
         self.dtype = self._zarr.dtype
         self.sep = zarr_chunk_separator(self._zarr, self.path)
         self.backend = "volume-cartographer-zarr"
