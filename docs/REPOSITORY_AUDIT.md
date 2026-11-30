@@ -3547,3 +3547,20 @@ oversized chunk before voxel decoding, receipt publication, or subprocess launch
 It also accepts the exact 16 KiB limit and verifies the metadata-only
 path for uint8 labels. The cap applies to the recorded preflight scan.
 Interactive GUI allocation and real-source process RSS remain unmeasured.
+
+## Scan recorded proofreader labels on storage chunk boundaries (2026-11-30 UTC)
+
+This pass starts from main `f8f6138a` and follows up on the
+[recorded range scan budget](#bound-decoded-label-chunks-during-recorded-proofreader-launch-2026-11-30-utc).
+The scan used at most 64 voxels per axis, so a larger storage chunk could
+be decoded repeatedly. Recorded launches now use the checked storage
+shape for each read. The scan releases a validated block before reading
+the next one. Regressions verify the request boundaries, buffer lifetimes
+and acceptance of label 255 and refusal of 256 at a partial edge.
+
+For a synthetic 129-by-131-by-133 uint16 Zarr with eight Zlib-compressed
+96-by-96-by-96 chunks, decoder calls fell from 64 to eight. Peak traced
+allocations during the range scan rose from 8.19 MiB to 8.73 MiB with the
+larger read buffers. The per-file budget caps the decoded storage chunk.
+Codec scratch space and the returned block can coexist. Representative
+real-source scan time, process RSS and GUI allocation remain unmeasured.

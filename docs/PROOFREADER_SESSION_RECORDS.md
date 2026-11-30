@@ -160,7 +160,9 @@ Both commands accept these positive integer limits:
 For a recorded launch, the per-file limit also caps the decoded storage
 chunk size before scanning wide or signed categorical labels. The check
 uses the declared chunk shape and dtype, including for a partial edge
-chunk. Boolean and uint8 labels use metadata-only range checks.
+chunk. The scan reads one storage chunk per request and releases its
+result before the next read. Boolean and uint8 labels use metadata-only
+range checks.
 
 With `--verify-approved-patches`, the checker also applies the effective limits
 to the two export directories as a combined set. The per-file limit bounds the

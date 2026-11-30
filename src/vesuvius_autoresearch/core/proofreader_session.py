@@ -134,15 +134,17 @@ def validate_input_arrays(volume, labels, patch_size, *, max_label_chunk_bytes=N
         labels.dtype.kind == "u" and labels.dtype.itemsize == 1
     ):
         return
-    if max_label_chunk_bytes is not None:
-        chunk_bytes = math.prod(labels.chunks) * labels.dtype.itemsize
+    # Villa saves uint8 labels, so check wide or signed values before launch.
+    if max_label_chunk_bytes is None:
+        block_shape = tuple(min(64, size) for size in labels.chunks)
+    else:
+        block_shape = labels.chunks
+        chunk_bytes = math.prod(block_shape) * labels.dtype.itemsize
         if chunk_bytes > max_label_chunk_bytes:
             raise ValueError(
                 f"decoded label chunk exceeds max_file_bytes={max_label_chunk_bytes}: "
                 f"{labels.path} ({chunk_bytes} bytes)"
             )
-    # Villa saves uint8 labels. Check wide/signed labels using bounded reads.
-    block_shape = tuple(min(64, size) for size in labels.chunks)
     for origin in product(
         *(
             range(0, size, step)
@@ -154,6 +156,7 @@ def validate_input_arrays(volume, labels, patch_size, *, max_label_chunk_bytes=N
             raise ValueError(
                 "proofreader labels must be in 0..255; pinned Villa saves labels as uint8"
             )
+        del block
 
 
 def recorded_config(volume, labels, output, patch_size):
