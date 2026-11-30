@@ -3375,3 +3375,21 @@ from 64 MiB to zero and every normalized value matched. The CLI fixtures
 verify storage reuse, weight lifetime and exact published outputs.
 Coverage errors still fail before the accumulator is mutated.
 Representative whole-process and GPU peak measurements remain open.
+
+## Reuse blend accumulators in regional shards (2026-11-30 UTC)
+
+This pass starts from main `b8e87eed` and follows up on
+[shard denominator storage](#bound-the-shard-normalization-mask-2026-11-29-utc).
+The shard commands previously allocated a full denominator plane. Their
+owned contiguous float32 accumulators now normalize in place on CPU and
+CUDA, using a reusable denominator and mask of at most 5 MiB combined.
+Both input planes are validated before any mutation. The original weights
+remain intact for coverage and export. Gradient, broadcast and promoted
+inputs keep their existing arithmetic.
+
+For a synthetic 4096-by-4096 CPU plane containing positive, negative and
+zero weights, cumulative Torch operator allocations fell from about
+65 MiB to 5 MiB. Normalized values and weights matched exactly. The
+fixtures check both regional commands, scratch reuse, and validation of
+the final block before mutation. Representative whole-process and GPU
+peak measurements remain open.

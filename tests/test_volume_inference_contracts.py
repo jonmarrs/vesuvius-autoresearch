@@ -147,7 +147,10 @@ def test_shard_normalization_preserves_gradients(grad_field):
     weights = torch.tensor([[0.3, 0.0]], requires_grad=grad_field == "weights")
     operand = values if grad_field == "values" else weights
     expected = values / torch.where(weights > 0, weights, weights.new_ones(()))
-    actual = inference_helpers.normalize_blend(values, weights, complete=False)
+    actual = inference_helpers.normalize_blend(
+        values, weights, complete=False, reuse_values=True
+    )
+    assert actual is not values
     torch.testing.assert_close(actual, expected, rtol=0, atol=0)
     torch.testing.assert_close(
         torch.autograd.grad(actual.sum(), operand),
@@ -167,7 +170,10 @@ def test_shard_normalization_preserves_forward_gradient(width):
         values = forward_ad.make_dual(values, torch.ones_like(values))
         weights = forward_ad.make_dual(weights, torch.ones_like(weights))
         expected = values / torch.where(weights > 0, weights, weights.new_ones(()))
-        actual = inference_helpers.normalize_blend(values, weights, complete=False)
+        actual = inference_helpers.normalize_blend(
+            values, weights, complete=False, reuse_values=True
+        )
+        assert actual is not values
         torch.testing.assert_close(
             forward_ad.unpack_dual(actual), forward_ad.unpack_dual(expected), rtol=0, atol=0
         )
@@ -181,11 +187,15 @@ def test_shard_normalization_preserves_broadcast_and_promotion(cast_values):
         values = values.double()
         weights = weights.repeat(2, 1)
     expected = values / torch.where(weights > 0, weights, weights.new_ones(()))
-    actual = inference_helpers.normalize_blend(values, weights, complete=False)
+    actual = inference_helpers.normalize_blend(
+        values, weights, complete=False, reuse_values=True
+    )
+    assert actual is not values
     torch.testing.assert_close(actual, expected, rtol=0, atol=0)
 
 
-def test_shard_normalization_reuses_one_bounded_mask(monkeypatch):
+@pytest.mark.parametrize("reuse_values", [False, True])
+def test_shard_normalization_reuses_one_bounded_mask(monkeypatch, reuse_values):
     weights = torch.arange(1025 * 2048, dtype=torch.float32).reshape(1025, 2048)
     weights.remainder_(7).sub_(3)
     values = torch.randn(weights.shape, generator=torch.Generator().manual_seed(7))
@@ -202,15 +212,29 @@ def test_shard_normalization_reuses_one_bounded_mask(monkeypatch):
         return result
 
     monkeypatch.setattr(torch, "where", observe_selection)
-    actual = inference_helpers.normalize_blend(values, weights, complete=False)
+    actual = inference_helpers.normalize_blend(
+        values, weights, complete=False, reuse_values=reuse_values
+    )
 
     assert [mask.numel() for mask in masks] == [1024**2, 1024**2, 2048]
     assert all(mask.untyped_storage() is masks[0].untyped_storage() for mask in masks)
-    assert all(
-        block.untyped_storage() is actual.untyped_storage() for block in selections
+    storage = selections[0].untyped_storage()
+    assert all(block.untyped_storage() is storage for block in selections)
+    assert (actual is values) == reuse_values
+    assert storage.nbytes() == (
+        1024**2 * values.element_size() if reuse_values else values.nbytes
     )
+    assert (storage is actual.untyped_storage()) != reuse_values
     torch.testing.assert_close(actual, expected, rtol=0, atol=0)
-    torch.testing.assert_close((values, weights), before, rtol=0, atol=0)
+    torch.testing.assert_close(weights, before[1], rtol=0, atol=0)
+    if reuse_values:
+        values.copy_(before[0])
+        weights[-1, -1] = float("nan")
+        with pytest.raises(ValueError, match="blend must be finite"):
+            inference_helpers.normalize_blend(
+                values, weights, complete=False, reuse_values=True
+            )
+    torch.testing.assert_close(values, before[0], rtol=0, atol=0)
 
 
 def test_shard_coverage_counts_positive_weights_in_bounded_blocks(monkeypatch):

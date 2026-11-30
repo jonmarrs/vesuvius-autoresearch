@@ -394,8 +394,8 @@ def test_regional_blend_buffer_lifetime_before_preview(
     monkeypatch.setattr(memory.RegionalMemoryProfile, "sample", observe_phase)
     run()
 
-    assert reused == [not shard, not shard]
-    assert observations == [(True, not shard, [shard, shard])]
+    assert reused == [True, True]
+    assert observations == [(True, not shard, [False, False])]
     output = tmp_path / "out"
     stem = "region_part0of2" if shard else "region"
     weight_file = output / f"{stem}_weight.npy"
