@@ -1394,6 +1394,44 @@ def test_approved_labels_equal_to_the_edited_zarr_crops_are_reported(tmp_path):
     }  # fmt: skip
 
 
+def test_edited_crop_is_compared_one_storage_chunk_at_a_time(tmp_path, monkeypatch):
+    ct = _CT(_ct().data, chunks=(16, 16, 16))
+    coords = (5, 6, 7)
+    label = (np.arange(EDGE**3, dtype=np.uint16) % 256).reshape((EDGE,) * 3)
+    progress = _exports(tmp_path, ct, coords=(coords,), label=label)
+    edited = _edited_store(tmp_path, ct, crops=(coords,), value=label)
+    requests, buffers = [], []
+    getitem = zarr.Array.__getitem__
+
+    def track_read(array, selection):
+        assert all(buffer() is None for buffer in buffers)
+        requests.append(tuple((axis.start, axis.stop) for axis in selection))
+        result = getitem(array, selection)
+        buffers.append(ref(result))
+        return result
+
+    monkeypatch.setattr(zarr.Array, "__getitem__", track_read)
+    report = _verify_edited(tmp_path, progress, ct, edited)
+    assert report["edited_labels"]["approved_crops_verified"] == 1
+    assert requests == [
+        ((5, 8), (6, 8), (7, 8)),
+        ((5, 8), (6, 8), (8, 15)),
+        ((5, 8), (8, 14), (7, 8)),
+        ((5, 8), (8, 14), (8, 15)),
+        ((8, 13), (6, 8), (7, 8)),
+        ((8, 13), (6, 8), (8, 15)),
+        ((8, 13), (8, 14), (7, 8)),
+        ((8, 13), (8, 14), (8, 15)),
+    ]
+    assert all(buffer() is None for buffer in buffers)
+
+    zarr.open_array(str(edited), mode="r+")[12, 13, 14] = int(label[-1, -1, -1]) ^ 1
+    with pytest.raises(
+        ValueError, match="approved label TIFF differs from edited-label"
+    ):
+        _verify_edited(tmp_path, progress, ct, edited)
+
+
 @pytest.mark.parametrize("compare_edited", [False, True])
 def test_approved_crops_are_released_before_the_next_tiff_decode(
     tmp_path, monkeypatch, compare_edited

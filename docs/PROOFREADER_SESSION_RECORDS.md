@@ -174,8 +174,10 @@ label TIFF. Image and edited-label comparisons operate on blocks of up to
 checks the CT, source labels and exports for ordinary changes during the reads.
 With `--verify-edited-labels`, the same limits apply separately to the encoded
 edited-label directory, and the decoded size of one edited-label chunk must
-fit the per-file limit. The checker checks the edited directory before and
-after reading its crops.
+fit the per-file limit. The checker compares the label TIFF with one
+overlapping edited-label storage chunk at a time and releases each read
+after comparison. It checks the edited directory before and after reading
+its crops.
 
 Record/progress JSON and the proofreader source file have a separate 2 MiB cap.
 Hashing reads all source bytes each time; use a bounded crop or explicitly raise

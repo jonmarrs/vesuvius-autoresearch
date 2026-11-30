@@ -512,11 +512,11 @@ def _crop_arrays_equal(left, right):
         return all(np.array_equal(a, b) for a, b in blocks)
 
 
-def _ct_crop_matches(ct, image, coords):
-    """Compare each CT storage-chunk intersection with its TIFF region."""
+def _zarr_crop_matches(volume, crop, coords, read, *, match_dtype):
+    """Compare each storage-chunk intersection with its TIFF region."""
     axes = []
     for origin, size, extent, chunk in zip(
-        coords, image.shape, ct.shape, ct.chunks, strict=True
+        coords, crop.shape, volume.shape, volume.chunks, strict=True
     ):
         stop = origin + size
         if origin < 0 or stop > extent:
@@ -526,20 +526,30 @@ def _ct_crop_matches(ct, image, coords):
             start = max(origin, chunk_start)
             end = min(stop, chunk_start + chunk)
             intersections.append(
-                (start, end - start, slice(start - origin, end - origin))
+                (slice(start, end), slice(start - origin, end - origin))
             )
         axes.append(intersections)
 
-    dtype = image.dtype.newbyteorder("=")
+    dtype = crop.dtype.newbyteorder("=")
     for region in product(*axes):
-        starts, sizes, slices = zip(*region, strict=True)
-        source = ct.get_chunk(*starts, *sizes)
-        if source.dtype.newbyteorder("=") != dtype or not _crop_arrays_equal(
-            image[slices], source
-        ):
+        source_slices, crop_slices = zip(*region, strict=True)
+        source = read(source_slices)
+        if match_dtype and source.dtype.newbyteorder("=") != dtype:
+            return False
+        if not _crop_arrays_equal(crop[crop_slices], source):
             return False
         del source
     return True
+
+
+def _ct_crop_matches(ct, image, coords):
+    def read(slices):
+        return ct.get_chunk(
+            *(axis.start for axis in slices),
+            *(axis.stop - axis.start for axis in slices),
+        )
+
+    return _zarr_crop_matches(ct, image, coords, read, match_dtype=True)
 
 
 def _verify_exports(root, progress, ct, config, budget, *, edited_label_path=None):
@@ -571,12 +581,12 @@ def _verify_exports(root, progress, ct, config, budget, *, edited_label_path=Non
         )
         if int(label.min()) < 0 or int(label.max()) > 255:
             raise ValueError(f"approved categorical label outside 0..255 at {coords}")
-        if edited is not None:
-            slices = tuple(slice(origin, origin + edge) for origin in coords)
-            if not _crop_arrays_equal(edited[slices], label):
-                raise ValueError(
-                    f"approved label TIFF differs from edited-label Zarr at {coords}"
-                )
+        if edited is not None and not _zarr_crop_matches(
+            edited, label, coords, edited.__getitem__, match_dtype=False
+        ):
+            raise ValueError(
+                f"approved label TIFF differs from edited-label Zarr at {coords}"
+            )
         del label
         pairs.append(
             {
