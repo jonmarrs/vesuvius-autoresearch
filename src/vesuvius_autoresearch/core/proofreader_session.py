@@ -417,7 +417,8 @@ def _capture_tiff(path, edge, limit, role):
                 "bui" if role == "label" else "buif"
             ):
                 raise ValueError(f"invalid {role} TIFF shape or dtype: {path}")
-            if edge**3 * dtype.itemsize > limit:
+            decoded_size = edge**3 * dtype.itemsize
+            if decoded_size > limit:
                 raise ValueError(f"decoded TIFF exceeds max_file_bytes: {path}")
             pixels = 0
             for page in tiff.pages:
@@ -443,7 +444,18 @@ def _capture_tiff(path, edge, limit, role):
                 pixels += page.size
             if pixels != edge**3:
                 raise ValueError(f"incomplete proofreader TIFF patch: {path}")
-            values = series.asarray()
+            # Map the captured file directly when tifffile can use its original
+            # voxel bytes. Packed or noncontiguous layouts still need decoding.
+            offset = series.dataoffset
+            if (
+                offset is not None
+                and offset + decoded_size <= encoded_size
+                and series.keyframe.is_memmappable
+                and series.transform is None
+            ):
+                values = series.asarray(out="memmap")
+            else:
+                values = series.asarray()
     except tifffile.TiffFileError as exc:
         # a structure tifffile cannot parse is refused as the other malformed exports are
         raise ValueError(f"unreadable proofreader TIFF: {path}: {exc}") from exc
