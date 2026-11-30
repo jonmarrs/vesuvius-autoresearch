@@ -327,3 +327,131 @@ def test_the_command_does_not_replace_an_existing_record(tmp_path):
             ["verdict", str(out), str(tmp_path / "g.json"), str(tmp_path / "p.json")]
         )
     assert out.read_text() == "an earlier verdict"
+
+
+# --- review of #566: glyph.py's lines and lattices, one rule at a time ---------------------------------------------
+
+
+def test_the_z_score_needs_a_hundred_sheet_pixels():
+    prob = np.random.default_rng(3).random((20, 20)).astype(np.float32)
+    for count, normalized in ((99, False), (100, True)):
+        sheet = np.zeros(prob.shape, bool)
+        sheet.flat[:count] = True
+        z = glyph.zscore(prob, sheet)
+        assert bool(z.any()) is normalized
+        if normalized:
+            assert abs(z[sheet].mean()) < 1e-4 and abs(z[sheet].std() - 1) < 1e-3
+
+
+def test_the_overlay_maps_z_and_keeps_only_cells_mostly_on_the_sheet():
+    """At 50/3 um a pixel, a 3-pixel block is one 50 um cell. On the left, a full sheet at z 1.8 gives
+    (1.8 - 0.9) / 1.8 = 0.5. On the right, five of each block's nine pixels are on the sheet: 5/9 is above the
+    overlay's half but not the mask's 0.6, so those cells are masked and zero."""
+    z = np.zeros((300, 300), np.float32)
+    sheet = np.zeros(z.shape, bool)
+    sheet[:, :150] = True
+    rows = np.arange(300)[:, None] % 3
+    cols = np.arange(300)[None, :] % 3
+    sheet[:, 150:] = ((rows == 0) | ((rows == 1) & (cols < 2)))[:, 150:]
+    z[:, :150], z[:, 150:] = 1.8, 3.6
+    a, m = glyph.overlay(z, sheet, 50 / 3)
+    assert a.shape == m.shape == (100, 100)
+    assert m[:, :50].all() and not m[:, 50:].any()
+    np.testing.assert_allclose(a[:, :50], 0.5, atol=1e-6)
+    assert not a[:, 50:].any()
+
+
+def test_a_cell_exactly_half_on_the_sheet_counts_toward_the_mask_but_not_the_values():
+    """At 25/3 um a pixel the overlay is drawn at half the 3x-reduced grid. Of the four reduced cells, three are on
+    the sheet and one is exactly half on it: the mask, 0.875, keeps the drawn cell, but the half cell's value is
+    left out, so the drawn value is 3/4, not 1."""
+    z = np.full((8, 8), 3.6, np.float32)
+    z[4:6, 4:8] = 7.2
+    sheet = np.ones(z.shape, bool)
+    sheet[6:8, 4:8] = False
+    a, m = glyph.overlay(z, sheet, 25 / 3)
+    assert m.tolist() == [[True]]
+    np.testing.assert_allclose(a, [[0.75]], atol=1e-6)
+
+
+def test_the_sub_windows_include_the_last_row_and_column():
+    ws = glyph.sub_windows(np.ones((140, 300), bool))
+    assert {(0, 0), (12, 0), (0, 172), (12, 172)} <= set(ws)
+    assert max(y for y, _ in ws) == 12 and max(x for _, x in ws) == 172
+
+
+def _mean_net():
+    pytest.importorskip("torch")
+    import torch
+
+    class MeanNet(torch.nn.Module):
+        """A stand-in for the glyph network: each sub-window's score is its overlay's mean, whatever its turn."""
+
+        def __init__(self):
+            super().__init__()
+            self.scale = torch.nn.Parameter(torch.ones(1))
+
+        def forward(self, a, m):
+            return (a * m).mean(dim=(1, 2, 3)) * self.scale
+
+    return MeanNet()
+
+
+def test_a_window_on_the_sheet_by_exactly_the_line_is_scored_with_its_best_sub_window():
+    """A window with exactly 30% of its pixels on the sheet is still scored (glyph_win.py skips less). Its glyph
+    score is its best sub-window's, here the one on a bright stripe, and no row score is computed when rows are
+    off."""
+    prob = np.zeros((140, 2600), np.float32)
+    prob[:, 100:200] = 1.0
+    sheet = np.zeros(prob.shape, bool)
+    sheet[:, :780] = True
+    (window,) = glyph.winding_windows(_mean_net(), prob, sheet, 50.0, rows=False)
+    assert window["x0"] == 0 and window["on_sheet"] == 0.3 and window["rows"] is None
+    a, m = glyph.overlay(glyph.zscore(prob, sheet), sheet, 50.0)
+    means = [float(a[y : y + 128, x : x + 128].mean()) for y, x in glyph.sub_windows(m)]
+    assert window["glyph"] == pytest.approx(max(means), abs=1e-3)
+    assert max(means) > 0.5 > 2 * float(np.mean(means))
+
+
+def test_a_window_with_no_score_is_left_out_but_a_score_of_zero_is_ranked():
+    windows = [
+        {"winding": "w010", "x0": 0, "glyph": 0.0},
+        {"winding": "w011", "x0": 0, "glyph": None},
+        {"winding": "w009", "x0": 1300, "glyph": -1.0},
+    ]
+    order = glyph.rank(windows, "glyph")
+    assert [(w["winding"], w["glyph"]) for w in order] == [
+        ("w010", 0.0),
+        ("w009", -1.0),
+    ]
+
+
+@pytest.mark.parametrize(("width", "scored"), [(336, False), (384, True)])
+def test_the_row_score_needs_eight_tiles(width, scored):
+    """At 50 um a pixel, a tile is 2.5 mm: 12 cells of the 4x-reduced map, 48 pixels. A 48-pixel strip 336 pixels
+    long holds seven tiles; 384 pixels, eight."""
+    z = np.random.default_rng(5).normal(2.0, 0.5, (48, width)).astype(np.float32)
+    score = glyph.row_score(z, 50.0)
+    assert (score is not None) is scored
+
+
+def test_the_row_score_reads_a_sheet_of_exactly_fifteen_percent():
+    """A sheet covering exactly 15% of the reduced map is not "no sheet" (0.0); with no full tile it has no score."""
+    z = np.zeros((80, 80), np.float32)
+    z[:12] = 1.0
+    assert glyph.row_score(z, 50.0) is None
+
+
+def test_the_sheet_is_the_middle_layer_above_zero(tmp_path):
+    import zarr
+
+    store = tmp_path / "render.zarr"
+    level = zarr.open_group(str(store), mode="w").create_dataset(
+        "0", shape=(3, 2, 2), dtype="i2"
+    )
+    level[0] = 5
+    level[1] = [[0, 7], [3, 0]]
+    level[2] = 0
+    assert glyph.sheet_of(store, (2, 2)).tolist() == [[False, True], [True, False]]
+    with pytest.raises(SystemExit, match="the map is"):
+        glyph.sheet_of(store, (2, 3))
