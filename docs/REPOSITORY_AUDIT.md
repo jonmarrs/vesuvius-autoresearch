@@ -3313,3 +3313,18 @@ probability storage was still live at the third and fourth forwards.
 That storage fell to zero, and both averaged planes matched exactly.
 The regression checks that the logits and aligned probabilities have
 been released. Representative whole-process and GPU peaks remain open.
+
+## Skip probability division for single-view regional inference (2026-11-30 UTC)
+
+This pass starts from main `abe0b5ea` and follows up on
+[mirror-pass probability storage](#release-aligned-probabilities-between-mirror-passes-2026-11-29-utc).
+With augmentation disabled, the shared regional predictor copied both
+validated probability planes by dividing by one. The command now returns
+views of those planes directly. Augmented inference starts with the same
+unmirrored view and adds the same three mirrors in their original order.
+
+A synthetic 16-by-256-by-256 float32 CPU tile avoided 512 KiB of output
+allocation from division. Both probability planes and the test gradients
+matched exactly with augmentation enabled and disabled. A regression checks
+the single forward and reused probability storage. Representative
+whole-process and GPU peaks remain open.
