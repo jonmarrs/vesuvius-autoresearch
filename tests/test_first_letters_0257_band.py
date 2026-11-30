@@ -35,7 +35,7 @@ def test_pherc0257_runs_clockwise_on_its_volume_with_no_stamp(tmp_path):
     assert v["tracks"] == "PHerc0257_20250821151750_surface_m7_L0_th0.2"
 
 
-def _axis_step(tmp_path, stamp, axis):
+def _axis_step(tmp_path, stamp, axis, sha=None):
     """fetch_volumes.sh's umbilicus step alone, with the network left out: its exit flag and what it wrote."""
     start = FETCH.index('if [ -n "$UMBILICUS_STAMP" ]; then')
     block = FETCH[start : FETCH.index("\nfi\n", start) + 4]
@@ -44,7 +44,8 @@ def _axis_step(tmp_path, stamp, axis):
     (r / "dataset" / "umbilicus.json").unlink(missing_ok=True)
     script = f'set -u\nrc=0\ncurl() {{ echo "curl $*"; }}\n{block}echo "rc=$rc"\n'
     env = {"PATH": "/usr/bin:/bin", "R": str(r), "SCROLL": "PHerc0257", "UMBILICUS_STAMP": stamp,
-           "UMBILICUS_KEY": "KEY", **({"FL_AXIS": str(axis)} if axis is not None else {})}  # fmt: skip
+           "UMBILICUS_KEY": "KEY", **({"FL_AXIS": str(axis)} if axis is not None else {}),
+           **({"FL_AXIS_SHA256": sha} if sha is not None else {})}  # fmt: skip
     done = subprocess.run(
         ["bash", "-c", script], env=env, capture_output=True, text=True
     )
@@ -86,3 +87,16 @@ def test_the_band_is_the_middle_1500_slices_of_the_tracked_range():
     begin, end = 4500, 17500  # the tracks' effective_z_bounds, read 2026-11-30
     middle = (begin + end) // 2
     assert (middle - 750, middle + 750) == (10250, 11750)
+
+
+def test_an_axis_file_that_is_not_the_registered_one_is_refused(tmp_path):
+    import hashlib
+
+    axis = tmp_path / "estimate.json"
+    axis.write_text('{"control_points": []}\n')
+    good = hashlib.sha256(axis.read_bytes()).hexdigest()
+    done, wrote = _axis_step(tmp_path, "", axis, sha=good)
+    assert "rc=0" in done.stdout and wrote == axis.read_text()
+    done, wrote = _axis_step(tmp_path, "", axis, sha="0" * 64)
+    assert "rc=1" in done.stdout and wrote is None
+    assert f"{axis} is not the registered axis" in done.stderr
