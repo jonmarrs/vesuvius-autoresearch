@@ -401,3 +401,138 @@ def test_the_patch_turns_2711s_head_file_into_the_checked_one(tmp_path):
         == sr.CHECKED_STITCH_SHA256
         == sr.sha(PINS / "stitch_c8c642293.py")
     )
+
+
+# Addendum 4: the joins-only trim.
+
+
+def test_a_span_is_the_arc_length_of_the_nearest_points():
+    line = sr.sampled(np.array([[20.0, 1.0, 0.0], [60.0, 1.0, 0.0]]), 0.25)
+    worst, lo, hi = sr.span_on(
+        line, np.array([[0.0, 0.0, 0.0], [50.0, 0.0, 0.0], [100.0, 0.0, 0.0]])
+    )
+    assert (worst, lo, hi) == (
+        pytest.approx(1.0),
+        pytest.approx(20.0),
+        pytest.approx(60.0),
+    )
+
+
+def test_kept_main_counts_lost_and_absorbed_fibers_apart():
+    a, b = _line(0, 243), _line(180, 460, y=0.3)
+    assert sr.kept_main([a, b], [_line(0, 460)]) == {
+        "fibers": 2,
+        "lost": 0,
+        "absorbed": 0,
+        "not_kept": 0,
+    }  # a join
+    parallel = [
+        _line(0, 107),
+        _line(0, 107, y=2.83),
+    ]  # two distinct traces, one written: absorbed
+    assert sr.kept_main(parallel, [_line(0, 107, y=2.83)])["absorbed"] == 2
+    assert (
+        sr.kept_main(parallel, [_line(0, 107), _line(0, 107, y=2.83)])["not_kept"] == 0
+    )  # each its closest cover
+    inside = [_line(0, 460), _line(100, 200, y=0.5)]  # one inside the other's span
+    assert sr.kept_main(inside, [_line(0, 460)])["absorbed"] == 2
+    short = [
+        _line(0, 460),
+        _line(440, 470, y=0.5),
+    ]  # reaches 10 voxels past it: under APART, absorbed
+    assert sr.kept_main(short, [_line(0, 470)])["absorbed"] == 2
+    assert sr.kept_main([a], []) == {
+        "fibers": 1,
+        "lost": 1,
+        "absorbed": 0,
+        "not_kept": 1,
+    }
+    assert sr.kept_main([a], [_line(0, 243, family=1)])["lost"] == 1
+
+
+def _results_joins(gains, lost_main=5, lost_joins=5, absorbed=0):
+    out = {}
+    for i, g in enumerate(gains):
+        out[f"c{i}"] = {
+            "rows": {"main": _row(10.0, lost=lost_main), "checked": _row(10.6, cov=0.49, dup=0.09, lost=5),
+                     "joins": _row(10.0 * (1 + g), cov=0.49, dup=0.1, lost=lost_joins)},
+            "kept": {"checked": {"lost": 0, "absorbed": 2, "not_kept": 2},
+                     "joins": {"lost": 0, "absorbed": absorbed, "not_kept": absorbed}},
+            "check": {"joins": {"kept": True, "rounds": 2}, "checked": {"kept": True, "rounds": 2}},
+            "seconds": {"main": 100.0, "checked": 130.0, "joins": 140.0},
+        }  # fmt: skip
+    return out
+
+
+def test_the_addendum_4_verdict_lines_are_addendum_3s():
+    keeps = sr.summary_joins(_results_joins([0.07] * 8))
+    assert sr.verdict_joins(keeps, 0) == "JOINS_KEEPS_THE_GAIN"
+    assert sr.verdict_joins(keeps, 1) == "JOINS_CHECK_DOES_NOT_HOLD"
+    assert (
+        sr.verdict_joins(sr.summary_joins(_results_joins([0.07] * 8, lost_joins=8)), 0)
+        == "JOINS_PARTLY"
+    )
+    assert (
+        sr.verdict_joins(sr.summary_joins(_results_joins([0.04] * 8)), 0)
+        == "JOINS_PARTLY"
+    )
+    assert (
+        sr.verdict_joins(sr.summary_joins(_results_joins([0.029] * 8)), 0)
+        == "JOINS_LOSES_THE_GAIN"
+    )
+    assert (
+        sr.verdict_joins(sr.summary_joins(_results_joins([0.07] * 5 + [-0.01] * 3)), 0)
+        == "JOINS_LOSES_THE_GAIN"
+    )
+    s = sr.summary_joins(_results_joins([0.07] * 8))
+    assert s["not_kept"] == {
+        "checked": {"lost": 0, "absorbed": 16},
+        "joins": {"lost": 0, "absorbed": 0},
+    }
+    assert s["cubes_with_absorbed"] == {"checked": 8, "joins": 0}
+    assert s["checked_median_gain_tol4"] == pytest.approx(0.06)
+    assert s["joins_over_main_seconds_median"] == 1.4
+    assert "`JOINS_KEEPS_THE_GAIN`" in REG and "`JOINS_CHECK_DOES_NOT_HOLD`" in REG
+
+
+def test_addendum_4_names_its_files():
+    assert f"`{sr.JOINS_STITCH_SHA256[:8]}…`" in REG and f"`{sr.JOINS_COMMIT}`" in REG
+    assert "repro/fibers/villa_fiber_generator_joins_a18fa07c1.patch" in REG
+    text = (
+        ROOT / "repro/fibers/villa_fiber_generator_joins_a18fa07c1.patch"
+    ).read_text()
+    assert "+def _uncovered(fibers, written, radius, apart=CUT_END):" in text
+    runner = (ROOT / "repro/fibers/run_afv_generator_seam_joins.sh").read_text()
+    assert "stitch_c8c642293.py" in runner and "stitch_a18fa07c1.py" in runner
+    assert "reports/afv_generator_seam_joins.json" in runner and "--a3" in runner
+
+
+JOINS_PINS = GEN / "seam_joins_pins"
+
+
+@pytest.mark.skipif(
+    not (JOINS_PINS / "stitch_c8c642293.py").exists(),
+    reason="the generator's local pinned files",
+)
+def test_the_patch_turns_the_checked_file_into_the_joins_only_one(tmp_path):
+    import subprocess
+
+    target = tmp_path / "vesuvius/src/vesuvius/fiber_spline_generator/extend/stitch.py"
+    target.parent.mkdir(parents=True)
+    target.write_bytes((JOINS_PINS / "stitch_c8c642293.py").read_bytes())
+    assert sr.sha(target) == sr.CHECKED_STITCH_SHA256
+    text = (
+        ROOT / "repro/fibers/villa_fiber_generator_joins_a18fa07c1.patch"
+    ).read_text()
+    (section,) = [s for s in text.split("diff --git ") if s.startswith("a/vesuvius/src/vesuvius/fiber_spline_generator/extend/stitch.py")]  # fmt: skip
+    (tmp_path / "stitch.patch").write_text("diff --git " + section)
+    subprocess.run(
+        ["patch", "-p1", "-s", "-i", str(tmp_path / "stitch.patch")],
+        cwd=tmp_path,
+        check=True,
+    )
+    assert (
+        sr.sha(target)
+        == sr.JOINS_STITCH_SHA256
+        == sr.sha(JOINS_PINS / "stitch_a18fa07c1.py")
+    )
