@@ -3497,3 +3497,20 @@ checks each backing type with an original path that changes after capture.
 The export inventory still detects ordinary changes during verification.
 Decoded crops still occupy memory. Representative process RSS and GUI
 behavior remain unmeasured.
+
+## Release decoded proofreader crops after comparison (2026-11-30 UTC)
+
+This pass starts from main `5e27af96` and follows up on
+[proofreader TIFF snapshot memory](#bound-proofreader-tiff-snapshot-memory-2026-11-30-utc).
+The checker held the image TIFF, label TIFF and source CT arrays during the
+same comparison and across patch iterations. It now checks the image against
+CT and releases both arrays before reading the label. It releases each label
+after checking its range and any edited-Zarr comparison. The report keeps the
+same metadata and TIFF digests.
+
+On two synthetic 256-by-256-by-256 crops with uint16 CT and uint8 labels,
+peak traced allocations fell from 144.26 MiB to 96.23 MiB for TIFF pair
+verification and from 144.18 MiB to 96.16 MiB with edited-Zarr verification.
+Both reports matched exactly. Regressions observe crop lifetimes in both modes.
+Decoded arrays and comparison temporaries still contribute to the peak.
+Representative process RSS and interactive GUI behavior remain unmeasured.

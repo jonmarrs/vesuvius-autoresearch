@@ -10,6 +10,7 @@ from datetime import datetime
 from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
+from weakref import ref
 
 import numpy as np
 import pytest
@@ -1286,6 +1287,43 @@ def test_approved_labels_equal_to_the_edited_zarr_crops_are_reported(tmp_path):
     assert report["edited_labels"] == {
         "path": "edited_labels.zarr", "shape_zyx": [16, 16, 16], "dtype": "uint8", "approved_crops_verified": 2,
     }  # fmt: skip
+
+
+@pytest.mark.parametrize("compare_edited", [False, True])
+def test_approved_crops_are_released_before_the_next_tiff_decode(
+    tmp_path, monkeypatch, compare_edited
+):
+    ct = _ct()
+    progress = _exports(tmp_path, ct)
+    edited = _edited_store(tmp_path, ct) if compare_edited else None
+    capture = sessions._capture_tiff
+    get_chunk = ct.get_chunk
+    crops = []
+
+    def track_tiff(*args):
+        assert all(crop() is None for crop in crops), "previous crop still live"
+        values, identity = capture(*args)
+        crops.append(ref(values))
+        return values, identity
+
+    def track_ct(*args):
+        values = get_chunk(*args)
+        crops.append(ref(values))
+        return values
+
+    monkeypatch.setattr(sessions, "_capture_tiff", track_tiff)
+    monkeypatch.setattr(ct, "get_chunk", track_ct)
+    report = sessions._verify_exports(
+        tmp_path,
+        progress,
+        ct,
+        {"patch_size": EDGE},
+        sessions.limits(),
+        edited_label_path=edited,
+    )
+
+    assert report["pairs_verified"] == 2
+    assert len(crops) == 6 and all(crop() is None for crop in crops)
 
 
 def test_invalid_edited_separator_cannot_hide_stored_labels(tmp_path):
