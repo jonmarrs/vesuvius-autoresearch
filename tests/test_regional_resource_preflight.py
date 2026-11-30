@@ -462,3 +462,81 @@ def test_the_plan_refuses_another_group_even_with_the_same_level_zero(tmp_path):
         RuntimeError, match="CT source selection changed after regional output planning"
     ):
         plan.validate_source_selection(str(link))
+
+
+# --- review of #571: a single prediction's CT checks, each on its own --------------------------------------------
+
+
+@pytest.mark.parametrize("spelling", ["relative", "link"])
+def test_automatic_depth_accepts_a_ct_named_by_a_relative_path_or_a_link(
+    tmp_path, monkeypatch, spelling
+):
+    """The CT chosen for automatic depth is compared with the plan's resolved CT, so a relative or linked name of the
+    same volume is the same choice. With no depth band, a 6-slice volume and 2 layers start at z 2."""
+    run, argv, models, volume, _ = setup_prediction(tmp_path, monkeypatch, "single")
+    if spelling == "link":
+        (tmp_path / "current.zarr").symlink_to(volume, target_is_directory=True)
+    argv[argv.index("--uri") + 1] = (
+        "current.zarr" if spelling == "link" else volume.name
+    )
+    start = argv.index("--z")
+    del argv[start : start + 2]
+    run()
+    assert len(models) == 1 and models[0].inputs
+    record = json.loads(next((tmp_path / "out").glob("*_meta.json")).read_text())
+    assert record["z"] == 2 and record["position_xyz"] == [3, 2, 2]
+
+
+def test_a_single_prediction_rechecks_the_ct_after_inference_before_any_output_is_staged(
+    tmp_path, monkeypatch
+):
+    from test_volume_inference_contracts import ConstantHeads
+
+    run, argv, models, volume, _ = setup_prediction(tmp_path, monkeypatch, "single")
+    retarget, metadata = _linked_level(tmp_path, argv, volume)
+    forward = ConstantHeads.forward
+
+    def retarget_during_inference(self, *args, **kwargs):
+        retarget()
+        return forward(self, *args, **kwargs)
+
+    stage = single.stage_regional_outputs
+    staged = []
+
+    def recording_stage(*args, **kwargs):
+        staged.append(args[0])
+        return stage(*args, **kwargs)
+
+    monkeypatch.setattr(ConstantHeads, "forward", retarget_during_inference)
+    monkeypatch.setattr(single, "stage_regional_outputs", recording_stage)
+    with pytest.raises(
+        RuntimeError, match="CT source selection changed after regional output planning"
+    ):
+        run()
+    assert len(models) == 1 and models[0].inputs and staged == []
+    assert (
+        list(metadata.parent.iterdir()) == [metadata]
+        and metadata.read_bytes() == b"prior metadata"
+    )
+
+
+def test_a_single_prediction_rechecks_the_ct_after_staging_before_anything_is_published(
+    tmp_path, monkeypatch
+):
+    run, argv, _, volume, _ = setup_prediction(tmp_path, monkeypatch, "single")
+    retarget, metadata = _linked_level(tmp_path, argv, volume)
+    stats = single.probability_stats
+
+    def retarget_while_staging(*args, **kwargs):
+        retarget()
+        return stats(*args, **kwargs)
+
+    monkeypatch.setattr(single, "probability_stats", retarget_while_staging)
+    with pytest.raises(
+        RuntimeError, match="CT source selection changed after regional output planning"
+    ):
+        run()
+    assert (
+        list(metadata.parent.iterdir()) == [metadata]
+        and metadata.read_bytes() == b"prior metadata"
+    )
