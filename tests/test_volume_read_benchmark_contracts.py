@@ -514,3 +514,52 @@ def test_missing_source_is_an_explicit_cli_failure_and_help_is_usable(tmp_path):
         check=False,
     )
     assert help_result.returncode == 0
+
+
+@pytest.mark.parametrize(
+    "codec",
+    [{"compressor": {"id": "zlib", "level": 1, "bogus": 1}}, {"filters": [5]}],
+)
+def test_unusable_codec_metadata_is_refused_with_the_array_path(tmp_path, codec):
+    """Zarr raises TypeError when it builds a codec from these entries. #553 reports it as the reader's own
+    ValueError, which the proofreader launcher catches, rather than a traceback."""
+    path, _ = volume(tmp_path)
+    metadata_path = path / ".zarray"
+    metadata = json.loads(metadata_path.read_bytes())
+    metadata.update(codec)
+    metadata_path.write_text(json.dumps(metadata))
+    with pytest.raises(ValueError, match="cannot open local Zarr volume") as error:
+        FastLocalVolume(path)
+    assert str(path) in str(error.value)
+    assert isinstance(error.value.__cause__, TypeError)
+
+
+@pytest.mark.parametrize("order", [1, "A", None])
+def test_a_memory_order_other_than_c_or_f_is_refused_at_open(tmp_path, order):
+    """Zarr v2 stores chunks in C or F order. Zarr 2.18 opens any other value, then raises TypeError, or reads in
+    a layout the store never named, at the first chunk. The reader refuses it at open, with the array's path."""
+    path, _ = volume(tmp_path)
+    metadata_path = path / ".zarray"
+    metadata = json.loads(metadata_path.read_bytes())
+    metadata["order"] = order
+    metadata_path.write_text(json.dumps(metadata))
+    with pytest.raises(ValueError, match="invalid Zarr memory order") as error:
+        FastLocalVolume(path)
+    assert str(path) in str(error.value)
+
+
+def test_a_fortran_order_volume_is_read_in_its_own_layout(tmp_path):
+    path = tmp_path / "fortran.zarr"
+    data = np.arange(4 * 6 * 8, dtype=np.uint16).reshape(4, 6, 8)
+    zarr.open(
+        str(path),
+        mode="w",
+        shape=data.shape,
+        chunks=(2, 3, 4),
+        dtype=data.dtype,
+        order="F",
+    )[:] = data
+    source = FastLocalVolume(path)
+    np.testing.assert_array_equal(
+        source.get_chunk(1, 2, 3, 3, 4, 5), data[1:4, 2:6, 3:8]
+    )

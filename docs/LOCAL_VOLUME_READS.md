@@ -41,6 +41,10 @@ not promise the complete requested size.
 
 shape, chunks, dtype and sep describe the selected array. Separator parsing uses
 actual JSON metadata, including compact metadata with a slash separator.
+At open, the shape and chunk sizes must be three positive integers, the chunk
+separator a dot or slash, and the memory order C or F. Metadata that Zarr cannot
+open, or that breaks these rules, is refused as a ValueError naming the
+selected array, before any voxel is read.
 Read/codec errors propagate; the adapter does not turn them into zeros or
 successful empty patches. This keeps valid training and readiness calls intact
 while exposing invalid requests.
