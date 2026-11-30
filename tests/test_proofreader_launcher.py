@@ -195,3 +195,47 @@ def test_label_range_checks_every_axis_with_bounded_reads(tmp_path, monkeypatch,
         launcher._inputs(ct, labels, tmp_path / "out", 8)
     assert any(origin[axis] == 64 for origin, _ in reads)
     np.testing.assert_array_equal(zarr.open(str(labels), mode="r")[:], before)
+
+
+def test_only_a_plain_launch_checks_the_arrays_in_its_preflight(tmp_path, monkeypatch):
+    """A recorded launch leaves the grid and label checks to receipt creation, after its sources are hashed, so
+    its preflight opens neither array. A plain launch checks them, the patch against every axis included."""
+    from volume_cartographer_wrapper import volume
+
+    ct, labels = _volumes(tmp_path, label_dtype="u2")
+    zarr.open(str(labels), mode="r+")[0, 0, 0] = 300
+    original, opened = volume.FastLocalVolume, []
+
+    def open_volume(path):
+        opened.append(path)
+        return original(path)
+
+    monkeypatch.setattr(volume, "FastLocalVolume", open_volume)
+    output = tmp_path / "out"
+    selected = launcher._inputs(ct, labels, output, 8, record_session=True)
+    assert selected == (ct.resolve(), labels.resolve())
+    assert not opened
+    with pytest.raises(ValueError, match="0..255"):
+        launcher._inputs(ct, labels, output, 8)
+    zarr.open(str(labels), mode="r+")[0, 0, 0] = 1
+    with pytest.raises(ValueError, match="patch_size must fit every CT axis"):
+        launcher._inputs(ct, labels, output, 9)
+    assert opened
+
+
+@pytest.mark.parametrize(
+    ("role", "owner"), [("ct", "CT array"), ("labels", "label array")]
+)
+def test_an_output_inside_a_linked_level_zero_is_refused(tmp_path, role, owner):
+    """An OME store's level 0 may be a link out of the store. The launcher checks the output against the
+    selected array as well as its source, so a dataset cannot be written inside the linked level."""
+    ct, labels = _volumes(tmp_path)
+    level = tmp_path / "elsewhere" / "level0"
+    zarr.open(str(level), mode="w", shape=(8, 16, 16), dtype="u1")
+    store = ct if role == "ct" else labels
+    for path in store.iterdir():
+        path.unlink()
+    zarr.open_group(str(store), mode="w")
+    (store / "0").symlink_to(level, target_is_directory=True)
+    with pytest.raises(ValueError, match=f"proofreader dataset .* overlaps {owner}"):
+        launcher._inputs(ct, labels, level / "session", 8)
