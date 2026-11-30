@@ -2057,3 +2057,36 @@ def test_a_missing_level_zero_under_an_existing_store_is_not_that_store(tmp_path
     for store, band in ((present, None), (absent, [1, 27])):
         saved = {"depth_band": [1, 27], "uris": [str(store)]}
         assert depth_band_for(saved, str(store / "0")) == band
+
+
+@pytest.mark.parametrize(
+    ("state", "error"),
+    [("missing", "Missing key"), ("unexpected", "Unexpected key")],
+)
+def test_an_ensemble_member_must_name_exactly_its_models_weights(
+    tmp_path, monkeypatch, state, error
+):
+    """Each member's weights load strictly on the CPU before the member moves to the device. A shape mismatch fails
+    even a lenient load; a weight that is missing or one the model does not have fails only a strict one."""
+    config = {"patch_size": 8, "num_layers": 2, "base_feat": 4}
+    runner, _, models, _, checkpoints = setup_prediction(
+        tmp_path, monkeypatch, "ensemble", [config, config]
+    )
+    weights = {
+        "missing": {},
+        "unexpected": {"bias": torch.zeros(1), "spare": torch.zeros(1)},
+    }
+    torch.save({"config": config, "model_state_dict": weights[state]}, checkpoints[1])
+    original = ConstantHeads.to
+    transfers = []
+
+    def track_transfer(self, *args, **kwargs):
+        transfers.append(self)
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(ConstantHeads, "to", track_transfer)
+    with pytest.raises(RuntimeError, match=error):
+        runner()
+    assert len(models) == 2
+    assert transfers == models[:1]
+    assert not (tmp_path / "out").exists()
