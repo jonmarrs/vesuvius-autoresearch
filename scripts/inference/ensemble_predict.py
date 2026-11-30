@@ -260,7 +260,7 @@ def ensemble_predict():
             for model, use_ridges, layers in models:
                 model_input = batch[:, : 2 if use_ridges else 1, :layers]
                 ink, fiber = multitask_probabilities(
-                    model, model_input, args.disable_tta
+                    model, model_input, args.disable_tta, include_fiber=has_fiber
                 )
                 ink_sum += ink[0]
                 if fiber_sum is not None:

@@ -217,9 +217,9 @@ def test_regional_releases_tile_buffers_before_next_read_and_blend(
         # Simulate a transfer with separate source and device storage.
         return remember(tile_buffers, "input", prepare(*args).clone())
 
-    def track_prediction(*args):
+    def track_prediction(*args, **kwargs):
         at_forward.append(live_names(tile_buffers))
-        ink, fiber = predict(*args)
+        ink, fiber = predict(*args, **kwargs)
         remember(tile_buffers, "ink", ink)
         remember(tile_buffers, "fiber", fiber)
         return ink, fiber

@@ -1195,6 +1195,17 @@ def test_single_view_inference_reuses_validated_probabilities(monkeypatch):
         torch.testing.assert_close(output, expected[:, 0], rtol=0, atol=0)
 
 
+def test_ink_only_inference_still_rejects_nonfinite_fiber_logits():
+    batch = torch.zeros((1, 1, 2, 3, 4))
+
+    def model(values, *, return_fiber):
+        assert return_fiber
+        return values.mean(dim=2), torch.full_like(values, float("nan"))
+
+    with pytest.raises(ValueError, match="model output logits must be finite"):
+        multitask_probabilities(model, batch, include_fiber=False)
+
+
 @pytest.mark.parametrize("qc_logit", [-5.0, 0.0, 5.0, float("inf")])
 def test_the_qc_head_does_not_scale_served_ink(qc_logit):
     """The QC head is fit to the patch's mean fiber target, not to quality. As a
@@ -1577,6 +1588,19 @@ def _without_heads(monkeypatch, members):
 
 
 @pytest.fixture
+def tile_sigmoid_calls(monkeypatch):
+    sigmoid = torch.sigmoid
+    calls = []
+
+    def record(logits):
+        calls.append(logits.shape)
+        return sigmoid(logits)
+
+    monkeypatch.setattr(torch, "sigmoid", record)
+    return calls
+
+
+@pytest.fixture
 def zeroed_region_plane_copies(monkeypatch):
     original = torch.zeros_like
     allocated = []
@@ -1593,14 +1617,14 @@ def zeroed_region_plane_copies(monkeypatch):
 @pytest.mark.parametrize("mode", ["single", "ensemble"])
 @pytest.mark.parametrize("origin", ["upper", "lower"])
 def test_a_model_without_a_fiber_head_exports_no_fiber_prediction(
-    tmp_path, monkeypatch, zeroed_region_plane_copies, mode, origin
+    tmp_path, monkeypatch, zeroed_region_plane_copies, tile_sigmoid_calls, mode, origin
 ):
     """Without a fiber head a model returns its ink logits as "fiber": exported,
     that was the ink map under the fiber prediction's name (and in its zarr)."""
     from matplotlib import rc_context
     from matplotlib.axes import Axes
 
-    runner, argv, _, _, _ = setup_prediction(tmp_path, monkeypatch, mode)
+    runner, argv, models, _, _ = setup_prediction(tmp_path, monkeypatch, mode)
     argv.append("--disable_tta")
     _without_heads(monkeypatch, [frozenset()])
     imshow = Axes.imshow
@@ -1621,6 +1645,7 @@ def test_a_model_without_a_fiber_head_exports_no_fiber_prediction(
     assert tuple(placeholder.get_extent()) == (-0.5, 12.5, *y_extent)
     np.testing.assert_array_equal(placeholder.get_array(), [[0.0]])
     assert zeroed_region_plane_copies == [11 * 13 * 4]
+    assert len(tile_sigmoid_calls) == len(models[0].inputs)
     output = tmp_path / "out"
     assert list(output.glob("*_ink.npy")) and not list(output.glob("*_fiber.*"))
     metadata = json.loads(next(output.glob("*_meta.json")).read_text())
@@ -1630,16 +1655,16 @@ def test_a_model_without_a_fiber_head_exports_no_fiber_prediction(
 
 
 def test_an_ensemble_exports_fiber_only_when_every_member_has_the_head(
-    tmp_path, monkeypatch, zeroed_region_plane_copies
+    tmp_path, monkeypatch, zeroed_region_plane_copies, tile_sigmoid_calls
 ):
     config = {"patch_size": 8, "num_layers": 2, "base_feat": 4, "voxel_size_um": 2.0}
-    runner, argv, _, _, _ = setup_prediction(
+    runner, _, models, _, _ = setup_prediction(
         tmp_path, monkeypatch, "ensemble", configs=[config, dict(config)]
     )
-    argv.append("--disable_tta")
     _without_heads(monkeypatch, [ConstantHeads.task_heads, frozenset()])
     runner()
     assert zeroed_region_plane_copies == [11 * 13 * 4]
+    assert len(tile_sigmoid_calls) == sum(len(model.inputs) for model in models)
     output = tmp_path / "out"
     assert not list(output.glob("*_fiber.*"))
     metadata = json.loads(next(output.glob("*_meta.json")).read_text())

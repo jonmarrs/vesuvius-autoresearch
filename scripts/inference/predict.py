@@ -757,7 +757,9 @@ def predict():
         del block
 
         with torch.no_grad():
-            ink_batch, fiber_batch = multitask_probabilities(model, x, args.disable_tta)
+            ink_batch, fiber_batch = multitask_probabilities(
+                model, x, args.disable_tta, include_fiber=has_fiber
+            )
             del x
             prob_ink = ink_batch[0]
 
