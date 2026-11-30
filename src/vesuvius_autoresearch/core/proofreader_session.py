@@ -53,28 +53,32 @@ def _state(info):
 
 
 def _source_entries(root, budget):
-    stack, count, size = [root], 0, 0
-    while stack:
-        path = stack.pop()
-        info = path.lstat()
-        count += 1
-        if count > budget["max_entries"]:
-            raise ValueError("proofreader source exceeds max_entries")
-        if stat.S_ISDIR(info.st_mode):
-            with os.scandir(path) as entries:
-                for entry in entries:
-                    # Bound discovery too, before retaining a huge directory listing.
-                    if len(stack) + count >= budget["max_entries"]:
-                        raise ValueError("proofreader source exceeds max_entries")
-                    stack.append(Path(entry.path))
-        else:
-            validate_output_file(path, info, label="proofreader source")
-            if info.st_size > budget["max_file_bytes"]:
-                raise ValueError("proofreader source exceeds max_file_bytes")
-            size += info.st_size
-            if size > budget["max_source_bytes"]:
-                raise ValueError("proofreader source exceeds max_source_bytes")
-        yield path, info
+    pending_dirs, count, size = [root], 1, 0
+    while pending_dirs:
+        directory = pending_dirs.pop()
+        info = directory.lstat()
+        if not stat.S_ISDIR(info.st_mode):
+            raise ValueError(
+                f"proofreader source must be a nonsymlink directory: {directory}"
+            )
+        yield directory, info
+        with os.scandir(directory) as entries:
+            for entry in entries:
+                count += 1
+                if count > budget["max_entries"]:
+                    raise ValueError("proofreader source exceeds max_entries")
+                path = Path(entry.path)
+                if entry.is_dir(follow_symlinks=False):
+                    pending_dirs.append(path)
+                    continue
+                info = entry.stat(follow_symlinks=False)
+                validate_output_file(path, info, label="proofreader source")
+                if info.st_size > budget["max_file_bytes"]:
+                    raise ValueError("proofreader source exceeds max_file_bytes")
+                size += info.st_size
+                if size > budget["max_source_bytes"]:
+                    raise ValueError("proofreader source exceeds max_source_bytes")
+                yield path, info
 
 
 def _inventory(root, budget):
