@@ -7,7 +7,8 @@
 #   surface prediction (m7, th 0.2)  level 1, 192-voxel chunks, z chunks 25-31   distance field (one chunk spare each side)
 #   CT (masked)                      level 4 (all) and level 1, z chunks 39-46   CT-empty mask, checks
 #   lasagna nx, ny, grad_mag         group 2, 32-voxel chunks, z chunks 79-92    fit
-#   umbilicus                        the published scroll axis
+#   umbilicus                        the published scroll axis, or for a scroll with none (env.sh's stamp empty)
+#                                    the file FL_AXIS names
 set -u
 . "$(dirname "$0")/../env.sh"
 P=$R/plans; mkdir -p "$P" "$R/dataset"
@@ -33,7 +34,14 @@ for a in nx ny grad_mag; do
 done
 $FETCH "$LASAGNA/" "$R/inputs/lasagna" "$P/lasagna_nx.tsv" "$P/lasagna_ny.tsv" "$P/lasagna_grad_mag.tsv" \
   --meta "$LASAGNA/$SCROLL.lasagna.json" "${m[@]}" || rc=1
-curl -fsS -o "$R/dataset/umbilicus.json" "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/$UMBILICUS_KEY" || rc=1
+if [ -n "$UMBILICUS_STAMP" ]; then
+  curl -fsS -o "$R/dataset/umbilicus.json" "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/$UMBILICUS_KEY" || rc=1
+elif [ -s "${FL_AXIS:-}" ]; then  # no published axis: the estimated one the read registered
+  cp "$FL_AXIS" "$R/dataset/umbilicus.json" || rc=1
+  echo "AXIS $FL_AXIS sha256 $(sha256sum < "$R/dataset/umbilicus.json" | cut -d' ' -f1)"
+else
+  echo "$SCROLL has no published scroll axis: set FL_AXIS to the estimated one" >&2; rc=1
+fi
 date
 echo "VOLUMES_EXIT $rc"
 exit $rc

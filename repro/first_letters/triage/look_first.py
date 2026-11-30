@@ -59,14 +59,33 @@ def build(summary: Path, record: dict, first: int = 10) -> dict:
                 im.crop((a, 0, b, im.size[1])).save(summary / crop)
         rows.append({"rank": rank, "winding": w, "x0": x["x0"], "columns_in_reading_image": [a, b],
                      "glyph": x["glyph"], "crop": crop})  # fmt: skip
+    near = near_axis(summary)
+    for r in rows:
+        if near is not None:
+            r["near_axis"] = r["winding"] in near
     record_out = {"first": first, "windows": len(rows), "order": rows}
     (summary / "look_first.json").write_text(json.dumps(record_out, indent=1) + "\n")
     (summary / "look_first.html").write_text(page(rows, first))
     return record_out
 
 
+def near_axis(summary: Path) -> set[str] | None:
+    """The windings band_index.py --near-axis marked unreliable, or None when the read's axis is not estimated."""
+    path = summary / "near_axis.json"
+    if not path.exists():
+        return None
+    return {w for w, v in json.loads(path.read_text())["windings"].items() if v["near"]}
+
+
+NEAR_AXIS_NOTE = " (near the estimated axis: unreliable)"
+
+
 def page(rows: list[dict], first: int) -> str:
     e = html.escape
+
+    def mark(r: dict) -> str:
+        return e(NEAR_AXIS_NOTE) if r.get("near_axis") else ""
+
     head = (
         "<!doctype html><meta charset='utf-8'><title>Look first</title>"
         "<style>body{font:14px sans-serif;margin:16px;background:#fff;color:#111}"
@@ -78,15 +97,20 @@ def page(rows: list[dict], first: int) -> str:
     )
     figs = "".join(
         f"<figure><img src='{e(r['crop'])}' alt='{e(r['winding'])}'><figcaption>{r['rank']}. "
-        f"<a href='images_reading/{e(r['winding'])}.png'>{e(r['winding'])}</a>, columns "
+        f"<a href='images_reading/{e(r['winding'])}.png'>{e(r['winding'])}</a>{mark(r)}, columns "
         f"{r['columns_in_reading_image'][0]} to {r['columns_in_reading_image'][1]}</figcaption></figure>"
         for r in rows[:first]
     )
     table = "".join(
-        f"<tr><td>{r['rank']}</td><td><a href='images_reading/{e(r['winding'])}.png'>{e(r['winding'])}</a></td>"
-        f"<td>{r['columns_in_reading_image'][0]} to {r['columns_in_reading_image'][1]}</td></tr>"
+        f"<tr><td>{r['rank']}</td><td><a href='images_reading/{e(r['winding'])}.png'>{e(r['winding'])}</a>"
+        f"{mark(r)}</td><td>{r['columns_in_reading_image'][0]} to {r['columns_in_reading_image'][1]}</td></tr>"
         for r in rows
     )
+    if any("near_axis" in r for r in rows):
+        head += (
+            '<p>This read\'s scroll axis is estimated. Windings marked "near the estimated axis: unreliable" lie '
+            "within the distance its registration set (see the main page); the mark was set before anyone looked.</p>"
+        )
     return (
         head + f"<h2>The first {first}</h2>" + figs
         + "<h2>Every window, by rank</h2><table><tr><th>rank</th><th>winding</th><th>columns</th></tr>"

@@ -20,8 +20,12 @@ With --geometry (band_geometry.py's record and its --masks folder), each row als
 within 2 voxels of the predicted sheet with layers running outward ("trusted"), and that mask turned the same way
 as the image: white trusted, grey the other side, dark grey off the predicted sheet.
 
+With --near-axis VOXELS (a read on an estimated scroll axis, finding 141's rule), each row also shows the winding's
+median distance from the axis in the slice plane, and the windings nearer than VOXELS are marked unreliable before
+anyone looks: SUMMARY_DIR/near_axis.json lists every winding's distance and mark, and look_first.py repeats the mark.
+
 usage: band_index.py SUMMARY_DIR --finals DIR --umbilicus JSON --top-to-bottom true|false --left-handed true|false
-       [--quality QUALITY_JSON] [--geometry GEOMETRY_JSON MASKS_DIR]
+       [--quality QUALITY_JSON] [--geometry GEOMETRY_JSON MASKS_DIR] [--near-axis VOXELS]
 """
 
 from __future__ import annotations
@@ -83,13 +87,30 @@ def orientation(xyz: np.ndarray, valid: np.ndarray, umbilicus: np.ndarray, top_t
     }
 
 
+def axis_distance(
+    xyz: np.ndarray, valid: np.ndarray, umbilicus: np.ndarray
+) -> float | None:
+    """The winding's median distance (voxels) from the scroll axis at each node's z, in the slice plane."""
+    if not valid.any():
+        return None
+    p = xyz[valid].astype(np.float64)
+    cx = np.interp(p[:, 2], umbilicus[0], umbilicus[1])
+    cy = np.interp(p[:, 2], umbilicus[0], umbilicus[2])
+    return round(float(np.median(np.hypot(p[:, 0] - cx, p[:, 1] - cy))), 1)
+
+
+NEAR_AXIS_NOTE = "near the estimated axis: unreliable"
+
+
 def build(out: Path, finals: Path, umbilicus: Path, top_to_bottom: bool, left_handed: bool,
-          quality: dict | None = None, geometry: dict | None = None, masks: Path | None = None) -> Path:  # fmt: skip
+          quality: dict | None = None, geometry: dict | None = None, masks: Path | None = None,
+          near_axis: float | None = None) -> Path:  # fmt: skip
     import cv2
 
     summary = json.loads((out / "summary.json").read_text())["windings"]
     quality = quality or {}
     centre = axis(umbilicus)
+    distances: dict[str, dict] = {}
     (out / "thumbs").mkdir(exist_ok=True)
     (out / "images_reading").mkdir(exist_ok=True)
     if masks is not None:
@@ -137,15 +158,34 @@ def build(out: Path, finals: Path, umbilicus: Path, top_to_bottom: bool, left_ha
             )
             if on
         )
+        axis_cell = ""
+        if near_axis is not None:
+            d = axis_distance(xyz, valid, centre)
+            near = d is None or d < near_axis
+            distances[name] = {"distance_voxels": d, "near": near}
+            axis_cell = f"<td>{'' if d is None else d}{'<br><b>' + NEAR_AXIS_NOTE + '</b>' if near else ''}</td>"
         rows.append(
             f"<tr><td>{rank}</td><td><a href='images_reading/{name}.png'>{html.escape(name)}</a> "
             f"(<a href='images/{name}.png'>as rendered</a>; {flips or 'unturned'})</td>"
             f"<td>{s['ink_share']}</td><td>{s['largest_tile_ink_share']}</td><td>{s['tiles_scored']}</td>"
             f"<td>{'' if excess is None else round(excess, 3)}</td>"
-            f"<td>{'' if trusted is None else trusted}</td>"
+            f"<td>{'' if trusted is None else trusted}</td>{axis_cell}"
             f"<td><a href='images_reading/{name}.png'><img src='thumbs/{name}.png'></a>{trust_cell}</td></tr>"
         )
     (out / "orientation.json").write_text(json.dumps(turns, indent=1) + "\n")
+    axis_note, axis_head = "", ""
+    if near_axis is not None:
+        record = {"threshold_voxels": near_axis, "rule": "median distance from the scroll axis in the slice plane "
+                  "below the threshold, or no node: marked unreliable (finding 141)", "windings": distances}  # fmt: skip
+        (out / "near_axis.json").write_text(json.dumps(record, indent=1) + "\n")
+        n = sum(1 for v in distances.values() if v["near"])
+        axis_note = (
+            f"<p>This read's scroll axis is estimated, not hand-placed. \"from the axis\": the winding's median "
+            f"distance from it in voxels. The {n} windings nearer than {near_axis:g} voxels are marked "
+            f'"{NEAR_AXIS_NOTE}" (finding 141: with an axis 15 sheets off, the fit\'s windings within 500 voxels of '
+            f"the centre did not follow the sheets). The mark was set before anyone looked.</p>\n"
+        )
+        axis_head = "<th>from the axis</th>"
     page = f"""<!doctype html><meta charset="utf-8"><title>Studio band read</title>
 <style>body{{font:14px sans-serif;background:#111;color:#ddd}}td{{padding:4px;vertical-align:top}}
 img{{max-width:900px}}a{{color:#8cf}}</style>
@@ -157,8 +197,8 @@ image.</p>
 (band_geometry.py); its mask, when shown, is under each map: white trusted, grey read from the other side, dark grey
 off the predicted sheet.
 </p>
-<table><tr><th>#</th><th>winding</th><th>ink share</th><th>largest tile</th><th>tiles</th><th>fit excess</th>
-<th>trusted</th><th>map</th></tr>
+{axis_note}<table><tr><th>#</th><th>winding</th><th>ink share</th><th>largest tile</th><th>tiles</th><th>fit excess</th>
+<th>trusted</th>{axis_head}<th>map</th></tr>
 {"".join(rows)}</table>
 """
     (out / "index.html").write_text(page)
@@ -182,6 +222,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument(
         "--geometry", nargs=2, type=Path, metavar=("GEOMETRY_JSON", "MASKS_DIR")
     )
+    ap.add_argument("--near-axis", type=float, metavar="VOXELS")
     args = ap.parse_args(argv)
     quality = json.loads(args.quality.read_text())["windings"] if args.quality else None
     geometry = json.loads(args.geometry[0].read_text()) if args.geometry else None
@@ -196,6 +237,7 @@ def main(argv: list[str] | None = None) -> int:
             quality,
             geometry,
             masks,
+            args.near_axis,
         )
     )
     return 0

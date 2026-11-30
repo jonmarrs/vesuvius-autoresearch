@@ -34,6 +34,11 @@ case "$SCROLL" in
   # Its scan is 8.64 um at 116 keV, as PHerc. 343's.
   PHerc0800) VOLUME_ID=20250521135224; UMBILICUS_STAMP=20260924033751; SENSE=CW
              SCAN=8.640um-1.2m-116keV ;;
+  # No scroll axis is published (the bucket's representations/umbilicus is empty, read 2026-11-30), so the stamp is
+  # empty and setup/fetch_volumes.sh copies the file FL_AXIS names instead (finding 141's rule: vc_gen_umbilicus on
+  # the published normal grids). Catalog metadata.json read 2026-11-20: z_direction_is_top_to_bottom false,
+  # left_handed_coordinates false, so clockwise; tracked range z 4500-17500 (extract.json, read 2026-11-30).
+  PHerc0257) VOLUME_ID=20250821151750; UMBILICUS_STAMP=; SENSE=CW ;;
   *) echo "unknown scroll $SCROLL" >&2; return 2 2>/dev/null || exit 2 ;;
 esac
 SCAN=${SCAN:-9.362um-1.2m-113keV}  # the scan's resolution, distance and energy, as in its volume name
