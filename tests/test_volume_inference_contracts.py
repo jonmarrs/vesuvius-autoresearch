@@ -2090,3 +2090,54 @@ def test_an_ensemble_member_must_name_exactly_its_models_weights(
     assert len(models) == 2
     assert transfers == models[:1]
     assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize(
+    ("state", "error"),
+    [("missing", "Missing key"), ("unexpected", "Unexpected key")],
+)
+def test_the_single_model_must_name_exactly_its_weights(
+    tmp_path, monkeypatch, state, error
+):
+    """The single-model command loads its weights strictly on the CPU before the model moves to the device. A weight
+    missing, or one the model does not have, is refused there, before the model is transferred or anything written."""
+    config = {"patch_size": 8, "num_layers": 2, "base_feat": 4}
+    runner, _, models, _, checkpoints = setup_prediction(
+        tmp_path, monkeypatch, "single", [config]
+    )
+    weights = {
+        "missing": {},
+        "unexpected": {"bias": torch.zeros(1), "spare": torch.zeros(1)},
+    }
+    torch.save({"config": config, "model_state_dict": weights[state]}, checkpoints[0])
+    original = ConstantHeads.to
+    transfers = []
+
+    def track_transfer(self, *args, **kwargs):
+        transfers.append(self)
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(ConstantHeads, "to", track_transfer)
+    with pytest.raises(RuntimeError, match=error):
+        runner()
+    assert len(models) == 1
+    assert transfers == []
+    assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize("mode", ["single", "ensemble"])
+def test_every_regional_model_predicts_in_evaluation_mode(tmp_path, monkeypatch, mode):
+    """A model left in training mode would apply dropout to every tile it predicts. Each model is switched to
+    evaluation mode after its weights load and before its first forward pass."""
+    runner, _, models, _, _ = setup_prediction(tmp_path, monkeypatch, mode)
+    original = ConstantHeads.forward
+    modes = []
+
+    def record_mode(self, x, **kwargs):
+        modes.append(self.training)
+        return original(self, x, **kwargs)
+
+    monkeypatch.setattr(ConstantHeads, "forward", record_mode)
+    runner()
+    assert models and modes
+    assert not any(modes)
