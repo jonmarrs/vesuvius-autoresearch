@@ -2026,3 +2026,34 @@ def test_coherence_does_not_depend_on_intensity_scale():
     for factor in (1e-4, 1e3):
         scaled = coherence.compute_coherence(noise * factor, device="cpu")
         assert scaled == pytest.approx(score, abs=1e-4)
+
+
+def test_the_volume_read_is_named_in_the_working_directory_only(tmp_path, monkeypatch):
+    """A recorded relative path may also be looked up in this checkout, but the volume being read is the one its
+    path names here. A relative path that exists in the working directory is not the checkout's volume of the same
+    name, so it does not take that volume's band."""
+    from vesuvius_autoresearch.core import inference_constants
+    from vesuvius_autoresearch.core.inference import depth_band_for
+
+    working, checkout = tmp_path / "working", tmp_path / "checkout"
+    for root in (working, checkout):
+        (root / "ct.zarr").mkdir(parents=True)
+        (root / "ct.zarr" / ".zarray").write_bytes(b"stat only")
+    monkeypatch.setattr(inference_constants, "_REPO", str(checkout))
+    monkeypatch.chdir(working)
+    saved = {"depth_band": [1, 27], "uris": [str(checkout / "ct.zarr")]}
+    assert depth_band_for(saved, "ct.zarr") is None
+    assert depth_band_for(saved, str(checkout / "ct.zarr")) == [1, 27]
+
+
+def test_a_missing_level_zero_under_an_existing_store_is_not_that_store(tmp_path):
+    """#559 keeps the lexical root and level-0 match only for a store that is not there. When the store exists, the
+    reader's selection decides, and a level 0 the store does not have is a different, unreadable path."""
+    from vesuvius_autoresearch.core.inference import depth_band_for
+
+    present, absent = tmp_path / "present.zarr", tmp_path / "absent.zarr"
+    present.mkdir()
+    (present / ".zarray").write_bytes(b"stat only")
+    for store, band in ((present, None), (absent, [1, 27])):
+        saved = {"depth_band": [1, 27], "uris": [str(store)]}
+        assert depth_band_for(saved, str(store / "0")) == band
