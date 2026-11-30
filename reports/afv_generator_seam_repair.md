@@ -454,3 +454,143 @@ not expect it to reach.
 3. Which trims `trim_zone` restored, and why each was blamed, was not recorded. The cost of the restores is measured
    as a share of the gain; their cause is not.
 4. The previews `generate` writes while it runs are main's at `c8c642293`, and they are not measured.
+
+## Addendum 4: the joins-only trim (decided)
+
+Registered at 2a8952b3 (committed 20:02 PST on 11-29), before any run of the joins-only trim on data. The run went from
+02:12:21 to 05:52:30 PST on 11-30, on the CPU at nice 10, in its own systemd user unit, after finding 141's run had
+stopped. It was run by the commands that `repro/fibers/run_afv_generator_seam_joins.sh` records. Results:
+`reports/afv_generator_seam_joins.json`, written once by the runner's record step.
+
+villa's review of `c8c642293` (2026-11-30) found two more ways it writes less than main: a distinct trace 2.83 voxels
+away counted as the cover of a trimmed-away one, and `--extend` losing a continuation because the check ran before
+the extension. The joins-only trim, on the owner's villa branch `fiber-trim-outcome-check` at `a18fa07c1` (not
+pushed), checks the fibers the CLI finally writes, and lets one written fiber cover two of main's only when each
+reaches 16 voxels past the other along it, as a seam join does. Inputs:
+* Addendum 2's package: #1934's head with #2434's diff, behind addendum 2's package gate.
+* The checked trim: `extend/stitch.py` at `c8c642293` (sha256 `6f73a0f5…`).
+* The joins-only trim: `extend/stitch.py` at `a18fa07c1` (sha256 `2b184716…`). It is `c8c642293`'s file with the
+  `stitch.py` part of `repro/fibers/villa_fiber_generator_joins_a18fa07c1.patch` applied.
+* Finding 140's cached fields, blocks and scoring.
+
+The gates passed on all nineteen runs: main and the checked trim each reproduced addendum 3's row exactly, and both
+trims' own stitches of main wrote main's fibers exactly.
+
+**Decision `JOINS_PARTLY`.** With the joins-only trim, no fiber main writes was lost or absorbed on any of the eighteen
+cubes or the zone. On Scroll 3, ERLpen at τ = 4 rose over main on 8 of 8 cubes, by a median +4.0% (the line for
+keeping the gain: +6%; for losing it: +3%), and 155 crossings were lost against main's 172 (the line: 190). By the
+registered rule, "the numbers go to the owner with `a18fa07c1`. Pushing it to #2711 and replying to the review are the
+owner's decisions."
+
+**Each review round has cost part of the gain.** On Scroll 3, all with #2434, against the same main:
+
+| trim | ERLpen gain, τ = 4, median (range) | face crossings lost (main: 172) | written-twice share, median (main: 0.246) | main's fibers not kept, by the count of its addendum |
+|---|---|---|---|---|
+| #2711's head `8a7f76803` (addendum 2) | +9.0% (+3.6% to +17.3%) | 178 | 0.176 | 319 uncovered |
+| checked, `c8c642293` (addendum 3) | +6.3% (+3.5% to +12.6%) | 155 | 0.204 | 0 uncovered; 275 absorbed |
+| joins only, `a18fa07c1` (this addendum) | +4.0% (+2.3% to +8.0%) | 155 | 0.231 | 0 lost or absorbed |
+
+The checked trim's 275 absorbed fibers were counted in this run, by this addendum's measure.
+
+**Per cube, the joins-only trim beside the checked trim**
+
+| cube | ERLpen τ = 4: main | checked (over main) | joins only (over main) | main's fibers absorbed: checked / joins only | fibers failing `trim_zone`'s check (joins only), each round | written-twice share: main / checked / joins only | crossings lost: main / checked / joins only | seconds: main / joins only |
+|---|---|---|---|---|---|---|---|---|
+| `s3_00994_00494_01994_512` | 37.72 | 42.47 (+12.6%) | 40.17 (+6.5%) | 36 / 0 | 97, 0 | 0.247 / 0.198 / 0.230 | 29 / 26 / 26 | 61.6 / 97.4 |
+| `s3_00994_01994_00494_512` | 33.3 | 36.62 (+10.0%) | 35.97 (+8.0%) | 32 / 0 | 66, 0 | 0.217 / 0.164 / 0.189 | 28 / 25 / 25 | 61.6 / 93.8 |
+| `s3_00994_02494_01494_512` | 29.82 | 31.54 (+5.8%) | 30.82 (+3.4%) | 34 / 0 | 81, 0 | 0.245 / 0.210 / 0.233 | 18 / 16 / 16 | 65.5 / 101.9 |
+| `s3_01994_01494_00994_512` | 33.18 | 36.02 (+8.6%) | 35.15 (+5.9%) | 20 / 0 | 56, 0 | 0.286 / 0.243 / 0.264 | 18 / 17 / 17 | 61.3 / 78.9 |
+| `s3_01994_01994_01494_512` | 36.71 | 38.0 (+3.5%) | 37.57 (+2.3%) | 20 / 0 | 36, 0 | 0.175 / 0.147 / 0.168 | 15 / 14 / 14 | 55.6 / 72.0 |
+| `s3_02994_02494_01994_512` | 51.89 | 55.22 (+6.4%) | 54.32 (+4.7%) | 71 / 0 | 119, 0 | 0.293 / 0.243 / 0.271 | 26 / 23 / 23 | 64.6 / 100.5 |
+| `s3_03494_01494_00494_512` | 25.2 | 26.09 (+3.5%) | 25.85 (+2.6%) | 24 / 0 | 70, 0 | 0.249 / 0.222 / 0.234 | 13 / 11 / 11 | 60.3 / 90.0 |
+| `s3_04494_00994_01494_512` | 32.59 | 34.59 (+6.1%) | 33.68 (+3.3%) | 38 / 0 | 78, 0 | 0.235 / 0.186 / 0.220 | 25 / 23 / 23 | 67.5 / 107.3 |
+| `s1_02494_01494_03994_512` | 34.31 | 36.43 (+6.2%) | 34.93 (+1.8%) | 42 / 0 | 93, 1, 0 | 0.309 / 0.275 / 0.299 | 13 / 11 / 11 | 64.8 / 97.1 |
+| `s1_08994_02494_03494_512` | 46.86 | 51.72 (+10.4%) | 49.4 (+5.4%) | 61 / 0 | 124, 0 | 0.290 / 0.239 / 0.273 | 17 / 16 / 16 | 57.6 / 84.4 |
+| `s1_09997_02497_03497_256` | 39.37 | 41.0 (+4.1%) | 39.88 (+1.3%) | 6 / 0 | 17, 0 | 0.418 / 0.376 / 0.404 | 3 / 3 / 3 | 10.1 / 15.1 |
+| `s5_05497_01997_02997_256` | 39.91 | 45.17 (+13.2%) | 42.6 (+6.7%) | 8 / 0 | 24, 0 | 0.504 / 0.460 / 0.487 | 2 / 2 / 2 | 10.6 / 15.5 |
+| `s5_05497_02497_02497_256` | 33.36 | 33.76 (+1.2%) | 33.09 (−0.8%) | 8 / 0 | 25, 0 | 0.400 / 0.361 / 0.390 | 7 / 6 / 6 | 10.6 / 15.3 |
+| `s5_08994_02994_03994_512` | 43.48 | 45.79 (+5.3%) | 44.58 (+2.5%) | 18 / 0 | 35, 0 | 0.212 / 0.177 / 0.199 | 8 / 6 / 6 | 51.6 / 72.2 |
+| `s5_08997_02497_04997_256` | 43.35 | 49.16 (+13.4%) | 47.58 (+9.8%) | 8 / 0 | 19, 0 | 0.429 / 0.379 / 0.404 | 4 / 4 / 4 | 10.3 / 16.0 |
+| `s5_11497_05497_03997_256` | 45.67 | 52.2 (+14.3%) | 48.4 (+6.0%) | 14 / 0 | 28, 0 | 0.521 / 0.465 / 0.503 | 2 / 2 / 2 | 13.4 / 20.5 |
+| `s5_15494_04494_02494_512` | 22.18 | 22.77 (+2.7%) | 21.96 (−1.0%) | 38 / 0 | 68, 0 | 0.195 / 0.148 / 0.186 | 20 / 18 / 18 | 55.5 / 74.4 |
+| `s5_16997_03497_03997_256` | 22.22 | 22.16 (−0.3%) | 22.39 (+0.8%) | 6 / 0 | 16, 0 | 0.417 / 0.371 / 0.398 | 8 / 8 / 8 | 11.2 / 17.2 |
+
+On the zone, the joins-only trim's failing fibers went 338, 1, 0 over three rounds (the checked trim's: 150, 1, 0), the
+checked trim absorbed 180 of main's 5,770 fibers and the joins-only trim none, and the joins-only arm ran 795.1 s
+against main's 486.5 s.
+
+**The figures villa #2711 quotes, with the joins-only trim**
+
+The checked trim's column is addendum 3's: its rows are addendum 3's on every cube and on the zone.
+
+| figure, as #2711 quotes it | main | checked | joins only |
+|---|---|---|---|
+| zone: written-twice share | 0.120 | 0.090 | 0.106 |
+| zone: fibers written | 5,770 | 5,615 | 5,683 |
+| zone's cube: ERLpen gain, τ = 4 and τ = 2 | — | +7.6% and +3.4% | +4.2% and +1.5% |
+| zone's cube: merges, τ = 2 | 92 | 92 | 93 |
+| zone's cube: coverage, τ = 4 | — | +0.7% | +0.7% |
+| Scroll 3: ERLpen gain, τ = 4 | — | +6.3% (+3.5% to +12.6%), up on 8 of 8 | +4.0% (+2.3% to +8.0%), up on 8 of 8 |
+| Scroll 3: ERLpen gain, τ = 2 | — | +3.8% (+3.1% to +12.1%), up on 8 of 8 | +2.3% (+0.6% to +9.4%), up on 8 of 8 |
+| Scroll 3: merges, τ = 2, summed | 439 | 438 | 444 |
+| Scroll 3: written-twice share, median | 0.246 | 0.204 | 0.231 |
+| Scroll 3: face crossings whole / broken / lost | 853 / 279 / 172 | 992 / 157 / 155 | 988 / 161 / 155 |
+| Scroll 3: coverage, τ = 4, median | 0.3290 | 0.3316 | 0.3315 |
+| Scroll 3: fibers written, summed | 5,237 | 5,045 | 5,136 |
+| Scrolls 1 and 5, the four 512³ cubes: ERLpen gain, τ = 4 | — | +5.7% (+2.7% to +10.4%), up on 4 of 4 | +2.2% (−1.0% to +5.4%), up on 3 of 4 |
+| Scrolls 1 and 5, the four 512³ cubes: ERLpen gain, τ = 2, median | — | +2.9% | +0.8% |
+| Scrolls 1 and 5, the four 512³ cubes: merges, τ = 2, summed | 278 | 280 | 282 |
+| Scrolls 1 and 5, the four 512³ cubes: written-twice share, median | 0.251 | 0.208 | 0.236 |
+| Scrolls 1 and 5, all ten: ERLpen gain, τ = 4 | — | +5.7% (−0.3% to +14.3%), up on 9 of 10 | +2.2% (−1.0% to +9.8%), up on 8 of 10 |
+| Scrolls 1 and 5, all ten: ERLpen gain, τ = 2, median | — | +4.9% | +1.3% |
+| Scrolls 1 and 5, all ten: merges, τ = 2, summed | 326 | 326 | 329 |
+| Scrolls 1 and 5, all ten: face crossings lost | 84 | 76 | 76 |
+| Scrolls 1 and 5, all ten: coverage, τ = 4, largest change | — | 1.3% | 1.1% |
+| all eighteen: most crossings lost beyond main's, per cube | — | 0 | 0 |
+
+| prediction | registered | measured | held |
+|---|---|---|---|
+| P1 (high) | with the joins-only trim, no fiber main writes is lost or absorbed anywhere | 0 on the eighteen cubes and the zone | yes |
+| P2 (moderate) | with the checked trim, at least one fiber main writes is absorbed on at least one of the eighteen cubes or the zone | 18 of 18 cubes and the zone (664 fibers) | yes |
+| P3 (low) | `JOINS_PARTLY`, with the median gain at τ = 4 on Scroll 3 between +3% and the checked trim's +6.3% | `JOINS_PARTLY`, +4.0% | yes |
+| P4 (moderate) | the joins-only trim takes at most twice main's time at the median over the eighteen cubes | 1.50× | yes |
+
+**What it shows**
+1. **The joins-only check holds on real data.** No fiber main writes was lost or absorbed on any of the nineteen
+   runs, by a count made separately from `trim_zone`'s. The trims stood on all eighteen cubes and on the zone. Its
+   first rounds failed more fibers than the checked trim's (16 to 124 a cube against 10 to 57, and 338 on the zone
+   against 150), since it also refuses absorption. Restoring the trims near them settled seventeen cubes in one more
+   round, and `s1_02494_01494_03994_512` and the zone in two.
+2. **The concern written before the data held: refusing absorption gives back joins.** Per cube, the joins-only trim
+   keeps a median 0.68 of the checked trim's gain on Scroll 3 (0.52 to 0.80). On Scrolls 1 and 5 its median is +2.2%
+   against the checked trim's +5.7%, and two cubes fell (−0.8% and −1.0%); on `s5_16997_03497_03997_256`, where the
+   checked trim fell, it rose (+0.8%). Its written-twice share on Scroll 3 (median 0.231) is nearer main's (0.246) than
+   the checked trim's (0.204).
+3. **The checked trim's absorptions are common, and this count cannot say whether they are losses.** It absorbed 275
+   of main's fibers on Scroll 3 (20 to 71 a cube), 209 on Scrolls 1 and 5 (every cube) and 180 on the zone. The count
+   cannot tell a second copy of one fiber, folded into the first (the join the concern calls legitimate), from a
+   distinct trace folded into a neighbour (the review's loss). The scoring does not show many distinct traces being
+   merged: summed over Scroll 3, merges at τ = 2 were 439 for main, 438 for the checked trim and 444 for the
+   joins-only trim. The hand tracing covers only part of each cube, so this is a hint, not a test.
+4. **It loses exactly the checked trim's face crossings, and covers as much.** On every one of the eighteen cubes the
+   joins-only trim lost as many crossings as the checked trim: fewer than main on 8 of 8 Scroll-3 cubes and on 5 of 10
+   on Scrolls 1 and 5, and more on none. Its coverage at τ = 4 rose over main's on 8 of 8 and on 10 of 10.
+5. **It costs what the checked trim costs.** The joins-only arm took 1.50 times main's time at the median (1.29 to
+   1.59) over the eighteen cubes, 0.97 times the checked trim's, and 1.63 times main's on the zone.
+
+**Checks made outside the run (not registered)**
+1. **The review's 128-voxel case, rebuilt.** The registration's limits say it could not be rebuilt from the review's
+   description. After registration it was: a straight trace in two blocks, and in one of them a longer trace that
+   follows its course before diverging. On `c8c642293`'s own code the trim writes one fiber where main writes two in
+   48 of 72 layout variants; on `a18fa07c1`, in none. It is a test on the branch (`6be48f2ea`, local, not pushed).
+2. **The fuzz count, on `c8c642293`'s own code.** The registration's 28 of 1,500 random seams with an absorbed fiber
+   was counted with `a18fa07c1`'s code and the absorption rule switched off. Run on a checkout of `c8c642293` itself,
+   with the same seeds, the count is 28 again.
+
+**Limits**
+1. Addendum 3's: cached fields from #1934's head, blocks of 256 and 128 (the zone at 512), and one hand tracing per
+   cube.
+2. `--extend` was not run. The extension case rests on the branch's test, which stands in for the extension.
+3. Whether the checked trim's 664 absorptions were losses is not measured (point 3 above). If most were second copies
+   of one fiber, the joins-only trim gives up about a third of the gain to keep fibers that are duplicates.
+4. The gain left is small: a median +4.0% on eight cubes, and +2.2% on Scrolls 1 and 5 with two cubes down.

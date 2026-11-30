@@ -230,3 +230,75 @@ cube. The zone uses villa's default 512 block size. The previews `generate` writ
 
 **Cost.** CPU, from the cached fields: three arms on each of the eighteen cubes and on the zone. About three to four
 hours; addendum 2's two arms took 1 h 49 min.
+
+## Addendum 4 (2026-11-29, before any run of the joins-only trim on data)
+
+**Why.** Addendum 3 decided `CHECKED_KEEPS_THE_GAIN` for `c8c642293`, which was pushed to #2711 on 2026-11-29. villa's
+review of it (2026-11-30, 03:09 UTC) found two more ways it writes less than main, both reproduced natively:
+- **A nearby trace masks a deletion.** Two blocks fit a trace and one also fits a distinct trace 2.83 voxels away over
+  the same span. The trim cuts both copies of the first below the 100-voxel cleanup, and the check counts the second
+  trace as its cover, since it lies within 3 voxels. A 128-voxel-block variant has a longer trace that follows a
+  straight one's course before diverging absorb it.
+- **`--extend` breaks a continuation.** The check ran before the extension. Main's extension joins a 33-voxel overlap;
+  the trim leaves 23, under the extension's 24, and the fiber ends 59 voxels short.
+
+The owner's villa branch `fiber-trim-outcome-check` at `a18fa07c1` (on `c8c642293`, not pushed) changes two things.
+`trim_zone` compares the fibers the CLI finally writes, after the extension and the cleanup, for main and for each
+trial. And a written fiber may cover two of main's only when each reaches 16 voxels (`CUT_END`) past the other along
+it, as a seam join does; one fiber absorbed into another fails. Each of main's fibers is matched to its closest cover.
+The review's first case and the extension case are tests there. In 1,500 random two- and four-block seams (scratch
+fuzz, the generator and seeds of the 1,500 run for `c8c642293`), `c8c642293`'s acceptance lets one of main's fibers be
+absorbed in 28, and `a18fa07c1`'s in none; none loses a fiber outright. `a18fa07c1` changes 126 of the 1,500 where
+`c8c642293` changed 154, and cuts near-duplicate length from 4,762 voxels to 4,647 where `c8c642293` reached 4,577.
+
+**A concern, written before the data.** The rule also refuses a legitimate merge. Where a fiber ends just past a
+border, one block's bent copy can lie entirely inside the other copy's span; `c8c642293` let the catalogue fold it
+in, and `a18fa07c1` keeps both. That gives back part of the gain, by an amount not yet measured.
+
+**Files.** `extend/stitch.py` at `a18fa07c1` (sha256 `2b184716…`) is `c8c642293`'s file (`6f73a0f5…`) with the
+`stitch.py` part of `repro/fibers/villa_fiber_generator_joins_a18fa07c1.patch` applied. The runner's `stitch_joins`
+follows the patch's change to `cli.generate` without `--extend`, the CLI's default: there `finish` is the stitch and
+the cleanup, as before.
+
+**Arms**, on addendum 2's cached fields and blocks, all with #2434, scored as addendum 3 scored them:
+- `main`: must equal addendum 3's recorded `main` row on every cube and on the zone;
+- `checked`: `c8c642293`'s trim; must equal addendum 3's recorded `checked` row on every cube and on the zone;
+- `joins`: the joins-only trim. Its own stitch of main, and `checked`'s, must equal `main`'s written fibers exactly.
+
+If any gate fails, nothing is reported as a result.
+
+**New measure.** For `checked` and `joins`, `kept_main` counts the fibers main writes that are **lost** (no single
+written fiber of the family within 3 voxels of every point, by exact distance to its segments, main's fiber sampled
+every 0.25 voxels) or **absorbed** (each kept fiber belongs to its closest cover; two belonging to one written fiber
+where neither reaches 16 voxels past the other along it). It is written independently of `trim_zone`'s check.
+
+**Verdict, on the eight Scroll-3 cubes, with addendum 3's lines:**
+
+| verdict | rule |
+|---|---|
+| `JOINS_CHECK_DOES_NOT_HOLD` | with `joins`, any fiber main writes is lost or absorbed, on any of the eighteen cubes or the zone |
+| `JOINS_KEEPS_THE_GAIN` | ERL at tolerance 4 up over main on at least 7 of 8, median gain at least +6%, and lost crossings at most main's plus 18 |
+| `JOINS_LOSES_THE_GAIN` | median gain under +3%, or up on 5 or fewer |
+| `JOINS_PARTLY` | otherwise |
+| `DOES_NOT_RUN` | a gate fails, or a step fails |
+
+**Predictions.**
+1. With `joins`, no fiber main writes is lost or absorbed anywhere. High confidence.
+2. With `checked`, at least one fiber main writes is absorbed on at least one of the eighteen cubes or the zone, so
+   the review's mechanism occurs on real data. Moderate.
+3. `JOINS_PARTLY`, with the median gain at tolerance 4 on Scroll 3 between +3% and `checked`'s +6.3%. Low.
+4. `joins` takes at most twice `main`'s time at the median over the eighteen cubes. Moderate.
+
+**What each verdict does.**
+- **`JOINS_KEEPS_THE_GAIN` or `JOINS_PARTLY`:** the numbers go to the owner with `a18fa07c1`. Pushing it to #2711
+  and replying to the review are the owner's decisions.
+- **`JOINS_LOSES_THE_GAIN`:** the gain rests on merges the review counts as losses. The owner decides whether to
+  withdraw #2711.
+- **`JOINS_CHECK_DOES_NOT_HOLD`:** the check is wrong; nothing goes to #2711 until it is fixed under its own addendum.
+
+**Limits.** Addendum 3's. `--extend` is not run: the extension case rests on the branch's test, which uses a
+stand-in for the extension (joins of at least 24 voxels), and on villa's CI. The review's 128-voxel case could not be
+rebuilt from its description; the absorption test is the mechanism it describes.
+
+**Cost.** CPU, from the cached fields: three arms on each of the eighteen cubes and on the zone, about two to three
+hours. It runs after finding 141, which holds the GPU and part of the CPU until about 04:00 on 2026-11-30.
