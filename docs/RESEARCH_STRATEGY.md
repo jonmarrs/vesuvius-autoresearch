@@ -637,11 +637,12 @@ Not verified for this review: how PHerc. 306B was won, and the organizers' First
   main's 172. #2711's head leaves 319 of main's fibers on Scroll 3 uncovered, on 8 of 8 cubes, so the review's cases
   occur on real data. On Scrolls 1 and 5 the checked median was +5.7% (9 of 10 up). `c8c642293` went to #2711 on
   11-29; villa's review then found a distinct trace counted as a trimmed one's cover. Addendum 4 (registered) ran the
-  joins-only trim (`a18fa07c1`, local), which also refuses one written fiber covering two of main's unless each
+  joins-only trim (`a18fa07c1`), which also refuses one written fiber covering two of main's unless each
   reaches 16 voxels past the other: `JOINS_PARTLY`. With it, no fiber main writes was lost or absorbed anywhere, and
   ERLpen at τ = 4 rose on 8 of 8 Scroll-3 cubes by a median +4.0% (checked: +6.3%), with the checked trim's 155
   crossings lost; on Scrolls 1 and 5, +2.2% (8 of 10 up). The checked trim absorbed 275 of main's fibers on Scroll 3;
-  whether those were second copies or distinct traces is not measured. Pushing `a18fa07c1` is the owner's decision.
+  whether those were second copies or distinct traces is not measured. With the owner's approval, `6be48f2ea`
+  (`a18fa07c1` and a test) went to #2711 on 11-30 with these numbers.
 - [Finding 103](../reports/seed_heading_confirmation.md) (2026-11-03, registered) traced the queued seed-heading fix
   on the ten fiber-skeletons cubes that ScrollGT does not ship. None skipped 20% of its dots (the most, 0.167), so
   the coverage gain went untested and still rests on finding 100's two Scroll-5 cubes. The fix cost at most 0.013
