@@ -15,7 +15,7 @@ import stat
 from itertools import product
 from pathlib import Path
 
-from .file_capture import capture_bytes
+from .file_capture import capture_bytes, capture_sha256_and_size
 from .new_artifacts import publish_new_file
 from .prediction_artifacts import validate_output_file
 
@@ -92,12 +92,8 @@ def _fingerprint_source(path, budget):
     files, before, size = _inventory(root, budget)
     digest = hashlib.sha256()
     for path in files:
-        _, raw = capture_bytes(path, budget["max_file_bytes"])
-        entry = [
-            path.relative_to(root).as_posix(),
-            len(raw),
-            hashlib.sha256(raw).hexdigest(),
-        ]
+        file_digest, file_size = capture_sha256_and_size(path, budget["max_file_bytes"])
+        entry = [path.relative_to(root).as_posix(), file_size, file_digest]
         digest.update(json.dumps(entry, ensure_ascii=True).encode() + b"\n")
     _, after, _ = _inventory(root, budget)
     if before != after:

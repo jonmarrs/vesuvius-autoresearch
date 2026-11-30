@@ -31,9 +31,10 @@ as it is for the actual GUI inputs. The complete selected directories are hashed
 including every encoded chunk and metadata file, not only Zarr metadata.
 
 The tree fingerprint hashes sorted records of relative filename, encoded byte
-count and SHA-256 of the captured file bytes. Source files must be regular and
-have no symlinks or hard links within the selected tree. Inventory/stat checks
-before and after capture detect ordinary mutation; they do not lock sources.
+count and SHA-256. The byte count and digest come from the same bounded read,
+which processes each source file in blocks of at most 1 MiB. Source files
+must be regular and have no symlinks or hard links within the selected tree.
+Inventory and stat checks before and after capture detect ordinary mutation.
 Keep inputs stable and serialize launch, GUI use and verification.
 For a recorded launch, the source limits and fingerprints are checked before
 opening the Zarr arrays for grid and label-range checks. The launcher rechecks

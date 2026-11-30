@@ -77,10 +77,16 @@ def capture_stream(path, limit):
         yield resolved, snapshot, digest.hexdigest(), size
 
 
-def capture_sha256(path, limit) -> str:
-    """Hash a bounded regular file with a fixed-size read buffer."""
+def capture_sha256_and_size(path, limit) -> tuple[str, int]:
+    """Return the SHA-256 and byte count from the same bounded read."""
     digest = hashlib.sha256()
     with _open_bounded_file(path, limit) as (_, stream, remaining):
         for block in _read_blocks(stream, remaining):
             digest.update(block)
-    return digest.hexdigest()
+        size = stream.tell()
+    return digest.hexdigest(), size
+
+
+def capture_sha256(path, limit) -> str:
+    """Hash a bounded regular file with a fixed-size read buffer."""
+    return capture_sha256_and_size(path, limit)[0]
