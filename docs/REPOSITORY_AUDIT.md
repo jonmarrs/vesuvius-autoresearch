@@ -3410,3 +3410,19 @@ about 1 MiB for Fortran-order data. Both digests matched the previous
 implementation exactly. Tests exercise both stored layouts and verify raw
 big-endian values across blocks. The trace starts after decoding. End-to-end
 process memory and representative real-data throughput remain unmeasured.
+
+## Release decoded regions between benchmark reads (2026-11-30 UTC)
+
+This pass starts from main `af6786b1` and follows up on the
+[benchmark memory audit](#bound-volume-benchmark-hash-allocations-2026-11-30-utc).
+The benchmark retained the previous region until the next read returned.
+A regression that observes real Zarr reads found the previous array still
+live at the next decode. Each iteration now releases its payload after
+verification, outside the measured read interval. The regression covers
+both readers during warmup and measured rounds.
+
+For synthetic 64 MiB Zarr regions, traced peak allocations across the
+benchmark fell from 128.49 MiB to 64.49 MiB in C order and from 128.46 MiB
+to 65.14 MiB in Fortran order. The SHA-256 digests matched exactly. This
+trace covers benchmark allocations on the fixture. Process RSS and
+representative real-data throughput remain open.

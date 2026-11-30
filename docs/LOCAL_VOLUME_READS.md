@@ -97,8 +97,9 @@ The report states that scope rather than labeling the ratio a native speedup.
 The default per-read decoded payload budget is 67,108,864 bytes (64 MiB),
 checked before either path decodes a block. Adjust --max-read-bytes explicitly
 for a suitable machine. Verification hashes C-contiguous reads directly and
-uses a buffer of at most 1 MiB for other layouts. Whole compressed chunks,
-returned arrays and decoder storage also contribute to process memory.
+uses a buffer of at most 1 MiB for other layouts. The benchmark releases each
+decoded region after verification and before the next read. Whole compressed
+chunks and decoder storage also contribute to process memory.
 
 JSON is printed to stdout. Optional --output publishes a new .json file by an
 adjacent temporary-file rename after all measurements and serialization succeed.

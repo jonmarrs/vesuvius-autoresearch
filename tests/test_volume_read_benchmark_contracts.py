@@ -4,6 +4,7 @@ import hashlib
 import json
 import subprocess
 import sys
+import weakref
 from pathlib import Path
 
 import numpy as np
@@ -375,6 +376,24 @@ def test_benchmark_balances_order_and_keeps_validation_outside_timing(
     ]
     assert all(value["samples_ns"] == [10] * 4 for value in report["timings"].values())
     assert report["initialization_ns"] == {"direct_zarr": 10, "wrapper_zarr": 10}
+
+
+def test_benchmark_releases_each_payload_before_the_next_decode(tmp_path, monkeypatch):
+    path, _ = volume(tmp_path)
+    getitem = zarr.Array.__getitem__
+    previous = None
+
+    def read(self, selection):
+        nonlocal previous
+        assert previous is None or previous() is None, "previous read is still live"
+        value = getitem(self, selection)
+        previous = weakref.ref(value)
+        return value
+
+    monkeypatch.setattr(zarr.Array, "__getitem__", read)
+    bench.benchmark(
+        path, origin_zyx=(1, 2, 3), shape_zyx=(2, 3, 4), iterations=2, warmup=1
+    )
 
 
 def test_zero_duration_does_not_become_an_infinite_ratio(tmp_path, monkeypatch):
