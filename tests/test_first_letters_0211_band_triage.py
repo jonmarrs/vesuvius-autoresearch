@@ -198,3 +198,132 @@ def test_the_network_scores_every_sub_window_with_its_augmentation():
         ]
         views.append(net(A.flip(3), M.flip(3)))
         assert abs(float(sum(views) / 5) - float(s[ws.index((0, 0))])) < 1e-4
+
+
+# --- review of #566: band_triage.py's edges, one rule at a time ---------------------------------------------------
+
+
+def test_a_node_on_the_box_counts_and_an_invalid_node_does_not():
+    """The box is closed at both ends, and only valid nodes of a winding can carry it near the winner."""
+    lo, hi = np.array([0.0, 0, 0]), np.array([100.0, 100, 100])
+    xyz = np.full((2, 2, 3), 500.0)
+    valid = np.ones((2, 2), bool)
+    xyz[0, 0] = [50, 50, 50]
+    valid[0, 0] = False
+    assert not bt.near_box(xyz, valid, lo, hi)
+    for corner in (lo, hi):
+        xyz[1, 1] = corner
+        assert bt.near_box(xyz, valid, lo, hi)
+
+
+def test_only_cells_inside_the_winners_mask_hold_the_place():
+    which = np.array([[0, 0, 0]])
+    cell = np.array([[1, 2, 3]])
+    inside = np.array([[True, False, True]])
+    columns = bt.place_cells(which, cell, inside, 0, 10)
+    assert sorted(columns.tolist()) == [1 * 4 + 2, 3 * 4 + 2]
+
+
+def test_a_window_counts_its_first_column_not_the_one_past_its_end():
+    """glyph.py's windows are [x0, x0 + WIN): a cell at x0 is the window's, a cell at x0 + WIN is the next one's."""
+    assert glyph.starts(5200) == [0, 1300, 2600]
+    counts = bt.window_counts(np.array([0, 1300, 2600]), 5200)
+    assert counts == [
+        {"x0": 0, "place_cells": 2},
+        {"x0": 1300, "place_cells": 2},
+        {"x0": 2600, "place_cells": 1},
+    ]
+    place = {"windows": {"w035": {"by_window": [{"x0": 0, "place_cells": 1000}]}}}
+    assert bt.holds_place(place) == {("w035", 0)}  # exactly the line holds the place
+
+
+@pytest.mark.parametrize(
+    ("rank", "expected"),
+    [(31, "TRIAGE_RANKS_THE_TEXT_HIGH"), (32, "TRIAGE_MISSES_THE_TEXT")],
+)
+def test_the_high_line_rounds_five_percent_up(rank, expected):
+    """5% of 610 windows is 30.5: the line is the 31st window."""
+    assert bt.verdict(rank, 610, 1) == expected
+
+
+def test_the_verdict_record_describes_what_it_does_not_register(tmp_path):
+    """A place window with no glyph score is a place window but not a scored one; windings tie by number; the share
+    above their p99 counts windows strictly above 9.06; the rows ranking is the rows score's."""
+    record = {"windings": {
+        "w010": [{"x0": 0, "glyph": 9.06, "rows": 1.0}],
+        "w011": [{"x0": 0, "glyph": 9.07, "rows": 2.0}],
+        "w012": [{"x0": 0, "glyph": 20.0, "rows": 0.5}, {"x0": 1300, "glyph": None, "rows": None}],
+        "w013": [{"x0": 0, "glyph": 19.0, "rows": 3.0}],
+        "w014": [{"x0": 0, "glyph": 20.0, "rows": 0.25}],
+    }}  # fmt: skip
+    by_window = [{"x0": 0, "place_cells": 5000}, {"x0": 1300, "place_cells": 5000}]
+    place = {"windows": {
+        "w012": {"place_cells": 5000, "by_window": by_window[1:]},
+        "w013": {"place_cells": 5000, "by_window": by_window[:1]},
+    }}  # fmt: skip
+    (tmp_path / "g.json").write_text(json.dumps(record))
+    (tmp_path / "p.json").write_text(json.dumps(place))
+    assert (
+        bt.main(
+            [
+                "verdict",
+                str(tmp_path / "t.json"),
+                str(tmp_path / "g.json"),
+                str(tmp_path / "p.json"),
+            ]
+        )
+        == 0
+    )
+    out = json.loads((tmp_path / "t.json").read_text())
+    registered, described = out["registered"], out["described"]
+    assert (
+        registered["windows"],
+        registered["place_windows"],
+        registered["place_windows_scored"],
+    ) == (5, 2, 1)
+    assert registered["best_place_rank"] == 3  # w012 and w014 at 20, then w013
+    assert described["best_place_rank_by_rows"] == 1
+    assert described["windings_by_best_window"] == [
+        "w012",
+        "w014",
+        "w013",
+        "w011",
+        "w010",
+    ]
+    assert described["share_of_windows_above_their_p99"] == 0.8
+
+
+def test_the_verdict_record_s_lines_and_top_twenty(tmp_path):
+    """210 windows: 5% is 10.5, so the high line is 11; the record keeps the first twenty windows."""
+    record = {
+        "windings": {
+            f"w{n:03d}": [{"x0": 0, "glyph": float(n), "rows": 0.0}] for n in range(210)
+        }
+    }
+    (tmp_path / "g.json").write_text(json.dumps(record))
+    (tmp_path / "p.json").write_text(json.dumps({"windows": {}}))
+    assert (
+        bt.main(
+            [
+                "verdict",
+                str(tmp_path / "t.json"),
+                str(tmp_path / "g.json"),
+                str(tmp_path / "p.json"),
+            ]
+        )
+        == 0
+    )
+    out = json.loads((tmp_path / "t.json").read_text())
+    assert out["registered"]["lines"] == {"first": 10, "high": 11}
+    assert out["verdict"] == "BAND_READ_MISSES_THE_PLACE"
+    assert [x["rank"] for x in out["described"]["top"]] == list(range(1, 21))
+
+
+def test_the_command_does_not_replace_an_existing_record(tmp_path):
+    out = tmp_path / "t.json"
+    out.write_text("an earlier verdict")
+    with pytest.raises(SystemExit, match="exists"):
+        bt.main(
+            ["verdict", str(out), str(tmp_path / "g.json"), str(tmp_path / "p.json")]
+        )
+    assert out.read_text() == "an earlier verdict"
