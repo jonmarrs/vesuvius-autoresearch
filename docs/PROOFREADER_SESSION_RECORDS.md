@@ -166,12 +166,16 @@ range checks.
 
 With `--verify-approved-patches`, the checker also applies the effective limits
 to the two export directories as a combined set. The per-file limit bounds the
-decoded size of one TIFF, CT patch or CT chunk. The checker compares the
-image TIFF with one overlapping CT storage chunk at a time. It releases
-each CT read after comparison and releases the image before decoding the
-label TIFF. Image and edited-label comparisons operate on blocks of up to
-262,144 voxels. The checker releases the decoded label after verification and
-checks the CT, source labels and exports for ordinary changes during the reads.
+decoded size of one TIFF, CT patch or CT chunk. The checker hashes a
+seekable snapshot of each TIFF. For disk-backed snapshots with a contiguous
+layout supported by tifffile, it reads voxels through a read-only mapping
+of the same snapshot. In-memory snapshots, packed Boolean TIFFs and
+noncontiguous TIFFs use the ordinary decoder. The checker compares the
+image with one overlapping CT storage chunk at a time. It releases each
+CT read after comparison and releases the image before opening the label
+TIFF. Image and edited-label comparisons operate on blocks of up to
+262,144 voxels. The checker releases the label after verification and checks
+the CT, source labels and exports for ordinary changes during the reads.
 With `--verify-edited-labels`, the same limits apply separately to the encoded
 edited-label directory, and the decoded size of one edited-label chunk must
 fit the per-file limit. The checker compares the label TIFF with one

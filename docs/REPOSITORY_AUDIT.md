@@ -3597,3 +3597,21 @@ Zarr with 96-by-96-by-96 chunks, peak traced allocations fell from 55.09 MiB
 to 18.00 MiB and the verification report matched exactly. The verifier still
 decodes one complete TIFF at a time. Representative real-source scan time
 and whole-process RSS remain unmeasured.
+
+## Map contiguous proofreader TIFF snapshots for verification (2026-11-30 UTC)
+
+This pass starts from main `acdd6113` and follows up on
+[edited-label crop verification](#compare-edited-label-crops-one-storage-chunk-at-a-time-2026-11-30-utc).
+Large contiguous TIFFs already had a disk-backed snapshot for hashing.
+The checker also copied all voxels to a heap array. It now maps that
+snapshot read-only when tifffile can use the validated bytes directly.
+Packed Boolean and noncontiguous layouts still use the ordinary decoder.
+The tests compare the old and new backing behavior, verify big-endian
+samples after changing the original path and exercise both fallback layouts.
+
+Reading and hashing the decoded contents of a synthetic 320-by-320-by-320
+uint16 TIFF used 2.02 MiB of peak traced allocations, down from 63.20 MiB.
+Encoded size, encoded SHA-256 and decoded SHA-256 matched exactly.
+The file-backed mapping can still contribute to process RSS and uses the
+snapshot's temporary disk space. Real-source runtime, process RSS and
+interactive GUI behavior remain unmeasured.

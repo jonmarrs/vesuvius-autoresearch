@@ -1271,10 +1271,14 @@ def test_an_export_changed_while_it_is_read_is_refused(tmp_path, monkeypatch):
         _verify(tmp_path, progress, ct)
 
 
-@pytest.mark.parametrize("edge", [8, 176])
-def test_tiff_samples_and_digest_share_a_bounded_snapshot(tmp_path, monkeypatch, edge):
+@pytest.mark.parametrize(
+    ("edge", "dtype", "mapped"), [(8, "u2", False), (176, ">u2", True)]
+)
+def test_tiff_samples_and_digest_share_a_bounded_snapshot(
+    tmp_path, monkeypatch, edge, dtype, mapped
+):
     path = tmp_path / "crop.tif"
-    expected = np.arange(edge**3, dtype=np.uint16).reshape((edge,) * 3)
+    expected = np.arange(edge**3, dtype=dtype).reshape((edge,) * 3)
     tifffile.imwrite(path, expected, photometric="minisblack")
     raw = path.read_bytes()
     fingerprint = {"bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
@@ -1292,10 +1296,37 @@ def test_tiff_samples_and_digest_share_a_bounded_snapshot(tmp_path, monkeypatch,
     )
 
     assert record == fingerprint
-    np.testing.assert_array_equal(values, expected)
     assert len(streams) == 1
     assert isinstance(streams[0], BytesIO) == (len(raw) <= 8 * 1024**2)
     assert streams[0].closed
+    assert isinstance(values, np.memmap) == mapped
+    if mapped:
+        assert not values.flags.writeable
+    np.testing.assert_array_equal(values, expected)
+
+
+@pytest.mark.parametrize("packed", [False, True])
+def test_disk_backed_tiff_with_nonmappable_layout_decodes_normally(
+    tmp_path, monkeypatch, packed
+):
+    from vesuvius_autoresearch.core import file_capture
+
+    path = tmp_path / "crop.tif"
+    values = np.arange(EDGE**3, dtype=np.uint16).reshape((EDGE,) * 3)
+    if packed:
+        values = values % 3 == 0
+        tifffile.imwrite(path, values, photometric="minisblack")
+    else:
+        with tifffile.TiffWriter(path) as writer:
+            for plane in values:
+                writer.write(plane, photometric="minisblack", metadata=None)
+    monkeypatch.setattr(file_capture, "_CAPTURE_MEMORY_LIMIT", 1)
+    decoded, _ = sessions._capture_tiff(
+        path, EDGE, sessions.DEFAULT_LIMITS["max_file_bytes"], "label"
+    )
+
+    assert not isinstance(decoded, np.memmap)
+    np.testing.assert_array_equal(decoded, values)
 
 
 def test_an_approved_count_of_true_is_not_the_number_one(tmp_path):
