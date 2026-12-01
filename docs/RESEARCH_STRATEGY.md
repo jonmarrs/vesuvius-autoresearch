@@ -654,7 +654,10 @@ Not verified for this review: how PHerc. 306B was won, and the organizers' First
   as copies. villa's fifth review of #2711, posted before addendum 6 was registered, blocks on a different case: two
   traces 1.4 voxels apart with staggered ends, joined by the catalogue's own 1.5-voxel median distance once the trim
   drops the bent ends. `a82e0db02` does not change that case. Offering it, and answering the review, are the owner's
-  decisions.
+  decisions. Addendum 7 (registered) measured the catalogue's distance for the joins the trim takes part in:
+  `TRIM_JOINS_TIGHT`, 784 of 790 on Scroll 3 at or under 1.0 voxel (median 0.33), and none of the eighteen cubes' at
+  1.4 voxels or more. Next is a guard at 1.0 voxel for those joins, with the review's case as a test, measured under
+  its own addendum.
 - [Finding 103](../reports/seed_heading_confirmation.md) (2026-11-03, registered) traced the queued seed-heading fix
   on the ten fiber-skeletons cubes that ScrollGT does not ship. None skipped 20% of its dots (the most, 0.167), so
   the coverage gain went untested and still rests on finding 100's two Scroll-5 cubes. The fix cost at most 0.013
