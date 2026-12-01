@@ -3713,3 +3713,19 @@ during the range scan went from 7.699 MiB to 7.550 MiB. The regular
 launcher can still decode one large chunk repeatedly and its request
 size limits the returned array. Real-source runtime and process RSS
 remain unmeasured.
+
+## Check only the proofreader label bounds each dtype can exceed (2026-12-01 UTC)
+
+This pass starts from main `8e4f508c` and follows up on
+[skipping redundant label TIFF scans](#skip-redundant-proofreader-label-tiff-range-scans-2026-11-30-utc).
+Valid int8 and wider unsigned label arrays still went through two full
+reductions. Launch and TIFF verification now share the same bound checks.
+Signed integers check for negative values and integers wider than one
+byte check for values above 255.
+
+The regression observes one full-array reduction for valid int8 and
+uint16 TIFFs, down from two. Wider signed TIFFs still check both bounds.
+The tests cover Boolean and uint8, plus rejection of negative signed and
+above-255 wider labels at the last voxel. The launch read geometry and
+the edited Zarr comparison retain their existing checks. Real-source
+runtime and process RSS remain unmeasured.

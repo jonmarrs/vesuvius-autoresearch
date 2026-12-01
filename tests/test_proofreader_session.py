@@ -1140,42 +1140,58 @@ def test_an_image_that_is_not_the_recorded_ct_is_refused(tmp_path, change):
         _verify(tmp_path, progress, ct)
 
 
-@pytest.mark.parametrize("dtype", [np.bool_, np.uint8])
-def test_approved_bool_and_uint8_labels_need_no_range_scan(
-    tmp_path, monkeypatch, dtype
+@pytest.mark.parametrize(
+    ("dtype", "last_label", "expected"),
+    [
+        (np.bool_, 1, []),
+        (np.uint8, 255, []),
+        (np.int8, 127, ["min"]),
+        (np.uint16, 255, ["max"]),
+        (np.int16, 255, ["min", "max"]),
+    ],
+)
+def test_approved_labels_scan_only_bounds_the_dtype_can_exceed(
+    tmp_path, monkeypatch, dtype, last_label, expected
 ):
     label = np.zeros((EDGE,) * 3, dtype)
-    label[-1, -1, -1] = 1 if dtype is np.bool_ else 255
+    label[-1, -1, -1] = last_label
     ct = _ct()
     progress = _exports(tmp_path, ct, coords=((0, 0, 0),), label=label)
     capture = sessions._capture_tiff
+    scans = []
 
-    class NoRangeScan(np.ndarray):
+    class CountedLabel(np.ndarray):
         def min(self, *args, **kwargs):
-            pytest.fail("scanned the minimum of an already bounded label dtype")
+            scans.append("min")
+            return super().min(*args, **kwargs)
 
         def max(self, *args, **kwargs):
-            pytest.fail("scanned the maximum of an already bounded label dtype")
+            scans.append("max")
+            return super().max(*args, **kwargs)
 
     def capture_label(path, edge, limit, role):
         values, identity = capture(path, edge, limit, role)
         if role == "label":
             assert values.dtype == np.dtype(dtype)
-            values = values.view(NoRangeScan)
+            values = values.view(CountedLabel)
         return values, identity
 
     monkeypatch.setattr(sessions, "_capture_tiff", capture_label)
     assert _verify(tmp_path, progress, ct)["pairs_verified"] == 1
+    assert scans == expected
 
 
-@pytest.mark.parametrize("value", [-1, 256])
-def test_a_label_outside_0_to_255_is_refused(tmp_path, value):
-    label = np.zeros((EDGE,) * 3, np.int16)
-    label[0, 0, 0] = value
+@pytest.mark.parametrize(
+    ("dtype", "value"),
+    [(np.int8, -1), (np.int16, -1), (np.int16, 256), (np.uint16, 256)],
+)
+def test_a_label_outside_0_to_255_is_refused(tmp_path, dtype, value):
+    label = np.zeros((EDGE,) * 3, dtype)
+    label[-1, -1, -1] = value
+    ct = _ct()
+    progress = _exports(tmp_path, ct, coords=((0, 0, 0),), label=label)
     with pytest.raises(ValueError, match="outside 0..255"):
-        _verify(
-            tmp_path, _exports(tmp_path, _ct(), coords=((0, 0, 0),), label=label), _ct()
-        )
+        _verify(tmp_path, progress, ct)
 
 
 def test_labels_at_0_and_255_are_in_range(tmp_path):
