@@ -2141,3 +2141,26 @@ def test_every_regional_model_predicts_in_evaluation_mode(tmp_path, monkeypatch,
     runner()
     assert models and modes
     assert not any(modes)
+
+
+# --- review of #591: coverage counts positive weights, and a complete region is not counted ----------------------
+
+
+def test_small_shard_coverage_counts_only_positive_weights():
+    """Normalization treats every weight that is not positive as uncovered, so a shard's coverage counts the same
+    pixels. On a plane below the block size, zero and negative weights are both left out."""
+    weights = torch.tensor([[1.0, 0.0, -1.0], [2.0, -0.5, 0.25]])
+    actual = inference_helpers.blend_coverage_fraction(weights, complete=False)
+    assert actual == 3 / 6
+
+
+def test_complete_coverage_is_reported_without_counting_the_weights(monkeypatch):
+    """A complete region's weights were all validated positive by normalization, so its coverage is 1 without
+    another pass over the plane."""
+
+    def no_count(*args, **kwargs):
+        pytest.fail("complete coverage counted the weights again")
+
+    monkeypatch.setattr(torch, "count_nonzero", no_count)
+    weights = torch.full((11, 13), 0.5)
+    assert inference_helpers.blend_coverage_fraction(weights, complete=True) == 1.0
