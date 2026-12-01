@@ -272,23 +272,23 @@ def _regular_stored_label_origins(labels):
 
 
 def _regular_label_subdivision(extent, block_shape):
-    # Splitting the longest axis leaves the smallest cross-section.
-    axis = max(range(3), key=extent.__getitem__)
-    plane_voxels = math.prod(extent) // extent[axis]
-    slab_width = _REGULAR_LABEL_SCAN_VOXELS // plane_voxels
-    if slab_width == 0:
-        return block_shape
-
-    slab_count = (extent[axis] + slab_width - 1) // slab_width
-    block_count = math.prod(
+    best_shape = block_shape
+    best_count = math.prod(
         (size + step - 1) // step
         for size, step in zip(extent, block_shape, strict=True)
     )
-    if slab_count >= block_count:
-        return block_shape
-    slab_shape = list(extent)
-    slab_shape[axis] = slab_width
-    return tuple(slab_shape)
+    voxel_count = math.prod(extent)
+    # Start with the smallest cross-section, but compare integer slab counts.
+    for axis in sorted(range(3), key=extent.__getitem__, reverse=True):
+        plane_voxels = voxel_count // extent[axis]
+        slab_width = _REGULAR_LABEL_SCAN_VOXELS // plane_voxels
+        if slab_width == 0:
+            break
+        slab_count = (extent[axis] + slab_width - 1) // slab_width
+        if slab_count < best_count:
+            best_count = slab_count
+            best_shape = (*extent[:axis], slab_width, *extent[axis + 1 :])
+    return best_shape
 
 
 def _regular_label_regions(labels, block_shape, *, skip_missing):

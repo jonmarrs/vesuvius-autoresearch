@@ -144,18 +144,23 @@ def test_unrecorded_label_scan_keeps_bounded_reads_within_chunks(
         assert status == 0 and len(launches) == 1
 
 
-@pytest.mark.parametrize(("edge_depth", "expected_decodes"), [(16, 1), (17, 2)])
+@pytest.mark.parametrize(
+    ("shape", "chunks", "expected_decodes"),
+    [
+        ((16, 128, 128), (64, 128, 128), 1),
+        ((17, 128, 128), (64, 128, 128), 2),
+        ((75, 76, 91), (75, 76, 91), 2),
+    ],
+)
 @pytest.mark.parametrize("last_label", [255, 256])
 @pytest.mark.parametrize("fill", [0, None, 256])
 def test_unrecorded_label_scan_uses_the_in_bounds_chunk_extent(
-    tmp_path, monkeypatch, capsys, edge_depth, expected_decodes, last_label, fill
+    tmp_path, monkeypatch, capsys, shape, chunks, expected_decodes, last_label, fill
 ):
     from numcodecs import Zlib
 
     from volume_cartographer_wrapper.volume import FastLocalVolume
 
-    chunks = (64, 128, 128)
-    shape = (edge_depth, 128, 128)
     ct, labels = _volumes(tmp_path, shape=shape)
     array = zarr.open_array(
         str(labels),
