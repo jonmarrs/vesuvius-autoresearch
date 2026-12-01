@@ -281,6 +281,9 @@ def _regular_stored_label_regions(labels, block_shape):
             min(chunk, size - start)
             for chunk, size, start in zip(chunks, labels.shape, origin, strict=True)
         )
+        if math.prod(extent) <= _REGULAR_LABEL_SCAN_EDGE**3:
+            yield *origin, *extent
+            continue
         z, y, x = origin
         for dz, dy, dx, depth, height, width in _label_scan_regions(
             extent, chunks, block_shape
