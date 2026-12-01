@@ -1280,3 +1280,51 @@ def test_an_ensemble_member_that_is_a_folder_is_not_found(tmp_path, monkeypatch)
     ):
         run()
     assert not models
+
+
+# --- review of #575: the regional preview's CT slice, read once from the region's middle ---------------------------
+
+
+@pytest.mark.parametrize(
+    ("mode", "depths", "z_mid"), [("single", (2,), 2), ("ensemble", (4, 2), 3)]
+)
+def test_the_preview_reads_one_ct_slice_at_the_middle_of_the_deepest_member(
+    tmp_path, monkeypatch, mode, depths, z_mid
+):
+    """The region starts at z 1 and is 13 wide by 11 high. Its preview reads one slice, the whole region's, at z 1 plus
+    half the deepest member's layers: 2 for the single model's 2 layers, 3 for the ensemble's 4 then 2 (its last member
+    would give 2). The CT panel is titled with that slice."""
+    from contextlib import contextmanager
+
+    from scripts.inference import ensemble_predict, predict
+    from vesuvius_autoresearch.core import vesuvius_loader
+
+    configs = [
+        {"patch_size": 8, "num_layers": depth, "base_feat": 4} for depth in depths
+    ]
+    run, _, models, _, _ = setup_prediction(tmp_path, monkeypatch, mode, configs)
+    read = vesuvius_loader.FastVesuviusVolume.read_ct
+    previews = []
+
+    def recording_read(self, z, y, x, d, h, w):
+        values = read(self, z, y, x, d, h, w)
+        if d == 1:
+            previews.append(((z, y, x, d, h, w), values.shape))
+        return values
+
+    module = predict if mode == "single" else ensemble_predict
+    figure = module.regional_preview_figure
+    titles = []
+
+    @contextmanager
+    def recording_figure():
+        with figure() as (fig, axes):
+            yield fig, axes
+            titles.append([axis.get_title() for axis in axes])
+
+    monkeypatch.setattr(vesuvius_loader.FastVesuviusVolume, "read_ct", recording_read)
+    monkeypatch.setattr(module, "regional_preview_figure", recording_figure)
+    run()
+    assert len(models) == len(depths)
+    assert previews == [((z_mid, 2, 3, 1, 11, 13), (1, 11, 13))]
+    assert len(titles) == 1 and titles[0][0] == f"CT Slice (Z={z_mid})"
