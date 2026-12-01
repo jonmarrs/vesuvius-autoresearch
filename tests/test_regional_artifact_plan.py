@@ -1578,3 +1578,59 @@ def test_a_mask_replaced_while_staging_is_refused_before_anything_else_is_replac
     assert not list(output.glob(".prediction-*"))
     assert not list(output.glob(".uncertainty-*"))
     assert beside_the_mask(_tree(output)) == beside_the_mask(before)
+
+
+# --- review of #585: the order in which a run's prepared outputs are installed --------------------------------------
+
+
+@pytest.mark.parametrize("mode", ["single", "ensemble"])
+def test_prepared_outputs_are_installed_numeric_files_first_and_the_record_last(
+    tmp_path, monkeypatch, mode
+):
+    """Every regional output is prepared before any is installed, and the installs follow `stage_regional_outputs`'
+    stated order: the NPY and grayscale PNG files, then the stores, then the previews, and the record last. The
+    files are renamed with `Path.replace` and the stores with `Path.rename`, so both are watched."""
+    run, argv, _, _, checkpoints = setup_prediction(tmp_path, monkeypatch, mode)
+    argv.extend(["--artifact_stem", "region", "--num_parts", "2", "--disable_tta"])
+    run()
+    output = tmp_path / "out"
+    _change_fixture_weights(checkpoints[0])
+    replace, rename = Path.replace, Path.rename
+    installed = []
+
+    def record(target):
+        target = Path(target)
+        if target.parent == output:
+            installed.append(target.name)
+
+    def watched_replace(source, target):
+        result = replace(source, target)
+        record(target)
+        return result
+
+    def watched_rename(source, target):
+        result = rename(source, target)
+        record(target)
+        return result
+
+    monkeypatch.setattr(Path, "replace", watched_replace)
+    monkeypatch.setattr(Path, "rename", watched_rename)
+    run()
+
+    stem = "region_part0of2"
+    groups = [
+        {
+            f"{stem}_{kind}.{suffix}"
+            for kind in ("ink", "fiber")
+            for suffix in ("npy", "png")
+        }
+        | {f"{stem}_weight.npy"},
+        {f"{stem}_ink.zarr", f"{stem}_fiber.zarr"},
+        {"prediction.png"},
+        {f"{stem}_meta.json"},
+    ]
+    assert sorted(installed) == sorted(set().union(*groups))
+    order = [
+        next(i for i, group in enumerate(groups) if name in group) for name in installed
+    ]
+    assert order == sorted(order)
