@@ -1247,7 +1247,9 @@ EDGE = 8
 
 
 class _CT:
-    """The two members of the recorded CT volume the check reads: its geometry and get_chunk."""
+    """In-memory CT test source with a defined fill value."""
+
+    fill_value = 0
 
     def __init__(self, data, chunks=(8, 8, 8)):
         self.data, self.shape, self.dtype, self.chunks = (
@@ -2096,6 +2098,54 @@ def _session_without_villa(tmp_path):
     }  # fmt: skip
     (root / "progress.json").write_text(json.dumps(progress))
     return root, proofreader, labels
+
+
+@pytest.mark.parametrize("check_edited_labels", [False, True])
+@pytest.mark.parametrize("missing_in_crop", [False, True])
+def test_historical_export_requires_defined_ct_for_approved_crop(
+    tmp_path, monkeypatch, check_edited_labels, missing_in_crop
+):
+    root, proofreader, _ = _session_without_villa(tmp_path)
+    receipt_path = root / sessions.RECORD_NAME
+    receipt = json.loads(receipt_path.read_bytes())
+    ct = Path(receipt["sources"]["ct"]["path"])
+    metadata_path = ct / ".zarray"
+    metadata = json.loads(metadata_path.read_bytes())
+    metadata["fill_value"] = None
+    metadata_path.write_text(json.dumps(metadata))
+    key = "1.1.0" if missing_in_crop else "1.1.1"
+    (ct / key).unlink()
+    # Match the bytes an older launcher could have recorded.
+    receipt["sources"]["ct"] = sessions.fingerprint_source(ct, sessions.DEFAULT_LIMITS)
+    receipt_path.write_text(json.dumps(receipt))
+    assert sessions.verify_record(root, proofreader, sessions.DEFAULT_LIMITS)[
+        "input_record_matches"
+    ]
+
+    get_selection = zarr.Array._get_selection
+
+    def read_into_seeded_buffer(array, indexer, out=None, fields=None):
+        if out is None and array.store.path == str(ct):
+            out = np.full(indexer.shape, 7, dtype=array.dtype)
+        return get_selection(array, indexer, out=out, fields=fields)
+
+    monkeypatch.setattr(zarr.Array, "_get_selection", read_into_seeded_buffer)
+    options = {
+        "verify_approved_patches": not check_edited_labels,
+        "verify_edited_labels": check_edited_labels,
+    }
+    if missing_in_crop:
+        with pytest.raises(
+            ValueError, match=r"undefined fill_value.*missing chunk 1\.1\.0"
+        ):
+            sessions.verify_record(
+                root, proofreader, sessions.DEFAULT_LIMITS, **options
+            )
+    else:
+        report = sessions.verify_record(
+            root, proofreader, sessions.DEFAULT_LIMITS, **options
+        )
+        assert report["progress"]["approved_exports"]["pairs_verified"] == 1
 
 
 @pytest.mark.parametrize("peak_rss", [12 * 1024**2, None])

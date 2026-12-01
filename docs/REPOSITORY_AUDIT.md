@@ -4031,3 +4031,19 @@ expected files. Four synthetic incomplete inputs now fail before receipt
 publication or GUI launch, across dot and slash keys. Complete inputs
 with undefined fill and sparse inputs with defined fill still pass.
 Real-scroll startup and interactive behavior remain unmeasured.
+
+## Require defined CT values for approved export comparisons (2026-12-01 UTC)
+
+This pass starts from main `7abdcf86` and follows up on
+[CT coverage at launch](#require-complete-proofreader-ct-coverage-when-fill-is-undefined-2026-12-01-utc).
+An older matching receipt could include a CT store with undefined fill and
+missing chunks. When the missing chunk intersected an approved crop, both
+export checks could accept the TIFF if the decoder's initial output buffer
+already matched its voxels.
+
+The verifier now checks the canonical CT key before reading a crop
+intersection when fill is undefined. Both export checks reject the
+synthetic seeded-buffer case and name the missing key. A chunk missing
+outside the approved crop still permits comparison, and a receipt-only
+check still reports matching bytes. Representative real-scroll and GUI
+behavior remain unmeasured.
