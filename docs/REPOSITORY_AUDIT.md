@@ -3797,3 +3797,21 @@ creation still hashes source files before validating their voxel array.
 Tests cover both out-of-range bounds and dense acceptance. Undefined
 fills retain the full scan. Real-source timing and process RSS remain
 unmeasured.
+
+## Verify coverage for recorded labels with undefined fill (2026-12-01 UTC)
+
+This pass starts from main `0956565e` and follows up on
+[sparse fill preflight](#reject-known-out-of-range-proofreader-fill-before-voxel-reads-2026-12-01-utc).
+Zarr leaves the destination buffer untouched for a missing chunk when
+`fill_value` is undefined. A fixture showed the same missing voxel
+returning 17 or 197 depending on the destination buffer. The recorded
+launcher previously published a receipt and launched its child for an
+incomplete uint8 array with undefined fill.
+
+Recorded label preflight now requires complete canonical chunk files
+when fill is undefined, including for Boolean and uint8. The regression
+covers dot and slash keys and a near-dense tree with a directory and
+noncanonical key at the missing chunk index. Fully stored arrays with
+undefined fill still pass when their labels are otherwise valid.
+Regular launch input checks and representative real-source timing
+remain separate from this change.

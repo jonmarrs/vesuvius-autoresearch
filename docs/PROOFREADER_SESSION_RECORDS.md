@@ -170,13 +170,14 @@ result before the next read. For a recorded sparse Zarr v2 array with a
 fill value in range, the scanner can read just the stored chunks from the
 captured inventory. It compares the full inventory again before publishing
 the receipt. If the inventory proves chunks are missing, a defined fill
-value outside the range fails before voxel decoding. Undefined fill values
-and inventories that cannot establish missing chunks use the full scan.
+value outside the range fails before voxel decoding. A recorded label array
+with undefined fill must have a canonical stored chunk file for every logical
+chunk. Missing chunks would otherwise leave their voxel values undefined.
 The regular launch scans within storage chunk
 boundaries with reads of up to 64 voxels per axis. A large storage chunk can
 still be decoded more than once to serve those reads. Both launch modes
-generate scan requests as needed. Boolean and uint8 labels use metadata-only
-range checks.
+generate scan requests as needed. Boolean and uint8 labels satisfy the range
+by dtype. Recorded arrays with undefined fill still require the chunk check.
 
 With `--verify-approved-patches`, the checker also applies the effective limits
 to the two export directories as a combined set. The per-file limit bounds the

@@ -1030,6 +1030,45 @@ def test_recorded_dense_labels_allow_an_unused_out_of_range_fill(inputs, monkeyp
     assert status == 0 and configs and (output / sessions.RECORD_NAME).is_file()
 
 
+@pytest.mark.parametrize(("separator", "dtype"), [(".", "u1"), ("/", "i2")])
+@pytest.mark.parametrize("missing_chunk", [False, True])
+def test_recorded_labels_with_undefined_fill_require_all_chunks(
+    inputs, monkeypatch, capsys, separator, dtype, missing_chunk
+):
+    from volume_cartographer_wrapper.volume import FastLocalVolume
+
+    _, labels, output = inputs
+    array = zarr.open_array(
+        str(labels),
+        mode="w",
+        shape=(8, 16, 16),
+        chunks=(4, 8, 8),
+        dtype=dtype,
+        fill_value=None,
+        dimension_separator=separator,
+    )
+    array[:] = 42
+    if missing_chunk:
+        missing = labels / separator.join(("1", "1", "1"))
+        missing.unlink()
+        missing.mkdir()
+        noncanonical = labels / separator.join(("01", "1", "1"))
+        noncanonical.parent.mkdir(parents=True, exist_ok=True)
+        noncanonical.write_bytes(b"outside the chunk key convention")
+        monkeypatch.setattr(
+            FastLocalVolume,
+            "get_chunk",
+            lambda *args: pytest.fail("attempted a label read with undefined fill"),
+        )
+
+    status, configs = _launch(inputs, monkeypatch)
+    if missing_chunk:
+        assert status == 1 and not configs and not output.exists()
+        assert "missing chunks and undefined fill_value" in capsys.readouterr().err
+    else:
+        assert status == 0 and configs and (output / sessions.RECORD_NAME).is_file()
+
+
 def test_recorded_sparse_scan_rechecks_chunks_added_during_validation(
     inputs, monkeypatch, capsys
 ):
