@@ -4047,3 +4047,15 @@ synthetic seeded-buffer case and name the missing key. A chunk missing
 outside the approved crop still permits comparison, and a receipt-only
 check still reports matching bytes. Representative real-scroll and GUI
 behavior remain unmeasured.
+
+## Honor an explicit decoded label chunk limit in regular proofreader preflight (2026-12-01 UTC)
+
+This pass starts from main `b34e4c67` and follows up on
+[the recorded label scan budget](#bound-decoded-label-chunks-during-recorded-proofreader-launch-2026-11-30-utc).
+Regular preflight previously accepted `--max-file-bytes 4096` and decoded
+the same 2 MiB uint16 storage chunk twice, because both bounded slab reads
+needed that chunk. It now rejects that input before the first decode.
+The exact 2 MiB limit still permits the bounded reads. Regular preflight
+without the flag retains its voxel limit, and uint8 labels still satisfy
+the range check by dtype. Encoded file and inventory budgets apply during
+recorded setup. Real-scroll startup and GUI memory remain unmeasured.

@@ -164,6 +164,12 @@ Both commands accept these positive integer limits:
 | `--max-file-bytes` | 64 MiB | Maximum captured bytes for one source file. |
 | `--max-entries` | 100,000 | Files and directories per selected source tree, including its root. |
 
+For a regular launch, pass `--max-file-bytes` to cap the decoded size of a
+storage chunk before the wide or signed label range scan. This check uses
+the declared chunk shape and dtype. The regular launch applies this cap
+only when the flag is supplied, and retains its 64³-voxel read limit.
+These limits apply to preflight. Villa manages memory during the GUI session.
+
 For a recorded launch, the per-file limit also caps the decoded storage
 chunk size before scanning wide or signed categorical labels. The check
 uses the declared chunk shape and dtype, including for a partial edge

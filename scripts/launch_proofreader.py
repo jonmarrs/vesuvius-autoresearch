@@ -52,7 +52,15 @@ def generate_config(
     return config_out_path
 
 
-def _inputs(volume_path, predictions_path, output, patch_size, *, record_session=False):
+def _inputs(
+    volume_path,
+    predictions_path,
+    output,
+    patch_size,
+    *,
+    record_session=False,
+    max_label_chunk_bytes=None,
+):
     from vesuvius_autoresearch.core.prediction_artifacts import validate_plan_paths
     from vesuvius_autoresearch.core.proofreader_session import validate_input_arrays
     from volume_cartographer_wrapper.volume import (
@@ -77,7 +85,10 @@ def _inputs(volume_path, predictions_path, output, patch_size, *, record_session
     # Recorded launches validate these arrays between hashing and the final inventory.
     if not record_session:
         validate_input_arrays(
-            FastLocalVolume(volume), FastLocalVolume(labels), patch_size
+            FastLocalVolume(volume),
+            FastLocalVolume(labels),
+            patch_size,
+            max_label_chunk_bytes=max_label_chunk_bytes,
         )
     return volume, labels
 
@@ -108,17 +119,28 @@ def main(argv=None):
         help="validate setup without launching Villa or publishing a session receipt",
     )
     parser.add_argument("--max-source-bytes", type=int, default=8 * 1024**3)
-    parser.add_argument("--max-file-bytes", type=int, default=64 * 1024**2)
+    parser.add_argument(
+        "--max-file-bytes",
+        type=int,
+        help="cap decoded label chunks during range checks and encoded files during recording (recorded default: 64 MiB)",
+    )
     parser.add_argument("--max-entries", type=int, default=100_000)
     args = parser.parse_args(argv)
     started = perf_counter() if args.profile_resources else None
     proofreader = ROOT / "villa/segmentation/vc_proofreader/main.py"
     try:
-        from vesuvius_autoresearch.core.proofreader_session import limits
+        from vesuvius_autoresearch.core.proofreader_session import (
+            DEFAULT_LIMITS,
+            limits,
+        )
 
         budget = limits(
             max_source_bytes=args.max_source_bytes,
-            max_file_bytes=args.max_file_bytes,
+            max_file_bytes=(
+                DEFAULT_LIMITS["max_file_bytes"]
+                if args.max_file_bytes is None
+                else args.max_file_bytes
+            ),
             max_entries=args.max_entries,
         )
         if args.patch_size < 1:
@@ -138,6 +160,7 @@ def main(argv=None):
             output,
             args.patch_size,
             record_session=args.record_session,
+            max_label_chunk_bytes=args.max_file_bytes,
         )
         with TemporaryDirectory(prefix="vesuvius-proofreader-") as temporary:
             config = Path(temporary) / "config.json"

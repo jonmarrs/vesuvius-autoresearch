@@ -959,6 +959,7 @@ def test_label_scan_reads_before_planning_later_blocks(
             FastLocalVolume(ct),
             FastLocalVolume(labels),
             8,
+            recorded=max_label_chunk_bytes is not None,
             max_label_chunk_bytes=max_label_chunk_bytes,
         )
 

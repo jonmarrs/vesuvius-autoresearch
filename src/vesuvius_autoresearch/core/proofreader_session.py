@@ -352,6 +352,7 @@ def validate_input_arrays(
     labels,
     patch_size,
     *,
+    recorded=False,
     max_label_chunk_bytes=None,
     label_entries=None,
     ct_entries=None,
@@ -372,18 +373,14 @@ def validate_input_arrays(
     _check_ct_chunk_coverage(volume, ct_entries)
     chunk_count = fill = None
     skip_regular_fill = False
-    if (
-        max_label_chunk_bytes is not None
-        and label_entries is not None
-        and ".zarray" in label_entries
-    ):
+    if recorded and label_entries is not None and ".zarray" in label_entries:
         chunk_count = _logical_chunk_count(labels)
         fill = labels.fill_value
         if fill is None and not _has_all_chunks(labels, label_entries, chunk_count):
             raise ValueError(
                 f"recorded proofreader label Zarr has missing chunks and undefined fill_value: {labels.path}"
             )
-    elif max_label_chunk_bytes is None:
+    elif not recorded:
         fill = labels.fill_value
         skip_regular_fill = fill is not None and 0 <= int(fill) <= 255
         if not skip_regular_fill:
@@ -399,7 +396,7 @@ def validate_input_arrays(
                 f"decoded label chunk exceeds max_file_bytes={max_label_chunk_bytes}: "
                 f"{labels.path} ({chunk_bytes} bytes)"
             )
-    elif math.prod(block_shape) > _REGULAR_LABEL_SCAN_VOXELS:
+    if not recorded and math.prod(block_shape) > _REGULAR_LABEL_SCAN_VOXELS:
         # Subdivide only when a full chunk exceeds the regular scan's returned voxel budget.
         block_shape = tuple(min(_REGULAR_LABEL_SCAN_EDGE, size) for size in block_shape)
     regions = _label_scan_regions(labels.shape, labels.chunks, block_shape)
@@ -416,7 +413,7 @@ def validate_input_arrays(
                 (*origin, *labels.chunks)
                 for origin in _stored_chunk_origins(labels, label_entries)
             )
-    elif max_label_chunk_bytes is None:
+    elif not recorded:
         regions = _regular_label_regions(
             labels, block_shape, skip_missing=skip_regular_fill
         )
@@ -481,6 +478,7 @@ def prepare_record(config, proofreader, budget):
         volume,
         labels,
         config["patch_size"],
+        recorded=True,
         max_label_chunk_bytes=budget["max_file_bytes"],
         label_entries=label_entries if labels.path == label_path else None,
         ct_entries=ct_entries if volume.path == ct_path else None,
