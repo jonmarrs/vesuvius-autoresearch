@@ -182,13 +182,16 @@ complete chunk coverage when fill is undefined.
 The regular launch scans wide or signed label values one storage chunk
 at a time when the chunk fits within 64³ voxels. With a fill value in
 range, it walks the canonical stored chunks in directory order. It falls
-back to checking expected paths if directory listing is denied. This
-scan uses the in-bounds extent of each chunk when deciding whether it
-fits in one read. For a larger chunk, it splits along the longest axis
-if that reduces the number of reads within the 64³-voxel budget.
-Otherwise it subdivides the chunk into blocks of up to 64 voxels per
-axis. A stored chunk can still be decoded more than once. Both launch
-modes generate requests as needed.
+back to checking expected paths if directory listing is denied. With
+undefined or out-of-range fill, it scans the grid after confirming
+complete coverage.
+
+All regular scans use the in-bounds extent of each chunk to decide
+whether it fits in one read. For a larger chunk, the scan splits along
+the longest axis if that reduces the number of reads within the
+64³-voxel budget. Otherwise it subdivides the chunk into blocks of up
+to 64 voxels per axis. A stored chunk can still be decoded more than
+once. Both launch modes generate requests as needed.
 
 With `--verify-approved-patches`, the checker also applies the effective limits
 to the two export directories as a combined set. The per-file limit bounds the

@@ -291,10 +291,17 @@ def _regular_label_subdivision(extent, block_shape):
     return tuple(slab_shape)
 
 
-def _regular_stored_label_regions(labels, block_shape):
-    """Visit stored chunks on demand before requesting any of their blocks."""
+def _regular_label_regions(labels, block_shape, *, skip_missing):
+    """Plan bounded regular reads within one storage chunk at a time."""
     chunks = labels.chunks
-    for origin in _regular_stored_label_origins(labels):
+    if skip_missing:
+        origins = _regular_stored_label_origins(labels)
+    else:
+        # Coverage was already checked for fills that cannot stand in for a missing chunk.
+        origins = (
+            region[:3] for region in _label_scan_regions(labels.shape, chunks, chunks)
+        )
+    for origin in origins:
         if block_shape == chunks:
             yield *origin, *chunks
             continue
@@ -380,8 +387,10 @@ def validate_input_arrays(
                 (*origin, *labels.chunks)
                 for origin in _stored_label_origins(labels, label_entries)
             )
-    elif skip_regular_fill:
-        regions = _regular_stored_label_regions(labels, block_shape)
+    elif max_label_chunk_bytes is None:
+        regions = _regular_label_regions(
+            labels, block_shape, skip_missing=skip_regular_fill
+        )
     for region in regions:
         block = labels.get_chunk(*region)
         if not _label_values_fit_uint8(block):
