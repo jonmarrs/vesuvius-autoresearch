@@ -97,10 +97,10 @@ Each TIFF must be a complete uncompressed cube of the recorded patch size,
 with strip byte counts that match the page dimensions.
 The image must match the recorded CT crop voxel for voxel and preserve its
 dtype. The labels must be integers or booleans in `0..255`. Boolean and
-uint8 TIFFs satisfy that range by dtype. The checker scans signed and wider
-integer labels for out-of-range values. On success, `progress.approved_exports`
-reports the pair count, coordinates, relative
-paths, sizes and SHA-256 digests of the bytes decoded. Encoded TIFF snapshots
+uint8 TIFFs satisfy that range by dtype. The checker tests the lower bound
+for signed labels and the upper bound for integers wider than one byte.
+On success, `progress.approved_exports` reports the pair count, coordinates,
+relative paths, sizes and SHA-256 digests of the bytes decoded. Encoded TIFF snapshots
 larger than 8 MiB use temporary disk space for one file at a time. The decoded
 crop still occupies memory. A saved log with zero approvals reports zero pairs.
 NumPy, Zarr and tifffile are sufficient for the array checks alongside the pinned

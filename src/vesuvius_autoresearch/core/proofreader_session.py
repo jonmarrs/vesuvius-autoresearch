@@ -149,6 +149,14 @@ def _label_dtype_fits_uint8(dtype):
     return dtype.kind == "b" or (dtype.kind == "u" and dtype.itemsize == 1)
 
 
+def _label_values_fit_uint8(values):
+    """Check only bounds an integer or Boolean dtype can exceed."""
+    dtype = values.dtype
+    if dtype.kind == "i" and int(values.min()) < 0:
+        return False
+    return dtype.itemsize == 1 or int(values.max()) <= 255
+
+
 def _label_scan_spans(extent, chunk_size, block_size):
     """Keep each read in one storage chunk and let the reader clip volume edges."""
     for chunk_start in range(0, extent, chunk_size):
@@ -193,7 +201,7 @@ def validate_input_arrays(volume, labels, patch_size, *, max_label_chunk_bytes=N
     for region in product(*axes):
         origin, size = zip(*region, strict=True)
         block = labels.get_chunk(*origin, *size)
-        if int(block.min()) < 0 or int(block.max()) > 255:
+        if not _label_values_fit_uint8(block):
             raise ValueError(
                 "proofreader labels must be in 0..255; pinned Villa saves labels as uint8"
             )
@@ -638,9 +646,7 @@ def _verify_exports(root, progress, ct, config, budget, *, edited_label_path=Non
         label, label_id = _capture_tiff(
             root / "labelsTr" / patch["label_filename"], edge, limit, "label"
         )
-        if not _label_dtype_fits_uint8(label.dtype) and (
-            int(label.min()) < 0 or int(label.max()) > 255
-        ):
+        if not _label_values_fit_uint8(label):
             raise ValueError(f"approved categorical label outside 0..255 at {coords}")
         if edited is not None and not _zarr_crop_matches(
             edited, label, coords, edited.__getitem__, match_dtype=False
