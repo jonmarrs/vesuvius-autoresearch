@@ -221,12 +221,16 @@ def _has_all_chunks(volume, entries, chunk_count):
     )
 
 
+def _chunk_key(volume, origin):
+    return volume.sep.join(
+        str(start // chunk) for start, chunk in zip(origin, volume.chunks, strict=True)
+    )
+
+
 def _expected_chunk_files(volume):
     chunks = volume.chunks
     for region in _label_scan_regions(volume.shape, chunks, chunks):
-        key = volume.sep.join(
-            str(origin // size) for origin, size in zip(region[:3], chunks, strict=True)
-        )
+        key = _chunk_key(volume, region[:3])
         yield region, key, (volume.path / key).is_file()
 
 
@@ -837,8 +841,16 @@ def _zarr_crop_matches(volume, crop, coords, read, *, match_dtype):
 
 def _ct_crop_matches(ct, image, coords):
     def read(slices):
+        origin = tuple(axis.start for axis in slices)
+        if ct.fill_value is None:
+            key = _chunk_key(ct, origin)
+            if not (ct.path / key).is_file():
+                raise ValueError(
+                    f"recorded CT Zarr has undefined fill_value and missing chunk {key}: "
+                    f"{ct.path}"
+                )
         return ct.get_chunk(
-            *(axis.start for axis in slices),
+            *origin,
             *(axis.stop - axis.start for axis in slices),
         )
 

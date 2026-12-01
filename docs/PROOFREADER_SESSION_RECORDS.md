@@ -96,7 +96,9 @@ leftover files as unlisted. Review those files before using the exports.
 Each TIFF must be a complete uncompressed cube of the recorded patch size,
 with strip byte counts that match the page dimensions.
 The image must match the recorded CT crop voxel for voxel and preserve its
-dtype. The labels must be integers or booleans in `0..255`. Boolean and
+dtype. If the CT fill is undefined, each chunk intersecting the approved
+crop must be present before it can be read for comparison. The labels
+must be integers or booleans in `0..255`. Boolean and
 uint8 TIFFs satisfy that range by dtype. The checker tests the lower bound
 for signed labels and the upper bound for integers wider than one byte.
 On success, `progress.approved_exports` reports the pair count, coordinates,
