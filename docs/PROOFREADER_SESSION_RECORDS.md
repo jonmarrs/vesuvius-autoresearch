@@ -93,8 +93,10 @@ Villa's **Previous Patch** control can rewind the log while leaving a saved
 pair on disk. If a rewound patch is later skipped, the checker reports the
 leftover files as unlisted. Review those files before using the exports.
 
-Each TIFF must be a complete uncompressed cube of the recorded patch size,
-with strip byte counts that match the page dimensions.
+Each TIFF must be a complete uncompressed cube of the recorded patch size.
+Every page must declare exactly the offsets and byte counts required by its
+strip layout, including a shorter final strip and packed Boolean row padding
+where applicable.
 The image must match the recorded CT crop voxel for voxel and preserve its
 dtype. If the CT fill is undefined, each chunk intersecting the approved
 crop must be present before it can be read for comparison. The labels
