@@ -135,6 +135,55 @@ def test_unrecorded_label_scan_keeps_bounded_reads_within_chunks(
         assert status == 0 and len(launches) == 1
 
 
+@pytest.mark.parametrize("separator", [".", "/"])
+@pytest.mark.parametrize("dtype", ["bool", "u1", "i2"])
+def test_unrecorded_undefined_fill_requires_all_chunks(
+    tmp_path, monkeypatch, capsys, separator, dtype
+):
+    from volume_cartographer_wrapper.volume import FastLocalVolume
+
+    shape = (9, 10, 11)
+    ct, labels = _volumes(tmp_path, shape=shape)
+    array = zarr.open_array(
+        str(labels),
+        mode="w",
+        shape=shape,
+        chunks=(4, 8, 8),
+        dtype=dtype,
+        fill_value=None,
+        dimension_separator=separator,
+    )
+    array[:] = 1
+    monkeypatch.chdir(tmp_path)
+    launches = []
+
+    def launch(command, **kwargs):
+        launches.append(command)
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(launcher.subprocess, "run", launch)
+    argv = _arguments(ct, labels)
+    assert launcher.main(argv) == 0
+    assert len(launches) == 1
+
+    key = separator.join(("2", "1", "1"))
+    chunk = labels / key
+    chunk.unlink()
+    chunk.mkdir()
+    monkeypatch.setattr(
+        FastLocalVolume, "get_chunk", lambda *a: pytest.fail("label voxels read")
+    )
+    monkeypatch.setattr(
+        launcher.subprocess, "run", lambda *a, **k: pytest.fail("GUI launched")
+    )
+    assert launcher.main(argv) == 1
+    diagnostic = capsys.readouterr().err
+    assert "undefined fill_value" in diagnostic
+    assert str(labels) in diagnostic
+    assert f"missing chunk {key}" in diagnostic
+    assert not (tmp_path / "local_data").exists()
+
+
 def test_help_does_not_load_scientific_or_gui_dependencies(tmp_path):
     result = subprocess.run(
         [sys.executable, "-S", str(Path(launcher.__file__).resolve()), "--help"],

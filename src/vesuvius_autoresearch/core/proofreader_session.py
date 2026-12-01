@@ -228,6 +228,18 @@ def validate_input_arrays(
             raise ValueError(
                 f"recorded proofreader label Zarr has missing chunks and undefined fill_value: {labels.path}"
             )
+    elif max_label_chunk_bytes is None and labels.fill_value is None:
+        chunks = labels.chunks
+        for z, y, x, _, _, _ in _label_scan_regions(labels.shape, chunks, chunks):
+            key = labels.sep.join(
+                str(origin // size)
+                for origin, size in zip((z, y, x), chunks, strict=True)
+            )
+            if not (labels.path / key).is_file():
+                raise ValueError(
+                    f"proofreader label Zarr has undefined fill_value and missing chunk {key}: "
+                    f"{labels.path}"
+                )
     if _label_dtype_fits_uint8(labels.dtype):
         return
     # Villa saves uint8 labels, so check wide or signed values before launch.

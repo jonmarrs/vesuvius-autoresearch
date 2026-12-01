@@ -3815,3 +3815,16 @@ noncanonical key at the missing chunk index. Fully stored arrays with
 undefined fill still pass when their labels are otherwise valid.
 Regular launch input checks and representative real-source timing
 remain separate from this change.
+
+## Verify coverage for regular labels with undefined fill (2026-12-01 UTC)
+
+This pass starts from main `a180591b` and follows up on
+[recorded launch coverage](#verify-coverage-for-recorded-labels-with-undefined-fill-2026-12-01-utc).
+The regular launcher invoked the child for incomplete Boolean and uint8
+labels with undefined fill. Signed labels reached voxel decoding before
+the missing chunk could be diagnosed.
+
+Regular preflight now checks for canonical chunk files and reports the first
+missing key before reading voxels or launching the child. The regression
+covers both separators, complete arrays, and a partial edge chunk replaced
+by a directory. Representative real-source timing remains open.
