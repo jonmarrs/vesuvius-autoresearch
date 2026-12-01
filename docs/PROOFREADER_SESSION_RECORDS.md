@@ -169,15 +169,15 @@ chunk. The scan reads one storage chunk per request and releases its
 result before the next read. For a recorded Zarr v2 array with a fill
 value in range, the scanner visits only canonical stored chunks from
 the captured inventory. It compares the full inventory again before
-publishing the receipt. When a recorded label fill is outside 0..255,
-the launcher checks canonical chunk coverage in the captured inventory.
-Missing chunks then fail before voxel decoding. A complete array can use
-an out-of-range fill as long as its stored labels are in range. Both launch modes
-require a canonical stored chunk file for every logical label chunk when
-fill is undefined. Recorded launches check the captured inventory. Regular
-launches check the expected files directly and report the first missing key
-before decoding. Boolean and uint8 labels satisfy the range by dtype and
-still require complete chunk coverage when fill is undefined.
+publishing the receipt.
+
+Both launch modes require a canonical stored chunk file for every logical
+label chunk when the declared fill is undefined or outside 0..255. Recorded
+launches check the captured inventory. Regular launches check the expected
+files directly and report the first missing key before decoding. A complete
+array can use an out-of-range fill as long as its stored labels are in range.
+Boolean and uint8 labels satisfy the range by dtype and still require
+complete chunk coverage when fill is undefined.
 
 The regular launch scans wide or signed label values one storage chunk
 at a time when the chunk fits within 64³ voxels. Larger chunks are scanned

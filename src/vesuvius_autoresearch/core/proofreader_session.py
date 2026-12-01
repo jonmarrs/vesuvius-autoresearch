@@ -202,6 +202,29 @@ def _has_all_label_chunks(labels, entries, chunk_count):
     )
 
 
+def _check_regular_label_coverage(labels):
+    fill = labels.fill_value
+    if fill is not None and 0 <= int(fill) <= 255:
+        return
+
+    chunks = labels.chunks
+    for z, y, x, _, _, _ in _label_scan_regions(labels.shape, chunks, chunks):
+        key = labels.sep.join(
+            str(origin // size) for origin, size in zip((z, y, x), chunks, strict=True)
+        )
+        if (labels.path / key).is_file():
+            continue
+        if fill is None:
+            raise ValueError(
+                f"proofreader label Zarr has undefined fill_value and missing chunk {key}: "
+                f"{labels.path}"
+            )
+        raise ValueError(
+            "proofreader labels must be in 0..255; "
+            f"missing chunk {key} uses fill_value={int(fill)}: {labels.path}"
+        )
+
+
 def validate_input_arrays(
     volume, labels, patch_size, *, max_label_chunk_bytes=None, label_entries=None
 ):
@@ -235,18 +258,8 @@ def validate_input_arrays(
             raise ValueError(
                 f"recorded proofreader label Zarr has missing chunks and undefined fill_value: {labels.path}"
             )
-    elif max_label_chunk_bytes is None and labels.fill_value is None:
-        chunks = labels.chunks
-        for z, y, x, _, _, _ in _label_scan_regions(labels.shape, chunks, chunks):
-            key = labels.sep.join(
-                str(origin // size)
-                for origin, size in zip((z, y, x), chunks, strict=True)
-            )
-            if not (labels.path / key).is_file():
-                raise ValueError(
-                    f"proofreader label Zarr has undefined fill_value and missing chunk {key}: "
-                    f"{labels.path}"
-                )
+    elif max_label_chunk_bytes is None:
+        _check_regular_label_coverage(labels)
     if _label_dtype_fits_uint8(labels.dtype):
         return
     # Villa saves uint8 labels, so check wide or signed values before launch.
