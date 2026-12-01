@@ -194,6 +194,14 @@ def _stored_label_origins(labels, entries):
             yield origin
 
 
+def _has_all_label_chunks(labels, entries, chunk_count):
+    # An inventory entry can account for at most one logical chunk.
+    return (
+        len(entries) >= chunk_count
+        and sum(1 for _ in _stored_label_origins(labels, entries)) == chunk_count
+    )
+
+
 def validate_input_arrays(
     volume, labels, patch_size, *, max_label_chunk_bytes=None, label_entries=None
 ):
@@ -221,10 +229,8 @@ def validate_input_arrays(
             for extent, chunk in zip(labels.shape, labels.chunks, strict=True)
         )
         fill = labels.fill_value
-        if fill is None and (
-            len(label_entries) < chunk_count
-            or sum(1 for _ in _stored_label_origins(labels, label_entries))
-            != chunk_count
+        if fill is None and not _has_all_label_chunks(
+            labels, label_entries, chunk_count
         ):
             raise ValueError(
                 f"recorded proofreader label Zarr has missing chunks and undefined fill_value: {labels.path}"
@@ -256,21 +262,19 @@ def validate_input_arrays(
         # Subdivide only when a full chunk exceeds the regular scan's returned voxel budget.
         block_shape = tuple(min(_REGULAR_LABEL_SCAN_EDGE, size) for size in block_shape)
     regions = _label_scan_regions(labels.shape, labels.chunks, block_shape)
-    # An inventory entry can account for at most one logical chunk.
-    if (
-        chunk_count is not None
-        and len(label_entries) < chunk_count
-        and fill is not None
-    ):
-        if not 0 <= int(fill) <= 255:
-            raise ValueError(
-                "proofreader labels must be in 0..255; "
-                f"missing label chunks use fill_value={int(fill)}"
+    if chunk_count is not None and fill is not None:
+        fill = int(fill)
+        if not 0 <= fill <= 255:
+            if not _has_all_label_chunks(labels, label_entries, chunk_count):
+                raise ValueError(
+                    "proofreader labels must be in 0..255; "
+                    f"missing label chunks use fill_value={fill}"
+                )
+        elif len(label_entries) < chunk_count:
+            regions = (
+                (*origin, *labels.chunks)
+                for origin in sorted(_stored_label_origins(labels, label_entries))
             )
-        regions = (
-            (*origin, *labels.chunks)
-            for origin in sorted(_stored_label_origins(labels, label_entries))
-        )
     for region in regions:
         block = labels.get_chunk(*region)
         if not _label_values_fit_uint8(block):

@@ -1014,20 +1014,54 @@ def test_recorded_sparse_label_scan_uses_the_declared_fill(
             assert f"missing label chunks use fill_value={fill}" in diagnostic
 
 
-def test_recorded_dense_labels_allow_an_unused_out_of_range_fill(inputs, monkeypatch):
+@pytest.mark.parametrize(
+    ("separator", "dtype", "fill"), [(".", "i2", -1), ("/", "u2", 256)]
+)
+@pytest.mark.parametrize("missing_chunk", [False, True])
+def test_recorded_out_of_range_fill_requires_all_label_chunks(
+    inputs, monkeypatch, capsys, separator, dtype, fill, missing_chunk
+):
+    from volume_cartographer_wrapper.volume import FastLocalVolume
+
     _, labels, output = inputs
     array = zarr.open_array(
         str(labels),
         mode="w",
         shape=(8, 16, 16),
         chunks=(4, 8, 8),
-        dtype="i2",
-        fill_value=-1,
+        dtype=dtype,
+        fill_value=fill,
+        dimension_separator=separator,
     )
     array[:] = 255
+    if missing_chunk:
+        missing = labels / separator.join(("1", "1", "1"))
+        missing.unlink()
+        missing.mkdir()
+        for index in ("01", "2"):
+            decoy = labels / separator.join((index, "1", "1"))
+            decoy.parent.mkdir(parents=True, exist_ok=True)
+            decoy.write_bytes(b"unused chunk key")
+        assert sum(1 for _ in labels.rglob("*")) >= 8
 
+    get_chunk = FastLocalVolume.get_chunk
+    reads = []
+
+    def track_read(self, *args):
+        reads.append(args)
+        return get_chunk(self, *args)
+
+    monkeypatch.setattr(FastLocalVolume, "get_chunk", track_read)
     status, configs = _launch(inputs, monkeypatch)
-    assert status == 0 and configs and (output / sessions.RECORD_NAME).is_file()
+    if missing_chunk:
+        assert not reads, (
+            f"label chunks read before rejecting invalid fill: {len(reads)}"
+        )
+        assert status == 1 and not configs and not output.exists()
+        assert f"missing label chunks use fill_value={fill}" in capsys.readouterr().err
+    else:
+        assert len(reads) == 8
+        assert status == 0 and configs and (output / sessions.RECORD_NAME).is_file()
 
 
 @pytest.mark.parametrize(("separator", "dtype"), [(".", "u1"), ("/", "i2")])
