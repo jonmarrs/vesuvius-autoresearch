@@ -187,11 +187,11 @@ undefined or out-of-range fill, it scans the grid after confirming
 complete coverage.
 
 All regular scans use the in-bounds extent of each chunk to decide
-whether it fits in one read. For a larger chunk, the scan splits along
-the longest axis if that reduces the number of reads within the
-64³-voxel budget. Otherwise it subdivides the chunk into blocks of up
-to 64 voxels per axis. A stored chunk can still be decoded more than
-once. Both launch modes generate requests as needed.
+whether it fits in one read. For a larger chunk, the scan compares
+one-axis splits within the 64³-voxel budget and uses the one that saves
+the most reads. When no split saves reads, it uses blocks of up to
+64 voxels per axis. A stored chunk can still be decoded more than once.
+Both launch modes generate requests as needed.
 
 With `--verify-approved-patches`, the checker also applies the effective limits
 to the two export directories as a combined set. The per-file limit bounds the

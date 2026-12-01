@@ -3967,3 +3967,19 @@ from four to two. The tests accept 255 and reject 256 at the last voxel
 across all three fill policies. Recorded launches still use their
 decoded-byte budget. Real-source timing and peak process memory remain
 unmeasured.
+
+## Compare slab axes by proofreader read count (2026-12-01 UTC)
+
+This pass starts from main `b2f26f26` and follows up on
+[bounded slabs](#reduce-regular-label-decodes-with-bounded-slabs-2026-12-01-utc).
+Splitting the longest axis minimizes the cross-section but can require
+more reads once slab widths are rounded down to whole voxels. The
+planner now compares each feasible axis with the existing block grid
+and retains the earlier choice on ties.
+
+A synthetic 75-by-76-by-91 uint16 Zarr chunk previously decoded three
+times with slabs up to 45 voxels along X. It now decodes twice with
+two 38-voxel slabs along Y, each within the 64³-voxel cap. The regression
+checks all three fill policies and rejects an invalid final voxel.
+This comparison is limited to uniform blocks and one-axis splits.
+Representative startup time and peak process memory remain unmeasured.
