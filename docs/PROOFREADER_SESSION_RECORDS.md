@@ -98,8 +98,9 @@ Every page must declare exactly the offsets and byte counts required by its
 strip layout, including a shorter final strip and packed Boolean row padding
 where applicable.
 The image must match the recorded CT crop voxel for voxel and preserve its
-dtype. If the CT fill is undefined, each chunk intersecting the approved
-crop must be present before it can be read for comparison. The labels
+dtype. If the CT fill is undefined, the checker confirms that each approved
+crop has all its CT chunks before it decodes any TIFF or CT voxels. It checks
+each required chunk again when reading it for comparison. The labels
 must be integers or booleans in `0..255`. Boolean and
 uint8 TIFFs satisfy that range by dtype. The checker tests the lower bound
 for signed labels and the upper bound for integers wider than one byte.

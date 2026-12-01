@@ -2084,12 +2084,17 @@ def test_an_edited_zarr_that_changes_while_its_crops_are_read_is_refused(
         _verify_edited(tmp_path, progress, ct, path)
 
 
-def _session_without_villa(tmp_path):
+def _session_without_villa(tmp_path, *, ct_separator="."):
     """A receipt bound to a stand-in proofreader file, one approved pair at (0, 8, 0) and the edited store."""
     ct, labels = tmp_path / "ct.zarr", tmp_path / "labels.zarr"
     for path, dtype, value in ((ct, "u2", 7), (labels, "u1", 1)):
         zarr.open(
-            str(path), mode="w", shape=(8, 16, 16), chunks=(4, 8, 8), dtype=dtype
+            str(path),
+            mode="w",
+            shape=(8, 16, 16),
+            chunks=(4, 8, 8),
+            dtype=dtype,
+            dimension_separator=ct_separator if path == ct else ".",
         )[:] = value
     proofreader = tmp_path / "pinned_proofreader.txt"
     proofreader.write_text("a stand-in for the pinned source")
@@ -2138,10 +2143,11 @@ def _session_without_villa(tmp_path):
 
 @pytest.mark.parametrize("check_edited_labels", [False, True])
 @pytest.mark.parametrize("missing_in_crop", [False, True])
+@pytest.mark.parametrize("separator", [".", "/"])
 def test_historical_export_requires_defined_ct_for_approved_crop(
-    tmp_path, monkeypatch, check_edited_labels, missing_in_crop
+    tmp_path, monkeypatch, check_edited_labels, missing_in_crop, separator
 ):
-    root, proofreader, _ = _session_without_villa(tmp_path)
+    root, proofreader, _ = _session_without_villa(tmp_path, ct_separator=separator)
     receipt_path = root / sessions.RECORD_NAME
     receipt = json.loads(receipt_path.read_bytes())
     ct = Path(receipt["sources"]["ct"]["path"])
@@ -2149,8 +2155,11 @@ def test_historical_export_requires_defined_ct_for_approved_crop(
     metadata = json.loads(metadata_path.read_bytes())
     metadata["fill_value"] = None
     metadata_path.write_text(json.dumps(metadata))
-    key = "1.1.0" if missing_in_crop else "1.1.1"
+    key = separator.join(("1", "1", "0" if missing_in_crop else "1"))
     (ct / key).unlink()
+    if separator == "/":
+        # A directory at the expected leaf must not count as a stored chunk.
+        (ct / key).mkdir()
     # Match the bytes an older launcher could have recorded.
     receipt["sources"]["ct"] = sessions.fingerprint_source(ct, sessions.DEFAULT_LIMITS)
     receipt_path.write_text(json.dumps(receipt))
@@ -2159,24 +2168,34 @@ def test_historical_export_requires_defined_ct_for_approved_crop(
     ]
 
     get_selection = zarr.Array._get_selection
+    capture_tiff = sessions._capture_tiff
+    ct_reads, tiff_reads = [], []
 
     def read_into_seeded_buffer(array, indexer, out=None, fields=None):
         if out is None and array.store.path == str(ct):
+            ct_reads.append(indexer.shape)
             out = np.full(indexer.shape, 7, dtype=array.dtype)
         return get_selection(array, indexer, out=out, fields=fields)
 
+    def track_tiff(path, *args):
+        tiff_reads.append(path.name)
+        return capture_tiff(path, *args)
+
     monkeypatch.setattr(zarr.Array, "_get_selection", read_into_seeded_buffer)
+    monkeypatch.setattr(sessions, "_capture_tiff", track_tiff)
     options = {
         "verify_approved_patches": not check_edited_labels,
         "verify_edited_labels": check_edited_labels,
     }
     if missing_in_crop:
         with pytest.raises(
-            ValueError, match=r"undefined fill_value.*missing chunk 1\.1\.0"
-        ):
+            ValueError, match="undefined fill_value.*missing chunk"
+        ) as raised:
             sessions.verify_record(
                 root, proofreader, sessions.DEFAULT_LIMITS, **options
             )
+        assert f"missing chunk {key}:" in str(raised.value)
+        assert (tiff_reads, ct_reads) == ([], [])
     else:
         report = sessions.verify_record(
             root, proofreader, sessions.DEFAULT_LIMITS, **options
