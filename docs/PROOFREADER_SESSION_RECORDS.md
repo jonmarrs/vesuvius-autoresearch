@@ -183,10 +183,12 @@ The regular launch scans wide or signed label values one storage chunk
 at a time when the chunk fits within 64³ voxels. With a fill value in
 range, it walks the canonical stored chunks in directory order. It falls
 back to checking expected paths if directory listing is denied. This
-scan uses the in-bounds extent of a partial edge chunk when deciding
-whether it fits in one read. Chunks that need subdivisions use reads of
-up to 64 voxels per axis within chunk boundaries and can still be
-decoded more than once. Both launch modes generate requests as needed.
+scan uses the in-bounds extent of each chunk when deciding whether it
+fits in one read. For a larger chunk, it splits along the longest axis
+if that reduces the number of reads within the 64³-voxel budget.
+Otherwise it subdivides the chunk into blocks of up to 64 voxels per
+axis. A stored chunk can still be decoded more than once. Both launch
+modes generate requests as needed.
 
 With `--verify-approved-patches`, the checker also applies the effective limits
 to the two export directories as a combined set. The per-file limit bounds the

@@ -1,6 +1,7 @@
 """Verify the launcher/config contract without importing Napari or opening a GUI."""
 
 import json
+import math
 import os
 import subprocess
 import sys
@@ -143,12 +144,14 @@ def test_unrecorded_label_scan_keeps_bounded_reads_within_chunks(
         assert status == 0 and len(launches) == 1
 
 
-@pytest.mark.parametrize(("edge_depth", "expected_decodes"), [(16, 1), (17, 4)])
+@pytest.mark.parametrize(("edge_depth", "expected_decodes"), [(16, 1), (17, 2)])
 @pytest.mark.parametrize("last_label", [255, 256])
 def test_unrecorded_label_scan_uses_the_in_bounds_chunk_extent(
     tmp_path, monkeypatch, capsys, edge_depth, expected_decodes, last_label
 ):
     from numcodecs import Zlib
+
+    from volume_cartographer_wrapper.volume import FastLocalVolume
 
     chunks = (64, 128, 128)
     shape = (64 + edge_depth, 128, 128)
@@ -164,13 +167,19 @@ def test_unrecorded_label_scan_uses_the_in_bounds_chunk_extent(
     )
     array[-1, -1, -1] = last_label
     decode = Zlib.decode
+    get_chunk = FastLocalVolume.get_chunk
     decodes = []
 
     def track_decode(self, *args, **kwargs):
         decodes.append(self)
         return decode(self, *args, **kwargs)
 
+    def bounded_read(self, *region):
+        assert math.prod(region[3:]) <= 64**3
+        return get_chunk(self, *region)
+
     monkeypatch.setattr(Zlib, "decode", track_decode)
+    monkeypatch.setattr(FastLocalVolume, "get_chunk", bounded_read)
     monkeypatch.setattr(
         launcher.subprocess, "run", lambda *a, **k: SimpleNamespace(returncode=0)
     )

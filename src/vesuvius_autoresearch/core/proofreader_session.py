@@ -28,6 +28,7 @@ DEFAULT_LIMITS = {
 JSON_BYTES = 2 * 1024**2
 _CROP_COMPARE_BLOCK_VOXELS = 1 << 18
 _REGULAR_LABEL_SCAN_EDGE = 64
+_REGULAR_LABEL_SCAN_VOXELS = _REGULAR_LABEL_SCAN_EDGE**3
 
 
 def limits(**values):
@@ -270,6 +271,26 @@ def _regular_stored_label_origins(labels):
                 yield region[:3]
 
 
+def _regular_label_subdivision(extent, block_shape):
+    # Splitting the longest axis leaves the smallest cross-section.
+    axis = max(range(3), key=extent.__getitem__)
+    plane_voxels = math.prod(extent) // extent[axis]
+    slab_width = _REGULAR_LABEL_SCAN_VOXELS // plane_voxels
+    if slab_width == 0:
+        return block_shape
+
+    slab_count = (extent[axis] + slab_width - 1) // slab_width
+    block_count = math.prod(
+        (size + step - 1) // step
+        for size, step in zip(extent, block_shape, strict=True)
+    )
+    if slab_count >= block_count:
+        return block_shape
+    slab_shape = list(extent)
+    slab_shape[axis] = slab_width
+    return tuple(slab_shape)
+
+
 def _regular_stored_label_regions(labels, block_shape):
     """Visit stored chunks on demand before requesting any of their blocks."""
     chunks = labels.chunks
@@ -281,12 +302,13 @@ def _regular_stored_label_regions(labels, block_shape):
             min(chunk, size - start)
             for chunk, size, start in zip(chunks, labels.shape, origin, strict=True)
         )
-        if math.prod(extent) <= _REGULAR_LABEL_SCAN_EDGE**3:
+        if math.prod(extent) <= _REGULAR_LABEL_SCAN_VOXELS:
             yield *origin, *extent
             continue
+        subdivision = _regular_label_subdivision(extent, block_shape)
         z, y, x = origin
         for dz, dy, dx, depth, height, width in _label_scan_regions(
-            extent, chunks, block_shape
+            extent, chunks, subdivision
         ):
             yield z + dz, y + dy, x + dx, depth, height, width
 
@@ -341,7 +363,7 @@ def validate_input_arrays(
                 f"decoded label chunk exceeds max_file_bytes={max_label_chunk_bytes}: "
                 f"{labels.path} ({chunk_bytes} bytes)"
             )
-    elif math.prod(block_shape) > _REGULAR_LABEL_SCAN_EDGE**3:
+    elif math.prod(block_shape) > _REGULAR_LABEL_SCAN_VOXELS:
         # Subdivide only when a full chunk exceeds the regular scan's returned voxel budget.
         block_shape = tuple(min(_REGULAR_LABEL_SCAN_EDGE, size) for size in block_shape)
     regions = _label_scan_regions(labels.shape, labels.chunks, block_shape)
