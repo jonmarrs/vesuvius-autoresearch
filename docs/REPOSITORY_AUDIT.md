@@ -3875,3 +3875,17 @@ label reads to two. The regression covers both separators, a noncanonical
 key and a partial edge chunk. Range failures still stop the scan on the
 first invalid stored block it visits. Real-source timing and process RSS
 remain unmeasured.
+
+## Reject missing regular label chunks with invalid fill (2026-12-01 UTC)
+
+This pass starts from main `ca127402` and follows up on
+[recorded invalid fill coverage](#check-canonical-coverage-for-recorded-labels-with-invalid-fill-2026-12-01-utc).
+Regular launches previously waited for the voxel range scan to encounter
+an out-of-range fill. They now check the expected chunk files before
+decoding, using the same coverage walk as for undefined fill.
+
+For each synthetic 12-chunk grid with the last chunk missing, rejection
+went from 12 voxel reads to zero and now identifies the missing key and
+fill value. Tests cover signed and unsigned labels, dot and slash keys,
+and fully stored arrays with unused out-of-range fill. Timing and peak
+process memory on real inputs remain unmeasured.

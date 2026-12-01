@@ -141,9 +141,12 @@ def test_unrecorded_label_scan_keeps_bounded_reads_within_chunks(
 
 
 @pytest.mark.parametrize("separator", [".", "/"])
-@pytest.mark.parametrize("dtype", ["bool", "u1", "i2"])
-def test_unrecorded_undefined_fill_requires_all_chunks(
-    tmp_path, monkeypatch, capsys, separator, dtype
+@pytest.mark.parametrize(
+    ("dtype", "fill"),
+    [("bool", None), ("u1", None), ("i2", None), ("i2", -1), ("u2", 256)],
+)
+def test_unrecorded_invalid_fill_requires_all_chunks(
+    tmp_path, monkeypatch, capsys, separator, dtype, fill
 ):
     from volume_cartographer_wrapper.volume import FastLocalVolume
 
@@ -155,7 +158,7 @@ def test_unrecorded_undefined_fill_requires_all_chunks(
         shape=shape,
         chunks=(4, 8, 8),
         dtype=dtype,
-        fill_value=None,
+        fill_value=fill,
         dimension_separator=separator,
     )
     array[:] = 1
@@ -175,15 +178,22 @@ def test_unrecorded_undefined_fill_requires_all_chunks(
     chunk = labels / key
     chunk.unlink()
     chunk.mkdir()
-    monkeypatch.setattr(
-        FastLocalVolume, "get_chunk", lambda *a: pytest.fail("label voxels read")
-    )
+    get_chunk = FastLocalVolume.get_chunk
+    reads = []
+
+    def track_read(self, *args):
+        reads.append(args)
+        return get_chunk(self, *args)
+
+    monkeypatch.setattr(FastLocalVolume, "get_chunk", track_read)
     monkeypatch.setattr(
         launcher.subprocess, "run", lambda *a, **k: pytest.fail("GUI launched")
     )
     assert launcher.main(argv) == 1
+    assert not reads, f"read {len(reads)} label chunks before detecting the missing key"
     diagnostic = capsys.readouterr().err
-    assert "undefined fill_value" in diagnostic
+    expected_fill = "undefined fill_value" if fill is None else f"fill_value={fill}"
+    assert expected_fill in diagnostic
     assert str(labels) in diagnostic
     assert f"missing chunk {key}" in diagnostic
     assert not (tmp_path / "local_data").exists()
