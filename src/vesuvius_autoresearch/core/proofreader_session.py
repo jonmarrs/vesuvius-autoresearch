@@ -680,6 +680,30 @@ def _export_entries(root, approved, budget):
         raise ValueError("proofreader exports exceed max_entries")
 
 
+def _has_complete_tiff_strips(page, encoded_size):
+    """Check the declared strip tables before decoding an uncompressed page."""
+    planes, depth, rows, width, samples = page.shaped
+    strip_rows = page.rowsperstrip
+    if not 0 < strip_rows <= rows:
+        return False
+    strips_per_plane = (rows + strip_rows - 1) // strip_rows
+    strip_count = planes * depth * strips_per_plane
+    # Use the declared tables because tifffile may truncate extra entries.
+    counts = page.tags.valueof("StripByteCounts", ())
+    offsets = page.tags.valueof("StripOffsets", ())
+    if len(counts) != strip_count or len(offsets) != strip_count:
+        return False
+    # Packed Boolean scanlines are padded to a whole byte.
+    row_bytes = (width * samples * page.bitspersample + 7) // 8
+    full_size = strip_rows * row_bytes
+    last_size = (rows - (strips_per_plane - 1) * strip_rows) * row_bytes
+    return all(
+        count == (last_size if index % strips_per_plane == 0 else full_size)
+        and 0 < offset <= encoded_size - count
+        for index, (offset, count) in enumerate(zip(offsets, counts, strict=True), 1)
+    )
+
+
 def _capture_tiff(path, edge, limit, role):
     import tifffile
 
@@ -701,22 +725,13 @@ def _capture_tiff(path, edge, limit, role):
             if decoded_size > limit:
                 raise ValueError(f"decoded TIFF exceeds max_file_bytes: {path}")
             pixels = 0
-            for page in tiff.pages:
-                counts, offsets = page.databytecounts, page.dataoffsets
-                planes, depth, rows, width, samples = page.shaped
-                # TIFF pads each scanline of a packed boolean page to a whole byte.
-                row_bytes = (width * samples * page.bitspersample + 7) // 8
-                # the pinned writer emits uncompressed TIFFs
+            for entry in tiff.pages:
+                page = entry.aspage()
                 if (
                     page.dtype != dtype
                     or page.compression != 1
                     or page.is_tiled
-                    or not counts
-                    or sum(counts) != planes * depth * rows * row_bytes
-                    or any(
-                        o <= 0 or n <= 0 or o + n > encoded_size
-                        for o, n in zip(offsets, counts, strict=True)
-                    )
+                    or not _has_complete_tiff_strips(page, encoded_size)
                 ):
                     raise ValueError(
                         f"invalid or incomplete proofreader TIFF data: {path}"

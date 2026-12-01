@@ -4059,3 +4059,17 @@ The exact 2 MiB limit still permits the bounded reads. Regular preflight
 without the flag retains its voxel limit, and uint8 labels still satisfy
 the range check by dtype. Encoded file and inventory budgets apply during
 recorded setup. Real-scroll startup and GUI memory remain unmeasured.
+
+## Check each declared strip in proofreader TIFF exports (2026-12-01 UTC)
+
+This pass starts from main `9508b361` and follows up on
+[approved TIFF verification](#approved-proofreader-export-verification-2026-11-17-utc).
+The page-wide sum allowed incorrect strip lengths that canceled out. A
+contiguous uint16 fixture decoded to identical voxels despite that metadata.
+Tifffile also trimmed extra offset and byte-count entries, so the verifier
+accepted fixtures with those extra entries for both uint16 and packed Boolean.
+
+The verifier now checks the declared strip tables against page geometry
+before reading samples. It rejects both malformed layouts and accepts valid
+nine-voxel cubes with a short final strip and packed Boolean row padding.
+Representative verification timing and process RSS remain unmeasured.

@@ -1669,6 +1669,41 @@ def test_tiff_samples_and_digest_share_a_bounded_snapshot(
 
 
 @pytest.mark.parametrize("packed", [False, True])
+@pytest.mark.parametrize("layout", ["valid", "wrong_sizes", "extra_strip"])
+def test_tiff_strip_sizes_follow_rows_per_strip(tmp_path, packed, layout):
+    path = tmp_path / "crop.tif"
+    edge = 9
+    expected = np.arange(edge**3, dtype=np.uint16).reshape((edge,) * 3)
+    if packed:
+        expected = expected % 3 == 0
+    tifffile.imwrite(path, expected, photometric="minisblack", rowsperstrip=4)
+    limit = sessions.DEFAULT_LIMITS["max_file_bytes"]
+    if layout != "valid":
+        with tifffile.TiffFile(path, mode="r+") as tiff:
+            page = tiff.pages[0]
+            counts, offsets = page.databytecounts, page.dataoffsets
+            if layout == "wrong_sizes":
+                # Keep the payload contiguous and its byte count unchanged.
+                first, second, last = counts
+                start, middle, end = offsets
+                counts = (first - 1, second + 1, last)
+                offsets = (start, middle - 1, end)
+            else:
+                # tifffile trims extras from its parsed tables.
+                counts = (*counts, counts[-1])
+                offsets = (*offsets, offsets[-1])
+            page.tags["StripByteCounts"].overwrite(counts)
+            page.tags["StripOffsets"].overwrite(offsets)
+        with pytest.raises(
+            ValueError, match="invalid or incomplete proofreader TIFF data"
+        ):
+            sessions._capture_tiff(path, edge, limit, "image")
+    else:
+        decoded, _ = sessions._capture_tiff(path, edge, limit, "image")
+        np.testing.assert_array_equal(decoded, expected)
+
+
+@pytest.mark.parametrize("packed", [False, True])
 def test_disk_backed_tiff_with_nonmappable_layout_decodes_normally(
     tmp_path, monkeypatch, packed
 ):
