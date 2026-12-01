@@ -1535,12 +1535,15 @@ def test_each_regional_store_names_its_prediction_and_its_ct_source(
         assert meta["source_uri"] == argv[argv.index("--uri") + 1]
 
 
-def test_a_mask_destination_changed_while_staging_is_refused_before_anything_is_replaced(
+def test_a_mask_replaced_while_staging_is_refused_before_anything_else_is_replaced(
     tmp_path, monkeypatch
 ):
     """The single command checks the uncertainty mask's destination again after every output is staged, before the
-    previous record is invalidated. The mask's own check on publication comes only after the numeric files, the
-    stores and the previews are installed, so it alone cannot keep the previous run."""
+    previous record is invalidated. Only that check requires an existing mask to be a bare 3D Zarr array; the plan's
+    own check sees a valid tree. The mask's check on publication comes only after the numeric files, the stores and
+    the previews are installed, so it alone cannot keep the previous run."""
+    import shutil
+
     from scripts.inference import predict
 
     run, argv, _, _, checkpoints = setup_prediction(tmp_path, monkeypatch, "single")
@@ -1552,23 +1555,26 @@ def test_a_mask_destination_changed_while_staging_is_refused_before_anything_is_
     assert record["uncertainty_export"]["status"] == "EXPORTED"
     before = _tree(output)
     _change_fixture_weights(checkpoints[0])
-    elsewhere = tmp_path / "elsewhere.txt"
-    elsewhere.write_text("not an output")
-    link = output / "region_uncertain" / "late"
+    mask = output / "region_uncertain"
     stage = predict.stage_prediction_metadata
 
-    def link_into_the_mask_while_staging(*args, **kwargs):
-        if not link.is_symlink():
-            link.symlink_to(elsewhere)
+    def replace_the_mask_while_staging(*args, **kwargs):
+        if zarr.open(str(mask), mode="r").ndim == 3:
+            shutil.rmtree(mask)
+            zarr.open(str(mask), mode="w", shape=(11, 13), dtype="f4")
         return stage(*args, **kwargs)
 
+    def beside_the_mask(tree):
+        return {
+            name: data for name, data in tree.items() if not name.startswith(mask.name)
+        }
+
     monkeypatch.setattr(
-        predict, "stage_prediction_metadata", link_into_the_mask_while_staging
+        predict, "stage_prediction_metadata", replace_the_mask_while_staging
     )
-    with pytest.raises(ValueError, match="nonsymlink regular file"):
+    with pytest.raises(ValueError, match="bare 3D Zarr array"):
         run()
-    assert link.is_symlink() and elsewhere.read_text() == "not an output"
-    link.unlink()
+    assert zarr.open(str(mask), mode="r").ndim == 2
     assert not list(output.glob(".prediction-*"))
     assert not list(output.glob(".uncertainty-*"))
-    assert _tree(output) == before
+    assert beside_the_mask(_tree(output)) == beside_the_mask(before)
