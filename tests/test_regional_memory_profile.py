@@ -29,7 +29,7 @@ def test_lifetime_peak_rss_units_are_platform_specific(monkeypatch, platform, ex
             RUSAGE_SELF=0, getrusage=lambda _: SimpleNamespace(ru_maxrss=7)
         ),
     )
-    assert memory._process_lifetime_peak_rss() == expected
+    assert memory.process_lifetime_peak_rss_bytes() == expected
 
 
 def test_cpu_profile_does_not_probe_cuda_or_relabel_lifetime_peak(monkeypatch):
@@ -50,7 +50,7 @@ def test_cpu_profile_does_not_probe_cuda_or_relabel_lifetime_peak(monkeypatch):
         "Process",
         lambda: SimpleNamespace(memory_info=lambda: SimpleNamespace(rss=100)),
     )
-    monkeypatch.setattr(memory, "_process_lifetime_peak_rss", lambda: 900)
+    monkeypatch.setattr(memory, "process_lifetime_peak_rss_bytes", lambda: 900)
     profiler = memory.RegionalMemoryProfile("cpu")
     initial = profiler.report()
     profiler.sample("models_loaded")
@@ -69,7 +69,7 @@ def test_cpu_profile_does_not_probe_cuda_or_relabel_lifetime_peak(monkeypatch):
 
 
 def test_unavailable_lifetime_peak_is_null_not_a_sampled_peak(monkeypatch):
-    monkeypatch.setattr(memory, "_process_lifetime_peak_rss", lambda: None)
+    monkeypatch.setattr(memory, "process_lifetime_peak_rss_bytes", lambda: None)
     record = memory.RegionalMemoryProfile("cpu").report()
     assert record["observations"][0]["process_rss_bytes"] > 0
     assert record["observations"][0]["process_lifetime_peak_rss_bytes"] is None

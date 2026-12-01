@@ -1,4 +1,4 @@
-"""Opt-in inference memory observations.
+"""Process and inference memory observations.
 
 CPU high-water RSS belongs to the process lifetime. CUDA peaks belong to the
 selected device's PyTorch allocator since this profiler reset its counters;
@@ -12,7 +12,8 @@ import sys
 import time
 
 
-def _process_lifetime_peak_rss():
+def process_lifetime_peak_rss_bytes():
+    """Return the OS high-water RSS for this process, where supported."""
     # getrusage's RSS unit differs between the two supported implementations.
     # Do not guess units on other platforms or report a sampled RSS as a peak.
     if sys.platform not in {"linux", "darwin"}:
@@ -67,7 +68,7 @@ class RegionalMemoryProfile:
                 "phase": phase,
                 "elapsed_seconds": time.perf_counter() - self._started,
                 "process_rss_bytes": int(self._process.memory_info().rss),
-                "process_lifetime_peak_rss_bytes": _process_lifetime_peak_rss(),
+                "process_lifetime_peak_rss_bytes": process_lifetime_peak_rss_bytes(),
                 "cuda": cuda,
             }
         )
