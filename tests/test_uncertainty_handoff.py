@@ -546,3 +546,93 @@ def test_a_masked_array_is_refused(tmp_path):
     with pytest.raises(ValueError, match="NumPy array"):
         uncertainty_artifacts.publish_mask(masked, tmp_path / "mask")
     assert not list(tmp_path.iterdir())
+
+
+# --- review of #586: what a staged mask records, how it is stored, and its sources checked at publication --------
+
+
+def test_a_sparse_mask_records_its_sizes_and_resolved_path_and_stores_only_uncertain_chunks(
+    tmp_path,
+):
+    """A mask written through a linked folder is recorded at its resolved path, with every voxel counted apart from
+    the uncertain ones. Only the chunks that hold an uncertain voxel are written; the rest stay at the fill of 0."""
+    real = tmp_path / "real"
+    real.mkdir()
+    (tmp_path / "linked").symlink_to(real, target_is_directory=True)
+    mask = np.zeros((2, 70, 130), dtype=bool)
+    mask[1, 65:67, 3:5] = True
+    record = uncertainty_artifacts.publish_mask(mask, tmp_path / "linked" / "mask")
+    stored = (real / "mask").resolve()
+    assert record == {
+        "status": "EXPORTED",
+        "path": str(stored),
+        "shape_zyx": [2, 70, 130],
+        "uncertain_voxels": 4,
+        "mask_voxels": 2 * 70 * 130,
+    }
+    assert sorted(path.name for path in stored.iterdir()) == [
+        ".zarray",
+        ".zattrs",
+        "1.1.0",
+    ]
+    np.testing.assert_array_equal(zarr.open(str(stored), mode="r")[:], mask)
+
+
+def test_the_regional_mask_records_the_run_that_made_it(tmp_path, monkeypatch):
+    """The single command stages its mask with the run's provenance, and records the scoring threshold with the
+    export. Each value matches the completion record."""
+    run, argv, _, _, _ = setup_prediction(tmp_path, monkeypatch, "single")
+    argv.remove("--skip_active_learning")
+    argv.extend(["--artifact_stem", "region", "--disable_tta"])
+    run()
+    output = tmp_path / "out"
+    record = json.loads((output / "region_meta.json").read_text())
+    export = record["uncertainty_export"]
+    assert export["status"] == "EXPORTED"
+    assert export["normalized_entropy_threshold"] == 0.2
+    source = zarr.open(str(output / "region_uncertain"), mode="r").attrs["source"]
+    assert source["artifact_stem"] == "region"
+    assert source["coverage_fraction"] == record["coverage_fraction"] == 1.0
+    assert source["normalized_entropy_threshold"] == 0.2
+    assert source["score_kind"] == "normalized_binary_entropy"
+    assert source["source_uri"] == argv[argv.index("--uri") + 1]
+
+
+def test_a_checkpoint_link_retargeted_into_the_mask_while_installing_is_refused(
+    tmp_path, monkeypatch
+):
+    """The mask is published after the other outputs are installed, and checks its destination against its sources
+    once more. A checkpoint link retargeted into the mask while the preview is installed is refused there, so the
+    mask, and the file the link now names, are left as they were."""
+    run, argv, _, _, checkpoints = setup_prediction(tmp_path, monkeypatch, "single")
+    checkpoint = Path(checkpoints[0])
+    link = tmp_path / "current.pt"
+    link.symlink_to(checkpoint)
+    argv[argv.index(str(checkpoint))] = str(link)
+    argv.remove("--skip_active_learning")
+    argv.extend(["--artifact_stem", "region", "--disable_tta"])
+    run()
+    mask = tmp_path / "out" / "region_uncertain"
+
+    def snapshot():
+        return {
+            str(path.relative_to(mask)): path.read_bytes()
+            for path in mask.rglob("*")
+            if path.is_file()
+        }
+
+    before = snapshot()
+    replace = Path.replace
+
+    def retarget_while_installing(source, target):
+        result = replace(source, target)
+        if Path(target).name == "prediction.png" and link.resolve() == checkpoint:
+            link.unlink()
+            link.symlink_to(mask / ".zarray")
+        return result
+
+    monkeypatch.setattr(Path, "replace", retarget_while_installing)
+    with pytest.raises(ValueError, match="artifact collision"):
+        run()
+    assert link.resolve() == (mask / ".zarray").resolve()
+    assert snapshot() == before
