@@ -3904,3 +3904,20 @@ zero and nonzero fill, dot and slash keys, and rejection of an invalid
 value in the final partial chunk. The per-read voxel budget still applies.
 Regular scans still visit every expected key. Real-source timing and peak
 process memory remain unmeasured.
+
+## Walk stored regular label chunks with valid fill (2026-12-01 UTC)
+
+This pass starts from main `c0ad7967` and follows up on
+[regular fill reads](#skip-regular-label-reads-for-missing-chunks-with-valid-fill-2026-12-01-utc).
+For a valid fill, regular scans now enumerate canonical stored chunks on
+demand. Slash keys descend only through in-grid directories up to the
+chunk depth. If a directory cannot be listed, the scan falls back to
+checking expected paths so directly readable chunks can still be validated.
+Undefined and out-of-range fills still require complete chunk coverage.
+
+Four synthetic sparse cases went from 129 expected-path probes to zero.
+Passing scans still read the two stored chunks, and failing scans stop
+when they reach the invalid chunk in directory order. The tests cover
+noncanonical and out-of-grid keys, both separators, case-specific fallback
+for denied listings, and stored reads at the partial edge. Real-source
+timing and peak process memory remain unmeasured.

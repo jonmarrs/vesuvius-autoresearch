@@ -1,6 +1,7 @@
 """Verify the launcher/config contract without importing Napari or opening a GUI."""
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -132,11 +133,13 @@ def test_unrecorded_label_scan_keeps_bounded_reads_within_chunks(
     monkeypatch.chdir(tmp_path)
     status = launcher.main(_arguments(ct, labels))
 
-    assert reads == [(z, 0, 0, depth, height, width) for z, depth in expected_spans]
+    expected_reads = [(z, 0, 0, depth, height, width) for z, depth in expected_spans]
     if last_label == 256:
+        assert reads in (expected_reads, expected_reads[-1:])
         assert status == 1 and not launches
         assert "proofreader labels must be in 0..255" in capsys.readouterr().err
     else:
+        assert sorted(reads) == expected_reads
         assert status == 0 and len(launches) == 1
 
 
@@ -219,6 +222,22 @@ def test_unrecorded_label_scan_skips_missing_chunks_with_valid_fill(
     )
     array[0] = 42
     array[-1] = last_label
+    decoy = labels / separator.join(("01", "0", "0"))
+    decoy.parent.mkdir(parents=True, exist_ok=True)
+    decoy.write_bytes(b"not a canonical chunk")
+    out_of_grid = labels / separator.join(("129", "0", "0"))
+    out_of_grid.parent.mkdir(parents=True, exist_ok=True)
+    out_of_grid.write_bytes(b"outside the volume")
+
+    is_file = Path.is_file
+    probes = []
+
+    def track_file(path):
+        if path.is_relative_to(labels):
+            probes.append(path)
+        return is_file(path)
+
+    monkeypatch.setattr(Path, "is_file", track_file)
     get_chunk = FastLocalVolume.get_chunk
     reads, launches = [], []
 
@@ -234,13 +253,47 @@ def test_unrecorded_label_scan_skips_missing_chunks_with_valid_fill(
     monkeypatch.setattr(launcher.subprocess, "run", launch)
     monkeypatch.chdir(tmp_path)
     status = launcher.main(_arguments(ct, labels))
-    assert len(reads) == 2
-    assert reads == [(0, 0, 0, *chunks), (1024, 0, 0, *chunks)]
+    assert not probes, f"checked {len(probes)} logical chunk paths"
+    expected_reads = [(0, 0, 0, *chunks), (1024, 0, 0, *chunks)]
     if last_label == 256:
+        assert reads in (expected_reads, expected_reads[-1:])
         assert status == 1 and not launches
         assert "proofreader labels must be in 0..255" in capsys.readouterr().err
     else:
+        assert sorted(reads) == expected_reads
         assert status == 0 and len(launches) == 1
+
+
+@pytest.mark.parametrize("separator", [".", "/"])
+def test_unrecorded_label_scan_can_read_chunks_without_listing(
+    tmp_path, monkeypatch, separator
+):
+    ct, labels = _volumes(tmp_path)
+    array = zarr.open_array(
+        str(labels),
+        mode="w",
+        shape=(8, 16, 16),
+        chunks=(4, 8, 8),
+        dtype="u2",
+        fill_value=0,
+        dimension_separator=separator,
+    )
+    array[-1, -1, -1] = 256
+    restricted = labels / "1" if separator == "/" else labels
+    scandir = os.scandir
+    blocked = []
+
+    def restrict_listing(path):
+        if Path(path) == restricted:
+            blocked.append(path)
+            raise PermissionError("directory listing denied")
+        return scandir(path)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "scandir", restrict_listing)
+        with pytest.raises(ValueError, match="proofreader labels must be in 0..255"):
+            launcher._inputs(ct, labels, tmp_path / "out", 8)
+    assert len(blocked) == 1
 
 
 def test_help_does_not_load_scientific_or_gui_dependencies(tmp_path):
