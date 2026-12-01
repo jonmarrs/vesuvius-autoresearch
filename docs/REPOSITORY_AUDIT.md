@@ -3936,3 +3936,18 @@ larger still took four decodes. Both cases accept 255 and reject 256 at
 the last voxel. The budget applies to returned voxels, and a codec can
 still decode the full storage chunk to serve the read. Real-source
 timing and peak process memory remain unmeasured.
+
+## Reduce regular label decodes with bounded slabs (2026-12-01 UTC)
+
+This pass starts from main `4e052780` and follows up on
+[partial label reads](#read-partial-stored-label-chunks-within-the-voxel-budget-2026-12-01-utc).
+For a stored chunk that exceeds the read budget, the regular valid-fill
+scan compares the existing block grid with a split along the longest
+in-bounds axis. It uses that split only when it needs fewer requests.
+Every request stays within the chunk and within 64³ returned voxels.
+
+The synthetic 17-by-128-by-128 edge now takes two Zlib decodes, down from
+four. The 16-plane edge retains one decode. Both paths accept 255 and
+reject 256 at the final voxel. Read requests are bounded, and each may
+still decode the full storage chunk. Real-source timing and peak process
+memory remain unmeasured.
