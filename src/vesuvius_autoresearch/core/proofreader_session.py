@@ -165,6 +165,14 @@ def _label_scan_spans(extent, chunk_size, block_size):
             yield start, min(block_size, chunk_stop - start)
 
 
+def _label_scan_regions(shape, chunks, block_shape):
+    z_axis, y_axis, x_axis = zip(shape, chunks, block_shape, strict=True)
+    for z, depth in _label_scan_spans(*z_axis):
+        for y, height in _label_scan_spans(*y_axis):
+            for x, width in _label_scan_spans(*x_axis):
+                yield z, y, x, depth, height, width
+
+
 def validate_input_arrays(volume, labels, patch_size, *, max_label_chunk_bytes=None):
     """Check the pinned proofreader's grid and lossless categorical label contract."""
     if volume.shape != labels.shape:
@@ -192,15 +200,8 @@ def validate_input_arrays(volume, labels, patch_size, *, max_label_chunk_bytes=N
                 f"decoded label chunk exceeds max_file_bytes={max_label_chunk_bytes}: "
                 f"{labels.path} ({chunk_bytes} bytes)"
             )
-    axes = (
-        _label_scan_spans(extent, chunk_size, block_size)
-        for extent, chunk_size, block_size in zip(
-            labels.shape, labels.chunks, block_shape, strict=True
-        )
-    )
-    for region in product(*axes):
-        origin, size = zip(*region, strict=True)
-        block = labels.get_chunk(*origin, *size)
+    for region in _label_scan_regions(labels.shape, labels.chunks, block_shape):
+        block = labels.get_chunk(*region)
         if not _label_values_fit_uint8(block):
             raise ValueError(
                 "proofreader labels must be in 0..255; pinned Villa saves labels as uint8"

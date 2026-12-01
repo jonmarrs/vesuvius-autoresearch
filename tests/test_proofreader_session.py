@@ -932,6 +932,35 @@ def test_recorded_range_scan_reads_each_storage_chunk_once(
         assert status == 0 and configs and (output / sessions.RECORD_NAME).is_file()
 
 
+@pytest.mark.parametrize("max_label_chunk_bytes", [None, 1024])
+def test_label_scan_reads_before_planning_later_blocks(
+    inputs, monkeypatch, max_label_chunk_bytes
+):
+    from volume_cartographer_wrapper.volume import FastLocalVolume
+
+    ct, labels, _ = inputs
+    shape, chunks = (8, 16, 16), (1, 8, 8)
+    array = zarr.open_array(
+        str(labels), mode="w", shape=shape, chunks=chunks, dtype="u2"
+    )
+    array[0, 7, 7] = 256
+    scan_spans = sessions._label_scan_spans
+
+    def track_spans(*args):
+        for origin, size in scan_spans(*args):
+            assert origin == 0, "planned a later span before rejecting the first block"
+            yield origin, size
+
+    monkeypatch.setattr(sessions, "_label_scan_spans", track_spans)
+    with pytest.raises(ValueError, match="proofreader labels must be in 0..255"):
+        sessions.validate_input_arrays(
+            FastLocalVolume(ct),
+            FastLocalVolume(labels),
+            8,
+            max_label_chunk_bytes=max_label_chunk_bytes,
+        )
+
+
 def test_recorded_launch_keeps_the_selected_ome_level_zero(tmp_path, monkeypatch):
     ct, labels = tmp_path / "ct.zarr", tmp_path / "labels.zarr"
     for path, dtype in ((ct, "u2"), (labels, "u1")):
