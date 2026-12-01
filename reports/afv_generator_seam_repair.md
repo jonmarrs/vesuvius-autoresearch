@@ -814,3 +814,58 @@ on the staggered case, which `a82e0db02` does not change (check 2). Nothing was 
    whole length are one fiber. The review judged its 2.83-voxel case distinct, and this run cannot settle that.
 3. The checked trim was not counted with the copy rule (point 3 above).
 4. The keep line is cleared by 0.14 points on eight cubes.
+
+## Addendum 7: how far apart the trim's joins are (decided)
+
+Registered at 556503dc (committed 22:49 PST on 11-30 and pushed), before any join distance was measured on data. The
+run went from 22:50:37 to 23:25:31 PST on 11-30, on the CPU at nice 10, in its own systemd user unit. It was run by the
+commands that `repro/fibers/run_afv_generator_trim_join_distances.sh` records. Results:
+`reports/afv_generator_trim_join_distances.json`, written once by the runner's record step.
+
+villa's fifth review found two traces about 1.4 voxels apart, with staggered ends, written as one fiber. The join is
+the catalogue's own: it joins overlapping same-family traces whose median distance is within 1.5 voxels, once the trim
+drops the bent ends (addendum 6, check 1). This addendum measures the catalogue's distance for every join the
+joins-only trim (`a18fa07c1`, the source of #2711's head `6be48f2ea`) takes part in. Every catalogue each run builds
+was recorded as it closed. A join of the last round with a trimmed source is the trim's.
+
+The gates passed on all nineteen runs: main and the joins-only trim wrote addendum 6's fibers, and the trim's check
+failed addendum 6's fibers round by round.
+
+**Decision `TRIM_JOINS_TIGHT`.** On Scroll 3, 784 of the trim's 790 overlap joins (99.2%) are at or under 1.0 voxel
+(the line: 90%), at a median of 0.33 voxels; the largest is 1.31.
+
+| set | the trim's overlap joins | at or under 1.0 voxel | median distance (voxels) | 90th / 95th percentile | largest | of them, joins main does not make: count, at or under 1.0, largest | main's own overlap joins: count, at or under 1.0, median, largest |
+|---|---|---|---|---|---|---|---|
+| Scroll 3 | 790 | 784 (99.2%) | 0.33 | 0.54 / 0.65 | 1.31 | 393: 99.2%, largest 1.11 | 849: 96.7%, median 0.39, largest 1.47 |
+| Scrolls 1 and 5 | 483 | 482 (99.8%) | 0.31 | 0.57 / 0.69 | 1.37 | 203: 99.5%, largest 1.37 | 526: 97.0%, median 0.38, largest 1.29 |
+| finding 107's zone | 537 | 533 (99.3%) | 0.34 | 0.55 / 0.61 | 1.47 | 275: 99.6%, largest 1.10 | 512: 97.1%, median 0.39, largest 1.47 |
+
+A join counts as the trim's when either of its sources was trimmed, including the joins main also makes between the
+same two traces. The distance is the catalogue's median distance between the two traces over their overlap.
+
+| prediction | registered | measured | held |
+|---|---|---|---|
+| 1 (moderate) | `TRIM_JOINS_TIGHT` | `TRIM_JOINS_TIGHT` | yes |
+| 2 (moderate) | main's own overlap joins on Scroll 3 are as tight: at least 90% at or under 1.0 voxel | 96.7% | yes |
+| 3 (low) | the median distance of the trim's overlap joins on Scroll 3 is under 0.5 voxels | 0.33 voxels | yes |
+
+**What it shows**
+1. **The trim's joins lie about a third of a voxel apart, well inside the review's 1.4.** None of the
+   trim's 1273 overlap joins on the eighteen cubes reaches 1.4 voxels: the largest is 1.37. On the zone one does, at
+   1.47, and main makes that join too. The trim's joins are slightly tighter than main's own: main makes 3 of its 849
+   overlap joins on Scroll 3 at 1.4 voxels or more.
+2. **A guard at 1.0 voxel would cost few joins.** A guard at 1.0 voxel would refuse 6 of the trim's 790 overlap joins
+   on Scroll 3, 3 of them joins main does not make, and at most 2 on any cube. What that costs in ERLpen is for the
+   guard's own addendum: a join is counted here, not weighted by the length it adds.
+3. **Gap joins are another matter.** 32 gap joins on Scroll 3 have a trimmed source, 29 of them joins main makes too;
+   their lateral offsets have a median of 0.95 voxels and reach 1.96. A distance line for overlap joins does not touch
+   them, and the review's case is an overlap join.
+
+**What the verdict does.** By the registration, a guard is written on a local villa branch on `6be48f2ea`. A join with
+a trimmed source stands only where the catalogue's median distance is at most 1.0 voxel, and the review's case is a
+test, kept as two paths. It is measured under its own addendum before anything goes to #2711; offering it is the
+owner's decision. Nothing was posted from this addendum.
+
+**Limits.** As registered: addendum 4's cached fields, blocks and generator. The distances are the catalogue's, not a
+test of which joins are two copies of one fiber, and joins are counted, not weighted. The line, 1.0 voxel, was chosen
+before the data, from the review's 1.4.
