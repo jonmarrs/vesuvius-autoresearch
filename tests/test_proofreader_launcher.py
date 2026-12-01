@@ -354,6 +354,38 @@ def test_unrecorded_label_scan_can_read_chunks_without_listing(
     assert len(blocked) == 1
 
 
+@pytest.mark.parametrize(("recorded", "peak_rss"), [(False, 65536), (True, None)])
+def test_profile_resources_reports_preflight_before_launched_child(
+    tmp_path, monkeypatch, capsys, recorded, peak_rss
+):
+    from vesuvius_autoresearch.core import regional_memory
+
+    ct, labels = _volumes(tmp_path)
+    output = tmp_path / "session"
+    argv = [*_arguments(ct, labels), "--out-dir", str(output), "--profile-resources"]
+    if recorded:
+        argv.append("--record-session")
+    times = iter((100.0, 100.25))
+    monkeypatch.setattr(launcher, "perf_counter", lambda: next(times), raising=False)
+    monkeypatch.setattr(
+        regional_memory, "process_lifetime_peak_rss_bytes", lambda: peak_rss
+    )
+
+    def launch(command, **kwargs):
+        streams = capsys.readouterr()
+        assert json.loads(streams.err) == {
+            "elapsed_seconds": 0.25,
+            "process_lifetime_peak_rss_bytes": peak_rss,
+        }
+        assert "Launching VC Proofreader" in streams.out
+        assert (output / "autoresearch_session.json").is_file() == recorded
+        return SimpleNamespace(returncode=23)
+
+    monkeypatch.setattr(launcher.subprocess, "run", launch)
+    assert launcher.main(argv) == 23
+    assert not capsys.readouterr().err
+
+
 def test_help_does_not_load_scientific_or_gui_dependencies(tmp_path):
     result = subprocess.run(
         [sys.executable, "-S", str(Path(launcher.__file__).resolve()), "--help"],

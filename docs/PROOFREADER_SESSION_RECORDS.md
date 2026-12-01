@@ -222,6 +222,17 @@ These are acceptance limits, not total memory, free-space or runtime guarantees.
 Publication uses the existing staged new-file writer; concurrent writers and
 crash durability are not guaranteed. No existing receipt is overwritten.
 
+### Measure launcher preflight resources
+
+Add `--profile-resources` to a regular or recorded launch to emit one
+JSON line on stderr after successful setup and before starting the GUI.
+`elapsed_seconds` covers work after argument parsing through config
+preparation and any initial receipt publication.
+`process_lifetime_peak_rss_bytes` reports the launcher's high-water RSS
+on Linux and macOS and is `null` elsewhere. The GUI can produce its own
+stderr after this line. Use a fresh process for each comparison and keep
+the inputs, mode, and resource limits fixed.
+
 ### Measure verification resources
 
 Run the checker as a fresh process to measure a particular session:
