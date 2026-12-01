@@ -213,3 +213,85 @@ def test_the_strategy_carries_the_finding_after_finding_138():
         f"(median excess {f['excess_median']}, {f['share_of_windings_with_positive_excess']} of windings positive)"
         in STRATEGY
     )
+
+
+# --- review of #589: the report's remaining numbers, each tied to its record ---------------------------------------
+
+
+def test_the_fit_scored_windings_and_the_split_rows_are_the_records():
+    full = RECORD["fit"]["full"]
+    assert f"the score starts at w010) | {full['windings_scored']} |" in REPORT
+    split = DESCRIBED["fit_windings_by_excess_sign"]
+    pos, neg = split["positive"], split["not_positive"]
+    assert split["displace_voxels"] == 6.0
+    assert (
+        f"| positive ({pos['windings']}) | not positive ({neg['windings']}) |" in REPORT
+    )
+    assert (
+        f"| the same, moved 6 voxels each way | {pos['displaced_median']} | {neg['displaced_median']} |"
+        in REPORT
+    )
+    distance = "abs_distance_median_voxels_median"
+    assert (
+        f"| median distance to the sheet, voxels | {pos[distance]} | {neg[distance]} |"
+        in REPORT
+    )
+
+
+def test_the_orientation_trust_snap_and_coverage_numbers_are_the_records():
+    assert f"none; kept: {len(RECORD['render_orientation']['keep'])} |" in REPORT
+    both = RECORD["reading_orientation"]["both"]
+    assert f"both (mirrored and upside down): {both} |" in REPORT
+    inward = {
+        w: r["geometry"]["inward_against_axis"] for w, r in RECORD["by_winding"].items()
+    }
+    most = max(inward, key=inward.get)
+    assert (
+        f"The most inward, {most}, points inward on {inward[most]} of its nodes" in FLAT
+    )
+    g = RECORD["geometry"]
+    assert f"gives a median {g['inward_against_band_centre_median']} inward" in FLAT
+    assert (
+        f"| final nodes within 2 voxels of the snapped triangles | {g['on_snapped_triangles_median']} |"
+        in REPORT
+    )
+    trusted = [r["geometry"]["trusted"] for r in RECORD["by_winding"].values()]
+    assert f"a median {g['trusted_median']} ({min(trusted)} to {max(trusted)})" in FLAT
+    passes = DESCRIBED["snap_passes"]
+    moves = [passes[f"before_pass_{i}"]["median_abs_off_median"] for i in (1, 2, 3)]
+    assert f"median move {moves[0]}, {moves[1]} and {moves[2]} voxels" in FLAT
+    final = DESCRIBED["sheet_coverage"]["sets"]["final_read"]
+    assert (
+        f"with {final['covered_by_two_or_more_share']} covered by two or more" in FLAT
+    )
+    f129 = F133_D["sheet_coverage"]["pherc0813"]["sets"]["final_read"]["covered_share"]
+    assert f"at PHerc. 0813 {f129}" in FLAT
+
+
+def test_the_remaining_costs_are_the_records_and_the_registration():
+    chain = RECORD["chain"]["steps"]
+    labels = {
+        "fetch_volumes": "fetch the volumes (on disk since 2026-11-13)",
+        "fetch_tracks": "fetch the tracks",
+        "make_dataset": "make the dataset",
+        "select": "select",
+        "densify": "densify",
+    }
+    for name, label in labels.items():
+        assert f"| {label} | {_hms(chain[name]['seconds'])} |" in REPORT, name
+    steps = RECORD["steps"]
+    assert f"| snap, three passes | {steps['snap']['seconds']} s |" in REPORT
+    for name in ("orient", "summarise"):
+        assert f"| {name} | {_hms(steps[name]['seconds'])} |" in REPORT, name
+    read = chain["read"]["seconds"]
+    assert f"Per winding the read took {read / N / 60:.1f} minutes" in FLAT
+    parts = sum(steps[name]["seconds"] for name in ("snap", "orient", "summarise"))
+    parts += sum(
+        steps[name]["seconds_total"] for name in ("flatten", "render", "studio")
+    )
+    assert f"read took {read / parts:.2f} of its steps' time" in FLAT
+    smoke = RECORD["fit"]["steps"]["smoke/fit"]["gpu_peak_mib_all_processes"]
+    assert f"(the 300-step fit at {smoke:,})" in FLAT
+    assert "about 3 h of fit and 6 to 10 h of read: 9 to 13 h" in REG
+    for cell in ("| about 3 hours |", "| 6 to 10 hours |", "| **9 to 13 hours** |"):
+        assert cell in REPORT, cell
