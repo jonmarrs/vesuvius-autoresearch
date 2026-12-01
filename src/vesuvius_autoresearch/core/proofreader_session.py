@@ -175,7 +175,7 @@ def _label_scan_regions(shape, chunks, block_shape):
                 yield z, y, x, depth, height, width
 
 
-def _label_axis_origin(index, chunk, extent):
+def _chunk_axis_origin(index, chunk, extent):
     if (
         not index.isascii()
         or not index.isdecimal()
@@ -186,45 +186,68 @@ def _label_axis_origin(index, chunk, extent):
     return start if start < extent else None
 
 
-def _label_chunk_origin(labels, key):
-    parts = key.split(labels.sep)
+def _chunk_origin(volume, key):
+    parts = key.split(volume.sep)
     if len(parts) != 3:
         return None
     origin = tuple(
-        _label_axis_origin(index, chunk, extent)
-        for index, chunk, extent in zip(parts, labels.chunks, labels.shape, strict=True)
+        _chunk_axis_origin(index, chunk, extent)
+        for index, chunk, extent in zip(parts, volume.chunks, volume.shape, strict=True)
     )
     return origin if None not in origin else None
 
 
-def _stored_label_origins(labels, entries):
+def _stored_chunk_origins(volume, entries):
     for name, state in entries.items():
         _, _, mode, _, _, _, _ = state
         if stat.S_ISREG(mode):
-            origin = _label_chunk_origin(labels, name)
+            origin = _chunk_origin(volume, name)
             if origin is not None:
                 yield origin
 
 
-def _has_all_label_chunks(labels, entries, chunk_count):
-    # An inventory entry can account for at most one logical chunk.
-    return (
-        len(entries) >= chunk_count
-        and sum(1 for _ in _stored_label_origins(labels, entries)) == chunk_count
+def _logical_chunk_count(volume):
+    return math.prod(
+        (extent + chunk - 1) // chunk
+        for extent, chunk in zip(volume.shape, volume.chunks, strict=True)
     )
 
 
-def _regular_label_chunks(labels):
-    chunks = labels.chunks
-    for region in _label_scan_regions(labels.shape, chunks, chunks):
-        key = labels.sep.join(
+def _has_all_chunks(volume, entries, chunk_count):
+    # An inventory entry can account for at most one logical chunk.
+    return (
+        len(entries) >= chunk_count
+        and sum(1 for _ in _stored_chunk_origins(volume, entries)) == chunk_count
+    )
+
+
+def _expected_chunk_files(volume):
+    chunks = volume.chunks
+    for region in _label_scan_regions(volume.shape, chunks, chunks):
+        key = volume.sep.join(
             str(origin // size) for origin, size in zip(region[:3], chunks, strict=True)
         )
-        yield region, key, (labels.path / key).is_file()
+        yield region, key, (volume.path / key).is_file()
+
+
+def _check_ct_chunk_coverage(volume, entries):
+    if volume.fill_value is not None:
+        return
+    if entries is not None and ".zarray" in entries:
+        if not _has_all_chunks(volume, entries, _logical_chunk_count(volume)):
+            raise ValueError(
+                f"recorded proofreader CT Zarr has missing chunks and undefined fill_value: {volume.path}"
+            )
+        return
+    for _, key, stored in _expected_chunk_files(volume):
+        if not stored:
+            raise ValueError(
+                f"proofreader CT Zarr has undefined fill_value and missing chunk {key}: {volume.path}"
+            )
 
 
 def _check_regular_label_coverage(labels, fill):
-    for _, key, stored in _regular_label_chunks(labels):
+    for _, key, stored in _expected_chunk_files(labels):
         if stored:
             continue
         if fill is None:
@@ -242,7 +265,7 @@ def _slash_label_origins(directory, axes):
     (chunk, extent), *remaining = axes
     with os.scandir(directory) as entries:
         for entry in entries:
-            origin = _label_axis_origin(entry.name, chunk, extent)
+            origin = _chunk_axis_origin(entry.name, chunk, extent)
             if origin is None:
                 continue
             if remaining:
@@ -261,12 +284,12 @@ def _regular_stored_label_origins(labels):
             return
         with os.scandir(labels.path) as entries:
             for entry in entries:
-                origin = _label_chunk_origin(labels, entry.name)
+                origin = _chunk_origin(labels, entry.name)
                 if origin is not None and entry.is_file():
                     yield origin
     except PermissionError:
         # A chunk can be readable even when its directory cannot be listed.
-        for region, _, stored in _regular_label_chunks(labels):
+        for region, _, stored in _expected_chunk_files(labels):
             if stored:
                 yield region[:3]
 
@@ -321,7 +344,13 @@ def _regular_label_regions(labels, block_shape, *, skip_missing):
 
 
 def validate_input_arrays(
-    volume, labels, patch_size, *, max_label_chunk_bytes=None, label_entries=None
+    volume,
+    labels,
+    patch_size,
+    *,
+    max_label_chunk_bytes=None,
+    label_entries=None,
+    ct_entries=None,
 ):
     """Check the pinned proofreader's grid and lossless categorical label contract."""
     if volume.shape != labels.shape:
@@ -336,6 +365,7 @@ def validate_input_arrays(
         )
     if volume.path == labels.path:
         raise ValueError("CT and categorical labels must be distinct inputs")
+    _check_ct_chunk_coverage(volume, ct_entries)
     chunk_count = fill = None
     skip_regular_fill = False
     if (
@@ -343,14 +373,9 @@ def validate_input_arrays(
         and label_entries is not None
         and ".zarray" in label_entries
     ):
-        chunk_count = math.prod(
-            (extent + chunk - 1) // chunk
-            for extent, chunk in zip(labels.shape, labels.chunks, strict=True)
-        )
+        chunk_count = _logical_chunk_count(labels)
         fill = labels.fill_value
-        if fill is None and not _has_all_label_chunks(
-            labels, label_entries, chunk_count
-        ):
+        if fill is None and not _has_all_chunks(labels, label_entries, chunk_count):
             raise ValueError(
                 f"recorded proofreader label Zarr has missing chunks and undefined fill_value: {labels.path}"
             )
@@ -377,7 +402,7 @@ def validate_input_arrays(
     if chunk_count is not None and fill is not None:
         fill = int(fill)
         if not 0 <= fill <= 255:
-            if not _has_all_label_chunks(labels, label_entries, chunk_count):
+            if not _has_all_chunks(labels, label_entries, chunk_count):
                 raise ValueError(
                     "proofreader labels must be in 0..255; "
                     f"missing label chunks use fill_value={fill}"
@@ -385,7 +410,7 @@ def validate_input_arrays(
         else:
             regions = (
                 (*origin, *labels.chunks)
-                for origin in _stored_label_origins(labels, label_entries)
+                for origin in _stored_chunk_origins(labels, label_entries)
             )
     elif max_label_chunk_bytes is None:
         regions = _regular_label_regions(
@@ -446,6 +471,7 @@ def prepare_record(config, proofreader, budget):
 
     volume = FastLocalVolume(selected["volume_path"])
     labels = FastLocalVolume(selected["label_path"])
+    ct_path, ct_entries = source_states["ct"]
     label_path, label_entries = source_states["labels"]
     validate_input_arrays(
         volume,
@@ -453,6 +479,7 @@ def prepare_record(config, proofreader, budget):
         config["patch_size"],
         max_label_chunk_bytes=budget["max_file_bytes"],
         label_entries=label_entries if labels.path == label_path else None,
+        ct_entries=ct_entries if volume.path == ct_path else None,
     )
     _recheck_source_states(source_states, budget, "receipt creation")
     if _file_hash(proofreader) != proofreader_sha256:

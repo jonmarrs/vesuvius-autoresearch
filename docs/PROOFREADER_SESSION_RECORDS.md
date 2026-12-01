@@ -179,6 +179,11 @@ array can use an out-of-range fill as long as its stored labels are in range.
 Boolean and uint8 labels satisfy the range by dtype and still require
 complete chunk coverage when fill is undefined.
 
+CT arrays with undefined fill also require complete chunk coverage. The
+launcher checks saved chunk files before starting Villa because missing CT
+chunks with undefined fill have no reproducible voxel values. A defined
+CT fill permits missing chunks.
+
 The regular launch scans wide or signed label values one storage chunk
 at a time when the chunk fits within 64³ voxels. With a fill value in
 range, it walks the canonical stored chunks in directory order. It falls
