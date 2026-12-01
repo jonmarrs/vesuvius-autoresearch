@@ -430,8 +430,8 @@ def _file_hash(path):
     return hashlib.sha256(raw).hexdigest()
 
 
-def create_record(config, proofreader, budget):
-    """Capture and validate the same inputs before publishing the receipt."""
+def prepare_record(config, proofreader, budget):
+    """Capture and validate the same inputs and serialize the prospective receipt."""
     from volume_cartographer_wrapper.volume import FastLocalVolume
 
     budget = limits(**budget)
@@ -467,11 +467,18 @@ def create_record(config, proofreader, budget):
         "limits": budget,
         "sources": sources,
     }
+    return json.dumps(record, indent=2, allow_nan=False) + "\n"
+
+
+def create_record(config, proofreader, budget):
+    """Prepare and publish the initial input receipt."""
+    contents = prepare_record(config, proofreader, budget)
+    selected = config["volumes"]["Autoresearch_Prediction"]
     path = Path(config["dataset_out_path"]) / RECORD_NAME
     with publish_new_file(
         path, selected["volume_path"], selected["label_path"]
     ) as staging:
-        staging.write_text(json.dumps(record, indent=2, allow_nan=False) + "\n")
+        staging.write_text(contents)
     return path
 
 
