@@ -200,6 +200,25 @@ These are acceptance limits, not total memory, free-space or runtime guarantees.
 Publication uses the existing staged new-file writer; concurrent writers and
 crash durability are not guaranteed. No existing receipt is overwritten.
 
+### Measure verification resources
+
+Run the checker as a fresh process to measure a particular session:
+
+```sh
+uv run --no-sync python scripts/check_proofreader_session.py \
+  --session local_data/new_proofreading_session --verify-edited-labels \
+  --profile-resources > verification.json 2> verification-resources.log
+```
+
+On success, the checker writes the verification JSON to stdout and appends
+one JSON line with `elapsed_seconds` and `process_lifetime_peak_rss_bytes`
+to stderr. Elapsed time covers verification through report serialization.
+Peak RSS is the process lifetime high-water mark on Linux and macOS, including
+startup and any earlier work in the process. Other platforms report `null`.
+The measurement covers the checker process. A failed check reports its usual
+error and exit status. Compare runs with the same inputs, verification flags
+and limits.
+
 CPU regression tests are in `tests/test_proofreader_session.py` and
 `tests/test_proofreader_launcher.py`. They use small synthetic Zarrs and execute
 the pinned `save_current_patch` writer and `update_progress` serializer in

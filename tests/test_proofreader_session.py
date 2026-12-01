@@ -1860,6 +1860,47 @@ def _session_without_villa(tmp_path):
     return root, proofreader, labels
 
 
+@pytest.mark.parametrize("peak_rss", [12 * 1024**2, None])
+def test_checker_profiles_resources_without_changing_the_report(
+    tmp_path, monkeypatch, capsys, peak_rss
+):
+    from vesuvius_autoresearch.core import regional_memory
+
+    root, proofreader, _ = _session_without_villa(tmp_path)
+    pinned = tmp_path / "villa/segmentation/vc_proofreader/main.py"
+    pinned.parent.mkdir(parents=True)
+    pinned.write_bytes(proofreader.read_bytes())
+    monkeypatch.setattr(check, "ROOT", tmp_path)
+    times = iter((10.0, 10.25, 11.0))
+    monkeypatch.setattr(check, "perf_counter", lambda: next(times))
+    monkeypatch.setattr(
+        regional_memory, "process_lifetime_peak_rss_bytes", lambda: peak_rss
+    )
+    argv = ["--session", str(root), "--verify-edited-labels"]
+
+    assert check.main(argv) == 0
+    default = capsys.readouterr()
+    assert not default.err
+    assert (
+        json.loads(default.out)["progress"]["approved_exports"]["pairs_verified"] == 1
+    )
+
+    assert check.main([*argv, "--profile-resources"]) == 0
+    profiled = capsys.readouterr()
+    assert profiled.out == default.out
+    assert json.loads(profiled.err) == {
+        "elapsed_seconds": 0.25,
+        "process_lifetime_peak_rss_bytes": peak_rss,
+    }
+
+    (root / "labelsTr" / "stray.tif").write_bytes(b"unlisted")
+    assert check.main([*argv, "--profile-resources"]) == 1
+    failed = capsys.readouterr()
+    assert not failed.out
+    assert failed.err.startswith("Proofreader session check failed: unlisted")
+    assert len(failed.err.splitlines()) == 1
+
+
 @pytest.mark.parametrize("verify_exports", [False, True])
 @pytest.mark.parametrize("file", ["receipt", "proofreader"])
 def test_late_receipt_or_proofreader_change_refuses_verification(

@@ -3729,3 +3729,20 @@ The tests cover Boolean and uint8, plus rejection of negative signed and
 above-255 wider labels at the last voxel. The launch read geometry and
 the edited Zarr comparison retain their existing checks. Real-source
 runtime and process RSS remain unmeasured.
+
+## Measure proofreader verification resources (2026-12-01 UTC)
+
+This pass starts from main `28580b46` and follows up on the
+[unmeasured process peak](#map-contiguous-proofreader-tiff-snapshots-for-verification-2026-11-30-utc).
+The checker returned verification results alone, and this environment lacked
+GNU time for a process-level measurement. The checker now accepts
+`--profile-resources` and uses the same OS RSS units as regional inference.
+The optional diagnostic goes to stderr, so the verification report remains
+suitable for JSON consumers on stdout.
+
+A fresh Linux process verified one synthetic 192³ approved crop against CT
+and edited labels in 1.625 seconds with 78,573,568 bytes of lifetime peak RSS.
+The profiled and plain reports matched byte for byte. The fixture includes
+uncompressed sources and a disk-backed CT TIFF snapshot. This is one
+synthetic observation. Representative real-source timing, RSS and GUI
+measurements remain open.
