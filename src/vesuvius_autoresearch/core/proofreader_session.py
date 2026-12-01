@@ -270,10 +270,10 @@ def validate_input_arrays(
                     "proofreader labels must be in 0..255; "
                     f"missing label chunks use fill_value={fill}"
                 )
-        elif len(label_entries) < chunk_count:
+        else:
             regions = (
                 (*origin, *labels.chunks)
-                for origin in sorted(_stored_label_origins(labels, label_entries))
+                for origin in _stored_label_origins(labels, label_entries)
             )
     for region in regions:
         block = labels.get_chunk(*region)
