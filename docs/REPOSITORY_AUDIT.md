@@ -3951,3 +3951,19 @@ four. The 16-plane edge retains one decode. Both paths accept 255 and
 reject 256 at the final voxel. Read requests are bounded, and each may
 still decode the full storage chunk. Real-source timing and peak process
 memory remain unmeasured.
+
+## Share bounded regular label reads across fill values (2026-12-01 UTC)
+
+This pass starts from main `06a9f79e` and follows up on
+[bounded slabs](#reduce-regular-label-decodes-with-bounded-slabs-2026-12-01-utc).
+Complete regular arrays with undefined or out-of-range fill still used
+the older 64-voxel-per-axis grid. After checking complete coverage,
+preflight now uses the same clipped extent and slab planning as for
+in-range fills.
+
+For fully stored synthetic Zlib chunks with either exceptional fill, the
+16-plane edge went from four decodes to one and the 17-plane edge went
+from four to two. The tests accept 255 and reject 256 at the last voxel
+across all three fill policies. Recorded launches still use their
+decoded-byte budget. Real-source timing and peak process memory remain
+unmeasured.
