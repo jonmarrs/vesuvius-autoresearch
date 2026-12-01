@@ -1328,3 +1328,51 @@ def test_the_preview_reads_one_ct_slice_at_the_middle_of_the_deepest_member(
     assert len(models) == len(depths)
     assert previews == [((z_mid, 2, 3, 1, 11, 13), (1, 11, 13))]
     assert len(titles) == 1 and titles[0][0] == f"CT Slice (Z={z_mid})"
+
+
+# --- review of #576: a writer only the canvas knows, a default in capitals, and the refusal's list ---------------
+
+
+def test_a_format_the_active_canvas_can_print_is_accepted_though_never_registered(
+    tmp_path, monkeypatch
+):
+    """The active backend's canvas can have a print method for a format no backend registered. The plan accepts it
+    by that method, as savefig would use it."""
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+    from matplotlib.backends.registry import backend_registry
+
+    class PreviewCanvas(FigureCanvasAgg):
+        print_canvasonly = FigureCanvasAgg.print_png
+
+    monkeypatch.setattr(
+        backend_registry,
+        "load_backend_module",
+        lambda _name: SimpleNamespace(FigureCanvas=PreviewCanvas),
+    )
+    plan = _plan(tmp_path, image=tmp_path / "out" / "view.canvasonly")
+    assert (
+        plan.image == tmp_path / "out" / "view.canvasonly"
+        and plan.image_format == "canvasonly"
+    )
+
+
+def test_a_default_format_in_capitals_names_the_file_as_given_and_writes_its_lowercase_format(
+    tmp_path,
+):
+    import matplotlib as mpl
+
+    with mpl.rc_context({"savefig.format": "PNG"}):
+        plan = _plan(tmp_path, image=tmp_path / "out" / "view")
+    assert plan.image == tmp_path / "out" / "view.PNG" and plan.image_format == "png"
+
+
+def test_an_unsupported_format_is_refused_with_the_registered_formats(tmp_path):
+    from matplotlib.backend_bases import FigureCanvasBase
+
+    with pytest.raises(ValueError) as refused:
+        _plan(tmp_path, image=tmp_path / "out" / "view.unregistered-preview")
+    formats = ", ".join(sorted(FigureCanvasBase.get_supported_filetypes()))
+    assert str(refused.value) == (
+        f"Format 'unregistered-preview' is not supported for --output_img (registered formats: {formats})"
+    )
+    assert not (tmp_path / "out").exists()
