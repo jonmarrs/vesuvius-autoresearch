@@ -199,6 +199,50 @@ def test_unrecorded_invalid_fill_requires_all_chunks(
     assert not (tmp_path / "local_data").exists()
 
 
+@pytest.mark.parametrize(("separator", "fill"), [(".", 0), ("/", 3)])
+@pytest.mark.parametrize("last_label", [255, 256])
+def test_unrecorded_label_scan_skips_missing_chunks_with_valid_fill(
+    tmp_path, monkeypatch, capsys, separator, fill, last_label
+):
+    from volume_cartographer_wrapper.volume import FastLocalVolume
+
+    shape, chunks = (1025, 8, 8), (8, 8, 8)
+    ct, labels = _volumes(tmp_path, shape=shape)
+    array = zarr.open_array(
+        str(labels),
+        mode="w",
+        shape=shape,
+        chunks=chunks,
+        dtype="u2",
+        fill_value=fill,
+        dimension_separator=separator,
+    )
+    array[0] = 42
+    array[-1] = last_label
+    get_chunk = FastLocalVolume.get_chunk
+    reads, launches = [], []
+
+    def track_read(self, *args):
+        reads.append(args)
+        return get_chunk(self, *args)
+
+    def launch(command, **kwargs):
+        launches.append(command)
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(FastLocalVolume, "get_chunk", track_read)
+    monkeypatch.setattr(launcher.subprocess, "run", launch)
+    monkeypatch.chdir(tmp_path)
+    status = launcher.main(_arguments(ct, labels))
+    assert len(reads) == 2
+    assert reads == [(0, 0, 0, *chunks), (1024, 0, 0, *chunks)]
+    if last_label == 256:
+        assert status == 1 and not launches
+        assert "proofreader labels must be in 0..255" in capsys.readouterr().err
+    else:
+        assert status == 0 and len(launches) == 1
+
+
 def test_help_does_not_load_scientific_or_gui_dependencies(tmp_path):
     result = subprocess.run(
         [sys.executable, "-S", str(Path(launcher.__file__).resolve()), "--help"],

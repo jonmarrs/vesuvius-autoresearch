@@ -202,17 +202,18 @@ def _has_all_label_chunks(labels, entries, chunk_count):
     )
 
 
-def _check_regular_label_coverage(labels):
-    fill = labels.fill_value
-    if fill is not None and 0 <= int(fill) <= 255:
-        return
-
+def _regular_label_chunks(labels):
     chunks = labels.chunks
-    for z, y, x, _, _, _ in _label_scan_regions(labels.shape, chunks, chunks):
+    for region in _label_scan_regions(labels.shape, chunks, chunks):
         key = labels.sep.join(
-            str(origin // size) for origin, size in zip((z, y, x), chunks, strict=True)
+            str(origin // size) for origin, size in zip(region[:3], chunks, strict=True)
         )
-        if (labels.path / key).is_file():
+        yield region, key, (labels.path / key).is_file()
+
+
+def _check_regular_label_coverage(labels, fill):
+    for _, key, stored in _regular_label_chunks(labels):
+        if stored:
             continue
         if fill is None:
             raise ValueError(
@@ -223,6 +224,27 @@ def _check_regular_label_coverage(labels):
             "proofreader labels must be in 0..255; "
             f"missing chunk {key} uses fill_value={int(fill)}: {labels.path}"
         )
+
+
+def _regular_stored_label_regions(labels, block_shape):
+    """Check each storage chunk once before requesting any of its blocks."""
+    chunks = labels.chunks
+    for region, _, stored in _regular_label_chunks(labels):
+        if not stored:
+            continue
+        if block_shape == chunks:
+            yield region
+            continue
+        origin = region[:3]
+        extent = tuple(
+            min(chunk, size - start)
+            for chunk, size, start in zip(chunks, labels.shape, origin, strict=True)
+        )
+        z, y, x = origin
+        for dz, dy, dx, depth, height, width in _label_scan_regions(
+            extent, chunks, block_shape
+        ):
+            yield z + dz, y + dy, x + dx, depth, height, width
 
 
 def validate_input_arrays(
@@ -242,6 +264,7 @@ def validate_input_arrays(
     if volume.path == labels.path:
         raise ValueError("CT and categorical labels must be distinct inputs")
     chunk_count = fill = None
+    skip_regular_fill = False
     if (
         max_label_chunk_bytes is not None
         and label_entries is not None
@@ -259,7 +282,10 @@ def validate_input_arrays(
                 f"recorded proofreader label Zarr has missing chunks and undefined fill_value: {labels.path}"
             )
     elif max_label_chunk_bytes is None:
-        _check_regular_label_coverage(labels)
+        fill = labels.fill_value
+        skip_regular_fill = fill is not None and 0 <= int(fill) <= 255
+        if not skip_regular_fill:
+            _check_regular_label_coverage(labels, fill)
     if _label_dtype_fits_uint8(labels.dtype):
         return
     # Villa saves uint8 labels, so check wide or signed values before launch.
@@ -288,6 +314,8 @@ def validate_input_arrays(
                 (*origin, *labels.chunks)
                 for origin in _stored_label_origins(labels, label_entries)
             )
+    elif skip_regular_fill:
+        regions = _regular_stored_label_regions(labels, block_shape)
     for region in regions:
         block = labels.get_chunk(*region)
         if not _label_values_fit_uint8(block):

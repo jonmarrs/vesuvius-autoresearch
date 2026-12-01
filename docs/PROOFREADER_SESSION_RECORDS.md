@@ -180,10 +180,11 @@ Boolean and uint8 labels satisfy the range by dtype and still require
 complete chunk coverage when fill is undefined.
 
 The regular launch scans wide or signed label values one storage chunk
-at a time when the chunk fits within 64³ voxels. Larger chunks are scanned
-with reads of up to 64 voxels per axis within chunk boundaries and can
-still be decoded more than once. Both launch modes generate scan requests
-as needed.
+at a time when the chunk fits within 64³ voxels. With a fill value in
+range, it checks each expected chunk file as it goes and skips voxel
+reads for missing chunks. Larger stored chunks are scanned with reads
+of up to 64 voxels per axis within chunk boundaries and can still be
+decoded more than once. Both launch modes generate scan requests as needed.
 
 With `--verify-approved-patches`, the checker also applies the effective limits
 to the two export directories as a combined set. The per-file limit bounds the
