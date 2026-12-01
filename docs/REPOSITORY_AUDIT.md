@@ -4015,3 +4015,19 @@ and 43,397,120 bytes of process lifetime peak RSS. Recorded preflight
 reported 0.361 seconds and 44,240,896 bytes. Both kept their output paths
 absent. These individual measurements exclude GUI and receipt publication.
 Representative real-scroll and interactive measurements remain open.
+
+## Require complete proofreader CT coverage when fill is undefined (2026-12-01 UTC)
+
+This pass starts from main `62339ef6` and follows up on
+[undefined label fill coverage](#verify-coverage-for-recorded-labels-with-undefined-fill-2026-12-01-utc).
+The same Zarr behavior affects the CT source. Reading one missing CT voxel
+into buffers initialized to 17 and 197 left those values untouched. Both
+launcher modes previously accepted that incomplete source. The recorded
+mode also published a receipt.
+
+Both modes now check canonical CT chunk coverage when fill is undefined.
+Recorded setup uses the captured inventory and regular setup checks the
+expected files. Four synthetic incomplete inputs now fail before receipt
+publication or GUI launch, across dot and slash keys. Complete inputs
+with undefined fill and sparse inputs with defined fill still pass.
+Real-scroll startup and interactive behavior remain unmeasured.

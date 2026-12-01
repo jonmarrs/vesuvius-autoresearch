@@ -430,6 +430,52 @@ def test_preflight_only_validates_without_launch_or_receipt(
         assert "elapsed_seconds" not in streams.err
 
 
+@pytest.mark.parametrize("recorded", [False, True])
+@pytest.mark.parametrize("separator", [".", "/"])
+@pytest.mark.parametrize(("fill", "missing"), [(None, False), (None, True), (0, True)])
+def test_ct_coverage_requires_defined_values(
+    tmp_path, monkeypatch, capsys, recorded, separator, fill, missing
+):
+    shape = (9, 10, 11)
+    ct, labels = _volumes(tmp_path, shape=shape)
+    array = zarr.open_array(
+        str(ct),
+        mode="w",
+        shape=shape,
+        chunks=(4, 8, 8),
+        dtype="u1",
+        fill_value=fill,
+        dimension_separator=separator,
+    )
+    array[:] = 42
+    key = separator.join(("2", "1", "1"))
+    if missing:
+        (ct / key).unlink()
+        (ct / key).mkdir()
+    output = tmp_path / "session"
+    argv = [*_arguments(ct, labels), "--out-dir", str(output)]
+    if recorded:
+        argv.append("--record-session")
+    launches = []
+
+    def launch(command, **kwargs):
+        launches.append(command)
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(launcher.subprocess, "run", launch)
+    result = launcher.main(argv)
+    if fill is None and missing:
+        assert result == 1 and not launches and not output.exists()
+        diagnostic = capsys.readouterr().err
+        assert "CT Zarr" in diagnostic and "undefined fill_value" in diagnostic
+        assert str(ct) in diagnostic
+        if not recorded:
+            assert f"missing chunk {key}" in diagnostic
+    else:
+        assert result == 0 and len(launches) == 1
+        assert (output / "autoresearch_session.json").is_file() == recorded
+
+
 def test_help_does_not_load_scientific_or_gui_dependencies(tmp_path):
     result = subprocess.run(
         [sys.executable, "-S", str(Path(launcher.__file__).resolve()), "--help"],
