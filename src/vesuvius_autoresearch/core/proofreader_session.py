@@ -27,6 +27,7 @@ DEFAULT_LIMITS = {
 }
 JSON_BYTES = 2 * 1024**2
 _CROP_COMPARE_BLOCK_VOXELS = 1 << 18
+_REGULAR_LABEL_SCAN_EDGE = 64
 
 
 def limits(**values):
@@ -243,16 +244,17 @@ def validate_input_arrays(
     if _label_dtype_fits_uint8(labels.dtype):
         return
     # Villa saves uint8 labels, so check wide or signed values before launch.
-    if max_label_chunk_bytes is None:
-        block_shape = tuple(min(64, size) for size in labels.chunks)
-    else:
-        block_shape = labels.chunks
+    block_shape = labels.chunks
+    if max_label_chunk_bytes is not None:
         chunk_bytes = math.prod(block_shape) * labels.dtype.itemsize
         if chunk_bytes > max_label_chunk_bytes:
             raise ValueError(
                 f"decoded label chunk exceeds max_file_bytes={max_label_chunk_bytes}: "
                 f"{labels.path} ({chunk_bytes} bytes)"
             )
+    elif math.prod(block_shape) > _REGULAR_LABEL_SCAN_EDGE**3:
+        # Subdivide only when a full chunk exceeds the regular scan's returned voxel budget.
+        block_shape = tuple(min(_REGULAR_LABEL_SCAN_EDGE, size) for size in block_shape)
     regions = _label_scan_regions(labels.shape, labels.chunks, block_shape)
     # An inventory entry can account for at most one logical chunk.
     if (
