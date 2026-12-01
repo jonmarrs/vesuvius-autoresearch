@@ -173,9 +173,11 @@ def _label_scan_regions(shape, chunks, block_shape):
                 yield z, y, x, depth, height, width
 
 
-def _stored_label_scan_regions(labels, entries):
-    origins = []
-    for name in entries:
+def _stored_label_origins(labels, entries):
+    for name, state in entries.items():
+        _, _, mode, _, _, _, _ = state
+        if not stat.S_ISREG(mode):
+            continue
         parts = name.split(labels.sep)
         if len(parts) != 3 or not all(
             part.isascii() and part.isdecimal() for part in parts
@@ -188,10 +190,7 @@ def _stored_label_scan_regions(labels, entries):
         if all(
             start < extent for start, extent in zip(origin, labels.shape, strict=True)
         ):
-            origins.append(origin)
-    origins.sort()
-    for origin in origins:
-        yield (*origin, *labels.chunks)
+            yield origin
 
 
 def validate_input_arrays(
@@ -210,6 +209,25 @@ def validate_input_arrays(
         )
     if volume.path == labels.path:
         raise ValueError("CT and categorical labels must be distinct inputs")
+    chunk_count = fill = None
+    if (
+        max_label_chunk_bytes is not None
+        and label_entries is not None
+        and ".zarray" in label_entries
+    ):
+        chunk_count = math.prod(
+            (extent + chunk - 1) // chunk
+            for extent, chunk in zip(labels.shape, labels.chunks, strict=True)
+        )
+        fill = labels.fill_value
+        if fill is None and (
+            len(label_entries) < chunk_count
+            or sum(1 for _ in _stored_label_origins(labels, label_entries))
+            != chunk_count
+        ):
+            raise ValueError(
+                f"recorded proofreader label Zarr has missing chunks and undefined fill_value: {labels.path}"
+            )
     if _label_dtype_fits_uint8(labels.dtype):
         return
     # Villa saves uint8 labels, so check wide or signed values before launch.
@@ -224,24 +242,21 @@ def validate_input_arrays(
                 f"{labels.path} ({chunk_bytes} bytes)"
             )
     regions = _label_scan_regions(labels.shape, labels.chunks, block_shape)
+    # An inventory entry can account for at most one logical chunk.
     if (
-        max_label_chunk_bytes is not None
-        and label_entries is not None
-        and ".zarray" in label_entries
+        chunk_count is not None
+        and len(label_entries) < chunk_count
+        and fill is not None
     ):
-        chunk_count = math.prod(
-            (extent + chunk - 1) // chunk
-            for extent, chunk in zip(labels.shape, labels.chunks, strict=True)
+        if not 0 <= int(fill) <= 255:
+            raise ValueError(
+                "proofreader labels must be in 0..255; "
+                f"missing label chunks use fill_value={int(fill)}"
+            )
+        regions = (
+            (*origin, *labels.chunks)
+            for origin in sorted(_stored_label_origins(labels, label_entries))
         )
-        fill = labels.fill_value
-        # An inventory entry can account for at most one logical chunk.
-        if len(label_entries) < chunk_count and fill is not None:
-            if not 0 <= int(fill) <= 255:
-                raise ValueError(
-                    "proofreader labels must be in 0..255; "
-                    f"missing label chunks use fill_value={int(fill)}"
-                )
-            regions = _stored_label_scan_regions(labels, label_entries)
     for region in regions:
         block = labels.get_chunk(*region)
         if not _label_values_fit_uint8(block):
