@@ -1509,3 +1509,66 @@ def test_each_grayscale_png_is_a_png_of_the_quantized_probabilities(
         with Image.open(f"{base}.png") as image:
             assert (image.format, image.mode) == ("PNG", "L")
             np.testing.assert_array_equal(np.asarray(image), expected, strict=True)
+
+
+# --- review of #584: what the stores record, and the mask's destination checked again before publishing --------
+
+
+@pytest.mark.parametrize("mode", ["single", "ensemble"])
+def test_each_regional_store_names_its_prediction_and_its_ct_source(
+    tmp_path, monkeypatch, mode
+):
+    """Each command passes its own label and the CT source to the store it stages. Both reach the store's OME
+    multiscale name, its VC3D `meta.json` name and that file's `source_uri`."""
+    run, argv, _, _, _ = setup_prediction(tmp_path, monkeypatch, mode)
+    argv.extend(["--artifact_stem", "region", "--disable_tta"])
+    run()
+    names = {
+        "single": {"ink": "Ink Prediction region", "fiber": "Fiber Prediction region"},
+        "ensemble": {"ink": "Ensemble ink", "fiber": "Ensemble fiber"},
+    }[mode]
+    for kind, name in names.items():
+        store = tmp_path / "out" / f"region_{kind}.zarr"
+        meta = json.loads((store / "meta.json").read_text())
+        zattrs = json.loads((store / ".zattrs").read_text())
+        assert meta["name"] == zattrs["multiscales"][0]["name"] == name
+        assert meta["source_uri"] == argv[argv.index("--uri") + 1]
+
+
+def test_a_mask_destination_changed_while_staging_is_refused_before_anything_is_replaced(
+    tmp_path, monkeypatch
+):
+    """The single command checks the uncertainty mask's destination again after every output is staged, before the
+    previous record is invalidated. The mask's own check on publication comes only after the numeric files, the
+    stores and the previews are installed, so it alone cannot keep the previous run."""
+    from scripts.inference import predict
+
+    run, argv, _, _, checkpoints = setup_prediction(tmp_path, monkeypatch, "single")
+    argv.extend(["--artifact_stem", "region", "--disable_tta"])
+    argv.remove("--skip_active_learning")
+    run()
+    output = tmp_path / "out"
+    record = json.loads((output / "region_meta.json").read_text())
+    assert record["uncertainty_export"]["status"] == "EXPORTED"
+    before = _tree(output)
+    _change_fixture_weights(checkpoints[0])
+    elsewhere = tmp_path / "elsewhere.txt"
+    elsewhere.write_text("not an output")
+    link = output / "region_uncertain" / "late"
+    stage = predict.stage_prediction_metadata
+
+    def link_into_the_mask_while_staging(*args, **kwargs):
+        if not link.is_symlink():
+            link.symlink_to(elsewhere)
+        return stage(*args, **kwargs)
+
+    monkeypatch.setattr(
+        predict, "stage_prediction_metadata", link_into_the_mask_while_staging
+    )
+    with pytest.raises(ValueError, match="nonsymlink regular file"):
+        run()
+    assert link.is_symlink() and elsewhere.read_text() == "not an output"
+    link.unlink()
+    assert not list(output.glob(".prediction-*"))
+    assert not list(output.glob(".uncertainty-*"))
+    assert _tree(output) == before
