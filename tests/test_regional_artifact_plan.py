@@ -1376,3 +1376,110 @@ def test_an_unsupported_format_is_refused_with_the_registered_formats(tmp_path):
         f"Format 'unregistered-preview' is not supported for --output_img (registered formats: {formats})"
     )
     assert not (tmp_path / "out").exists()
+
+
+# --- review of #578: the staged preview's files, and each check that reads them ----------------------------------
+
+
+def _staged_preview(tmp_path):
+    staging = tmp_path / "staging"
+    staging.mkdir()
+    (staging / "region.png").write_bytes(b"preview")
+    return staging
+
+
+def test_staged_preview_files_map_by_name_and_need_the_planned_image(tmp_path):
+    plan = _plan(tmp_path)
+    staging = _staged_preview(tmp_path)
+    (staging / "region-img0.png").write_bytes(b"companion")
+    assert plan.preview_files(staging) == {
+        plan.directory / "region.png": staging / "region.png",
+        plan.directory / "region-img0.png": staging / "region-img0.png",
+    }
+    (staging / "region.png").unlink()
+    with pytest.raises(
+        ValueError, match="preview renderer did not produce the planned image"
+    ):
+        plan.preview_files(staging)
+
+
+@pytest.mark.parametrize("kind", ["symlink", "hardlink"])
+def test_a_staged_preview_file_that_is_a_link_is_refused(tmp_path, kind):
+    plan = _plan(tmp_path)
+    staging = _staged_preview(tmp_path)
+    target = tmp_path / "elsewhere.png"
+    target.write_bytes(b"not the renderer's")
+    companion = staging / "region-img0.png"
+    if kind == "symlink":
+        companion.symlink_to(target)
+    else:
+        os.link(target, companion)
+    with pytest.raises(
+        ValueError, match="staged preview output must be a nonsymlink regular file"
+    ):
+        plan.preview_files(staging)
+    assert target.read_bytes() == b"not the renderer's"
+
+
+def _companion_run(tmp_path, monkeypatch, mode):
+    """A prediction whose renderer also writes a companion beside its preview, as some writers do."""
+    from matplotlib.figure import Figure
+
+    from scripts.inference import ensemble_predict, predict
+
+    run, argv, _, _, _ = setup_prediction(tmp_path, monkeypatch, mode)
+    argv.extend(["--artifact_stem", "region", "--disable_tta"])
+    companion = tmp_path / "out" / "prediction-img0.png"
+    savefig = Figure.savefig
+
+    def save_with_companion(figure, destination, **kwargs):
+        savefig(figure, destination, **kwargs)
+        (Path(destination).parent / companion.name).write_bytes(b"renderer companion")
+
+    monkeypatch.setattr(Figure, "savefig", save_with_companion)
+    return run, argv, companion, predict if mode == "single" else ensemble_predict
+
+
+@pytest.mark.parametrize("mode", ["single", "ensemble"])
+def test_a_companion_aliasing_the_record_is_refused_before_any_output_is_staged(
+    tmp_path, monkeypatch, mode
+):
+    run, argv, companion, module = _companion_run(tmp_path, monkeypatch, mode)
+    argv.extend(["--metadata_out", str(companion)])
+    stage = module.stage_regional_outputs
+    staged = []
+
+    def recording_stage(*args, **kwargs):
+        staged.append(args[0])
+        return stage(*args, **kwargs)
+
+    monkeypatch.setattr(module, "stage_regional_outputs", recording_stage)
+    with pytest.raises(ValueError, match="artifact collision"):
+        run()
+    assert staged == [] and not companion.exists()
+
+
+@pytest.mark.parametrize("mode", ["single", "ensemble"])
+def test_a_companion_destination_linked_while_staging_is_refused_before_publishing(
+    tmp_path, monkeypatch, mode
+):
+    run, _, companion, module = _companion_run(tmp_path, monkeypatch, mode)
+    run()
+    output = companion.parent
+    companion.unlink()
+    before = _tree(output)
+    elsewhere = tmp_path / "elsewhere.png"
+    elsewhere.write_bytes(b"not an output")
+    stats = module.probability_stats
+
+    def link_while_staging(*args, **kwargs):
+        if not companion.is_symlink():
+            companion.symlink_to(elsewhere)
+        return stats(*args, **kwargs)
+
+    monkeypatch.setattr(module, "probability_stats", link_while_staging)
+    with pytest.raises(ValueError, match="nonsymlink regular file"):
+        run()
+    assert companion.is_symlink() and elsewhere.read_bytes() == b"not an output"
+    companion.unlink()
+    assert _tree(output) == before
