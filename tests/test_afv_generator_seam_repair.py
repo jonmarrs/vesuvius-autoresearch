@@ -661,3 +661,109 @@ def test_the_patch_turns_the_joins_only_file_into_the_fold_copies_one(tmp_path):
         == sr.COPIES_STITCH_SHA256
         == sr.sha(COPIES_PINS / "stitch_a82e0db02.py")
     )
+
+
+# Addendum 8: the join-distance guard.
+
+
+def _results_guard(gains, joins=0.04, lost_main=5, lost_guard=5, same=False):
+    out, a6 = {}, {}
+    for i, g in enumerate(gains):
+        joins_row = _row(10.0 * (1 + joins), lost=5)
+        out[f"c{i}"] = {
+            "rows": {"main": _row(10.0, lost=lost_main), "guard": joins_row if same else _row(10.0 * (1 + g), lost=lost_guard)},
+            "kept": {"guard": {"lost": 0, "absorbed": 0, "not_kept": 0, "copies": 0}},
+            "check": {"kept": True, "rounds": 2, "restored_by_stitch": [1, 0, 0] if i % 2 else [0, 0]},
+            "seconds": {"main": 100.0, "guard": 150.0},
+        }  # fmt: skip
+        a6[f"c{i}"] = {"rows": {"main": _row(10.0, lost=lost_main), "joins": joins_row}}
+    return out, a6
+
+
+def test_the_addendum_8_verdict_holds_the_guard_to_the_joins_only_trims_gain():
+    keeps = sr.summary_guard(*_results_guard([0.036] * 8))
+    assert (
+        keeps["joins_median_gain_tol4"] == 0.04 and keeps["median_gain_tol4"] == 0.036
+    )
+    assert sr.verdict_guard(keeps, 0) == "GUARD_KEEPS_THE_GAIN"
+    assert sr.verdict_guard(keeps, 1) == "GUARD_CHECK_DOES_NOT_HOLD"
+    assert (
+        sr.verdict_guard(sr.summary_guard(*_results_guard([0.034] * 8)), 0)
+        == "GUARD_COSTS_THE_GAIN"
+    )
+    assert (
+        sr.verdict_guard(sr.summary_guard(*_results_guard([0.04] * 6 + [-0.01] * 2)), 0)
+        == "GUARD_COSTS_THE_GAIN"
+    )
+    assert (
+        sr.verdict_guard(sr.summary_guard(*_results_guard([0.04] * 8, lost_guard=8)), 0)
+        == "GUARD_COSTS_THE_GAIN"
+    )
+    assert (
+        sr.GUARD_MARGIN == 0.005
+        and "`GUARD_KEEPS_THE_GAIN`" in REG
+        and "`GUARD_COSTS_THE_GAIN`" in REG
+    )
+
+
+def test_the_addendum_8_summary_counts_restores_and_rows_equal_to_the_joins_only_trims():
+    s = sr.summary_guard(*_results_guard([0.04] * 8, same=True))
+    assert (
+        s["same_as_joins"] == 8 and s["restored"] == 4 and s["cubes_with_restored"] == 4
+    )
+    assert s["guard_over_main_seconds_median"] == 1.5 and s["kept"] == {
+        "lost": 0,
+        "absorbed": 0,
+        "copies": 0,
+    }
+    assert s["lost_crossings"] == {"main": 40, "joins": 40, "guard": 40}
+    assert sr.summary_guard(*_results_guard([0.05] * 8))["same_as_joins"] == 0
+
+
+def test_addendum_8_names_its_files():
+    assert f"`{sr.GUARD_STITCH_SHA256[:8]}…`" in REG and f"`{sr.GUARD_COMMIT}`" in REG
+    assert "repro/fibers/villa_fiber_generator_guard_cfd5ae0cf.patch" in REG
+    text = (
+        ROOT / "repro/fibers/villa_fiber_generator_guard_cfd5ae0cf.patch"
+    ).read_text()
+    assert (
+        "+def _distant_joins(catalog, names, changed):" in text
+        and "+JOIN_MEDIAN = 1." in text
+    )
+    runner = (ROOT / "repro/fibers/run_afv_generator_join_guard.sh").read_text()
+    assert (
+        "stitch_cfd5ae0cf.py" in runner
+        and "reports/afv_generator_join_guard.json" in runner
+        and "--a6" in runner
+    )
+
+
+GUARD_PINS = GEN / "join_guard_pins"
+
+
+@pytest.mark.skipif(
+    not (GUARD_PINS / "stitch_a18fa07c1.py").exists(),
+    reason="the generator's local pinned files",
+)
+def test_the_patch_turns_the_joins_only_file_into_the_guard(tmp_path):
+    import subprocess
+
+    target = tmp_path / "vesuvius/src/vesuvius/fiber_spline_generator/extend/stitch.py"
+    target.parent.mkdir(parents=True)
+    target.write_bytes((GUARD_PINS / "stitch_a18fa07c1.py").read_bytes())
+    assert sr.sha(target) == sr.JOINS_STITCH_SHA256
+    text = (
+        ROOT / "repro/fibers/villa_fiber_generator_guard_cfd5ae0cf.patch"
+    ).read_text()
+    (section,) = [s for s in text.split("diff --git ") if s.startswith("a/vesuvius/src/vesuvius/fiber_spline_generator/extend/stitch.py")]  # fmt: skip
+    (tmp_path / "stitch.patch").write_text("diff --git " + section)
+    subprocess.run(
+        ["patch", "-p1", "-s", "-i", str(tmp_path / "stitch.patch")],
+        cwd=tmp_path,
+        check=True,
+    )
+    assert (
+        sr.sha(target)
+        == sr.GUARD_STITCH_SHA256
+        == sr.sha(GUARD_PINS / "stitch_cfd5ae0cf.py")
+    )
