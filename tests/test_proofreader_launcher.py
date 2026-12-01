@@ -430,6 +430,62 @@ def test_preflight_only_validates_without_launch_or_receipt(
         assert "elapsed_seconds" not in streams.err
 
 
+@pytest.mark.parametrize(
+    ("dtype", "limit", "expected_status", "expected_decodes"),
+    [("u2", 4096, 1, 0), ("u2", 2**21, 0, 2), ("u2", None, 0, 2), ("u1", 4096, 0, 0)],
+)
+def test_regular_preflight_bounds_decoded_label_chunks_when_requested(
+    tmp_path, monkeypatch, capsys, dtype, limit, expected_status, expected_decodes
+):
+    from numcodecs import Zlib
+
+    from volume_cartographer_wrapper.volume import FastLocalVolume
+
+    shape = (17, 128, 128)
+    ct, labels = _volumes(tmp_path, shape=shape)
+    array = zarr.open_array(
+        str(labels),
+        mode="w",
+        shape=shape,
+        chunks=(64, 128, 128),
+        dtype=dtype,
+        compressor=Zlib(level=6),
+    )
+    array[:] = 1
+    assert (labels / "0.0.0").stat().st_size < 4096
+    decode = Zlib.decode
+    get_chunk = FastLocalVolume.get_chunk
+    decodes = []
+
+    def track_decode(self, *args, **kwargs):
+        decodes.append(self)
+        return decode(self, *args, **kwargs)
+
+    def bounded_read(self, *region):
+        assert math.prod(region[3:]) <= 64**3
+        return get_chunk(self, *region)
+
+    monkeypatch.setattr(Zlib, "decode", track_decode)
+    monkeypatch.setattr(FastLocalVolume, "get_chunk", bounded_read)
+    monkeypatch.setattr(
+        launcher.subprocess, "run", lambda *a, **k: pytest.fail("GUI launched")
+    )
+    output = tmp_path / "session"
+    argv = [*_arguments(ct, labels), "--out-dir", str(output), "--preflight-only"]
+    if limit is not None:
+        argv.extend(["--max-file-bytes", str(limit)])
+
+    status = launcher.main(argv)
+    streams = capsys.readouterr()
+    assert (status, len(decodes)) == (expected_status, expected_decodes)
+    assert not output.exists()
+    if expected_status:
+        assert "decoded label chunk exceeds max_file_bytes=4096" in streams.err
+        assert "2097152 bytes" in streams.err
+    else:
+        assert streams.out == "Proofreader preflight passed.\n"
+
+
 @pytest.mark.parametrize("recorded", [False, True])
 @pytest.mark.parametrize("separator", [".", "/"])
 @pytest.mark.parametrize(("fill", "missing"), [(None, False), (None, True), (0, True)])
