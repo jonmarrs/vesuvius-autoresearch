@@ -3746,3 +3746,18 @@ The profiled and plain reports matched byte for byte. The fixture includes
 uncompressed sources and a disk-backed CT TIFF snapshot. This is one
 synthetic observation. Representative real-source timing, RSS and GUI
 measurements remain open.
+
+## Generate proofreader label scan regions on demand (2026-12-01 UTC)
+
+This pass starts from main `a9640251` and follows up on
+[regular launch scan alignment](#align-regular-proofreader-label-scans-with-storage-chunks-2026-11-30-utc).
+The aligned scanner materialized every axis span before its first read.
+It now generates regions in scan order as needed. The regressions verify
+that both modes reject an out-of-range first block before enumerating
+later spans. Request sizes, chunk alignment and partial-edge coverage use
+the existing span calculation.
+
+For a sparse uint16 Zarr with shape 262,144 by 8 by 8, chunks of 1 by 8 by 8
+and one stored chunk, peak traced allocations before rejection fell from
+23.162 MiB to 0.024 MiB. Valid sparse volumes still require a full range
+scan. Dense-source runtime and real-source process RSS remain unmeasured.

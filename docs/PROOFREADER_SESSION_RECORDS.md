@@ -168,8 +168,9 @@ uses the declared chunk shape and dtype, including for a partial edge
 chunk. The scan reads one storage chunk per request and releases its
 result before the next read. The regular launch scans within storage chunk
 boundaries with reads of up to 64 voxels per axis. A large storage chunk can
-still be decoded more than once to serve those reads. Boolean and uint8 labels
-use metadata-only range checks.
+still be decoded more than once to serve those reads. Both launch modes
+generate scan requests as needed. Boolean and uint8 labels use metadata-only
+range checks.
 
 With `--verify-approved-patches`, the checker also applies the effective limits
 to the two export directories as a combined set. The per-file limit bounds the
