@@ -173,7 +173,30 @@ def _label_scan_regions(shape, chunks, block_shape):
                 yield z, y, x, depth, height, width
 
 
-def validate_input_arrays(volume, labels, patch_size, *, max_label_chunk_bytes=None):
+def _stored_label_scan_regions(labels, entries):
+    origins = []
+    for name in entries:
+        parts = name.split(labels.sep)
+        if len(parts) != 3 or not all(
+            part.isascii() and part.isdecimal() for part in parts
+        ):
+            continue
+        index = tuple(map(int, parts))
+        if labels.sep.join(map(str, index)) != name:
+            continue
+        origin = tuple(i * size for i, size in zip(index, labels.chunks, strict=True))
+        if all(
+            start < extent for start, extent in zip(origin, labels.shape, strict=True)
+        ):
+            origins.append(origin)
+    origins.sort()
+    for origin in origins:
+        yield (*origin, *labels.chunks)
+
+
+def validate_input_arrays(
+    volume, labels, patch_size, *, max_label_chunk_bytes=None, label_entries=None
+):
     """Check the pinned proofreader's grid and lossless categorical label contract."""
     if volume.shape != labels.shape:
         raise ValueError("CT and categorical labels must have the same 3D shape/grid")
@@ -200,7 +223,24 @@ def validate_input_arrays(volume, labels, patch_size, *, max_label_chunk_bytes=N
                 f"decoded label chunk exceeds max_file_bytes={max_label_chunk_bytes}: "
                 f"{labels.path} ({chunk_bytes} bytes)"
             )
-    for region in _label_scan_regions(labels.shape, labels.chunks, block_shape):
+    regions = _label_scan_regions(labels.shape, labels.chunks, block_shape)
+    if (
+        max_label_chunk_bytes is not None
+        and label_entries is not None
+        and ".zarray" in label_entries
+    ):
+        chunk_count = math.prod(
+            (extent + chunk - 1) // chunk
+            for extent, chunk in zip(labels.shape, labels.chunks, strict=True)
+        )
+        fill = labels.fill_value
+        if (
+            len(label_entries) < chunk_count
+            and fill is not None
+            and 0 <= int(fill) <= 255
+        ):
+            regions = _stored_label_scan_regions(labels, label_entries)
+    for region in regions:
         block = labels.get_chunk(*region)
         if not _label_values_fit_uint8(block):
             raise ValueError(
@@ -255,11 +295,13 @@ def create_record(config, proofreader, budget):
 
     volume = FastLocalVolume(selected["volume_path"])
     labels = FastLocalVolume(selected["label_path"])
+    label_path, label_entries = source_states["labels"]
     validate_input_arrays(
         volume,
         labels,
         config["patch_size"],
         max_label_chunk_bytes=budget["max_file_bytes"],
+        label_entries=label_entries if labels.path == label_path else None,
     )
     _recheck_source_states(source_states, budget, "receipt creation")
     if _file_hash(proofreader) != proofreader_sha256:
