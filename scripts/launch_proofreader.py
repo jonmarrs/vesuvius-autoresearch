@@ -12,6 +12,7 @@ import subprocess
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import perf_counter
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "src")]
@@ -96,10 +97,16 @@ def main(argv=None):
         action="store_true",
         help="hash bounded source trees and record initial inputs before GUI launch; does not enable resume",
     )
+    parser.add_argument(
+        "--profile-resources",
+        action="store_true",
+        help="report preflight time and launcher process peak RSS as JSON on stderr",
+    )
     parser.add_argument("--max-source-bytes", type=int, default=8 * 1024**3)
     parser.add_argument("--max-file-bytes", type=int, default=64 * 1024**2)
     parser.add_argument("--max-entries", type=int, default=100_000)
     args = parser.parse_args(argv)
+    started = perf_counter() if args.profile_resources else None
     proofreader = ROOT / "villa/segmentation/vc_proofreader/main.py"
     try:
         from vesuvius_autoresearch.core.proofreader_session import limits
@@ -144,6 +151,17 @@ def main(argv=None):
                     json.loads(config.read_bytes()), proofreader, budget
                 )
                 print(f"Initial input record: {record}")
+            if started is not None:
+                elapsed = perf_counter() - started
+                from vesuvius_autoresearch.core.regional_memory import (
+                    process_lifetime_peak_rss_bytes,
+                )
+
+                profile = {
+                    "elapsed_seconds": elapsed,
+                    "process_lifetime_peak_rss_bytes": process_lifetime_peak_rss_bytes(),
+                }
+                print(json.dumps(profile, allow_nan=False), file=sys.stderr, flush=True)
             env = dict(os.environ)
             env["PYTHONPATH"] = os.pathsep.join(
                 value for value in (str(ROOT / "villa"), env.get("PYTHONPATH")) if value

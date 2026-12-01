@@ -3983,3 +3983,18 @@ two 38-voxel slabs along Y, each within the 64³-voxel cap. The regression
 checks all three fill policies and rejects an invalid final voxel.
 This comparison is limited to uniform blocks and one-axis splits.
 Representative startup time and peak process memory remain unmeasured.
+
+## Measure proofreader launcher preflight resources (2026-12-01 UTC)
+
+This pass starts from main `b3373dd2` and follows up on
+[verification resource measurement](#measure-proofreader-verification-resources-2026-12-01-utc).
+The launcher previously had no timing or peak RSS diagnostic for input
+checks and receipt preparation. It now accepts `--profile-resources`
+and uses the checker's JSON fields on stderr before the GUI starts.
+
+Two fresh Linux launcher processes used the same synthetic 65-by-96-by-96
+CT and uint16 label Zarrs, with Zlib compression and 64-by-96-by-96 chunks.
+With the GUI child stubbed, the regular run reported 0.175 seconds and
+44,044,288 bytes of lifetime peak RSS. The recorded run reported 0.195
+seconds and 44,994,560 bytes. These are individual synthetic observations.
+Real-scroll timing, peak process memory, and interactive behavior remain open.
