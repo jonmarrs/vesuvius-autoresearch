@@ -923,12 +923,14 @@ def test_recorded_range_scan_reads_each_storage_chunk_once(
     monkeypatch.setattr(FastLocalVolume, "get_chunk", track_read)
     status, configs = _launch(inputs, monkeypatch)
 
-    assert reads == [((0, 0, 0, *chunks), False), ((80, 0, 0, *chunks), False)]
+    expected_reads = [((0, 0, 0, *chunks), False), ((80, 0, 0, *chunks), False)]
     assert all(buffer() is None for buffer in buffers)
     if last_label == 256:
+        assert reads in (expected_reads, expected_reads[-1:])
         assert status == 1 and not configs and not output.exists()
         assert "proofreader labels must be in 0..255" in capsys.readouterr().err
     else:
+        assert sorted(reads) == expected_reads
         assert status == 0 and configs and (output / sessions.RECORD_NAME).is_file()
 
 
@@ -1003,7 +1005,11 @@ def test_recorded_sparse_label_scan_uses_the_declared_fill(
 
     monkeypatch.setattr(FastLocalVolume, "get_chunk", track_read)
     status, configs = _launch(inputs, monkeypatch)
-    assert reads == [(origin, 0, 0, *chunks) for origin in expected]
+    expected_reads = [(origin, 0, 0, *chunks) for origin in expected]
+    if last_label > 255:
+        assert reads in (expected_reads, expected_reads[-1:])
+    else:
+        assert sorted(reads) == expected_reads
     if 0 <= fill <= 255 and last_label <= 255:
         assert status == 0 and configs and (output / sessions.RECORD_NAME).is_file()
     else:
@@ -1012,6 +1018,44 @@ def test_recorded_sparse_label_scan_uses_the_declared_fill(
         assert "proofreader labels must be in 0..255" in diagnostic
         if not expected:
             assert f"missing label chunks use fill_value={fill}" in diagnostic
+
+
+@pytest.mark.parametrize("separator", [".", "/"])
+def test_recorded_scan_skips_missing_chunks_when_inventory_covers_grid_count(
+    inputs, monkeypatch, separator
+):
+    from volume_cartographer_wrapper.volume import FastLocalVolume
+
+    ct, labels, output = inputs
+    shape, chunks = (17, 8, 8), (8, 8, 8)
+    zarr.open_array(str(ct), mode="w", shape=shape, chunks=chunks, dtype="u1")
+    array = zarr.open_array(
+        str(labels),
+        mode="w",
+        shape=shape,
+        chunks=chunks,
+        dtype="u2",
+        fill_value=3,
+        dimension_separator=separator,
+    )
+    array[0] = 42
+    array[-1] = 255
+    decoy = labels / separator.join(("01", "0", "0"))
+    decoy.parent.mkdir(parents=True, exist_ok=True)
+    decoy.write_bytes(b"unused chunk key")
+    assert sum(1 for _ in labels.rglob("*")) >= 3
+
+    get_chunk = FastLocalVolume.get_chunk
+    reads = []
+
+    def track_read(self, *args):
+        reads.append(args)
+        return get_chunk(self, *args)
+
+    monkeypatch.setattr(FastLocalVolume, "get_chunk", track_read)
+    status, configs = _launch(inputs, monkeypatch)
+    assert status == 0 and configs and (output / sessions.RECORD_NAME).is_file()
+    assert sorted(reads) == [(0, 0, 0, *chunks), (16, 0, 0, *chunks)]
 
 
 @pytest.mark.parametrize(

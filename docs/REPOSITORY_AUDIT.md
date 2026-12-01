@@ -3859,3 +3859,19 @@ went from eight voxel reads to zero. The regression covers negative and
 above-255 fills, dot and slash keys, a directory in place of the last chunk,
 and unused keys. Source fingerprinting still precedes voxel validation.
 Representative real-source timing and process RSS remain unmeasured.
+
+## Stream recorded stored label chunks with valid fill (2026-12-01 UTC)
+
+This pass starts from main `903af293` and follows up on
+[recorded sparse label scans](#skip-known-fill-chunks-in-recorded-proofreader-label-scans-2026-12-01-utc).
+The stored-chunk scan previously fell back to the full grid when metadata,
+directories or unused keys brought the inventory count up to the number
+of logical chunks. With a valid declared fill, the scanner now visits the
+canonical stored chunks in inventory order and skips every missing chunk.
+The receipt still hashes files in sorted order and rechecks the inventory.
+
+Two synthetic three-chunk grids with one missing chunk went from three
+label reads to two. The regression covers both separators, a noncanonical
+key and a partial edge chunk. Range failures still stop the scan on the
+first invalid stored block it visits. Real-source timing and process RSS
+remain unmeasured.
