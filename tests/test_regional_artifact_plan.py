@@ -1634,3 +1634,62 @@ def test_prepared_outputs_are_installed_numeric_files_first_and_the_record_last(
         next(i for i, group in enumerate(groups) if name in group) for name in installed
     ]
     assert order == sorted(order)
+
+
+# --- review of #587: the record staged with the outputs, installed after the mask and rewritten with a score ----
+
+
+@pytest.mark.parametrize("score", [0.25, float("nan")])
+def test_a_coherence_score_rewrites_the_published_record_or_leaves_it(
+    tmp_path, monkeypatch, score
+):
+    """With `--compute_coherence`, the single command publishes its record with the outputs, then stages and
+    installs it again with the score. A score the record cannot hold, such as NaN, fails while the new record is
+    staged, so the published record and no staged copy remain. Villa's scorer is replaced by a stand-in module, so
+    the rewrite is tested where the pinned source is absent."""
+    import sys
+    from types import ModuleType
+
+    run, argv, _, _, _ = setup_prediction(tmp_path, monkeypatch, "single")
+    argv.extend(["--artifact_stem", "region", "--disable_tta", "--compute_coherence"])
+    scored = []
+
+    def compute_coherence(ct, device):
+        scored.append(device)
+        return score
+
+    scorer = ModuleType("scripts.compute_fiber_coherence")
+    scorer.compute_coherence = compute_coherence
+    monkeypatch.setitem(sys.modules, "scripts.compute_fiber_coherence", scorer)
+    run()
+    output = tmp_path / "out"
+    record = json.loads((output / "region_meta.json").read_text())
+    assert scored == ["cpu"]
+    assert record["prediction_complete"] is True
+    assert record["fiber_coherence"] == (0.25 if score == 0.25 else None)
+    assert not list(output.glob(".region_meta-*"))
+
+
+def test_the_record_is_installed_after_the_proofreader_mask(tmp_path, monkeypatch):
+    """The single command's record is staged in the outermost stack, so it is installed last, after the mask as
+    well as the other outputs. A record installed before the mask would describe a mask not yet in place."""
+    run, argv, _, _, _ = setup_prediction(tmp_path, monkeypatch, "single")
+    argv.remove("--skip_active_learning")
+    argv.extend(["--artifact_stem", "region", "--disable_tta"])
+    run()
+    output = tmp_path / "out"
+    installed = []
+
+    def watched(method):
+        def install(source, target):
+            result = method(source, target)
+            if Path(target).parent == output:
+                installed.append(Path(target).name)
+            return result
+
+        return install
+
+    monkeypatch.setattr(Path, "replace", watched(Path.replace))
+    monkeypatch.setattr(Path, "rename", watched(Path.rename))
+    run()
+    assert installed[-2:] == ["region_uncertain", "region_meta.json"]
