@@ -95,12 +95,21 @@ def test_invalid_handoffs_fail_without_launch_or_output(
 
 
 @pytest.mark.parametrize("last_label", [255, 256])
+@pytest.mark.parametrize(
+    ("chunks", "expected_spans"),
+    [
+        ((80, 8, 8), [(0, 80), (80, 80)]),
+        ((128, 32, 64), [(0, 128), (128, 128)]),
+        ((80, 64, 64), [(0, 64), (64, 16), (80, 64)]),
+    ],
+)
 def test_unrecorded_label_scan_keeps_bounded_reads_within_chunks(
-    tmp_path, monkeypatch, capsys, last_label
+    tmp_path, monkeypatch, capsys, last_label, chunks, expected_spans
 ):
     from volume_cartographer_wrapper.volume import FastLocalVolume
 
-    shape, chunks = (129, 8, 8), (80, 8, 8)
+    _, height, width = chunks
+    shape = (129, height, width)
     ct, labels = _volumes(tmp_path, shape=shape, label_dtype="u2")
     array = zarr.open_array(
         str(labels), mode="w", shape=shape, chunks=chunks, dtype="u2"
@@ -123,11 +132,7 @@ def test_unrecorded_label_scan_keeps_bounded_reads_within_chunks(
     monkeypatch.chdir(tmp_path)
     status = launcher.main(_arguments(ct, labels))
 
-    assert reads == [
-        (0, 0, 0, 64, 8, 8),
-        (64, 0, 0, 16, 8, 8),
-        (80, 0, 0, 64, 8, 8),
-    ]
+    assert reads == [(z, 0, 0, depth, height, width) for z, depth in expected_spans]
     if last_label == 256:
         assert status == 1 and not launches
         assert "proofreader labels must be in 0..255" in capsys.readouterr().err
@@ -267,10 +272,13 @@ def test_label_range_is_lossless_before_launch_and_preserves_inputs(
 def test_label_range_checks_every_axis_with_bounded_reads(tmp_path, monkeypatch, axis):
     from volume_cartographer_wrapper.volume import FastLocalVolume
 
-    shape = [8, 8, 8]
+    shape = [64, 64, 64]
     shape[axis] = 66
     ct, labels = _volumes(tmp_path, shape=tuple(shape), label_dtype="u2")
-    zarr.open(str(labels), mode="r+")[-1, -1, -1] = 300
+    array = zarr.open_array(
+        str(labels), mode="w", shape=tuple(shape), chunks=tuple(shape), dtype="u2"
+    )
+    array[-1, -1, -1] = 300
     before = zarr.open(str(labels), mode="r")[:]
     reads = []
     original = FastLocalVolume.get_chunk

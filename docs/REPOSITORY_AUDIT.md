@@ -3828,3 +3828,18 @@ Regular preflight now checks for canonical chunk files and reports the first
 missing key before reading voxels or launching the child. The regression
 covers both separators, complete arrays, and a partial edge chunk replaced
 by a directory. Representative real-source timing remains open.
+
+## Read regular proofreader label chunks within the voxel budget (2026-12-01 UTC)
+
+This pass starts from main `3fa05461` and follows up on
+[regular scan alignment](#align-regular-proofreader-label-scans-with-storage-chunks-2026-11-30-utc).
+The regular scan subdivided any storage chunk with an axis longer than 64
+voxels, even when the whole chunk fit within the 64³-voxel read budget.
+It now reads chunks that fit in one request. Larger chunks still use the
+existing subdivisions and recorded scans still use their decoded-byte limit.
+
+A synthetic uint16 array with shape 129 by 95 by 131 and Zlib-compressed
+80-by-48-by-64 storage chunks required 12 decodes, down from 18. The
+regression checks reads below, at and above the voxel limit and verifies
+the last voxel of a partial chunk. Larger chunks can still decode more
+than once. Real-source timing and process RSS remain unmeasured.
