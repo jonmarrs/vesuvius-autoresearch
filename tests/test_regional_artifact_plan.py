@@ -1483,3 +1483,29 @@ def test_a_companion_destination_linked_while_staging_is_refused_before_publishi
     assert companion.is_symlink() and elsewhere.read_bytes() == b"not an output"
     companion.unlink()
     assert _tree(output) == before
+
+
+# --- review of #582: each grayscale PNG is a PNG of the quantized probabilities ----------------------------------
+
+
+@pytest.mark.parametrize("mode", ["single", "ensemble"])
+def test_each_grayscale_png_is_a_png_of_the_quantized_probabilities(
+    tmp_path, monkeypatch, mode
+):
+    """The grayscale PNG is staged in a sibling without an extension, so its format is named to Pillow. The published
+    file is an 8-bit grayscale PNG whose pixels are the quantized probabilities of the run's NPY, the right way up.
+    A shard is used, since its uncovered pixels stay at 0 and so tell an inverted or flipped image apart."""
+    from PIL import Image
+
+    from vesuvius_autoresearch.core.inference import quantize_probabilities
+
+    run, argv, _, _, _ = setup_prediction(tmp_path, monkeypatch, mode)
+    argv.extend(["--artifact_stem", "region", "--num_parts", "2", "--disable_tta"])
+    run()
+    for kind in ("ink", "fiber"):
+        base = tmp_path / "out" / f"region_part0of2_{kind}"
+        expected = quantize_probabilities(np.load(f"{base}.npy"))
+        assert set(np.unique(expected)) == {0, 127}
+        with Image.open(f"{base}.png") as image:
+            assert (image.format, image.mode) == ("PNG", "L")
+            np.testing.assert_array_equal(np.asarray(image), expected, strict=True)
