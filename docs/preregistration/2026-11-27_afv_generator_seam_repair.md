@@ -453,3 +453,70 @@ that; addendum 5 bears on it. `--extend` is not run.
 
 **Cost.** CPU, from the cached fields: three arms on each of the eighteen cubes and on the zone. About three and three
 quarter hours, as addendum 4 took. It runs once, after this addendum is committed.
+
+## Addendum 7 (2026-11-30, before any join distance is measured on data)
+
+**Why.** villa's fifth review of #2711 (2026-11-30) blocks on two same-family traces about 1.4 voxels apart, with
+staggered ends, written as one fiber where main writes two. Rebuilt as tests (the owner's villa branch
+`fiber-trim-staggered` at `3abdfe78e`, local), the join is the catalogue's own. The catalogue joins overlapping traces
+whose median distance is within `overlap.MAX_MEDIAN`, 1.5 voxels, and with straight ends main itself writes the pair as
+one. The trim drops the bent ends, so the same test then applies. The review asks that distinct staggered traces be
+kept apart while copies of one track still join. Two blocks fitting one track read the same voxels where they overlap,
+so their two fits may lie much closer than 1.4 voxels. If the joins the trim takes part in do, a tighter distance for
+those joins alone would keep the review's pair apart at little cost. This measures that distance. The owner asked for
+it (2026-11-30).
+
+**Measure.** Each of the eighteen cubes and finding 107's zone is run as addendum 6 ran the joins-only arm
+(`a18fa07c1`, the source of #2711's head `6be48f2ea`), on addendum 2's cached fields and package. Every catalogue the
+run builds is recorded as it closes: main's, then each of `trim_zone`'s rounds. Where the trims stand, a join (a
+catalogue link) of the last round with at least one trimmed source (a source whose length is not main's) is the
+trim's. For each, the catalogue's own measures are recorded. For an overlap join: the median distance between the two
+traces (the larger of the two directions, as `overlap.compare` takes it) and the 90th percentile. For a gap join: its
+length and lateral offset. main's own overlap joins are recorded beside them. Script:
+`scripts/afv_generator_trim_join_distances.py`. Runner: `repro/fibers/run_afv_generator_trim_join_distances.sh`.
+Record: `reports/afv_generator_trim_join_distances.json`, written once.
+
+On the review's case, rebuilt (block 0 over x 300–543, block 1 over x 480–760, bent at each border), the recording
+finds one trim overlap join: at a median of 1.40 voxels with the traces 1.4 apart, and 0.30 with them 0.3 apart. With
+them 1.6 apart the trims do not stand.
+
+**Gates.** On every cube and the zone, main and the joins-only arm must write addendum 6's fibers (count and total
+length), and the trim's check must fail addendum 6's fibers round by round. If any gate fails, nothing is reported as a
+result.
+
+**Verdict, on the eight Scroll-3 cubes, with a line of 1.0 voxel** (under the review's 1.4, with room for its pair to
+stay apart):
+
+| verdict | rule |
+|---|---|
+| `TRIM_JOINS_TIGHT` | at least 90% of the trim's overlap joins on Scroll 3 at or under 1.0 voxel |
+| `TRIM_JOINS_SPREAD` | otherwise |
+| `NO_TRIM_JOINS` | the trim makes no overlap join on Scroll 3 |
+| `DOES_NOT_RUN` | a gate fails, or a step fails |
+
+Described, not deciding: the same for Scrolls 1 and 5 and for the zone; the trim's overlap joins that main does not
+make; the trim's gap joins; main's own overlap joins.
+
+**Predictions.**
+1. `TRIM_JOINS_TIGHT`. Moderate: the two fits read the same voxels where the blocks overlap, but each block predicts
+   its field near its own border, where the ends bend.
+2. main's own overlap joins on Scroll 3 are as tight: at least 90% at or under 1.0 voxel. Moderate.
+3. The median distance of the trim's overlap joins on Scroll 3 is under 0.5 voxels. Low.
+
+**What each verdict does.**
+- **`TRIM_JOINS_TIGHT`:** a guard is written on a local villa branch on `6be48f2ea`: a join with a trimmed source
+  stands only where the catalogue's median distance is at most 1.0 voxel, with the review's case as a test (kept as two
+  paths). It is measured under its own addendum before anything goes to #2711. Offering it is the owner's decision.
+- **`TRIM_JOINS_SPREAD`:** no guard, since a tighter distance would cost the trim's joins. The answer to the review
+  stays the tests at `3abdfe78e` and the argument that the join is main's own. Posting it is the owner's decision.
+- **`NO_TRIM_JOINS` or `DOES_NOT_RUN`:** nothing follows from this addendum.
+
+**Limits.** Addendum 4's: cached fields from #1934's head, blocks of 256 and 128 (the zone at 512), one generator. The
+distances are the catalogue's (its traces sampled every 2 voxels), not a test of which joins are two copies of one
+fiber. A join under the line may still join two distinct fibers; addendum 5 found distinct annotated fibers that close
+along 0.22% of Scroll 3's annotated length. Joins are counted, not weighted by the length they add, so what a guard
+costs in ERLpen is for its own addendum. The line, 1.0 voxel, is chosen here, before the data, from the review's 1.4.
+
+**Cost.** CPU, from the cached fields: main's and the joins-only trim's stitches on each of the eighteen cubes and on
+the zone, without scoring. About half an hour (addendum 6's joins-only arm took about 95 s a 512³ cube and 787 s on the
+zone). It runs once, after this addendum is committed.
