@@ -101,7 +101,7 @@ def test_invalid_handoffs_fail_without_launch_or_output(
     [
         ((80, 8, 8), [(0, 80), (80, 80)]),
         ((128, 32, 64), [(0, 128), (128, 128)]),
-        ((80, 64, 64), [(0, 64), (64, 16), (80, 64)]),
+        ((80, 64, 64), [(0, 64), (64, 16), (80, 49)]),
     ],
 )
 def test_unrecorded_label_scan_keeps_bounded_reads_within_chunks(
@@ -141,6 +141,48 @@ def test_unrecorded_label_scan_keeps_bounded_reads_within_chunks(
     else:
         assert sorted(reads) == expected_reads
         assert status == 0 and len(launches) == 1
+
+
+@pytest.mark.parametrize(("edge_depth", "expected_decodes"), [(16, 1), (17, 4)])
+@pytest.mark.parametrize("last_label", [255, 256])
+def test_unrecorded_label_scan_uses_the_in_bounds_chunk_extent(
+    tmp_path, monkeypatch, capsys, edge_depth, expected_decodes, last_label
+):
+    from numcodecs import Zlib
+
+    chunks = (64, 128, 128)
+    shape = (64 + edge_depth, 128, 128)
+    ct, labels = _volumes(tmp_path, shape=shape)
+    array = zarr.open_array(
+        str(labels),
+        mode="w",
+        shape=shape,
+        chunks=chunks,
+        dtype="u2",
+        compressor=Zlib(level=1),
+        fill_value=0,
+    )
+    array[-1, -1, -1] = last_label
+    decode = Zlib.decode
+    decodes = []
+
+    def track_decode(self, *args, **kwargs):
+        decodes.append(self)
+        return decode(self, *args, **kwargs)
+
+    monkeypatch.setattr(Zlib, "decode", track_decode)
+    monkeypatch.setattr(
+        launcher.subprocess, "run", lambda *a, **k: SimpleNamespace(returncode=0)
+    )
+    monkeypatch.chdir(tmp_path)
+    status = launcher.main(_arguments(ct, labels))
+
+    assert len(decodes) == expected_decodes
+    if last_label == 256:
+        assert status == 1
+        assert "proofreader labels must be in 0..255" in capsys.readouterr().err
+    else:
+        assert status == 0
 
 
 @pytest.mark.parametrize("separator", [".", "/"])

@@ -3921,3 +3921,18 @@ when they reach the invalid chunk in directory order. The tests cover
 noncanonical and out-of-grid keys, both separators, case-specific fallback
 for denied listings, and stored reads at the partial edge. Real-source
 timing and peak process memory remain unmeasured.
+
+## Read partial stored label chunks within the voxel budget (2026-12-01 UTC)
+
+This pass starts from main `843665ca` and follows up on the
+[regular chunk read budget](#read-regular-proofreader-label-chunks-within-the-voxel-budget-2026-12-01-utc).
+When a regular scan walks stored chunks with valid fill, it now checks
+the in-bounds extent of an oversized partial chunk against the voxel
+budget before subdividing it.
+
+For a synthetic Zlib-compressed uint16 chunk declared as 64 by 128 by 128,
+a 16-by-128-by-128 edge went from four decodes to one. An edge one plane
+larger still took four decodes. Both cases accept 255 and reject 256 at
+the last voxel. The budget applies to returned voxels, and a codec can
+still decode the full storage chunk to serve the read. Real-source
+timing and peak process memory remain unmeasured.
