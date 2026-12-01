@@ -533,7 +533,14 @@ def _json_file(path):
 
 
 def _progress_summary(
-    root, config, shape, *, ct=None, budget=None, edited_label_path=None
+    root,
+    config,
+    shape,
+    *,
+    ct=None,
+    ct_entries=None,
+    budget=None,
+    edited_label_path=None,
 ):
     path = root / PROGRESS_NAME
     if not path.exists() and not path.is_symlink():
@@ -597,7 +604,13 @@ def _progress_summary(
     }
     if ct is not None:
         result["approved_exports"] = _verify_exports(
-            root, progress, ct, config, budget, edited_label_path=edited_label_path
+            root,
+            progress,
+            ct,
+            config,
+            budget,
+            ct_entries=ct_entries,
+            edited_label_path=edited_label_path,
         )
         if _file_hash(path) != captured_sha256:
             raise ValueError("proofreader progress changed during export verification")
@@ -822,6 +835,10 @@ def _crop_arrays_equal(left, right):
         return all(np.array_equal(a, b) for a, b in blocks)
 
 
+def _crop_axis_chunk_starts(origin, size, chunk):
+    return range(origin // chunk * chunk, origin + size, chunk)
+
+
 def _zarr_crop_matches(volume, crop, coords, read, *, match_dtype):
     """Compare each storage-chunk intersection with its TIFF region."""
     axes = []
@@ -832,7 +849,7 @@ def _zarr_crop_matches(volume, crop, coords, read, *, match_dtype):
         if origin < 0 or stop > extent:
             return False
         intersections = []
-        for chunk_start in range(origin // chunk * chunk, stop, chunk):
+        for chunk_start in _crop_axis_chunk_starts(origin, size, chunk):
             start = max(origin, chunk_start)
             end = min(stop, chunk_start + chunk)
             intersections.append(
@@ -852,16 +869,38 @@ def _zarr_crop_matches(volume, crop, coords, read, *, match_dtype):
     return True
 
 
+def _require_ct_chunk(ct, origin, entries=None):
+    key = _chunk_key(ct, origin)
+    if entries is None:
+        present = (ct.path / key).is_file()
+    else:
+        state = entries.get(key)
+        present = state is not None and stat.S_ISREG(state[2])
+    if not present:
+        raise ValueError(
+            f"recorded CT Zarr has undefined fill_value and missing chunk {key}: "
+            f"{ct.path}"
+        )
+
+
+def _check_approved_ct_coverage(ct, approved, edge, entries):
+    if ct.fill_value is not None:
+        return
+    for patch in approved:
+        axes = (
+            _crop_axis_chunk_starts(origin, edge, chunk)
+            for origin, chunk in zip(patch["coords"], ct.chunks, strict=True)
+        )
+        for chunk_origin in product(*axes):
+            _require_ct_chunk(ct, chunk_origin, entries)
+
+
 def _ct_crop_matches(ct, image, coords):
     def read(slices):
         origin = tuple(axis.start for axis in slices)
         if ct.fill_value is None:
-            key = _chunk_key(ct, origin)
-            if not (ct.path / key).is_file():
-                raise ValueError(
-                    f"recorded CT Zarr has undefined fill_value and missing chunk {key}: "
-                    f"{ct.path}"
-                )
+            # The captured inventory can become stale before a chunk is read.
+            _require_ct_chunk(ct, origin)
         return ct.get_chunk(
             *origin,
             *(axis.stop - axis.start for axis in slices),
@@ -870,7 +909,9 @@ def _ct_crop_matches(ct, image, coords):
     return _zarr_crop_matches(ct, image, coords, read, match_dtype=True)
 
 
-def _verify_exports(root, progress, ct, config, budget, *, edited_label_path=None):
+def _verify_exports(
+    root, progress, ct, config, budget, *, ct_entries=None, edited_label_path=None
+):
     edge = config["patch_size"]
     approved = _approved_exports(progress, edge)
     if approved and 2 * len(approved) + 2 > budget["max_entries"]:
@@ -881,6 +922,7 @@ def _verify_exports(root, progress, ct, config, budget, *, edited_label_path=Non
     limit = budget["max_file_bytes"]
     if approved and max(edge**3, math.prod(ct.chunks)) * ct.dtype.itemsize > limit:
         raise ValueError("decoded CT patch or chunk exceeds max_file_bytes")
+    _check_approved_ct_coverage(ct, approved, edge, ct_entries)
     edited, edited_state = None, None
     if edited_label_path is not None:
         edited, edited_state = _open_edited_labels(edited_label_path, ct.shape, budget)
@@ -997,7 +1039,7 @@ def verify_record(
     if _file_hash(proofreader) != record["proofreader_sha256"]:
         raise ValueError("pinned proofreader source differs from the input record")
     check_exports = verify_approved_patches or verify_edited_labels
-    ct, source_states = None, {}
+    ct, ct_entries, source_states = None, None, {}
     for role, source in sources.items():
         fingerprint, snapshot = _fingerprint_source(source["path"], effective)
         if fingerprint != source:
@@ -1007,14 +1049,18 @@ def verify_record(
             raise ValueError(
                 f"{role} source shape differs from the proofreader input record"
             )
-        source_states[role] = (Path(source["path"]), snapshot)
+        path = Path(source["path"])
+        source_states[role] = (path, snapshot)
         if check_exports and role == "ct":
             ct = volume
+            if volume.path == path:
+                ct_entries = snapshot
     progress = _progress_summary(
         root,
         config,
         shape,
         ct=ct,
+        ct_entries=ct_entries,
         budget=effective,
         edited_label_path=Path(config["output_label_zarr"])
         if verify_edited_labels

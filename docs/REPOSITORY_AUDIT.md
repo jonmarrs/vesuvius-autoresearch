@@ -4073,3 +4073,16 @@ The verifier now checks the declared strip tables against page geometry
 before reading samples. It rejects both malformed layouts and accepts valid
 nine-voxel cubes with a short final strip and packed Boolean row padding.
 Representative verification timing and process RSS remain unmeasured.
+
+## Check approved CT coverage before decoding proofreader crops (2026-12-01 UTC)
+
+This pass starts from main `e5923400` and follows up on
+[defined CT values in approved exports](#require-defined-ct-values-for-approved-export-comparisons-2026-12-01-utc).
+Both export checks previously decoded the image TIFF and read one CT chunk
+before they reached the missing final chunk in an older receipt's crop.
+The checker now verifies coverage for all approved crops with undefined CT
+fill up front, using the captured inventory for the recorded array. Both
+checks refuse the incomplete crop without TIFF or CT decoding and still
+name the missing key. They recheck each chunk before its read. A missing
+chunk outside the approved crops still permits verification.
+Representative real-scroll verification time and peak RSS remain unmeasured.
