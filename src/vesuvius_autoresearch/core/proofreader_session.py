@@ -234,11 +234,13 @@ def validate_input_arrays(
             for extent, chunk in zip(labels.shape, labels.chunks, strict=True)
         )
         fill = labels.fill_value
-        if (
-            len(label_entries) < chunk_count
-            and fill is not None
-            and 0 <= int(fill) <= 255
-        ):
+        # An inventory entry can account for at most one logical chunk.
+        if len(label_entries) < chunk_count and fill is not None:
+            if not 0 <= int(fill) <= 255:
+                raise ValueError(
+                    "proofreader labels must be in 0..255; "
+                    f"missing label chunks use fill_value={int(fill)}"
+                )
             regions = _stored_label_scan_regions(labels, label_entries)
     for region in regions:
         block = labels.get_chunk(*region)

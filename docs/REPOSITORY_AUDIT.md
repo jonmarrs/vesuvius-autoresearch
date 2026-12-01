@@ -3779,3 +3779,21 @@ to two. The label fingerprint matched exactly. One local invocation of
 each version took 1.148 seconds and 0.003 seconds respectively. These are
 synthetic observations. Real-source timing, process RSS and GUI behavior
 remain unmeasured.
+
+## Reject known out-of-range proofreader fill before voxel reads (2026-12-01 UTC)
+
+This pass starts from main `96e61b28` and follows up on
+[recorded sparse label scans](#skip-known-fill-chunks-in-recorded-proofreader-label-scans-2026-12-01-utc).
+When a captured Zarr v2 inventory has fewer entries than logical chunks,
+at least one chunk is absent. A defined fill outside 0..255 now rejects
+that recorded launch before voxel decoding and names the invalid fill.
+The scan still checks stored voxels when the inventory count cannot
+prove a chunk is missing. A dense array with an unused invalid fill can
+therefore pass when its stored labels are valid.
+
+A synthetic array with 1,024 valid stored chunks before its first missing
+chunk went from 1,025 voxel reads before rejection to zero. Receipt
+creation still hashes source files before validating their voxel array.
+Tests cover both out-of-range bounds and dense acceptance. Undefined
+fills retain the full scan. Real-source timing and process RSS remain
+unmeasured.
