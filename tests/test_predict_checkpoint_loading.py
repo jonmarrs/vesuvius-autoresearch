@@ -135,3 +135,33 @@ def test_a_record_is_not_published_over_a_linked_destination(tmp_path, kind):
     assert path.is_symlink() == (kind == "symlink")
     assert path.read_text() == elsewhere.read_text() == "not a record"
     assert sorted(p.name for p in tmp_path.iterdir()) == ["elsewhere.json", "meta.json"]
+
+
+# --- review of #581: a regional array is never written as a pickle --------------------------------------------------
+
+
+@pytest.mark.parametrize("kind", ["ink", "weight"])
+def test_a_regional_array_is_never_written_as_a_pickle(tmp_path, kind):
+    """Each regional NPY is staged beside its destination and saved without pickling. An object array is refused
+    while it is staged, so the previous array is left as it was and no staged copy is left behind."""
+    from types import SimpleNamespace
+
+    from scripts.inference.predict import stage_regional_outputs
+
+    destination = tmp_path / f"region_{kind}.npy"
+    np.save(destination, np.zeros((2, 3), dtype=np.float32))
+    before = destination.read_bytes()
+    objects = np.array([{"not": "numeric"}], dtype=object)
+    with pytest.raises(ValueError, match="allow_pickle=False"):
+        with stage_regional_outputs(
+            SimpleNamespace(directory=tmp_path, stem="region"),
+            {"ink": (objects, "Ink")} if kind == "ink" else {},
+            {},
+            blend_weights=objects if kind == "weight" else None,
+            voxel_size_um=7.91,
+            source_uri="local.zarr",
+            origin_xyz=[0, 0, 0],
+        ):
+            pytest.fail("an object array was staged")
+    assert destination.read_bytes() == before
+    assert [path.name for path in tmp_path.iterdir()] == [destination.name]
