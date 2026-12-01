@@ -1509,3 +1509,72 @@ def test_each_grayscale_png_is_a_png_of_the_quantized_probabilities(
         with Image.open(f"{base}.png") as image:
             assert (image.format, image.mode) == ("PNG", "L")
             np.testing.assert_array_equal(np.asarray(image), expected, strict=True)
+
+
+# --- review of #584: what the stores record, and the mask's destination checked again before publishing --------
+
+
+@pytest.mark.parametrize("mode", ["single", "ensemble"])
+def test_each_regional_store_names_its_prediction_and_its_ct_source(
+    tmp_path, monkeypatch, mode
+):
+    """Each command passes its own label and the CT source to the store it stages. Both reach the store's OME
+    multiscale name, its VC3D `meta.json` name and that file's `source_uri`."""
+    run, argv, _, _, _ = setup_prediction(tmp_path, monkeypatch, mode)
+    argv.extend(["--artifact_stem", "region", "--disable_tta"])
+    run()
+    names = {
+        "single": {"ink": "Ink Prediction region", "fiber": "Fiber Prediction region"},
+        "ensemble": {"ink": "Ensemble ink", "fiber": "Ensemble fiber"},
+    }[mode]
+    for kind, name in names.items():
+        store = tmp_path / "out" / f"region_{kind}.zarr"
+        meta = json.loads((store / "meta.json").read_text())
+        zattrs = json.loads((store / ".zattrs").read_text())
+        assert meta["name"] == zattrs["multiscales"][0]["name"] == name
+        assert meta["source_uri"] == argv[argv.index("--uri") + 1]
+
+
+def test_a_mask_replaced_while_staging_is_refused_before_anything_else_is_replaced(
+    tmp_path, monkeypatch
+):
+    """The single command checks the uncertainty mask's destination again after every output is staged, before the
+    previous record is invalidated. Only that check requires an existing mask to be a bare 3D Zarr array; the plan's
+    own check sees a valid tree. The mask's check on publication comes only after the numeric files, the stores and
+    the previews are installed, so it alone cannot keep the previous run."""
+    import shutil
+
+    from scripts.inference import predict
+
+    run, argv, _, _, checkpoints = setup_prediction(tmp_path, monkeypatch, "single")
+    argv.extend(["--artifact_stem", "region", "--disable_tta"])
+    argv.remove("--skip_active_learning")
+    run()
+    output = tmp_path / "out"
+    record = json.loads((output / "region_meta.json").read_text())
+    assert record["uncertainty_export"]["status"] == "EXPORTED"
+    before = _tree(output)
+    _change_fixture_weights(checkpoints[0])
+    mask = output / "region_uncertain"
+    stage = predict.stage_prediction_metadata
+
+    def replace_the_mask_while_staging(*args, **kwargs):
+        if zarr.open(str(mask), mode="r").ndim == 3:
+            shutil.rmtree(mask)
+            zarr.open(str(mask), mode="w", shape=(11, 13), dtype="f4")
+        return stage(*args, **kwargs)
+
+    def beside_the_mask(tree):
+        return {
+            name: data for name, data in tree.items() if not name.startswith(mask.name)
+        }
+
+    monkeypatch.setattr(
+        predict, "stage_prediction_metadata", replace_the_mask_while_staging
+    )
+    with pytest.raises(ValueError, match="bare 3D Zarr array"):
+        run()
+    assert zarr.open(str(mask), mode="r").ndim == 2
+    assert not list(output.glob(".prediction-*"))
+    assert not list(output.glob(".uncertainty-*"))
+    assert beside_the_mask(_tree(output)) == beside_the_mask(before)
