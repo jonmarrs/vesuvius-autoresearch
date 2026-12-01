@@ -165,3 +165,87 @@ def test_a_regional_array_is_never_written_as_a_pickle(tmp_path, kind):
             pytest.fail("an object array was staged")
     assert destination.read_bytes() == before
     assert [path.name for path in tmp_path.iterdir()] == [destination.name]
+
+
+# --- review of #583: the previous VC3D store, checked before staging and again before it is replaced -------------
+
+
+def _previous_store(tmp_path):
+    out = tmp_path / "ink.zarr"
+    save_vc3d_zarr(out, np.full((3, 4), 17, dtype=np.uint8))
+    return out
+
+
+def _level_zero(out):
+    return zarr.open_group(str(out), mode="r")["0"][0]
+
+
+@pytest.mark.parametrize("when", ["before staging", "while staging"])
+def test_a_link_in_the_previous_store_is_refused_before_it_is_replaced(tmp_path, when):
+    """The previous store is checked for links before its other entries are copied, and again before it is replaced.
+    A link there when staging begins is refused before anything is staged, and one made while the replacement is
+    staged is refused before the rename. Either way the store, the link and its target are left as they were."""
+    from scripts.inference.predict import stage_vc3d_zarr
+
+    out = _previous_store(tmp_path)
+    elsewhere = tmp_path / "elsewhere.txt"
+    elsewhere.write_text("not an output")
+    link = out / "notes.txt"
+    if when == "before staging":
+        link.symlink_to(elsewhere)
+    with pytest.raises(ValueError, match="nonsymlink regular file"):
+        with stage_vc3d_zarr(out, np.full((5, 6), 19, dtype=np.uint8)):
+            if when == "before staging":
+                pytest.fail("a store holding a link was staged")
+            link.symlink_to(elsewhere)
+    assert link.is_symlink() and elsewhere.read_text() == "not an output"
+    np.testing.assert_array_equal(_level_zero(out), np.full((3, 4), 17))
+    assert sorted(path.name for path in tmp_path.iterdir()) == [
+        "elsewhere.txt",
+        "ink.zarr",
+    ]
+
+
+def test_a_previous_level_zero_that_is_a_file_is_refused(tmp_path):
+    """A previous store whose level 0 is a file, not an array directory, is refused before anything is staged."""
+    import shutil
+
+    from scripts.inference.predict import stage_vc3d_zarr
+
+    out = _previous_store(tmp_path)
+    shutil.rmtree(out / "0")
+    (out / "0").write_bytes(b"not a level")
+    with pytest.raises(ValueError, match="existing VC3D level 0 must be a directory"):
+        with stage_vc3d_zarr(out, np.full((5, 6), 19, dtype=np.uint8)):
+            pytest.fail("a store with a file for level 0 was staged")
+    assert (out / "0").read_bytes() == b"not a level"
+    assert [path.name for path in tmp_path.iterdir()] == ["ink.zarr"]
+
+
+def test_a_retained_file_keeps_its_mode(tmp_path):
+    """Entries beside the generated level are copied into the replacement with their modes. A retained script stays
+    executable, which a plain copy, made with the default mode for new files, never is."""
+    out = _previous_store(tmp_path)
+    script = out / "view.sh"
+    script.write_text("#!/bin/sh\n")
+    script.chmod(0o750)
+    save_vc3d_zarr(out, np.full((5, 6), 19, dtype=np.uint8))
+    np.testing.assert_array_equal(_level_zero(out), np.full((5, 6), 19))
+    assert script.read_text() == "#!/bin/sh\n"
+    assert S_IMODE(script.stat().st_mode) == 0o750
+
+
+@pytest.mark.parametrize("missing", [".zattrs", "meta.json"])
+def test_a_previous_store_without_a_metadata_file_is_replaced(tmp_path, missing):
+    """Only the metadata files the previous store has give their modes to the replacement. A store without one is
+    still replaced, and the replacement has the file."""
+    import json
+
+    out = _previous_store(tmp_path)
+    (out / missing).unlink()
+    save_vc3d_zarr(out, np.full((5, 6), 19, dtype=np.uint8), voxel_size_um=2.0)
+    meta = json.loads((out / "meta.json").read_text())
+    assert (meta["width"], meta["height"], meta["voxelsize"]) == (6, 5, 2.0)
+    zattrs = json.loads((out / ".zattrs").read_text())
+    assert zattrs["multiscales"][0]["datasets"][0]["path"] == "0"
+    np.testing.assert_array_equal(_level_zero(out), np.full((5, 6), 19))
