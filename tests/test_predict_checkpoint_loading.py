@@ -249,3 +249,42 @@ def test_a_previous_store_without_a_metadata_file_is_replaced(tmp_path, missing)
     zattrs = json.loads((out / ".zattrs").read_text())
     assert zattrs["multiscales"][0]["datasets"][0]["path"] == "0"
     np.testing.assert_array_equal(_level_zero(out), np.full((5, 6), 19))
+
+
+# --- review of #588: invalidating two records, and refusing a linked one ------------------------------------------
+
+
+def test_invalidating_both_records_leaves_neither_and_no_backup(tmp_path):
+    """With both the canonical record and a custom one present, the first is moved aside while the second is removed.
+    Once both are gone, the private folder that held the first is removed as well."""
+    from scripts.inference.predict import invalidate_prediction_metadata
+
+    custom = tmp_path / "custom.json"
+    (tmp_path / "region_meta.json").write_text("canonical record")
+    custom.write_text("custom record")
+    assert invalidate_prediction_metadata(tmp_path, "region", str(custom)) == str(
+        custom
+    )
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("linked", ["region_meta.json", "custom.json"])
+def test_a_linked_record_is_refused_before_either_is_removed(tmp_path, linked):
+    """Each existing record must be a regular file without other links before either is moved or removed. A record
+    that is a symbolic link is refused, and both records, and the link's target, are left as they were."""
+    from scripts.inference.predict import invalidate_prediction_metadata
+
+    elsewhere = tmp_path / "elsewhere.json"
+    elsewhere.write_text("not a record")
+    for name in ("region_meta.json", "custom.json"):
+        if name == linked:
+            (tmp_path / name).symlink_to(elsewhere)
+        else:
+            (tmp_path / name).write_text("a record")
+    with pytest.raises(ValueError, match="nonsymlink regular file"):
+        invalidate_prediction_metadata(
+            tmp_path, "region", str(tmp_path / "custom.json")
+        )
+    assert (tmp_path / linked).is_symlink() and elsewhere.read_text() == "not a record"
+    names = sorted(path.name for path in tmp_path.iterdir())
+    assert names == ["custom.json", "elsewhere.json", "region_meta.json"]
