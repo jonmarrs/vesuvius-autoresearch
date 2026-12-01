@@ -1028,3 +1028,85 @@ def test_the_band_s_cost_and_its_read_in_the_body_and_the_answers_are_their_reco
         f"the way we read eligible bands: {windings} windings, and every window scored"
         in TEXT
     )
+
+
+# --- review of #574: the villa-only submission draft, held to the records -----------------------------------------
+
+SUBMIT_DRAFT = (ROOT / "docs/PRIZE_FILING_2026-11_SUBMIT_DRAFT.md").read_text()
+
+
+def test_the_villa_only_draft_s_seeding_figures_are_2258_s_record():
+    """#574's narrower draft (the two villa merges only, not the entry filed) states villa #2258's seeding figures; they
+    are its record's, as the main draft's are."""
+    text = " ".join(SUBMIT_DRAFT.split())
+    rows = json.loads(
+        (ROOT / "reports/villa_fractional_plane_spacing_2026-10-20.json").read_text()
+    )["rows"]
+    fractional = [r for r in rows if abs(r["spacing"] - 52.733333) < 1e-5]
+    changes = [f"{r['before']['dots']:,} → {r['after']['dots']:,}" for r in fractional]
+    worst = max(
+        abs(r["after"]["dots"] - r["before"]["dots"]) / r["before"]["dots"]
+        for r in fractional
+    )
+    assert (
+        f"{', '.join(changes[:-1])} and {changes[-1]} (at most {100 * worst:.2f}% change)"
+        in text
+    )
+    scrolls = [r["cube"].split("_")[0].removeprefix("s") for r in fractional]
+    assert f"masks from Scrolls {', '.join(scrolls[:-1])} and {scrolls[-1]}." in text
+    first = next(r for r in fractional if r["cube"].startswith("s1_"))
+
+    def first_three(planes):
+        return ", ".join(
+            sorted((p for p in planes if p.startswith("z")), key=lambda p: int(p[1:]))[
+                :3
+            ]
+        )
+
+    assert (f"At {first['spacing']:.4f} voxels on one Scroll 1 mask, the first three planes changed from "
+            f"{first_three(first['before']['planes'])} to {first_three(first['after']['planes'])}.") in text  # fmt: skip
+    assert all(r["identical"] for r in rows if r["spacing"] == 64.0)
+    assert "Default 64-voxel seeding was unchanged." in text
+
+
+def test_the_villa_only_draft_s_urls_and_merge_times_are_the_records():
+    """Its URL field is the filed entry's two merges, and each merge's Pacific day and UTC stamp are the ones the main
+    draft and the open-PR record give."""
+    text = " ".join(SUBMIT_DRAFT.split())
+    urls = (
+        SUBMIT_DRAFT.split("## URL field", 1)[1]
+        .split("```text\n", 1)[1]
+        .split("\n```", 1)[0]
+        .split("\n")
+    )
+    filed = json.loads(
+        (
+            ROOT / "reports/evidence/november_prize_submission_2026-11-29.json"
+        ).read_text()
+    )
+    assert sorted(urls) == [
+        f"https://github.com/ScrollPrize/villa/pull/{n}"
+        for n in filed["merged_villa_prs"]
+    ]
+    merged = re.findall(
+        r"\[Villa #(\d+)\]\(\S+?\) \(merged (\d{4}-\d\d-\d\d) Pacific; `(\S+)`\)", text
+    )
+    assert sorted(n for n, _, _ in merged) == sorted(
+        str(n) for n in filed["merged_villa_prs"]
+    )
+    main = dict(
+        re.findall(
+            r"\[villa #(\d+)\]\(\S+?\) \(merged \d{4}-\d\d-\d\d Pacific; `(\S+)`", TEXT
+        )
+    )
+    recorded = json.loads(
+        (ROOT / "reports/evidence/villa_open_prs_2026-11-24.json").read_text()
+    )["prs"]
+    for number, day, stamp in merged:
+        assert (
+            _utc(stamp).astimezone(ZoneInfo("America/Los_Angeles")).date().isoformat()
+            == day
+        )
+        assert stamp == main[number]
+        if number in recorded:
+            assert stamp == recorded[number]["merged_at"]
