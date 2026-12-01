@@ -3843,3 +3843,19 @@ A synthetic uint16 array with shape 129 by 95 by 131 and Zlib-compressed
 regression checks reads below, at and above the voxel limit and verifies
 the last voxel of a partial chunk. Larger chunks can still decode more
 than once. Real-source timing and process RSS remain unmeasured.
+
+## Check canonical coverage for recorded labels with invalid fill (2026-12-01 UTC)
+
+This pass starts from main `c18f230d` and follows up on
+[out-of-range fill preflight](#reject-known-out-of-range-proofreader-fill-before-voxel-reads-2026-12-01-utc).
+Counting every inventory entry could miss incomplete coverage when metadata,
+directories or unused keys made the count reach the number of logical chunks.
+The launcher now uses the same canonical coverage check for out-of-range
+and undefined fills. Fully stored arrays with unused invalid fill still
+undergo the voxel range scan.
+
+For two synthetic eight-chunk grids with the final chunk missing, preflight
+went from eight voxel reads to zero. The regression covers negative and
+above-255 fills, dot and slash keys, a directory in place of the last chunk,
+and unused keys. Source fingerprinting still precedes voxel validation.
+Representative real-source timing and process RSS remain unmeasured.
