@@ -3889,3 +3889,18 @@ went from 12 voxel reads to zero and now identifies the missing key and
 fill value. Tests cover signed and unsigned labels, dot and slash keys,
 and fully stored arrays with unused out-of-range fill. Timing and peak
 process memory on real inputs remain unmeasured.
+
+## Skip regular label reads for missing chunks with valid fill (2026-12-01 UTC)
+
+This pass starts from main `f6900901` and follows up on
+[recorded stored-chunk scans](#stream-recorded-stored-label-chunks-with-valid-fill-2026-12-01-utc).
+The regular launch checked values for every logical chunk, even when a
+missing chunk had a declared fill already in range. It now checks expected
+files as it goes and reads only stored chunks. The check runs once per
+logical chunk, including when a large stored chunk needs several reads.
+
+Four synthetic sparse cases went from 129 voxel reads to two. They cover
+zero and nonzero fill, dot and slash keys, and rejection of an invalid
+value in the final partial chunk. The per-read voxel budget still applies.
+Regular scans still visit every expected key. Real-source timing and peak
+process memory remain unmeasured.
