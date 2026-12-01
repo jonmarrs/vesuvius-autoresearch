@@ -95,3 +95,43 @@ def test_write_prediction_metadata_records_fiber_vc3d_artifacts(tmp_path):
     assert metadata["fiber_vc3d_zarr_path"] == str(Path("fiber.zarr").resolve())
     assert metadata["scale_bar_cm"] is False
     assert metadata["fiber_stats"]["max"] == 0.6
+
+
+# --- review of #579: a record is never published over a link ------------------------------------------------------
+
+
+@pytest.mark.parametrize("kind", ["symlink", "hardlink"])
+def test_a_record_is_not_published_over_a_linked_destination(tmp_path, kind):
+    """The record is written beside its destination and renamed into place. A destination that is a link is refused
+    before that rename, so the file it shares is left as it was and no staged copy is left behind."""
+    import os
+
+    elsewhere = tmp_path / "elsewhere.json"
+    elsewhere.write_text("not a record")
+    path = tmp_path / "meta.json"
+    if kind == "symlink":
+        path.symlink_to(elsewhere)
+    else:
+        os.link(elsewhere, path)
+    args = Namespace(
+        uri="local_data/scroll/0",
+        x=10,
+        y=20,
+        z=30,
+        width=64,
+        height=64,
+        patch_size=64,
+        voxel_size_um=7.91,
+    )
+    with pytest.raises(ValueError, match="nonsymlink regular file without hard links"):
+        write_prediction_metadata(
+            path,
+            args,
+            {"patch_size": 64},
+            "ink.zarr",
+            "prediction.png",
+            {"mean": 0.1, "std": 0.2, "max": 0.3},
+        )
+    assert path.is_symlink() == (kind == "symlink")
+    assert path.read_text() == elsewhere.read_text() == "not a record"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["elsewhere.json", "meta.json"]
