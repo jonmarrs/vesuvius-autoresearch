@@ -166,7 +166,11 @@ For a recorded launch, the per-file limit also caps the decoded storage
 chunk size before scanning wide or signed categorical labels. The check
 uses the declared chunk shape and dtype, including for a partial edge
 chunk. The scan reads one storage chunk per request and releases its
-result before the next read. The regular launch scans within storage chunk
+result before the next read. For a recorded sparse Zarr v2 array with a
+fill value in range, the scanner can read just the stored chunks from the
+captured inventory. It compares the full inventory again before publishing
+the receipt. Arrays with undefined or out-of-range fill values still get
+the full scan. The regular launch scans within storage chunk
 boundaries with reads of up to 64 voxels per axis. A large storage chunk can
 still be decoded more than once to serve those reads. Both launch modes
 generate scan requests as needed. Boolean and uint8 labels use metadata-only

@@ -961,6 +961,78 @@ def test_label_scan_reads_before_planning_later_blocks(
         )
 
 
+@pytest.mark.parametrize(
+    ("separator", "fill", "last_label", "expected"),
+    [
+        (".", 3, 255, [0, 64]),
+        ("/", 0, 255, [0, 64]),
+        ("/", 3, 256, [0, 64]),
+        (".", 256, 255, [0, 1]),
+    ],
+)
+def test_recorded_sparse_label_scan_uses_stored_chunks_when_fill_fits(
+    inputs, monkeypatch, capsys, separator, fill, last_label, expected
+):
+    from volume_cartographer_wrapper.volume import FastLocalVolume
+
+    ct, labels, output = inputs
+    shape, chunks = (65, 8, 8), (1, 8, 8)
+    zarr.open_array(str(ct), mode="w", shape=shape, chunks=chunks, dtype="u1")
+    array = zarr.open_array(
+        str(labels),
+        mode="w",
+        shape=shape,
+        chunks=chunks,
+        dtype="u2",
+        fill_value=fill,
+        dimension_separator=separator,
+    )
+    array[0] = 42
+    array[-1] = last_label
+    noncanonical = labels / separator.join(("00", "0", "0"))
+    noncanonical.parent.mkdir(parents=True, exist_ok=True)
+    noncanonical.write_bytes(b"not a chunk used by Zarr")
+
+    get_chunk = FastLocalVolume.get_chunk
+    reads = []
+
+    def track_read(self, *args):
+        reads.append(args)
+        return get_chunk(self, *args)
+
+    monkeypatch.setattr(FastLocalVolume, "get_chunk", track_read)
+    status, configs = _launch(inputs, monkeypatch)
+    assert reads == [(origin, 0, 0, *chunks) for origin in expected]
+    if max(fill, last_label) <= 255:
+        assert status == 0 and configs and (output / sessions.RECORD_NAME).is_file()
+    else:
+        assert status == 1 and not configs and not output.exists()
+        assert "proofreader labels must be in 0..255" in capsys.readouterr().err
+
+
+def test_recorded_sparse_scan_rechecks_chunks_added_during_validation(
+    inputs, monkeypatch, capsys
+):
+    from volume_cartographer_wrapper.volume import FastLocalVolume
+
+    _, labels, output = inputs
+    array = zarr.open_array(
+        str(labels), mode="w", shape=(8, 16, 16), chunks=(1, 8, 8), dtype="u2"
+    )
+    array[0, 0, 0] = 42
+    get_chunk = FastLocalVolume.get_chunk
+
+    def read_then_add_chunk(self, *args):
+        values = get_chunk(self, *args)
+        array[-1, -1, -1] = 256
+        return values
+
+    monkeypatch.setattr(FastLocalVolume, "get_chunk", read_then_add_chunk)
+    status, configs = _launch(inputs, monkeypatch)
+    assert status == 1 and not configs and not output.exists()
+    assert "recorded labels changed during receipt creation" in capsys.readouterr().err
+
+
 def test_recorded_launch_keeps_the_selected_ome_level_zero(tmp_path, monkeypatch):
     ct, labels = tmp_path / "ct.zarr", tmp_path / "labels.zarr"
     for path, dtype in ((ct, "u2"), (labels, "u1")):

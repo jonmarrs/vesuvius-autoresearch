@@ -3761,3 +3761,21 @@ For a sparse uint16 Zarr with shape 262,144 by 8 by 8, chunks of 1 by 8 by 8
 and one stored chunk, peak traced allocations before rejection fell from
 23.162 MiB to 0.024 MiB. Valid sparse volumes still require a full range
 scan. Dense-source runtime and real-source process RSS remain unmeasured.
+
+## Skip known fill chunks in recorded proofreader label scans (2026-12-01 UTC)
+
+This pass starts from main `3b4ba742` and follows up on
+[on-demand label scan regions](#generate-proofreader-label-scan-regions-on-demand-2026-12-01-utc).
+A recorded scan can now use the fingerprinted Zarr v2 inventory when it
+has fewer entries than the logical grid has chunks and the declared fill
+value is in 0..255. It reads canonical stored chunks within the array
+bounds. The final inventory check detects additions before publication.
+Undefined or out-of-range fill values use the full scan, as do regular
+launches. Decoded chunk budget checks still precede all scans.
+
+For a synthetic uint16 array with a nonzero fill, 16,384 logical chunks
+and two stored chunks, receipt creation went from 16,384 label reads
+to two. The label fingerprint matched exactly. One local invocation of
+each version took 1.148 seconds and 0.003 seconds respectively. These are
+synthetic observations. Real-source timing, process RSS and GUI behavior
+remain unmeasured.

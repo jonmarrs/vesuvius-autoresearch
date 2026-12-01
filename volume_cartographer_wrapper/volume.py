@@ -112,6 +112,7 @@ class FastLocalVolume:
                 f"invalid Zarr memory order for {self.path}: {self._zarr.order!r}"
             )
         self.dtype = self._zarr.dtype
+        self.fill_value = self._zarr.fill_value
         self.sep = zarr_chunk_separator(self._zarr, self.path)
         self.backend = "volume-cartographer-zarr"
 
