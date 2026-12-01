@@ -967,10 +967,11 @@ def test_label_scan_reads_before_planning_later_blocks(
         (".", 3, 255, [0, 64]),
         ("/", 0, 255, [0, 64]),
         ("/", 3, 256, [0, 64]),
-        (".", 256, 255, [0, 1]),
+        (".", 256, 255, []),
+        ("/", -1, 255, []),
     ],
 )
-def test_recorded_sparse_label_scan_uses_stored_chunks_when_fill_fits(
+def test_recorded_sparse_label_scan_uses_the_declared_fill(
     inputs, monkeypatch, capsys, separator, fill, last_label, expected
 ):
     from volume_cartographer_wrapper.volume import FastLocalVolume
@@ -983,7 +984,7 @@ def test_recorded_sparse_label_scan_uses_stored_chunks_when_fill_fits(
         mode="w",
         shape=shape,
         chunks=chunks,
-        dtype="u2",
+        dtype="i2" if fill < 0 else "u2",
         fill_value=fill,
         dimension_separator=separator,
     )
@@ -1003,11 +1004,30 @@ def test_recorded_sparse_label_scan_uses_stored_chunks_when_fill_fits(
     monkeypatch.setattr(FastLocalVolume, "get_chunk", track_read)
     status, configs = _launch(inputs, monkeypatch)
     assert reads == [(origin, 0, 0, *chunks) for origin in expected]
-    if max(fill, last_label) <= 255:
+    if 0 <= fill <= 255 and last_label <= 255:
         assert status == 0 and configs and (output / sessions.RECORD_NAME).is_file()
     else:
         assert status == 1 and not configs and not output.exists()
-        assert "proofreader labels must be in 0..255" in capsys.readouterr().err
+        diagnostic = capsys.readouterr().err
+        assert "proofreader labels must be in 0..255" in diagnostic
+        if not expected:
+            assert f"missing label chunks use fill_value={fill}" in diagnostic
+
+
+def test_recorded_dense_labels_allow_an_unused_out_of_range_fill(inputs, monkeypatch):
+    _, labels, output = inputs
+    array = zarr.open_array(
+        str(labels),
+        mode="w",
+        shape=(8, 16, 16),
+        chunks=(4, 8, 8),
+        dtype="i2",
+        fill_value=-1,
+    )
+    array[:] = 255
+
+    status, configs = _launch(inputs, monkeypatch)
+    assert status == 0 and configs and (output / sessions.RECORD_NAME).is_file()
 
 
 def test_recorded_sparse_scan_rechecks_chunks_added_during_validation(

@@ -169,8 +169,10 @@ chunk. The scan reads one storage chunk per request and releases its
 result before the next read. For a recorded sparse Zarr v2 array with a
 fill value in range, the scanner can read just the stored chunks from the
 captured inventory. It compares the full inventory again before publishing
-the receipt. Arrays with undefined or out-of-range fill values still get
-the full scan. The regular launch scans within storage chunk
+the receipt. If the inventory proves chunks are missing, a defined fill
+value outside the range fails before voxel decoding. Undefined fill values
+and inventories that cannot establish missing chunks use the full scan.
+The regular launch scans within storage chunk
 boundaries with reads of up to 64 voxels per axis. A large storage chunk can
 still be decoded more than once to serve those reads. Both launch modes
 generate scan requests as needed. Boolean and uint8 labels use metadata-only
