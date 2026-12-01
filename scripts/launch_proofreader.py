@@ -102,6 +102,11 @@ def main(argv=None):
         action="store_true",
         help="report preflight time and launcher process peak RSS as JSON on stderr",
     )
+    parser.add_argument(
+        "--preflight-only",
+        action="store_true",
+        help="validate setup without launching Villa or publishing a session receipt",
+    )
     parser.add_argument("--max-source-bytes", type=int, default=8 * 1024**3)
     parser.add_argument("--max-file-bytes", type=int, default=64 * 1024**2)
     parser.add_argument("--max-entries", type=int, default=100_000)
@@ -145,12 +150,17 @@ def main(argv=None):
                 record_session=args.record_session,
             )
             if args.record_session:
-                from vesuvius_autoresearch.core.proofreader_session import create_record
-
-                record = create_record(
-                    json.loads(config.read_bytes()), proofreader, budget
+                from vesuvius_autoresearch.core.proofreader_session import (
+                    create_record,
+                    prepare_record,
                 )
-                print(f"Initial input record: {record}")
+
+                recorded = json.loads(config.read_bytes())
+                if args.preflight_only:
+                    prepare_record(recorded, proofreader, budget)
+                else:
+                    record = create_record(recorded, proofreader, budget)
+                    print(f"Initial input record: {record}")
             if started is not None:
                 elapsed = perf_counter() - started
                 from vesuvius_autoresearch.core.regional_memory import (
@@ -162,6 +172,9 @@ def main(argv=None):
                     "process_lifetime_peak_rss_bytes": process_lifetime_peak_rss_bytes(),
                 }
                 print(json.dumps(profile, allow_nan=False), file=sys.stderr, flush=True)
+            if args.preflight_only:
+                print("Proofreader preflight passed.")
+                return 0
             env = dict(os.environ)
             env["PYTHONPATH"] = os.pathsep.join(
                 value for value in (str(ROOT / "villa"), env.get("PYTHONPATH")) if value

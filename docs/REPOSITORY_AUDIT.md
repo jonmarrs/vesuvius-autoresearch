@@ -3998,3 +3998,20 @@ With the GUI child stubbed, the regular run reported 0.175 seconds and
 44,044,288 bytes of lifetime peak RSS. The recorded run reported 0.195
 seconds and 44,994,560 bytes. These are individual synthetic observations.
 Real-scroll timing, peak process memory, and interactive behavior remain open.
+
+## Run proofreader preflight without a GUI child (2026-12-01 UTC)
+
+This pass starts from main `9b0614f3` and follows up on
+[launcher preflight measurement](#measure-proofreader-launcher-preflight-resources-2026-12-01-utc).
+The original measurement required a Python harness to stub the GUI
+subprocess. The launcher now exposes `--preflight-only` for both regular
+and recorded setup. Both recorded paths use the same receipt preparation,
+including source hashes, label checks and final inventory rechecks.
+Preflight-only exits before GUI launch or receipt publication.
+
+Two direct CLI runs used synthetic 65-by-96-by-96 Zlib-compressed arrays
+with uint8 CT and uint16 labels. Regular preflight reported 0.211 seconds
+and 43,397,120 bytes of process lifetime peak RSS. Recorded preflight
+reported 0.361 seconds and 44,240,896 bytes. Both kept their output paths
+absent. These individual measurements exclude GUI and receipt publication.
+Representative real-scroll and interactive measurements remain open.

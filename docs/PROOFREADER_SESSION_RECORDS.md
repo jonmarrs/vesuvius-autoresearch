@@ -233,6 +233,21 @@ on Linux and macOS and is `null` elsewhere. The GUI can produce its own
 stderr after this line. Use a fresh process for each comparison and keep
 the inputs, mode, and resource limits fixed.
 
+Use `--preflight-only` to run the same setup checks from a terminal
+without opening Villa or writing to the session directory.
+
+```sh
+uv run --no-sync python scripts/launch_proofreader.py \
+  --volume /path/to/ct.zarr --predictions /path/to/categorical_labels.zarr \
+  --patch-size 64 --out-dir local_data/new_proofreading_session \
+  --preflight-only --profile-resources --record-session
+```
+
+With `--record-session`, preflight-only runs the bounded source fingerprints,
+label validation, and source rechecks, then serializes the proposed receipt.
+Its timing excludes receipt publication. The output directory must still
+be new or empty. Omit `--record-session` to measure regular setup.
+
 ### Measure verification resources
 
 Run the checker as a fresh process to measure a particular session:

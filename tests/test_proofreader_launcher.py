@@ -386,6 +386,50 @@ def test_profile_resources_reports_preflight_before_launched_child(
     assert not capsys.readouterr().err
 
 
+@pytest.mark.parametrize("recorded", [False, True])
+@pytest.mark.parametrize("last_label", [255, 256])
+def test_preflight_only_validates_without_launch_or_receipt(
+    tmp_path, monkeypatch, capsys, recorded, last_label
+):
+    from vesuvius_autoresearch.core import proofreader_session
+
+    ct, labels = _volumes(tmp_path, label_dtype="u2")
+    zarr.open_array(str(labels), mode="r+")[-1, -1, -1] = last_label
+    output = tmp_path / "session"
+    argv = [
+        *_arguments(ct, labels),
+        "--out-dir",
+        str(output),
+        "--preflight-only",
+        "--profile-resources",
+    ]
+    if recorded:
+        argv.append("--record-session")
+
+    fingerprint_source = proofreader_session._fingerprint_source
+    captures = []
+
+    def observe_capture(path, budget):
+        captures.append(path)
+        return fingerprint_source(path, budget)
+
+    monkeypatch.setattr(proofreader_session, "_fingerprint_source", observe_capture)
+    monkeypatch.setattr(
+        launcher.subprocess, "run", lambda *a, **k: pytest.fail("GUI launched")
+    )
+    status = launcher.main(argv)
+    streams = capsys.readouterr()
+    assert captures == ([ct, labels] if recorded else [])
+    assert not output.exists()
+    if last_label == 255:
+        assert status == 0 and streams.out == "Proofreader preflight passed.\n"
+        assert json.loads(streams.err)["elapsed_seconds"] >= 0
+    else:
+        assert status == 1 and not streams.out
+        assert "proofreader labels must be in 0..255" in streams.err
+        assert "elapsed_seconds" not in streams.err
+
+
 def test_help_does_not_load_scientific_or_gui_dependencies(tmp_path):
     result = subprocess.run(
         [sys.executable, "-S", str(Path(launcher.__file__).resolve()), "--help"],
