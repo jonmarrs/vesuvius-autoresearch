@@ -174,24 +174,35 @@ def _label_scan_regions(shape, chunks, block_shape):
                 yield z, y, x, depth, height, width
 
 
+def _label_axis_origin(index, chunk, extent):
+    if (
+        not index.isascii()
+        or not index.isdecimal()
+        or (len(index) > 1 and index[0] == "0")
+    ):
+        return None
+    start = int(index) * chunk
+    return start if start < extent else None
+
+
+def _label_chunk_origin(labels, key):
+    parts = key.split(labels.sep)
+    if len(parts) != 3:
+        return None
+    origin = tuple(
+        _label_axis_origin(index, chunk, extent)
+        for index, chunk, extent in zip(parts, labels.chunks, labels.shape, strict=True)
+    )
+    return origin if None not in origin else None
+
+
 def _stored_label_origins(labels, entries):
     for name, state in entries.items():
         _, _, mode, _, _, _, _ = state
-        if not stat.S_ISREG(mode):
-            continue
-        parts = name.split(labels.sep)
-        if len(parts) != 3 or not all(
-            part.isascii() and part.isdecimal() for part in parts
-        ):
-            continue
-        index = tuple(map(int, parts))
-        if labels.sep.join(map(str, index)) != name:
-            continue
-        origin = tuple(i * size for i, size in zip(index, labels.chunks, strict=True))
-        if all(
-            start < extent for start, extent in zip(origin, labels.shape, strict=True)
-        ):
-            yield origin
+        if stat.S_ISREG(mode):
+            origin = _label_chunk_origin(labels, name)
+            if origin is not None:
+                yield origin
 
 
 def _has_all_label_chunks(labels, entries, chunk_count):
@@ -226,16 +237,46 @@ def _check_regular_label_coverage(labels, fill):
         )
 
 
+def _slash_label_origins(directory, axes):
+    (chunk, extent), *remaining = axes
+    with os.scandir(directory) as entries:
+        for entry in entries:
+            origin = _label_axis_origin(entry.name, chunk, extent)
+            if origin is None:
+                continue
+            if remaining:
+                if entry.is_dir():
+                    for suffix in _slash_label_origins(entry.path, remaining):
+                        yield origin, *suffix
+            elif entry.is_file():
+                yield (origin,)
+
+
+def _regular_stored_label_origins(labels):
+    try:
+        if labels.sep == "/":
+            axes = tuple(zip(labels.chunks, labels.shape, strict=True))
+            yield from _slash_label_origins(labels.path, axes)
+            return
+        with os.scandir(labels.path) as entries:
+            for entry in entries:
+                origin = _label_chunk_origin(labels, entry.name)
+                if origin is not None and entry.is_file():
+                    yield origin
+    except PermissionError:
+        # A chunk can be readable even when its directory cannot be listed.
+        for region, _, stored in _regular_label_chunks(labels):
+            if stored:
+                yield region[:3]
+
+
 def _regular_stored_label_regions(labels, block_shape):
-    """Check each storage chunk once before requesting any of its blocks."""
+    """Visit stored chunks on demand before requesting any of their blocks."""
     chunks = labels.chunks
-    for region, _, stored in _regular_label_chunks(labels):
-        if not stored:
-            continue
+    for origin in _regular_stored_label_origins(labels):
         if block_shape == chunks:
-            yield region
+            yield *origin, *chunks
             continue
-        origin = region[:3]
         extent = tuple(
             min(chunk, size - start)
             for chunk, size, start in zip(chunks, labels.shape, origin, strict=True)
