@@ -869,3 +869,135 @@ owner's decision. Nothing was posted from this addendum.
 **Limits.** As registered: addendum 4's cached fields, blocks and generator. The distances are the catalogue's, not a
 test of which joins are two copies of one fiber, and joins are counted, not weighted. The line, 1.0 voxel, was chosen
 before the data, from the review's 1.4.
+
+## Addendum 8: the join-distance guard (decided)
+
+Registered at 6de9b1a2 (committed 23:35 PST on 11-30, pushed 23:36), before any run of the guard on data. The run went
+from 23:36:04 PST on 11-30 to 01:34:19 PST on 12-01, on the CPU at nice 10, in its own systemd user unit. It was run by
+the commands that `repro/fibers/run_afv_generator_join_guard.sh` records. Results: `reports/afv_generator_join_guard.json`,
+written once by the runner's record step.
+
+Addendum 7 found the joins-only trim's overlap joins about a third of a voxel apart, well inside the fifth review's 1.4.
+The guard, on the owner's villa branch `fiber-trim-join-distance` at `cfd5ae0cf` (on `3abdfe78e`, the staggered case's
+tests, on `6be48f2ea`; not pushed), is the joins-only trim with one step added. Each time `trim_zone` stitches the
+zone, it first restores every trimmed spline that the catalogue joins by an overlap whose median distance exceeds 1
+voxel, and stitches again. The check then runs as before. Inputs:
+* Addendum 2's package: #1934's head with #2434's diff, behind addendum 2's package gate.
+* The guard: `extend/stitch.py` at `cfd5ae0cf` (sha256 `7911b452…`). It is `a18fa07c1`'s file with the `stitch.py`
+  part of `repro/fibers/villa_fiber_generator_guard_cfd5ae0cf.patch` applied.
+* Finding 140's cached fields, blocks and scoring.
+
+The joins-only trim was not run again: its rows are addendum 6's. The gates passed on all nineteen runs: main reproduced
+addendum 6's row exactly, and the guard's own stitch of main wrote main's fibers exactly.
+
+**Decision `GUARD_KEEPS_THE_GAIN`.** With the guard, no fiber main writes was lost or absorbed on any of the eighteen
+cubes or the zone. On Scroll 3, ERLpen at τ = 4 rose over main on 8 of 8 cubes, by a median +4.0% (the joins-only
+trim's: +4.0%; the line: +3.5%), and 155 crossings were lost against main's 172 (the line: 190). By the registered
+rule, "the numbers go to the owner with `cfd5ae0cf`. Offering it on #2711 is the owner's decision."
+
+**Per cube, the guard beside the joins-only trim**
+
+The joins-only trim's columns are addendum 6's record. Addendum 7's column lists the distances, in voxels, of the
+joins-only trim's overlap joins over 1.0 voxel in its last round.
+
+| cube | ERLpen τ = 4: main | joins only (over main) | guard (over main) | addendum 7: the trim's overlap joins over 1.0 voxel | trimmed splines the guard restored, each stitch | the guard's row is the joins-only trim's | fibers failing `trim_zone`'s check, each round: joins only / guard | written-twice share: main / joins only / guard | crossings lost: main / joins only / guard | seconds: main / guard |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `s3_00994_00494_01994_512` | 37.72 | 40.17 (+6.5%) | 40.17 (+6.5%) | 1.18 | 2, 0, 0 | no | 97, 0 / 97, 0 | 0.247 / 0.230 / 0.230 | 29 / 26 / 26 | 64.4 / 108.9 |
+| `s3_00994_01994_00494_512` | 33.3 | 35.97 (+8.0%) | 35.97 (+8.0%) | none | 0, 0 | yes | 66, 0 / 66, 0 | 0.217 / 0.189 / 0.189 | 28 / 25 / 25 | 63.8 / 97.2 |
+| `s3_00994_02494_01494_512` | 29.82 | 30.82 (+3.4%) | 30.81 (+3.3%) | 1.04 | 4, 0, 0 | no | 81, 0 / 80, 0 | 0.245 / 0.233 / 0.233 | 18 / 16 / 16 | 68.0 / 117.8 |
+| `s3_01994_01494_00994_512` | 33.18 | 35.15 (+5.9%) | 35.15 (+5.9%) | 1.06 | 2, 0, 0 | no | 56, 0 / 56, 0 | 0.286 / 0.264 / 0.264 | 18 / 17 / 17 | 55.4 / 84.7 |
+| `s3_01994_01994_01494_512` | 36.71 | 37.57 (+2.3%) | 37.57 (+2.3%) | none | 0, 0 | yes | 36, 0 / 36, 0 | 0.175 / 0.168 / 0.168 | 15 / 14 / 14 | 56.7 / 74.7 |
+| `s3_02994_02494_01994_512` | 51.89 | 54.32 (+4.7%) | 54.32 (+4.7%) | none | 0, 0 | yes | 119, 0 / 119, 0 | 0.293 / 0.271 / 0.271 | 26 / 23 / 23 | 68.6 / 105.7 |
+| `s3_03494_01494_00494_512` | 25.2 | 25.85 (+2.6%) | 25.87 (+2.7%) | 1.02, 1.11 | 3, 0, 0 | no | 70, 0 / 70, 0 | 0.249 / 0.234 / 0.236 | 13 / 11 / 11 | 61.5 / 100.9 |
+| `s3_04494_00994_01494_512` | 32.59 | 33.68 (+3.3%) | 33.68 (+3.3%) | 1.31 | 1, 0, 0 | no | 78, 0 / 78, 0 | 0.235 / 0.220 / 0.220 | 25 / 23 / 23 | 65.5 / 109.2 |
+| `s1_02494_01494_03994_512` | 34.31 | 34.93 (+1.8%) | 34.93 (+1.8%) | none | 0, 0, 0 | yes | 93, 1, 0 / 93, 1, 0 | 0.309 / 0.299 / 0.299 | 13 / 11 / 11 | 59.8 / 98.6 |
+| `s1_08994_02494_03494_512` | 46.86 | 49.4 (+5.4%) | 49.44 (+5.5%) | 1.37 | 1, 0, 0 | no | 124, 0 / 124, 0 | 0.290 / 0.273 / 0.273 | 17 / 16 / 16 | 59.4 / 97.9 |
+| `s1_09997_02497_03497_256` | 39.37 | 39.88 (+1.3%) | 39.88 (+1.3%) | none | 0, 0 | yes | 17, 0 / 17, 0 | 0.418 / 0.404 / 0.404 | 3 / 3 / 3 | 10.7 / 15.7 |
+| `s5_05497_01997_02997_256` | 39.91 | 42.6 (+6.7%) | 42.6 (+6.7%) | none | 1, 0, 0 | yes | 24, 0 / 23, 0 | 0.504 / 0.487 / 0.487 | 2 / 2 / 2 | 11.1 / 17.7 |
+| `s5_05497_02497_02497_256` | 33.36 | 33.09 (−0.8%) | 33.09 (−0.8%) | none | 0, 0 | yes | 25, 0 / 25, 0 | 0.400 / 0.390 / 0.390 | 7 / 6 / 6 | 11.0 / 15.8 |
+| `s5_08994_02994_03994_512` | 43.48 | 44.58 (+2.5%) | 44.58 (+2.5%) | none | 2, 0, 0 | no | 35, 0 / 34, 0 | 0.212 / 0.199 / 0.199 | 8 / 6 / 6 | 51.6 / 66.1 |
+| `s5_08997_02497_04997_256` | 43.35 | 47.58 (+9.8%) | 47.58 (+9.8%) | none | 0, 0 | yes | 19, 0 / 19, 0 | 0.429 / 0.404 / 0.404 | 4 / 4 / 4 | 10.9 / 15.9 |
+| `s5_11497_05497_03997_256` | 45.67 | 48.4 (+6.0%) | 48.4 (+6.0%) | none | 1, 0, 0 | yes | 28, 0 / 27, 0 | 0.521 / 0.503 / 0.503 | 2 / 2 / 2 | 12.5 / 24.3 |
+| `s5_15494_04494_02494_512` | 22.18 | 21.96 (−1.0%) | 21.96 (−1.0%) | none | 0, 0 | yes | 68, 0 / 68, 0 | 0.195 / 0.186 / 0.186 | 20 / 18 / 18 | 57.0 / 75.9 |
+| `s5_16997_03497_03997_256` | 22.22 | 22.39 (+0.8%) | 22.39 (+0.8%) | none | 0, 0 | yes | 16, 0 / 16, 0 | 0.417 / 0.398 / 0.398 | 8 / 8 / 8 | 11.5 / 17.9 |
+
+On the zone, the guard restored 5 trimmed splines at its first stitch and none after. Its check's failing fibers went
+338, 1, 0, as the joins-only trim's did. It lost or absorbed none of main's 5,770 fibers and wrote 5,684 (the joins-only
+trim: 5,683), and the guard arm ran 868.3 s against main's 498.7 s.
+
+**The figures villa #2711 quotes, with the guard**
+
+main's column is this run's and equals addendum 6's. The joins-only trim's column is addendum 6's record.
+
+| figure, as #2711 quotes it | main | joins only | guard |
+|---|---|---|---|
+| zone: written-twice share | 0.120 | 0.106 | 0.106 |
+| zone: fibers written | 5,770 | 5,683 | 5,684 |
+| zone's cube: ERLpen gain, τ = 4 and τ = 2 | — | +4.2% and +1.5% | +4.2% and +1.5% |
+| zone's cube: merges, τ = 2 | 92 | 93 | 93 |
+| zone's cube: coverage, τ = 4 | — | +0.7% | +0.7% |
+| Scroll 3: ERLpen gain, τ = 4 | — | +4.0% (+2.3% to +8.0%), up on 8 of 8 | +4.0% (+2.3% to +8.0%), up on 8 of 8 |
+| Scroll 3: ERLpen gain, τ = 2 | — | +2.3% (+0.6% to +9.4%), up on 8 of 8 | +2.1% (+0.6% to +9.4%), up on 8 of 8 |
+| Scroll 3: merges, τ = 2, summed | 439 | 444 | 444 |
+| Scroll 3: written-twice share, median | 0.246 | 0.231 | 0.231 |
+| Scroll 3: face crossings whole / broken / lost | 853 / 279 / 172 | 988 / 161 / 155 | 987 / 162 / 155 |
+| Scroll 3: coverage, τ = 4, median | 0.3290 | 0.3315 | 0.3315 |
+| Scroll 3: fibers written, summed | 5,237 | 5,136 | 5,137 |
+| Scrolls 1 and 5, the four 512³ cubes: ERLpen gain, τ = 4 | — | +2.2% (−1.0% to +5.4%), up on 3 of 4 | +2.2% (−1.0% to +5.5%), up on 3 of 4 |
+| Scrolls 1 and 5, the four 512³ cubes: ERLpen gain, τ = 2, median | — | +0.8% | +0.8% |
+| Scrolls 1 and 5, the four 512³ cubes: merges, τ = 2, summed | 278 | 282 | 282 |
+| Scrolls 1 and 5, the four 512³ cubes: written-twice share, median | 0.251 | 0.236 | 0.236 |
+| Scrolls 1 and 5, all ten: ERLpen gain, τ = 4 | — | +2.2% (−1.0% to +9.8%), up on 8 of 10 | +2.2% (−1.0% to +9.8%), up on 8 of 10 |
+| Scrolls 1 and 5, all ten: ERLpen gain, τ = 2, median | — | +1.3% | +1.3% |
+| Scrolls 1 and 5, all ten: merges, τ = 2, summed | 326 | 329 | 329 |
+| Scrolls 1 and 5, all ten: face crossings lost | 84 | 76 | 76 |
+| Scrolls 1 and 5, all ten: coverage, τ = 4, largest change | — | 1.1% | 1.1% |
+| all eighteen: most crossings lost beyond main's, per cube | — | 0 | 0 |
+
+| prediction | registered | measured | held |
+|---|---|---|---|
+| P1 (high) | with the guard, no fiber main writes is lost or absorbed anywhere | 0 on the eighteen cubes and the zone | yes |
+| P2 (moderate) | `GUARD_KEEPS_THE_GAIN` | `GUARD_KEEPS_THE_GAIN` | yes |
+| P3 (moderate) | the guard's median gain at τ = 4 on Scroll 3 is within 0.2 points of the joins-only trim's | +4.01% against +4.02% | yes |
+| P4 (moderate) | the guard writes the joins-only trim's row exactly on at least 2 of the 8 Scroll-3 cubes | 3 of 8 | yes |
+| P5 (moderate) | the guard takes at most twice main's time at the median over the eighteen cubes | 1.55× | yes |
+
+Prediction 4's registration named "the two" Scroll-3 cubes where addendum 7 found no trim overlap join over the line.
+Addendum 7's record has three, and they are the three on which the guard wrote the joins-only trim's row. The
+prediction's line, at least 2 of 8, is unaffected.
+
+**What it shows**
+1. **The guard acts only where joins run over the line.** On Scroll 3 it restored 12 trimmed splines, all at its
+   first stitch, on the 5 cubes where addendum 7 found the trim's overlap joins over 1.0 voxel. On the other 3 it
+   restored none and wrote the joins-only trim's row exactly. On Scrolls 1 and 5 it restored 5 on 4 cubes, and
+   addendum 7 found a join over the line on one of them (`s1_08994_02494_03494_512`, 1.37 voxels). Addendum 7 read
+   only the last round's catalogue. The guard reads every stitch's, including the first, where trims the check later
+   restores are still in place. On the other three, the check's first round failed one fiber fewer than the joins-only
+   trim's (23, 34 and 27 against 24, 35 and 28), and on two of them the guard wrote the joins-only trim's row exactly.
+   No stitch after a cube's first restored anything, and every cube took as many check rounds as with the joins-only
+   trim.
+2. **It keeps the joins-only trim's gain.** On each of the eighteen cubes its gain at τ = 4 is within 0.09 points of
+   the joins-only trim's, and on Scroll 3 the median is +4.01% against +4.02%. It lost exactly the joins-only trim's
+   crossings on every cube. At τ = 2 the Scroll-3 median fell from +2.3% to +2.1%. On `s3_03494_01494_00494_512`, one
+   of the two cubes the median is taken between, the guard gained +2.2% at τ = 2 against +2.6%; the other seven are
+   unchanged. On the zone's cube its gains, +4.2% at τ = 4 and +1.5% at τ = 2, are the joins-only trim's.
+3. **It costs time, not gain.** The guard arm took 1.55 times main's time at the median (1.28 to 1.94) over the
+   eighteen cubes, 1.08 times the joins-only trim's in addendum 6's run, and 1.74 times main's on the zone (the
+   joins-only trim's, in addendum 6's run: 1.64).
+
+**Checks made outside the run (not registered)**
+1. **villa #2711.** Its comments and reviews were read after the run. Nothing has been posted since the fifth review
+   (08:53 PST on 11-30), and its head is still `6be48f2ea`.
+
+**What the verdict does.** By the registration, the numbers go to the owner with `cfd5ae0cf`. Offering it on #2711, a
+push and a reply to the fifth review with the guard and its tests, is the owner's decision. Nothing was posted from
+this addendum.
+
+**Limits**
+1. Addendum 4's: cached fields from #1934's head, blocks of 256 and 128 (the zone at 512), and one hand tracing per
+   cube. `--extend` was not run.
+2. The review's own case is a test on the villa branch, not a case on these cubes. This run measures what the guard
+   costs where the review's case does not arise.
+3. The guard reads the catalogue's median distance. It does not tell two copies of one fiber from two distinct fibers
+   lying within a voxel of each other, which addendum 5 found along under 0.22% of Scroll 3's annotated length.
+4. The line, 1.0 voxel, is addendum 7's, chosen before that addendum's data and not tuned since.
