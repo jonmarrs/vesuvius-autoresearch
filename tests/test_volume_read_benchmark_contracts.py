@@ -228,6 +228,8 @@ def test_benchmark_measures_identical_requested_values_and_records_limits(
         == hashlib.sha256(data[1:3, 2:5, 3:7].tobytes()).hexdigest()
     )
     assert report["bytes_per_read"] == 48
+    assert report["decoded_chunk_bytes"] == 48
+    assert report["max_decoded_chunk_bytes"] == 64 * 1024**2
     assert report["backend"] == "volume-cartographer-zarr"
     assert report["native_volume_cartographer_measured"] is False
     for result in report["timings"].values():
@@ -252,6 +254,63 @@ def test_payload_hash_preserves_order_and_raw_bits_across_blocks(monkeypatch):
     for value in (values, np.asfortranarray(values), values[::-1, :, ::-2]):
         expected = hashlib.sha256(value.tobytes(order="C")).hexdigest()
         assert bench._payload_sha256(value) == expected
+
+
+def test_default_benchmark_chunk_budget_rejects_large_chunks_before_payload_reads(
+    tmp_path, monkeypatch, capsys
+):
+    path = tmp_path / "sparse.zarr"
+    zarr.open_array(
+        str(path), mode="w", shape=(1, 1, 1), chunks=(72, 1024, 1024), dtype="u1"
+    )
+    reads = []
+    getitem = zarr.Array.__getitem__
+
+    def record_read(array, selection):
+        reads.append(selection)
+        return getitem(array, selection)
+
+    monkeypatch.setattr(zarr.Array, "__getitem__", record_read)
+    output = tmp_path / "timings.json"
+    args = [
+        "--input", str(path),
+        "--shape-zyx", "1", "1", "1",
+        "--iterations", "2",
+        "--warmup", "0",
+        "--output", str(output),
+    ]  # fmt: skip
+    assert bench.main(args) == 1
+    captured = capsys.readouterr()
+    assert "75497472 bytes" in captured.err
+    assert "max_decoded_chunk_bytes=67108864" in captured.err
+    assert captured.out == "" and not output.exists() and reads == []
+
+
+def test_benchmark_chunk_budget_accepts_exact_chunk_size_with_small_payload_limit(
+    tmp_path, capsys
+):
+    path, data = volume(tmp_path)
+    output = tmp_path / "timings.json"
+    options = [
+        "--input", str(path),
+        "--shape-zyx", "1", "1", "1",
+        "--iterations", "2",
+        "--warmup", "0",
+        "--max-read-bytes", "2",
+        "--output", str(output),
+    ]  # fmt: skip
+    assert bench.main([*options, "--max-decoded-chunk-bytes", "47"]) == 1
+    assert "48 bytes" in capsys.readouterr().err
+    assert not output.exists()
+
+    assert bench.main([*options, "--max-decoded-chunk-bytes", "48"]) == 0
+    report = json.loads(output.read_bytes())
+    assert report["bytes_per_read"] == 2
+    assert report["decoded_chunk_bytes"] == report["max_decoded_chunk_bytes"] == 48
+    assert (
+        report["payload_sha256"]
+        == hashlib.sha256(data[:1, :1, :1].tobytes()).hexdigest()
+    )
 
 
 @pytest.mark.parametrize(
@@ -408,6 +467,8 @@ def test_benchmark_refuses_missing_undefined_chunks_during_either_read(
         {"warmup": 1001},
         {"max_read_bytes": 47},
         {"max_read_bytes": False},
+        {"max_decoded_chunk_bytes": 0},
+        {"max_decoded_chunk_bytes": True},
     ],
 )
 def test_invalid_benchmark_settings_never_read_payload(tmp_path, monkeypatch, change):
