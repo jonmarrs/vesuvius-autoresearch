@@ -4430,3 +4430,20 @@ fell from 45,651 to 13,490 bytes for the comparison and from 5,430 to
 for a cached Scroll 1 CT crop at local ZYX `(17, 33, 49)`, using synthetic
 label TIFF and edited Zarr data. Representative runtime, GUI behavior and
 process peak RSS remain open.
+
+## Validate edited-label Zarr memory order before crop reads (2026-12-02 UTC)
+
+This pass starts from main `673d45c5` and follows up on
+[local Zarr layout validation](#local-zarr-metadata-at-volume-open-2026-11-24-utc).
+The edited-label verifier accepted four invalid memory orders when the log
+had no approvals. With one approval, it began decoding TIFFs even when
+the edited Zarr declared order `A`.
+
+The verifier now shares the local volume reader's `C` or `F` check and
+names the incompatible Zarr before decoding a TIFF. The no-approval checker
+fixture with order `A` went from exit 0 to exit 1 with a path-specific error
+and no success report. The tests cover
+invalid string, numeric and null orders, and compare a nonuniform TIFF
+to a genuinely Fortran-order Zarr across chunk boundaries. The report
+continues to check approved crops. Category correctness and interactive
+Villa behavior remain separate review items.

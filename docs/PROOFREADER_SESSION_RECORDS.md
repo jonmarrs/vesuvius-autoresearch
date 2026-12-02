@@ -131,9 +131,9 @@ uv run --no-sync python scripts/check_proofreader_session.py \
 Villa can save both TIFFs and log approval even when writing
 `edited_labels.zarr` fails. This check requires the recorded output directory
 to hold a bare uint8 Zarr v2 array with the CT shape, positive 3D chunk sizes,
-a dot or slash chunk separator, and zero fill. It compares
-every voxel of each approved label TIFF to the stored crop at the logged ZYX
-coordinates. It reports the coordinates of a mismatch and exits 1.
+a dot or slash chunk separator, `C` or `F` storage order, and zero fill. It
+compares every voxel of each approved label TIFF to the stored crop at the
+logged ZYX coordinates. It reports the coordinates of a mismatch and exits 1.
 An all-zero approved crop can use Zarr's sparse zero fill. If approved crops
 overlap, both TIFFs must agree with the stored values in the overlap.
 

@@ -321,6 +321,7 @@ def test_checker_compares_the_pinned_writers_label_tiff_and_zarr(
         ("shape", "must match the CT shape"),
         ("dtype", "with uint8 labels"),
         ("fill_value", "and zero fill"),
+        ("order", "invalid Zarr memory order"),
         ("chunks", "decoded edited-label Zarr chunk exceeds max_file_bytes"),
         ("zero_chunk", "invalid edited-label Zarr chunk geometry"),
         ("chunk_rank", "invalid edited-label Zarr chunk geometry"),
@@ -356,6 +357,7 @@ def test_edited_store_preflight_rejects_invalid_layout_and_size(
                 "shape": [8, 16, 17],
                 "dtype": "<u2",
                 "fill_value": 1,
+                "order": "A",
                 "chunks": [512, 512, 512],
             }[change]
         metadata.write_text(json.dumps(header))
@@ -2323,6 +2325,39 @@ def test_a_log_with_no_approvals_still_needs_a_compatible_edited_zarr(tmp_path):
         ]
         == 0
     )
+
+
+@pytest.mark.parametrize("order", ["A", "c", 1, None])
+def test_empty_approval_log_refuses_an_invalid_edited_memory_order(tmp_path, order):
+    ct = _ct()
+    progress = {
+        "progress_log": [],
+        "metadata": {"total_approved": 0},
+        "approved_patches": [],
+    }
+    path = _edited_store(tmp_path, ct, crops=())
+    metadata = path / ".zarray"
+    header = json.loads(metadata.read_text())
+    header["order"] = order
+    metadata.write_text(json.dumps(header))
+
+    with pytest.raises(ValueError, match="invalid Zarr memory order") as refused:
+        _verify_edited(tmp_path, progress, ct, path)
+    assert str(path) in str(refused.value)
+
+
+def test_fortran_order_edited_labels_match_an_approved_tiff(tmp_path):
+    ct = _ct()
+    origin = (5, 6, 7)
+    labels = np.arange(EDGE**3, dtype=np.uint16).reshape((EDGE,) * 3) % 255
+    progress = _exports(tmp_path, ct, coords=(origin,), label=labels)
+    path = tmp_path / "edited_labels.zarr"
+    edited = zarr.open_array(
+        str(path), mode="w", shape=ct.shape, chunks=(8, 8, 8), dtype="u1", order="F"
+    )
+    edited[5:13, 6:14, 7:15] = labels
+
+    assert _verify_edited(tmp_path, progress, ct, path)["pairs_verified"] == 1
 
 
 def test_an_edited_zarr_that_changes_while_its_crops_are_read_is_refused(
