@@ -4241,3 +4241,20 @@ produced byte-identical receipts. Both versions named the same missing
 final chunk in incomplete arrays. Grouped CT export verification still
 uses filesystem probes. Real-scroll startup time and peak process memory
 remain unmeasured.
+
+## Reuse the grouped CT inventory in approved export verification (2026-12-02 UTC)
+
+This pass starts from main `a0a5e6a0` and follows up on
+[grouped CT coverage during receipt preparation](#reuse-the-inventory-for-grouped-proofreader-ct-coverage-2026-12-02-utc).
+Both export modes now check coverage for an undefined-fill CT crop against
+the captured inventory of the selected level. A missing chunk in the crop
+still stops verification before TIFF or CT decoding. The live checks
+immediately before and during chunk reads still catch files that disappear
+after inventory capture.
+
+For one synthetic approved crop spanning two CT chunks, both export
+modes produced identical reports, with preflight filesystem probes
+falling from two to zero and both live checks retained. The fixtures cover
+dot and slash keys, a missing chunk outside the crop, and a matching key
+in another level. Representative verification time and peak process memory
+remain unmeasured.
