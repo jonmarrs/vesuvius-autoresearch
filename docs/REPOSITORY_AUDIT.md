@@ -4291,3 +4291,21 @@ all 64 checks and returned identical voxels and encoded identity. The
 counts cover the explicit strip checks after the snapshot and series
 metadata reads. Representative verification time and peak RSS remain
 unmeasured.
+
+## Map large decoded proofreader TIFFs that need the fallback decoder (2026-12-02 UTC)
+
+This pass starts from main `696c41a0` and follows up on
+[contiguous TIFF snapshot mapping](#map-contiguous-proofreader-tiff-snapshots-for-verification-2026-11-30-utc).
+Large packed Boolean and noncontiguous TIFFs used a full heap array for
+decoded values. The verifier now decodes more than 8 MiB of samples into
+a temporary mapping when the system can reserve the required disk space.
+It keeps the existing decoder for smaller arrays and when reservation
+is unavailable. Encoded and decoded temporary storage can coexist.
+
+In synthetic captures, traced Python allocations fell from 18.770 MiB
+to 3.048 MiB for a packed Boolean 256³ TIFF and from 22.062 MiB to
+2.013 MiB for a noncontiguous big-endian uint16 224³ TIFF. Both fixtures
+returned identical voxels and encoded file identities. The tests also
+simulate a failed reservation and check the heap decode. These counts
+omit mapped pages. Representative runtime, peak process RSS and
+behavior on native Windows remain unmeasured.

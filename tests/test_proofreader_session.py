@@ -1917,27 +1917,43 @@ def test_tiff_strip_sizes_follow_rows_per_strip(tmp_path, packed, layout):
 
 
 @pytest.mark.parametrize("packed", [False, True])
-def test_disk_backed_tiff_with_nonmappable_layout_decodes_normally(
-    tmp_path, monkeypatch, packed
+@pytest.mark.parametrize("storage", ["small", "mapped", "unavailable"])
+def test_nonmappable_tiff_decodes_with_bounded_heap_storage(
+    tmp_path, monkeypatch, packed, storage
 ):
     from vesuvius_autoresearch.core import file_capture
 
     path = tmp_path / "crop.tif"
-    values = np.arange(EDGE**3, dtype=np.uint16).reshape((EDGE,) * 3)
+    edge = EDGE if storage == "small" else 208
+    values = np.arange(edge**3, dtype=np.uint16).reshape((edge,) * 3)
     if packed:
         values = values % 3 == 0
         tifffile.imwrite(path, values, photometric="minisblack")
     else:
-        with tifffile.TiffWriter(path) as writer:
+        with tifffile.TiffWriter(path, byteorder=">") as writer:
             for plane in values:
                 writer.write(plane, photometric="minisblack", metadata=None)
-    monkeypatch.setattr(file_capture, "_CAPTURE_MEMORY_LIMIT", 1)
-    decoded, _ = sessions._capture_tiff(
-        path, EDGE, sessions.DEFAULT_LIMITS["max_file_bytes"], "label"
+    if storage == "small":
+        monkeypatch.setattr(file_capture, "_CAPTURE_MEMORY_LIMIT", 1)
+    elif storage == "unavailable" and hasattr(os, "posix_fallocate"):
+
+        def no_disk_blocks(*args):
+            raise OSError("cannot reserve decoded TIFF storage")
+
+        monkeypatch.setattr(os, "posix_fallocate", no_disk_blocks)
+    decoded, identity = sessions._capture_tiff(
+        path, edge, sessions.DEFAULT_LIMITS["max_file_bytes"], "label"
     )
 
-    assert not isinstance(decoded, np.memmap)
+    mapped = storage == "mapped" and hasattr(os, "posix_fallocate")
+    assert isinstance(decoded, np.memmap) == mapped
+    if mapped:
+        assert not decoded.flags.writeable
     np.testing.assert_array_equal(decoded, values)
+    assert identity == {
+        "bytes": path.stat().st_size,
+        "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+    }
 
 
 def test_an_approved_count_of_true_is_not_the_number_one(tmp_path):
