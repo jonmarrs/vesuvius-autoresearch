@@ -125,6 +125,29 @@ class FastLocalVolume:
         self.sep = zarr_chunk_separator(self._zarr, self.path)
         self.backend = "volume-cartographer-zarr"
 
+    def matches_read_metadata(self, array: object) -> bool:
+        """Compare the geometry and decoding settings of two open Zarr readers."""
+        if (
+            not isinstance(array, zarr.Array)
+            or array.shape != self.shape
+            or array.chunks != self.chunks
+            or array.dtype != self.dtype
+            or zarr_chunk_separator(array, self.path) != self.sep
+            or array.order != self._zarr.order
+            or array.compressor != self._zarr.compressor
+            or (array.filters or ()) != (self._zarr.filters or ())
+        ):
+            return False
+
+        fill = array.fill_value
+        if self.fill_value is None or fill is None:
+            return self.fill_value is fill
+        # Compare encoded scalars so equal NaN fills and signed zeros have defined equality.
+        return (
+            np.asarray(fill, dtype=self.dtype).tobytes()
+            == np.asarray(self.fill_value, dtype=self.dtype).tobytes()
+        )
+
     def _axis_sizes(self, sizes, name):
         if len(sizes) != 3 or any(
             not isinstance(size, Integral) or isinstance(size, bool) or size < 1

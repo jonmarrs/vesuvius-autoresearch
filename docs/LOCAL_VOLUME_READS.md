@@ -62,8 +62,8 @@ Choose an explicit local input and voxel shape. The whole benchmark region
 must fit the source; it is never clipped. Both readers use that same selected
 array, voxel origin and shape, regardless of its storage chunk dimensions.
 Before reading any voxels, the benchmark checks that the two opens agree on
-the array shape, chunk geometry, dtype, and chunk-key separator reported for
-the run.
+array shape, chunk geometry, dtype, chunk-key separator, memory order,
+compressor and filters, and fill value.
 
 Iterations must be even and between 2 and 1,000, so measured rounds balance
 which path reads first. Warmup is 0..1,000 reads per path, default two. The

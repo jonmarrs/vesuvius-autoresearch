@@ -4344,3 +4344,18 @@ with a diagnostic and no report. A cached Scroll 1 64³ crop at local ZYX
 with four timed reads per path. The benchmark still depends on stable
 source files throughout the run. Representative throughput and process
 memory remain unmeasured.
+
+## Compare decoding settings for both volume benchmark opens (2026-12-02 UTC)
+
+This pass starts from main `21afb71c` and follows up on
+[geometry checks at benchmark open](#validate-both-volume-benchmark-opens-before-timing-reads-2026-12-02-utc).
+Changes to memory order, compressor, filters or fill value between opens
+still allowed a report when the selected voxels matched. The benchmark now
+compares these settings alongside the geometry before the first read.
+It compares fill scalars in the source dtype, including matching NaNs.
+
+The four changed-setting fixtures now fail before any voxel read or
+report publication. The stable nonfinite-fill cases pass. The same
+64³ crop from the cached Scroll 1 cube retains its digest and geometry
+with four timed reads per path. Representative throughput and peak
+process memory remain unmeasured.
