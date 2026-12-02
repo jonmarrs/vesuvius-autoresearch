@@ -21,6 +21,7 @@ from urllib.parse import unquote, urlparse
 import numpy as np
 import zarr
 
+from vesuvius_autoresearch.core.local_zarr import open_local_zarr
 from vesuvius_autoresearch.core.volume_paths import select_local_zarr_array
 
 
@@ -82,12 +83,20 @@ class FastLocalVolume:
     the high boundary, including partial edge chunks. No implicit padding.
     """
 
-    def __init__(self, path: str | Path, prefer_native: bool | None = None):
+    def __init__(
+        self,
+        path: str | Path,
+        prefer_native: bool | None = None,
+        *,
+        require_defined_chunks: bool = False,
+    ):
         del prefer_native  # Kept for compatibility with old call sites.
         self.source_path = local_volume_path(path).resolve()
         self.path = local_volume_array_path(self.source_path)
         try:
-            self._zarr = zarr.open(str(self.path), mode="r")
+            self._zarr = open_local_zarr(
+                self.path, require_defined_chunks=require_defined_chunks
+            )
         except (
             zarr.errors.MetadataError,
             AttributeError,
@@ -172,5 +181,13 @@ class FastLocalVolume:
 class VolumeCartographerVolume(FastLocalVolume):
     """Compatibility constructor for local Volume Cartographer OME-Zarr reads."""
 
-    def __init__(self, cache_dir: str | Path | None = None, url: str | None = None):
-        super().__init__(url or cache_dir)
+    def __init__(
+        self,
+        cache_dir: str | Path | None = None,
+        url: str | None = None,
+        *,
+        require_defined_chunks: bool = False,
+    ):
+        super().__init__(
+            url or cache_dir, require_defined_chunks=require_defined_chunks
+        )

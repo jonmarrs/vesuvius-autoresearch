@@ -231,6 +231,52 @@ def test_incomplete_backend_reads_are_not_accepted(tmp_path, monkeypatch, method
     assert counts.snapshot() == {"returned": 1, "raised": 0}
 
 
+@pytest.mark.parametrize("separator", [".", "/"])
+@pytest.mark.parametrize("fill", [None, 64])
+def test_strict_ct_requires_stored_chunks_when_fill_is_undefined(
+    tmp_path, monkeypatch, separator, fill
+):
+    path = tmp_path / "ct.zarr"
+    array = zarr.open_array(
+        str(path),
+        mode="w",
+        shape=(5, 9, 9),
+        chunks=(2, 4, 4),
+        dtype="u1",
+        dimension_separator=separator,
+        fill_value=fill,
+    )
+    array[:] = 128
+    key = separator.join(("2", "2", "2"))
+    (path / key).unlink()
+    get_selection = zarr.Array._get_selection
+
+    def with_seeded_output(array, indexer, out=None, fields=None):
+        if out is None and array.store.path == str(path):
+            out = np.full(indexer.shape, 197, dtype=array.dtype)
+        return get_selection(array, indexer, out=out, fields=fields)
+
+    monkeypatch.setattr(zarr.Array, "_get_selection", with_seeded_output)
+    counts = loader.CTReadCounts()
+    source = path.as_uri() if separator == "/" else str(path)
+    volume = loader.FastVesuviusVolume(source, strict_reads=True, read_counts=counts)
+    np.testing.assert_allclose(volume.read_ct(1, 3, 3, 3, 6, 6), 128 / 255)
+    request = (1, 3, 3, 4, 6, 6)
+    if fill is None:
+        with pytest.raises(
+            ValueError, match="undefined fill_value.*missing chunk"
+        ) as raised:
+            volume.read_ct(*request)
+        assert key in str(raised.value)
+        assert counts.snapshot() == {"returned": 1, "raised": 1}
+        permissive = loader.FastVesuviusVolume(source)
+        assert permissive.read_ct(*request).shape == (4, 6, 6)
+    else:
+        patch = volume.read_ct(*request)
+        np.testing.assert_allclose(patch[-1, -1, -1], fill / 255)
+        assert counts.snapshot() == {"returned": 2, "raised": 0}
+
+
 @pytest.mark.parametrize(
     "key",
     [
@@ -256,7 +302,7 @@ def test_strict_volume_metadata_requires_nonempty_zyx(tmp_path, monkeypatch, sha
     path = tmp_path / "bad.zarr"
     zarr.open(str(path), mode="w", shape=shape, dtype="u1")
     monkeypatch.setattr(
-        loader, "FastLocalVolume", lambda *args: SimpleNamespace(shape=shape)
+        loader, "FastLocalVolume", lambda *args, **kwargs: SimpleNamespace(shape=shape)
     )
     with pytest.raises(ValueError, match="nonempty Z/Y/X volume"):
         loader.FastVesuviusVolume(str(path), strict_reads=True)
@@ -366,7 +412,9 @@ def test_unpickled_strict_volume_checks_the_source_it_reopens(tmp_path, monkeypa
         reopened.read_ct(0, 0, 0, 4, 8, 8)
 
     monkeypatch.setattr(
-        loader, "FastLocalVolume", lambda *args: SimpleNamespace(shape=(0, 8, 8))
+        loader,
+        "FastLocalVolume",
+        lambda *args, **kwargs: SimpleNamespace(shape=(0, 8, 8)),
     )
     with pytest.raises(ValueError, match="nonempty Z/Y/X volume"):
         pickle.loads(pickled)

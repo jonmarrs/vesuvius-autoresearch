@@ -4086,3 +4086,20 @@ checks refuse the incomplete crop without TIFF or CT decoding and still
 name the missing key. They recheck each chunk before its read. A missing
 chunk outside the approved crops still permits verification.
 Representative real-scroll verification time and peak RSS remain unmeasured.
+
+## Reject undefined missing CT chunks in strict reads (2026-12-02 UTC)
+
+This pass starts from main `04e4d216` and follows up on the
+[Frag1 read-failure exercise](#validation-image-identity-and-frag1-read-failures-2026-11-22-utc)
+and [defined values in proofreader crops](#require-defined-ct-values-for-approved-export-comparisons-2026-12-01-utc).
+With `fill_value: null`, Zarr can leave output voxels untouched when a chunk
+is absent. Strict CT reads accepted the resulting, correctly shaped patch.
+In the synthetic regression, a missing edge voxel retained the seeded value
+197 for both dot and slash chunk keys.
+
+The strict local Zarr v2 reader now requires every requested chunk at fetch
+time when fill is undefined. It names the missing key and counts the failed
+backend call. Reads outside the missing chunk still pass. A declared fill
+continues to support sparse arrays, and permissive mode remains the training
+default. Whole-fragment integrity and representative failure-rate measurements
+remain open.
