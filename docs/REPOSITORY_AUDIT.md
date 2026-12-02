@@ -4309,3 +4309,20 @@ returned identical voxels and encoded file identities. The tests also
 simulate a failed reservation and check the heap decode. These counts
 omit mapped pages. Representative runtime, peak process RSS and
 behavior on native Windows remain unmeasured.
+
+## Reuse the bounded file capture buffer (2026-12-02 UTC)
+
+This pass starts from main `24ce1b40` and follows up on
+[streamed proofreader source fingerprints](#stream-proofreader-source-fingerprints-2026-11-30-utc).
+The shared capture helper now reads into one buffer of up to 1 MiB.
+Hashing and snapshot writes consume each view before the next read, and
+the snapshot yields only after releasing the buffer. The original captured
+size plus one byte still bounds the read for file-growth detection.
+
+On a synthetic 64 MiB file with a 17-byte tail, peak traced Python
+allocations fell from 2.010 MiB to 1.009 MiB for hashing and from 2.015 MiB
+to 1.014 MiB for a disk-backed snapshot. Both revisions reported the same
+byte count and SHA-256, and hashing the captured snapshot returned the
+same digest. The regression checks short reads against a fixed byte limit.
+These figures cover capture only. Representative throughput and whole-process
+memory remain unmeasured.

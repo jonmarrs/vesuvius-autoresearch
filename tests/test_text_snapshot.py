@@ -5,11 +5,13 @@ import os
 import stat
 import subprocess
 import sys
+from io import BytesIO
 from pathlib import Path
 
 import pytest
 
 from scripts.text_snapshot import Snapshot, capture_bytes
+from vesuvius_autoresearch.core import file_capture
 from vesuvius_autoresearch.core.file_capture import capture_sha256, capture_stream
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -18,6 +20,25 @@ ROOT = Path(__file__).resolve().parents[1]
 def capture_stream_to_completion(path, limit):
     with capture_stream(path, limit):
         pass
+
+
+def test_streaming_capture_reuses_its_buffer_for_bounded_short_reads():
+    buffers, sizes = [], []
+
+    class ShortReads(BytesIO):
+        def readinto(self, target):
+            buffers.append(target.obj)
+            sizes.append(len(target))
+            return super().readinto(target[:3])
+
+    with ShortReads(b"abcdefghijklmnopq") as stream:
+        payload = b"".join(
+            bytes(block) for block in file_capture._read_blocks(stream, 11)
+        )
+        assert stream.tell() == 11
+    assert payload == b"abcdefghijk"
+    assert sizes == [11, 8, 5, 2]
+    assert all(buffer is buffers[0] for buffer in buffers)
 
 
 @pytest.mark.parametrize("limit", [-2, 0, True, 1.5, "128"])
