@@ -1236,6 +1236,62 @@ def test_grouped_receipt_checks_label_coverage_before_voxel_reads(
         ]
 
 
+@pytest.mark.parametrize("separator", [".", "/"])
+@pytest.mark.parametrize("last_label", [255, 256])
+def test_grouped_receipt_scans_only_stored_level_zero_chunks(
+    tmp_path, monkeypatch, separator, last_label
+):
+    from volume_cartographer_wrapper.volume import FastLocalVolume
+
+    shape, chunks = (257, 8, 8), (4, 8, 8)
+    ct = tmp_path / "ct.zarr"
+    labels = tmp_path / "labels.zarr"
+    output = tmp_path / "session"
+    zarr.open_array(str(ct), mode="w", shape=shape, chunks=chunks, dtype="u1")
+    group = zarr.open_group(str(labels), mode="w")
+    level = group.create_dataset(
+        "0",
+        shape=shape,
+        chunks=chunks,
+        dtype="u2",
+        fill_value=7,
+        dimension_separator=separator,
+    )
+    level[:4] = 12
+    level[-1] = last_label
+    other = group.create_dataset(
+        "1",
+        shape=(129, 4, 4),
+        chunks=(4, 4, 4),
+        dtype="u2",
+        dimension_separator=separator,
+    )
+    other[4] = 300
+    decoy = labels / "0" / separator.join(("01", "0", "0"))
+    decoy.parent.mkdir(parents=True, exist_ok=True)
+    decoy.write_bytes(b"not a canonical chunk")
+    reads = []
+    get_chunk = FastLocalVolume.get_chunk
+
+    def track_read(self, *args):
+        assert self.path == labels / "0"
+        reads.append(args)
+        return get_chunk(self, *args)
+
+    monkeypatch.setattr(FastLocalVolume, "get_chunk", track_read)
+    config = sessions.recorded_config(ct, labels, output, 8)
+    expected = [(0, 0, 0, *chunks), (256, 0, 0, *chunks)]
+    if last_label == 256:
+        with pytest.raises(ValueError, match="labels must be in 0..255"):
+            sessions.create_record(config, PROOFREADER, sessions.DEFAULT_LIMITS)
+        assert sorted(reads) in (expected, expected[-1:])
+        assert not output.exists()
+    else:
+        receipt = sessions.create_record(config, PROOFREADER, sessions.DEFAULT_LIMITS)
+        assert sorted(reads) == expected
+        assert json.loads(receipt.read_bytes())["sources"]["labels"]["path"] == str(labels)
+
+
 def test_record_cannot_raise_checker_limits_or_change_pinned_code(
     inputs, monkeypatch, tmp_path
 ):

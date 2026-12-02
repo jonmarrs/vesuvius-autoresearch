@@ -4171,3 +4171,19 @@ creation now checks the selected array's canonical files before inspecting
 voxel values. Both dot- and slash-keyed fixtures name the missing level-0
 chunk without a voxel read or receipt publication. Complete stores pass and
 retain the group fingerprint. Representative startup time remains unmeasured.
+
+## Scan stored level-0 label chunks for grouped receipts with valid fill (2026-12-02 UTC)
+
+This pass starts from main `7cf0ca0f` and follows up on
+[stored-chunk scans](#stream-recorded-stored-label-chunks-with-valid-fill-2026-12-01-utc)
+and [grouped receipts](#check-level-0-label-coverage-in-receipts-configured-with-an-ome-group-2026-12-02-utc).
+The receipt builder fell back to scanning every logical label chunk when
+the captured inventory was rooted at an OME group. A synthetic 65-chunk
+grid with two stored level-0 chunks and fill 7 made 65 voxel requests.
+
+The scanner now streams canonical stored keys under the selected array's
+prefix for a fill in range, using the captured group inventory. The dot
+and slash fixtures make two reads when labels are valid and still reject
+256 in the final partial chunk. Unrelated levels and noncanonical keys
+remain part of the group fingerprint. Invalid or undefined fill still
+requires complete coverage. Representative startup time remains unmeasured.
