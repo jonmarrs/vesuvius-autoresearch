@@ -4482,3 +4482,18 @@ probes fell from 516 to two and voxel reads fell from three to two.
 The launcher tests exercise both an accepted label 255 and a rejected
 label 256 in the last stored partial chunk. Representative startup time,
 peak process RSS and native Windows behavior remain open.
+
+## Check the launcher's decoded label limit before coverage (2026-12-02 UTC)
+
+This pass starts from main `76b12f26` and follows up on the
+[regular launch chunk budget](#honor-an-explicit-decoded-label-chunk-limit-in-regular-proofreader-preflight-2026-12-01-utc).
+Both launch modes checked chunk coverage before rejecting label chunks
+that were too large for the configured range scan. They now apply that
+budget immediately after confirming compatible input geometry and dtype.
+
+With an undefined-fill CT array and a decoded label chunk one byte over
+the limit, both validation paths went from examining 2,048 CT chunk
+coverage entries to zero. The CLI regression confirms that both modes
+still perform coverage checks and accept the exact limit. Recorded setup
+still captures and verifies encoded source bytes. Representative startup
+time and GUI memory remain open.

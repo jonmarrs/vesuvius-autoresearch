@@ -180,7 +180,9 @@ These limits apply to preflight. Villa manages memory during the GUI session.
 For a recorded launch, the per-file limit also caps the decoded storage
 chunk size before scanning wide or signed categorical labels. The check
 uses the declared chunk shape and dtype, including for a partial edge
-chunk. The scan reads one storage chunk per request and releases its
+chunk. Both launch modes apply the decoded label limit before checking
+chunk coverage when a range scan is required and the limit is configured.
+The recorded scan reads one storage chunk per request and releases its
 result before the next read. With a Zarr v2 label fill in range, the
 scanner visits only canonical stored chunks from the captured inventory.
 For a receipt configured with an OME group, it uses keys from the selected

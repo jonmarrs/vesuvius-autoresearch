@@ -540,6 +540,48 @@ def test_regular_preflight_bounds_decoded_label_chunks_when_requested(
 
 
 @pytest.mark.parametrize("recorded", [False, True])
+def test_decoded_label_budget_is_checked_before_chunk_coverage(
+    tmp_path, monkeypatch, capsys, recorded
+):
+    from vesuvius_autoresearch.core import proofreader_session
+
+    shape = (8, 16, 16)
+    ct, labels = _volumes(tmp_path, shape=shape)
+    volume = zarr.open_array(
+        str(ct), mode="w", shape=shape, chunks=(1, 8, 8), dtype="u1", fill_value=None
+    )
+    volume[:] = 42
+    zarr.open_array(str(labels), mode="w", shape=shape, chunks=(16, 32, 32), dtype="u2")
+    coverage = proofreader_session._check_ct_chunk_coverage
+    checked = []
+
+    def track_coverage(*args, **kwargs):
+        checked.append(True)
+        return coverage(*args, **kwargs)
+
+    monkeypatch.setattr(proofreader_session, "_check_ct_chunk_coverage", track_coverage)
+    output = tmp_path / "session"
+    argv = [
+        *_arguments(ct, labels),
+        "--preflight-only", "--out-dir", str(output),
+        "--max-file-bytes", "4096",
+    ]  # fmt: skip
+    if recorded:
+        argv.append("--record-session")
+
+    assert launcher.main(argv) == 1
+    assert "decoded label chunk exceeds max_file_bytes=4096" in capsys.readouterr().err
+    assert not checked
+    assert not output.exists()
+
+    argv[argv.index("--max-file-bytes") + 1] = "32768"
+    assert launcher.main(argv) == 0
+    assert capsys.readouterr().out == "Proofreader preflight passed.\n"
+    assert checked == [True]
+    assert not output.exists()
+
+
+@pytest.mark.parametrize("recorded", [False, True])
 @pytest.mark.parametrize("separator", [".", "/"])
 @pytest.mark.parametrize(("fill", "missing"), [(None, False), (None, True), (0, True)])
 def test_ct_coverage_requires_defined_values(
