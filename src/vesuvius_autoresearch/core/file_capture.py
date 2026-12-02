@@ -51,12 +51,14 @@ def capture_bytes(path, limit):
 
 
 def _read_blocks(stream, remaining):
+    """Yield borrowed views. Consume each block before advancing the iterator."""
+    buffer = memoryview(bytearray(min(1 << 20, remaining)))
     while remaining:
-        block = stream.read(min(1 << 20, remaining))
-        if not block:
+        size = stream.readinto(buffer[:remaining])
+        if not size:
             return
-        remaining -= len(block)
-        yield block
+        remaining -= size
+        yield buffer[:size]
 
 
 @contextmanager
@@ -72,6 +74,7 @@ def capture_stream(path, limit):
             for block in _read_blocks(stream, remaining):
                 snapshot.write(block)
                 digest.update(block)
+                del block  # Drop the view before yielding the snapshot.
         size = snapshot.tell()
         snapshot.seek(0)
         yield resolved, snapshot, digest.hexdigest(), size
