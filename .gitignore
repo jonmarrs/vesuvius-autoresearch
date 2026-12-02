@@ -171,3 +171,13 @@ villa/ink-detection/outputs/
 !/repro/scroll1_cubes/*.py
 !/repro/scroll1_cubes/*.md
 !/repro/scroll1_cubes/all_cubes.txt
+# Prediction outputs. predict.py writes here by default, whichever scroll it reads; outputs from scrolls still
+# eligible for a prize must stay on this machine, so none are tracked.
+/predictions/
+# What the loop's benchmark step rewrites every five cycles (run_autoresearch_loop.py): its plot and the
+# prediction files predict.py writes beside it. The loop never commits them. The pred_10_* outputs tracked since
+# June stay tracked, since the proofreader guide uses them.
+/reports/benchmark_v210_cycle*.png
+/reports/pred_*
+# Shift logs since July have stayed local. The ones tracked before then stay tracked.
+/sprint_logs/sprint_log_*.md

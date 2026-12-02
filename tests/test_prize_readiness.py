@@ -134,11 +134,8 @@ def test_validate_prize_artifact_checks_paired_ink_and_fiber_vc3d_metadata(tmp_p
 
 
 def test_legacy_local_fixture_has_unverified_overlap_and_is_not_ready():
-    metadata_path = Path("predictions/pred_10_1000_1000_64x64_meta.json")
-    if not metadata_path.exists():
-        import pytest
-
-        pytest.skip("Known-good fixture not available")
+    # June's benchmark metadata, kept as a fixture: it names the tracked reports/pred_10_* Zarrs.
+    metadata_path = Path("tests/fixtures/legacy_pred_10_1000_1000_64x64_meta.json")
 
     report = validate(metadata_path)
     assert report["status"] == "FAIL"
