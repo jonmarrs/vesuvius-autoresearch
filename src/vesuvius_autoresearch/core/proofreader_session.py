@@ -772,6 +772,13 @@ def _capture_tiff(path, edge, limit, role, *, expected_dtype=None):
             decoded_size = edge**3 * dtype.itemsize
             if decoded_size > limit:
                 raise ValueError(f"decoded TIFF exceeds max_file_bytes: {path}")
+            if expected_dtype is not None and dtype.newbyteorder(
+                "="
+            ) != expected_dtype.newbyteorder("="):
+                raise ValueError(
+                    f"approved image TIFF differs from recorded CT dtype at {path} "
+                    f"(TIFF {dtype}, CT {expected_dtype})"
+                )
             pixels = 0
             for entry in tiff.pages:
                 page = entry.aspage()
@@ -787,13 +794,6 @@ def _capture_tiff(path, edge, limit, role, *, expected_dtype=None):
                 pixels += page.size
             if pixels != edge**3:
                 raise ValueError(f"incomplete proofreader TIFF patch: {path}")
-            if expected_dtype is not None and dtype.newbyteorder(
-                "="
-            ) != expected_dtype.newbyteorder("="):
-                raise ValueError(
-                    f"approved image TIFF differs from recorded CT dtype at {path} "
-                    f"(TIFF {dtype}, CT {expected_dtype})"
-                )
             # Map the captured file directly when tifffile can use its original
             # voxel bytes. Packed or noncontiguous layouts still need decoding.
             offset = series.dataoffset

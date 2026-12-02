@@ -2447,17 +2447,24 @@ def test_historical_export_requires_defined_ct_for_approved_crop(
 
 
 @pytest.mark.parametrize("check_edited_labels", [False, True])
-def test_export_refuses_image_dtype_mismatch_before_voxel_decoding(
+def test_export_refuses_image_dtype_mismatch_before_strip_validation(
     tmp_path, monkeypatch, check_edited_labels
 ):
     from volume_cartographer_wrapper.volume import FastLocalVolume
 
     root, proofreader, _ = _session_without_villa(tmp_path)
     image = root / "imagesTr" / "z0_y8_x0_0000.tif"
-    tifffile.imwrite(image, np.full((EDGE,) * 3, 7, dtype="u1"))
+    tifffile.imwrite(
+        image, np.full((EDGE,) * 3, 7, dtype="u1"), photometric="minisblack"
+    )
     asarray = tifffile.TiffPageSeries.asarray
     get_chunk = FastLocalVolume.get_chunk
-    tiff_reads, ct_reads = [], []
+    check_strips = sessions._has_complete_tiff_strips
+    strip_checks, tiff_reads, ct_reads = [], [], []
+
+    def inspect_strips(page, size):
+        strip_checks.append(page.index)
+        return check_strips(page, size)
 
     def read_tiff(series, *args, **kwargs):
         tiff_reads.append(series.dtype)
@@ -2469,6 +2476,7 @@ def test_export_refuses_image_dtype_mismatch_before_voxel_decoding(
 
     monkeypatch.setattr(tifffile.TiffPageSeries, "asarray", read_tiff)
     monkeypatch.setattr(FastLocalVolume, "get_chunk", read_ct)
+    monkeypatch.setattr(sessions, "_has_complete_tiff_strips", inspect_strips)
     with pytest.raises(ValueError, match="differs from recorded CT"):
         sessions.verify_record(
             root,
@@ -2477,7 +2485,7 @@ def test_export_refuses_image_dtype_mismatch_before_voxel_decoding(
             verify_approved_patches=not check_edited_labels,
             verify_edited_labels=check_edited_labels,
         )
-    assert (len(tiff_reads), len(ct_reads)) == (0, 0)
+    assert (strip_checks, tiff_reads, ct_reads) == ([], [], [])
 
 
 @pytest.mark.parametrize("check_edited_labels", [False, True])
