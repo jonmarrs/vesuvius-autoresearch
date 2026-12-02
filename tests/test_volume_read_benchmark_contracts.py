@@ -288,8 +288,8 @@ def test_benchmark_rejects_schema_changes_between_reader_opens(
     getitem = zarr.Array.__getitem__
     reads = []
 
-    def open_then_change(*args):
-        wrapper = open_wrapper(*args)
+    def open_then_change(*args, **kwargs):
+        wrapper = open_wrapper(*args, **kwargs)
         parsed = json.loads(metadata.read_bytes())
         parsed[field] = replacement
         metadata.write_text(json.dumps(parsed))
@@ -335,6 +335,61 @@ def test_benchmark_accepts_equal_special_fill_values(tmp_path, fill):
     )
     expected = array[:1, :2, :3]
     assert report["payload_sha256"] == hashlib.sha256(expected.tobytes()).hexdigest()
+
+
+@pytest.mark.parametrize("separator", [".", "/"])
+@pytest.mark.parametrize("remove_after", [0, 1])
+def test_benchmark_refuses_missing_undefined_chunks_during_either_read(
+    tmp_path, monkeypatch, capsys, separator, remove_after
+):
+    source = tmp_path / "ct.zarr"
+    group = zarr.open_group(str(source), mode="w")
+    array = group.create_dataset(
+        "0",
+        shape=(5, 9, 9),
+        chunks=(2, 4, 4),
+        dtype="u1",
+        fill_value=None,
+        dimension_separator=separator,
+    )
+    array[:] = 197
+    selected = source / "0"
+    key = separator.join(("2", "2", "2"))
+    get_selection = zarr.Array._get_selection
+    requests = []
+
+    def read_into_seeded_buffer(array, indexer, out=None, fields=None):
+        if len(requests) == remove_after:
+            (selected / key).unlink()
+        requests.append(indexer.shape)
+        # A permissive read can leave a missing voxel equal to the same buffer seed.
+        return get_selection(
+            array,
+            indexer,
+            out=np.full(indexer.shape, 197, dtype=array.dtype),
+            fields=fields,
+        )
+
+    monkeypatch.setattr(zarr.Array, "_get_selection", read_into_seeded_buffer)
+    report = tmp_path / "timings.json"
+    args = [
+        "--input", source.as_uri(),
+        "--origin-zyx", "1", "3", "3",
+        "--shape-zyx", "4", "6", "6",
+        "--warmup", "0",
+        "--iterations", "2",
+        "--output", str(report),
+    ]  # fmt: skip
+    assert bench.main(args) == 1
+    output = capsys.readouterr()
+    assert output.out == "" and not report.exists()
+    assert f"{selected}: undefined fill_value and missing chunk {key}" in output.err
+    assert requests == [(4, 6, 6)] * (remove_after + 1)
+
+    result = bench.benchmark(
+        source, origin_zyx=(0, 0, 0), shape_zyx=(1, 1, 1), iterations=2, warmup=0
+    )
+    assert result["payload_sha256"] == hashlib.sha256(bytes([197])).hexdigest()
 
 
 @pytest.mark.parametrize(
