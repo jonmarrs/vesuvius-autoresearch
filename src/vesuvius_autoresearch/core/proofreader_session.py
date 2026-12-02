@@ -281,19 +281,31 @@ def _check_label_chunk_files(labels, fill, *, entries=None, prefix=""):
         )
 
 
-def _slash_label_origins(directory, axes):
-    (chunk, extent), *remaining = axes
-    with os.scandir(directory) as entries:
+def _slash_axis_entries(directory, chunk, extent):
+    try:
+        listing = os.scandir(directory)
+    except PermissionError:
+        # A directory can permit access by name while denying listing.
+        parent = Path(directory)
+        for index, origin in enumerate(range(0, extent, chunk)):
+            yield origin, parent / str(index)
+        return
+    with listing as entries:
         for entry in entries:
             origin = _chunk_axis_origin(entry.name, chunk, extent)
-            if origin is None:
-                continue
-            if remaining:
-                if entry.is_dir():
-                    for suffix in _slash_label_origins(entry.path, remaining):
-                        yield origin, *suffix
-            elif entry.is_file():
-                yield (origin,)
+            if origin is not None:
+                yield origin, entry
+
+
+def _slash_label_origins(directory, axes):
+    (chunk, extent), *remaining = axes
+    for origin, entry in _slash_axis_entries(directory, chunk, extent):
+        if remaining:
+            if entry.is_dir():
+                for suffix in _slash_label_origins(os.fspath(entry), remaining):
+                    yield origin, *suffix
+        elif entry.is_file():
+            yield (origin,)
 
 
 def _regular_stored_label_origins(labels):

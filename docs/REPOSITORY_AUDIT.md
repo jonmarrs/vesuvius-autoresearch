@@ -4466,3 +4466,19 @@ to 8,728 bytes in that rejection path. Raising the limit to exactly
 also check encoded metadata limits before open and a metadata rewrite
 before inventory capture. Representative verification time and process
 peak RSS remain open.
+
+## Keep proofreader slash-key listing fallback within the denied directory (2026-12-02 UTC)
+
+This pass starts from main `1f4c61f9` and follows up on
+[walking stored regular label chunks](#walk-stored-regular-label-chunks-with-valid-fill-2026-12-01-utc).
+A denied directory listing restarted the scan over the entire logical
+grid, including chunks the scan had already read. The fallback now checks
+the canonical paths within the denied directory and descends through its
+accessible children.
+
+A Linux fixture with execute-only access to the final chunk's parent
+directory had 516 logical chunks and two stored chunks. Expected-key
+probes fell from 516 to two and voxel reads fell from three to two.
+The launcher tests exercise both an accepted label 255 and a rejected
+label 256 in the last stored partial chunk. Representative startup time,
+peak process RSS and native Windows behavior remain open.
