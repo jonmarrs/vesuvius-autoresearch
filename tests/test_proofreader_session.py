@@ -2084,7 +2084,7 @@ def test_an_edited_zarr_that_changes_while_its_crops_are_read_is_refused(
         _verify_edited(tmp_path, progress, ct, path)
 
 
-def _session_without_villa(tmp_path, *, ct_separator="."):
+def _session_without_villa(tmp_path, *, ct_separator=".", ct_fill=0):
     """A receipt bound to a stand-in proofreader file, one approved pair at (0, 8, 0) and the edited store."""
     ct, labels = tmp_path / "ct.zarr", tmp_path / "labels.zarr"
     for path, dtype, value in ((ct, "u2", 7), (labels, "u1", 1)):
@@ -2095,6 +2095,7 @@ def _session_without_villa(tmp_path, *, ct_separator="."):
             chunks=(4, 8, 8),
             dtype=dtype,
             dimension_separator=ct_separator if path == ct else ".",
+            fill_value=ct_fill if path == ct else 0,
         )[:] = value
     proofreader = tmp_path / "pinned_proofreader.txt"
     proofreader.write_text("a stand-in for the pinned source")
@@ -2201,6 +2202,50 @@ def test_historical_export_requires_defined_ct_for_approved_crop(
             root, proofreader, sessions.DEFAULT_LIMITS, **options
         )
         assert report["progress"]["approved_exports"]["pairs_verified"] == 1
+
+
+@pytest.mark.parametrize("check_edited_labels", [False, True])
+@pytest.mark.parametrize("separator", [".", "/"])
+def test_export_refuses_ct_chunk_removed_during_fetch(
+    tmp_path, monkeypatch, check_edited_labels, separator
+):
+    root, proofreader, _ = _session_without_villa(
+        tmp_path, ct_separator=separator, ct_fill=None
+    )
+    ct = tmp_path / "ct.zarr"
+    key = separator.join(("1", "1", "0"))
+    missing = ct / key
+    get_selection = zarr.Array._get_selection
+    capture_tiff = sessions._capture_tiff
+    ct_reads, tiff_reads = [], []
+
+    def remove_at_fetch(array, indexer, out=None, fields=None):
+        if array.store.path == str(ct):
+            ct_reads.append(indexer.shape)
+            if len(ct_reads) == 2:
+                missing.unlink()
+                # An undefined missing chunk otherwise leaves these values in place.
+                out = np.full(indexer.shape, 7, dtype=array.dtype)
+        return get_selection(array, indexer, out=out, fields=fields)
+
+    def track_tiff(path, edge, limit, role):
+        tiff_reads.append(role)
+        return capture_tiff(path, edge, limit, role)
+
+    monkeypatch.setattr(zarr.Array, "_get_selection", remove_at_fetch)
+    monkeypatch.setattr(sessions, "_capture_tiff", track_tiff)
+    with pytest.raises(ValueError, match="undefined fill_value.*missing chunk") as raised:
+        sessions.verify_record(
+            root,
+            proofreader,
+            sessions.DEFAULT_LIMITS,
+            verify_approved_patches=not check_edited_labels,
+            verify_edited_labels=check_edited_labels,
+        )
+    assert f"missing chunk {key}" in str(raised.value)
+    assert not missing.exists()
+    assert ct_reads == [(4, 8, 8), (4, 8, 8)]
+    assert tiff_reads == ["image"]
 
 
 @pytest.mark.parametrize("peak_rss", [12 * 1024**2, None])
