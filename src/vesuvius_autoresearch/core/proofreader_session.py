@@ -55,6 +55,12 @@ def _state(info):
     )
 
 
+def _check_source_file(path, info, budget):
+    validate_output_file(path, info, label="proofreader source")
+    if info.st_size > budget["max_file_bytes"]:
+        raise ValueError("proofreader source exceeds max_file_bytes")
+
+
 def _source_entries(root, budget):
     pending_dirs, count, size = [os.fspath(root)], 1, 0
     while pending_dirs:
@@ -75,9 +81,7 @@ def _source_entries(root, budget):
                     continue
                 path = Path(entry.path)
                 info = entry.stat(follow_symlinks=False)
-                validate_output_file(path, info, label="proofreader source")
-                if info.st_size > budget["max_file_bytes"]:
-                    raise ValueError("proofreader source exceeds max_file_bytes")
+                _check_source_file(path, info, budget)
                 size += info.st_size
                 if size > budget["max_source_bytes"]:
                     raise ValueError("proofreader source exceeds max_source_bytes")
@@ -848,12 +852,16 @@ def _open_edited_labels(path, shape, budget):
         raise ValueError(f"missing edited-label Zarr: {path}") from exc
     if not stat.S_ISDIR(info.st_mode):
         raise ValueError(f"edited-label Zarr must be a nonsymlink directory: {path}")
-    states = {
-        entry.relative_to(path).as_posix(): _state(info)
-        for entry, info in _source_entries(path, budget)
-    }
-    if ".zarray" not in states:
-        raise ValueError(f"edited-label Zarr must be a bare Zarr v2 array: {path}")
+    metadata = path / ".zarray"
+    try:
+        metadata_info = metadata.lstat()
+    except FileNotFoundError as exc:
+        raise ValueError(
+            f"edited-label Zarr must be a bare Zarr v2 array: {path}"
+        ) from exc
+    _check_source_file(metadata, metadata_info, budget)
+    if metadata_info.st_size > budget["max_source_bytes"]:
+        raise ValueError("proofreader source exceeds max_source_bytes")
     try:
         array = zarr.open_array(str(path), mode="r")
     # A .zarray that is not JSON, or not a JSON object, raises the parser's or an attribute error: name the store
@@ -884,6 +892,15 @@ def _open_edited_labels(path, shape, budget):
         raise ValueError(
             f"decoded edited-label Zarr chunk exceeds max_file_bytes: {path}"
         )
+    states = {
+        entry.relative_to(path).as_posix(): _state(entry_info)
+        for entry, entry_info in _source_entries(path, budget)
+    }
+    # Bind the opened metadata to the inventory used for the final recheck.
+    if states.get(".") != _state(info) or states.get(".zarray") != _state(
+        metadata_info
+    ):
+        raise ValueError(f"edited-label Zarr changed during preflight: {path}")
     return array, states
 
 

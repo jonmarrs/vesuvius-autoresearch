@@ -2309,6 +2309,49 @@ def test_an_edited_chunk_exactly_at_the_file_limit_is_read(tmp_path):
     )
 
 
+def test_oversized_edited_chunk_is_refused_before_inventory(tmp_path, monkeypatch):
+    ct = _ct()
+    path = _edited_store(tmp_path, ct, crops=(), chunk_shape=(32, 32, 32))
+
+    def unexpected_walk(*args, **kwargs):
+        pytest.fail("oversized decoded chunk reached the inventory walk")
+
+    monkeypatch.setattr(sessions, "_source_entries", unexpected_walk)
+    with pytest.raises(ValueError, match="decoded edited-label Zarr chunk exceeds"):
+        sessions._open_edited_labels(
+            path, ct.shape, sessions.limits(max_file_bytes=32**3 - 1)
+        )
+
+
+@pytest.mark.parametrize("limit", ["max_file_bytes", "max_source_bytes"])
+def test_edited_metadata_byte_limit_applies_before_open(tmp_path, monkeypatch, limit):
+    ct = _ct()
+    path = _edited_store(tmp_path, ct, crops=())
+    budget = sessions.limits(**{limit: (path / ".zarray").stat().st_size - 1})
+
+    def unexpected_open(*args, **kwargs):
+        pytest.fail("over-budget metadata reached the Zarr opener")
+
+    monkeypatch.setattr(zarr, "open_array", unexpected_open)
+    with pytest.raises(ValueError, match=f"proofreader source exceeds {limit}"):
+        sessions._open_edited_labels(path, ct.shape, budget)
+
+
+def test_edited_metadata_changed_during_inventory_is_refused(tmp_path, monkeypatch):
+    ct = _ct()
+    path = _edited_store(tmp_path, ct, crops=())
+    entries = sessions._source_entries
+
+    def change_before_walk(root, budget):
+        metadata = root / ".zarray"
+        metadata.write_bytes(metadata.read_bytes() + b" ")
+        yield from entries(root, budget)
+
+    monkeypatch.setattr(sessions, "_source_entries", change_before_walk)
+    with pytest.raises(ValueError, match="edited-label Zarr changed during preflight"):
+        sessions._open_edited_labels(path, ct.shape, sessions.DEFAULT_LIMITS)
+
+
 def test_a_log_with_no_approvals_still_needs_a_compatible_edited_zarr(tmp_path):
     ct = _ct()
     progress = {

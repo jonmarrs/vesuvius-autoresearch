@@ -4447,3 +4447,22 @@ invalid string, numeric and null orders, and compare a nonuniform TIFF
 to a genuinely Fortran-order Zarr across chunk boundaries. The report
 continues to check approved crops. Category correctness and interactive
 Villa behavior remain separate review items.
+
+## Check the edited-label chunk budget before inventorying the store (2026-12-02 UTC)
+
+This pass starts from main `f27ac9d3` and follows up on the
+[edited-label preflight inventory](#avoid-sorting-the-edited-label-preflight-inventory-2026-11-30-utc).
+The verifier now checks bounded array metadata and the decoded chunk size
+before walking the tree. Successful preflight still captures the full
+inventory and checks that the root and metadata file states agree with
+the initial observation. The final inventory recheck still detects later
+changes during verification.
+
+A synthetic store with 2,048 compressed 32³ uint8 chunks exceeded the
+decoded limit by one byte. The verifier scanned 2,050 entries on main
+and zero with the fix. Peak traced Python allocations fell from 792,224
+to 8,728 bytes in that rejection path. Raising the limit to exactly
+32 KiB gave identical inventory states and sampled voxels. The tests
+also check encoded metadata limits before open and a metadata rewrite
+before inventory capture. Representative verification time and process
+peak RSS remain open.
