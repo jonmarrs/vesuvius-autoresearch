@@ -3,7 +3,7 @@ import json
 import math
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timezone
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -385,7 +385,7 @@ def main(argv=None):
         sources.append(unquote(volume_uri.path))
     if args.patches_json:
         sources.append(args.patches_json)
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
     output = new_output(
         args.output or f"reports/active_learning_queue_{stamp}.json", *sources
     )
@@ -464,7 +464,7 @@ def main(argv=None):
         )
 
     report = {
-        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "timestamp": datetime.now(UTC).isoformat(),
         "checkpoint": args.checkpoint,
         "volume": args.volume,
         "labels": labels_path,

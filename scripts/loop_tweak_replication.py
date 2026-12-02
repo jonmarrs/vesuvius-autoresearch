@@ -241,6 +241,15 @@ def cycles(patterns: list[str], run_logs: list[str], since: str, until: str, inc
     return rows, tally
 
 
+def _stdev(values) -> float:
+    """The sample standard deviation as Python 3.10's statistics.stdev computed it: the float root of the variance.
+
+    3.11's stdev takes a correctly rounded root of the exact variance instead, which differs in the last bit for
+    about one sample in seven. The committed records were computed on 3.10 and are checked bit for bit.
+    """
+    return math.sqrt(statistics.variance(values))
+
+
 def effects(rows: list[dict], measure: str) -> dict:
     """Per tweak: its cycles minus the mean of its epoch's other cycles, with t and Holm-adjusted p."""
     have = [r for r in rows if r.get(measure) is not None]
@@ -258,7 +267,7 @@ def effects(rows: list[dict], measure: str) -> dict:
                 diffs.append(r[measure] - statistics.mean(others))
         n = len(diffs)
         mean = statistics.mean(diffs) if diffs else None
-        sd = statistics.stdev(diffs) if n > 1 else None
+        sd = _stdev(diffs) if n > 1 else None
         t = mean / (sd / math.sqrt(n)) if sd else None
         p = float(2 * stats.t.sf(abs(t), n - 1)) if t is not None else None
         out[tweak] = {"n": n, "mean_diff": mean, "sd": sd, "t": t, "p": p}
@@ -299,7 +308,7 @@ def summary(rows: list[dict], tweak: str, incumbent: float) -> dict:
     bar = incumbent + TOLERANCE
     if len(f1) < 2 or not rest:
         return {"tweak": tweak, "n": len(mine), "bar": bar}
-    mu, sd = statistics.mean(f1), statistics.stdev(f1)
+    mu, sd = statistics.mean(f1), _stdev(f1)
     return {
         "tweak": tweak,
         "n": len(mine),

@@ -178,7 +178,7 @@ def generate_pdf(
     output = new_output(
         output if output is not None else default_output("experiment_report"), *sources
     )
-    generated_at = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+    generated_at = dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
     manifest = {
         **data.manifest(),
         "kind": "experiment_pdf",

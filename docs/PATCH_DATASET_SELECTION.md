@@ -3,7 +3,7 @@
 These commands prepare new local symlink datasets for the existing BOOTSTRAP,
 RANDOM and STRIPMATCH recipes. They do not fit models, read study endpoints or
 establish scientific improvement. Historical datasets and study results are not
-updated by these code changes. Use the project interpreter (Python 3.10, as
+updated by these code changes. Use the project interpreter (Python 3.11, as
 required by `pyproject.toml`) for builds and checks; system Python versions can
 use different floating-point summation behavior.
 

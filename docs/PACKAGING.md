@@ -11,7 +11,7 @@ from another working directory. Configuration files, trained checkpoints,
 datasets, reports, research reproductions, orchestration scripts and Villa are
 supplied separately.
 
-Build distributions with Python 3.10 and uv:
+Build distributions with Python 3.11 and uv:
 
 ```sh
 uv build

@@ -28,7 +28,7 @@ def line_with(text: str, needle: str) -> str:
 
 
 def main(out: str) -> None:
-    checked = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
+    checked = dt.datetime.now(dt.UTC).replace(microsecond=0)
     prs = {}
     for n in (2463, 2465, 2501):
         p = gh(

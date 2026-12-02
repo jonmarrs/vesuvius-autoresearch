@@ -19,7 +19,7 @@ import os
 import platform
 import shutil
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timezone
 from html import escape
 from pathlib import Path
 from types import SimpleNamespace
@@ -391,7 +391,7 @@ def evaluate(args):
         report = {
             "schema": "villa-binary-evaluation-v1",
             "status": "COMPLETE" if complete else "PARTIAL",
-            "created_at_utc": datetime.now(timezone.utc).isoformat(),
+            "created_at_utc": datetime.now(UTC).isoformat(),
             "settings": settings,
             "reference": gt_source.provenance(),
             "prediction": pred_source.provenance(),
