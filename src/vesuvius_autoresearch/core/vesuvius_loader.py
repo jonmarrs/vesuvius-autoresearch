@@ -59,12 +59,14 @@ except ImportError as exc:
     print(
         f"Warning: volume_cartographer_wrapper unavailable; using direct Zarr fallback: {exc}"
     )
-    import zarr
+    from .local_zarr import open_local_zarr
 
     class FastLocalVolume:  # type: ignore[no-redef]
-        def __init__(self, path):
+        def __init__(self, path, *, require_defined_chunks=False):
             self.path = path
-            self.arr = zarr.open(path, mode="r")
+            self.arr = open_local_zarr(
+                path, require_defined_chunks=require_defined_chunks
+            )
             self.shape = self.arr.shape
             self.backend = "zarr"
 
@@ -72,8 +74,10 @@ except ImportError as exc:
             return np.asarray(self.arr[z : z + depth, y : y + height, x : x + width])
 
     class VolumeCartographerVolume(FastLocalVolume):  # type: ignore[no-redef]
-        def __init__(self, cache_dir=None, url=None):
-            super().__init__(url or cache_dir)
+        def __init__(self, cache_dir=None, url=None, *, require_defined_chunks=False):
+            super().__init__(
+                url or cache_dir, require_defined_chunks=require_defined_chunks
+            )
 
 
 Image.MAX_IMAGE_PIXELS = None
@@ -434,10 +438,16 @@ class FastVesuviusVolume:
                 if os.path.exists(os.path.join(level0_path, ".zarray")):
                     local_path = level0_path
                     print(f"Detected OME-Zarr: Using level 0 at {local_path}")
-            self.vol = FastLocalVolume(local_path)
+            self.vol = FastLocalVolume(
+                local_path, require_defined_chunks=self.strict_reads
+            )
             self.backend = "zarr"
         else:
-            self.vol = VolumeCartographerVolume(cache_dir=self.cache_dir, url=self.uri)
+            self.vol = VolumeCartographerVolume(
+                cache_dir=self.cache_dir,
+                url=self.uri,
+                require_defined_chunks=self.strict_reads,
+            )
             self.backend = "volume-cartographer"
 
     def __getstate__(self):

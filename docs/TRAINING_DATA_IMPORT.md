@@ -146,6 +146,9 @@ and active UA-MT readers then abort on read failures, CT chunks with the wrong
 shape or non-finite values, unsupported dtypes and failed requested preprocessing. Valid CPU ridge
 preprocessing remains supported. Strict UA-MT rejects Lasagna because that
 reader does not implement it; the configuration fails before training starts.
+Strict readers of local Zarr v2 also reject a missing requested chunk if the
+array has undefined fill (`fill_value: null`). The error names the array and
+chunk. Sparse arrays with a declared fill continue to return that fill.
 
 The default is `false`, preserving the existing counted permissive fallbacks.
 Validation always uses strict reads, including the underlying CT reader. The
@@ -173,8 +176,9 @@ The report includes the selected read policy. It does not establish that the
 data are readable or correctly registered. A policy default change, failure
 budget, retry/skip behavior and real-data failure-rate measurements remain
 separate decisions in the [audit](REPOSITORY_AUDIT.md#items-for-owner-review).
-The training policy checks returned values. Use `verify` separately to confirm
-the original layout and stored chunk presence for fragments from this importer.
+Use `verify` separately to confirm the original layout and every stored chunk
+for fragments from this importer, including chunks outside the sampled patches
+and missing chunks with a defined fill.
 
 Validation checks the exact encoded bytes it decodes for its selected labels
 and optional mask. Each selected image must fit within 512 MiB of encoded data.
