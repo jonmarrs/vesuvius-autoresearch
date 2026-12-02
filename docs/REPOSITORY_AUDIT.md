@@ -4359,3 +4359,19 @@ report publication. The stable nonfinite-fill cases pass. The same
 64³ crop from the cached Scroll 1 cube retains its digest and geometry
 with four timed reads per path. Representative throughput and peak
 process memory remain unmeasured.
+
+## Require defined voxels in both volume benchmark readers (2026-12-02 UTC)
+
+This pass starts from main `3e25f4e0` and applies the
+[strict local CT read check](#reject-undefined-missing-ct-chunks-in-strict-reads-2026-12-02-utc)
+to the paired benchmark. With undefined fill, a missing edge chunk left a
+seeded value of 197 untouched in both readers. Their payload hashes matched,
+and the benchmark published a report.
+
+Both paths now use the existing strict local Zarr opener. For dot and slash
+keys, removal at either reader's fetch reports the selected array and chunk
+key and leaves the output absent. Reads outside the missing chunk still
+pass. A cached Scroll 1 64³ crop with declared fill retains its payload
+SHA-256 and four timing samples per reader. This checks the requested
+regions. Whole-source integrity, representative throughput and process
+memory remain open.

@@ -14,13 +14,13 @@ from numbers import Integral
 from pathlib import Path
 
 import numpy as np
-import zarr
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from scripts.labeling.label_artifacts import new_output, publish_new_file
+from vesuvius_autoresearch.core.local_zarr import open_local_zarr
 from volume_cartographer_wrapper.volume import (
     FastLocalVolume,
     VolumeCartographerUnavailable,
@@ -98,7 +98,9 @@ def benchmark(
         raise ValueError("iterations must be even to balance the first-read order")
     warmup = integer(warmup, "warmup", 0, MAX_REPEATS)
     max_read_bytes = integer(max_read_bytes, "max_read_bytes", 1)
-    wrapper, wrapper_open_ns = timed(lambda: FastLocalVolume(path))
+    wrapper, wrapper_open_ns = timed(
+        lambda: FastLocalVolume(path, require_defined_chunks=True)
+    )
     if any(
         start + size > limit
         for start, size, limit in zip(origin, shape, wrapper.shape, strict=True)
@@ -107,7 +109,9 @@ def benchmark(
     payload_bytes = math.prod(shape) * wrapper.dtype.itemsize
     if payload_bytes > max_read_bytes:
         raise ValueError(f"benchmark region exceeds max_read_bytes={max_read_bytes}")
-    direct, direct_open_ns = timed(lambda: zarr.open(str(wrapper.path), mode="r"))
+    direct, direct_open_ns = timed(
+        lambda: open_local_zarr(wrapper.path, require_defined_chunks=True)
+    )
     if not wrapper.matches_read_metadata(direct):
         raise ValueError(
             f"benchmark readers opened different array metadata: {wrapper.path}"

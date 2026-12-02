@@ -76,6 +76,9 @@ are outside read timing.
 Every warmup and measured read must return the expected shape and dtype and
 the same payload SHA-256 over the raw voxel bytes in Z/Y/X index order. A
 changed or incompatible result fails the benchmark.
+Both readers require stored chunks for local Zarr v2 arrays with undefined
+fill. A missing requested chunk fails during the read and prevents report
+publication. Sparse arrays with a declared fill still return that fill.
 This checks the selected bytes; it is not an atomic snapshot of all source files.
 Keep sources stable and use the raw repeated samples when assessing variability.
 
