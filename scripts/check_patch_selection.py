@@ -57,10 +57,6 @@ def load_reference(path):
     )
 
 
-def arm_ids(dataset_dir):
-    return set(read_arm(dataset_dir)["targets"])
-
-
 def summarise(ids, frac, area):
     ids = sorted(ids)
     values = [frac[pid] for pid in ids]
