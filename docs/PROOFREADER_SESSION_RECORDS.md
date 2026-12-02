@@ -97,9 +97,11 @@ Each TIFF must be a complete uncompressed cube of the recorded patch size.
 Every page must declare exactly the offsets and byte counts required by its
 strip layout, including a shorter final strip and packed Boolean row padding
 where applicable.
-The image must match the recorded CT crop voxel for voxel and preserve its
-dtype. If the CT fill is undefined, the checker confirms that each approved
-crop has all its CT chunks before it decodes any TIFF or CT voxels. It checks
+The image must match the recorded CT crop voxel for voxel. The checker
+compares the captured TIFF's dtype with the recorded CT dtype before
+decoding either volume, accepting either byte order. If the CT fill is
+undefined, the checker confirms that each approved crop has all its CT
+chunks before it decodes any TIFF or CT voxels. It checks
 each required chunk before reading it for comparison. The Zarr v2 reader also
 rejects a chunk missing at fetch time. Labels must be integers or booleans in
 `0..255`. Boolean and uint8 TIFFs satisfy that range by dtype. The checker

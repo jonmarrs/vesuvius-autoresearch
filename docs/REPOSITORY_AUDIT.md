@@ -4134,3 +4134,24 @@ reader. The dot and slash fixtures name the missing key before decoding the
 label TIFF. The verifier still checks approved-crop coverage up front and
 rechecks the source inventory after successful comparisons. Representative
 real-scroll verification time and peak RSS remain unmeasured.
+
+## Reject a proofreader image dtype mismatch before decoding (2026-12-02 UTC)
+
+This pass starts from main `e111ada4` and follows up on
+[approved TIFF verification](#approved-proofreader-export-verification-2026-11-17-utc).
+A uint8 TIFF with the same values as the uint16 CT crop was rejected only
+after one TIFF decode and one CT chunk read in each export mode.
+
+The verifier now compares the dtype in the captured TIFF metadata with the
+CT dtype before decoding. Both export modes reject the mismatched file with
+zero TIFF decodes and zero CT voxel reads. Equivalent byte orders still pass,
+and the verifier retains its dtype check on returned CT values.
+
+A 64³ crop at local ZYX `(17, 33, 49)` from the cached Scroll 1 cube
+`s1_00497_01497_03997_256` produced identical reports on main and the branch
+in both modes with synthetic labels. The CT tree SHA-256 was
+`bdf20e238a55b6c2e72fe1af2bfe648aaf753a5bb983a805a9477633239e6679`.
+Widening just the TIFF from uint8 to uint16 reduced the rejection path
+from one TIFF decode and one CT read to zero of each. These counts cover
+voxel decoding. Representative verification time and peak process memory
+remain open.
