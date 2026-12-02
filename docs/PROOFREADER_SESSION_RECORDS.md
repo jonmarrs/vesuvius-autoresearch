@@ -236,10 +236,11 @@ The final TIFF inventory check compares each entry with its saved state during
 the bounded directory walk.
 With `--verify-edited-labels`, the same limits apply separately to the encoded
 edited-label directory, and the decoded size of one edited-label chunk must
-fit the per-file limit. The checker saves the edited directory's file states
-for the final inventory check. It compares the label TIFF with one
-overlapping edited-label storage chunk at a time and releases each read
-after comparison.
+fit the per-file limit. The checker bounds and opens the metadata before
+inventorying the edited directory. It checks that the inventory agrees with
+the metadata's initial file state and saves the inventory for the final check.
+It compares the label TIFF with one overlapping edited-label storage chunk
+at a time and releases each read after comparison.
 
 Record/progress JSON and the proofreader source file have a separate 2 MiB cap.
 Hashing reads all source bytes each time; use a bounded crop or explicitly raise
