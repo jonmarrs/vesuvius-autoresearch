@@ -4206,3 +4206,21 @@ Scroll 1 CT tree from the [dtype check](#reject-a-proofreader-image-dtype-mismat
 also matched its recorded hash across 130 files. The inventory still scales
 with the number of entries. Representative runtime and peak process RSS
 remain unmeasured.
+
+## Reuse the inventory for grouped proofreader label coverage (2026-12-02 UTC)
+
+This pass starts from main `fd097637` and follows up on
+[level-0 label coverage](#check-level-0-label-coverage-in-receipts-configured-with-an-ome-group-2026-12-02-utc).
+When fill is undefined or outside the label range, grouped receipts now
+check the selected level's canonical keys against the captured file states.
+The coverage check still names the first missing key. A directory at the
+key or a file with the same key in another level cannot satisfy coverage.
+Regular setup uses filesystem probes when no inventory is available.
+Receipt creation still rechecks the source inventory before publication.
+
+On synthetic dot- and slash-keyed arrays with 2,048 chunks, grouped setup
+went from 2,048 coverage file probes to zero for each separator. The
+complete inputs produced byte-identical receipts. Replacing the last chunk
+with a directory produced identical errors. These counts measure the
+coverage step. End-to-end timing, peak RSS and real-scroll behavior remain
+unmeasured.
