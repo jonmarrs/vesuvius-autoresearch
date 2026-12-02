@@ -120,6 +120,15 @@ Existing reports, broken symlinks and source overlaps are refused.
 Ordinary benchmark/read/write failures exit nonzero and publish no partial
 report. Help exits zero. Serialize report writers.
 
+Add `--profile-resources` and redirect stderr to capture a separate JSON
+object after a successful run. `elapsed_seconds` covers output preflight,
+array initialization, warmup, timed reads and payload verification through
+the end of the comparison, before JSON serialization and report publication.
+`process_lifetime_peak_rss_bytes` is the OS high-water RSS for the entire
+process as sampled after the comparison. It includes startup and both readers
+and is `null` outside Linux and macOS. These measurements describe one run.
+The stdout and optional file report keep their timing schema.
+
 The previous no-argument script hardcoded one source and voxel slice, then
 compared it with chunk indices whose meaning depended on storage dimensions.
 It also mixed initialization into read totals and skipped missing data with a
