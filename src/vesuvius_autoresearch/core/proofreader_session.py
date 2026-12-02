@@ -250,7 +250,7 @@ def _check_ct_chunk_coverage(volume, entries):
             )
 
 
-def _check_regular_label_coverage(labels, fill):
+def _check_label_chunk_files(labels, fill):
     for _, key, stored in _expected_chunk_files(labels):
         if stored:
             continue
@@ -371,20 +371,18 @@ def validate_input_arrays(
     if volume.path == labels.path:
         raise ValueError("CT and categorical labels must be distinct inputs")
     _check_ct_chunk_coverage(volume, ct_entries)
-    chunk_count = fill = None
-    skip_regular_fill = False
+    chunk_count = None
+    fill = labels.fill_value
+    fill_in_range = fill is not None and 0 <= int(fill) <= 255
     if recorded and label_entries is not None and ".zarray" in label_entries:
         chunk_count = _logical_chunk_count(labels)
-        fill = labels.fill_value
         if fill is None and not _has_all_chunks(labels, label_entries, chunk_count):
             raise ValueError(
                 f"recorded proofreader label Zarr has missing chunks and undefined fill_value: {labels.path}"
             )
-    elif not recorded:
-        fill = labels.fill_value
-        skip_regular_fill = fill is not None and 0 <= int(fill) <= 255
-        if not skip_regular_fill:
-            _check_regular_label_coverage(labels, fill)
+    elif not fill_in_range:
+        # A receipt can name the enclosing OME group. Check the selected level directly.
+        _check_label_chunk_files(labels, fill)
     if _label_dtype_fits_uint8(labels.dtype):
         return
     # Villa saves uint8 labels, so check wide or signed values before launch.
@@ -401,12 +399,11 @@ def validate_input_arrays(
         block_shape = tuple(min(_REGULAR_LABEL_SCAN_EDGE, size) for size in block_shape)
     regions = _label_scan_regions(labels.shape, labels.chunks, block_shape)
     if chunk_count is not None and fill is not None:
-        fill = int(fill)
-        if not 0 <= fill <= 255:
+        if not fill_in_range:
             if not _has_all_chunks(labels, label_entries, chunk_count):
                 raise ValueError(
                     "proofreader labels must be in 0..255; "
-                    f"missing label chunks use fill_value={fill}"
+                    f"missing label chunks use fill_value={int(fill)}"
                 )
         else:
             regions = (
@@ -415,7 +412,7 @@ def validate_input_arrays(
             )
     elif not recorded:
         regions = _regular_label_regions(
-            labels, block_shape, skip_missing=skip_regular_fill
+            labels, block_shape, skip_missing=fill_in_range
         )
     for region in regions:
         block = labels.get_chunk(*region)
