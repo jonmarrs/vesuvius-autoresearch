@@ -717,7 +717,7 @@ def _has_complete_tiff_strips(page, encoded_size):
     )
 
 
-def _capture_tiff(path, edge, limit, role):
+def _capture_tiff(path, edge, limit, role, *, expected_dtype=None):
     import tifffile
 
     try:
@@ -752,6 +752,13 @@ def _capture_tiff(path, edge, limit, role):
                 pixels += page.size
             if pixels != edge**3:
                 raise ValueError(f"incomplete proofreader TIFF patch: {path}")
+            if expected_dtype is not None and dtype.newbyteorder(
+                "="
+            ) != expected_dtype.newbyteorder("="):
+                raise ValueError(
+                    f"approved image TIFF differs from recorded CT dtype at {path} "
+                    f"(TIFF {dtype}, CT {expected_dtype})"
+                )
             # Map the captured file directly when tifffile can use its original
             # voxel bytes. Packed or noncontiguous layouts still need decoding.
             offset = series.dataoffset
@@ -929,7 +936,11 @@ def _verify_exports(
     pairs = []
     for patch in approved:
         image, image_id = _capture_tiff(
-            root / "imagesTr" / patch["image_filename"], edge, limit, "image"
+            root / "imagesTr" / patch["image_filename"],
+            edge,
+            limit,
+            "image",
+            expected_dtype=ct.dtype,
         )
         coords = patch["coords"]
         if not _ct_crop_matches(ct, image, coords):

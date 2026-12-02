@@ -384,8 +384,8 @@ def test_edited_store_changes_during_crop_verification_are_detected(
     )
     capture_tiff = sessions._capture_tiff
 
-    def capture_then_edit_metadata(path, edge, limit, role):
-        result = capture_tiff(path, edge, limit, role)
+    def capture_then_edit_metadata(path, edge, limit, role, **kwargs):
+        result = capture_tiff(path, edge, limit, role, **kwargs)
         if role == "label":
             (root / "edited_labels.zarr" / ".zattrs").write_text('{"edited":true}')
         return result
@@ -1410,8 +1410,8 @@ def test_approved_labels_scan_only_bounds_the_dtype_can_exceed(
             scans.append("max")
             return super().max(*args, **kwargs)
 
-    def capture_label(path, edge, limit, role):
-        values, identity = capture(path, edge, limit, role)
+    def capture_label(path, edge, limit, role, **kwargs):
+        values, identity = capture(path, edge, limit, role, **kwargs)
         if role == "label":
             assert values.dtype == np.dtype(dtype)
             values = values.view(CountedLabel)
@@ -1622,8 +1622,8 @@ def test_an_export_changed_while_it_is_read_is_refused(
     progress = _exports(tmp_path, ct, coords=((0, 0, 0),))
     capture = sessions._capture_tiff
 
-    def capture_then_change(path, edge, limit, role):
-        result = capture(path, edge, limit, role)
+    def capture_then_change(path, edge, limit, role, **kwargs):
+        result = capture(path, edge, limit, role, **kwargs)
         os.utime(path, ns=(1, 1))  # same bytes, a new modification time
         if add_stray and role == "label":
             (path.parent / "stray.tif").write_bytes(b"unlisted")
@@ -1882,9 +1882,9 @@ def test_approved_crops_are_released_before_the_next_tiff_decode(
     get_chunk = ct.get_chunk
     crops = []
 
-    def track_tiff(*args):
+    def track_tiff(*args, **kwargs):
         assert all(crop() is None for crop in crops), "previous crop still live"
-        values, identity = capture(*args)
+        values, identity = capture(*args, **kwargs)
         crops.append(ref(values))
         return values, identity
 
@@ -2071,8 +2071,8 @@ def test_an_edited_zarr_that_changes_while_its_crops_are_read_is_refused(
     path = _edited_store(tmp_path, ct)
     capture = sessions._capture_tiff
 
-    def capture_then_edit(file, edge, limit, role):
-        result = capture(file, edge, limit, role)
+    def capture_then_edit(file, edge, limit, role, **kwargs):
+        result = capture(file, edge, limit, role, **kwargs)
         if role == "label":
             (path / ".zattrs").write_text('{"edited": true}')
         return result
@@ -2178,9 +2178,9 @@ def test_historical_export_requires_defined_ct_for_approved_crop(
             out = np.full(indexer.shape, 7, dtype=array.dtype)
         return get_selection(array, indexer, out=out, fields=fields)
 
-    def track_tiff(path, *args):
+    def track_tiff(path, *args, **kwargs):
         tiff_reads.append(path.name)
-        return capture_tiff(path, *args)
+        return capture_tiff(path, *args, **kwargs)
 
     monkeypatch.setattr(zarr.Array, "_get_selection", read_into_seeded_buffer)
     monkeypatch.setattr(sessions, "_capture_tiff", track_tiff)
@@ -2202,6 +2202,40 @@ def test_historical_export_requires_defined_ct_for_approved_crop(
             root, proofreader, sessions.DEFAULT_LIMITS, **options
         )
         assert report["progress"]["approved_exports"]["pairs_verified"] == 1
+
+
+@pytest.mark.parametrize("check_edited_labels", [False, True])
+def test_export_refuses_image_dtype_mismatch_before_voxel_decoding(
+    tmp_path, monkeypatch, check_edited_labels
+):
+    from volume_cartographer_wrapper.volume import FastLocalVolume
+
+    root, proofreader, _ = _session_without_villa(tmp_path)
+    image = root / "imagesTr" / "z0_y8_x0_0000.tif"
+    tifffile.imwrite(image, np.full((EDGE,) * 3, 7, dtype="u1"))
+    asarray = tifffile.TiffPageSeries.asarray
+    get_chunk = FastLocalVolume.get_chunk
+    tiff_reads, ct_reads = [], []
+
+    def read_tiff(series, *args, **kwargs):
+        tiff_reads.append(series.dtype)
+        return asarray(series, *args, **kwargs)
+
+    def read_ct(volume, *args):
+        ct_reads.append(volume.path)
+        return get_chunk(volume, *args)
+
+    monkeypatch.setattr(tifffile.TiffPageSeries, "asarray", read_tiff)
+    monkeypatch.setattr(FastLocalVolume, "get_chunk", read_ct)
+    with pytest.raises(ValueError, match="differs from recorded CT"):
+        sessions.verify_record(
+            root,
+            proofreader,
+            sessions.DEFAULT_LIMITS,
+            verify_approved_patches=not check_edited_labels,
+            verify_edited_labels=check_edited_labels,
+        )
+    assert (len(tiff_reads), len(ct_reads)) == (0, 0)
 
 
 @pytest.mark.parametrize("check_edited_labels", [False, True])
@@ -2228,9 +2262,9 @@ def test_export_refuses_ct_chunk_removed_during_fetch(
                 out = np.full(indexer.shape, 7, dtype=array.dtype)
         return get_selection(array, indexer, out=out, fields=fields)
 
-    def track_tiff(path, edge, limit, role):
+    def track_tiff(path, edge, limit, role, **kwargs):
         tiff_reads.append(role)
-        return capture_tiff(path, edge, limit, role)
+        return capture_tiff(path, edge, limit, role, **kwargs)
 
     monkeypatch.setattr(zarr.Array, "_get_selection", remove_at_fetch)
     monkeypatch.setattr(sessions, "_capture_tiff", track_tiff)
@@ -2348,8 +2382,8 @@ def test_a_source_that_changes_while_the_edited_crops_are_read_is_named(
     source = tmp_path / ("ct.zarr" if role == "ct" else "labels.zarr")
     capture = sessions._capture_tiff
 
-    def capture_then_touch(file, edge, limit, kind):
-        result = capture(file, edge, limit, kind)
+    def capture_then_touch(file, edge, limit, kind, **kwargs):
+        result = capture(file, edge, limit, kind, **kwargs)
         if kind == "label":
             (source / ".zattrs").write_text('{"touched": true}')
         return result
