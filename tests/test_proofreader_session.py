@@ -1189,6 +1189,69 @@ def test_recorded_launch_keeps_the_selected_ome_level_zero(tmp_path, monkeypatch
 
 
 @pytest.mark.parametrize("separator", [".", "/"])
+@pytest.mark.parametrize("final_chunk", ["complete", "missing", "directory"])
+def test_grouped_receipt_checks_ct_coverage_from_the_inventory(
+    inputs, monkeypatch, separator, final_chunk
+):
+    from volume_cartographer_wrapper.volume import FastLocalVolume
+
+    ct, labels, output = inputs
+    group = zarr.open_group(str(ct), mode="w")
+    for level in ("0", "1"):
+        group.create_dataset(
+            level,
+            shape=(8, 16, 16),
+            chunks=(5, 8, 8),
+            dtype="u2",
+            fill_value=None,
+            dimension_separator=separator,
+        )[:] = 42
+
+    key = separator.join(("1", "1", "1"))
+    if final_chunk != "complete":
+        path = ct / "0" / key
+        path.unlink()
+        if final_chunk == "directory":
+            path.mkdir()
+
+    check_coverage = sessions._check_ct_chunk_coverage
+    is_file = Path.is_file
+    probes = []
+
+    def track_file(path):
+        probes.append(path)
+        return is_file(path)
+
+    def track_coverage(*args, **kwargs):
+        with monkeypatch.context() as patch:
+            patch.setattr(Path, "is_file", track_file)
+            return check_coverage(*args, **kwargs)
+
+    monkeypatch.setattr(sessions, "_check_ct_chunk_coverage", track_coverage)
+    monkeypatch.setattr(
+        FastLocalVolume,
+        "get_chunk",
+        lambda *args: pytest.fail("receipt coverage attempted a voxel read"),
+    )
+    config = sessions.recorded_config(ct, labels, output, 8)
+    if final_chunk == "complete":
+        receipt = sessions.create_record(config, PROOFREADER, sessions.DEFAULT_LIMITS)
+        record = json.loads(receipt.read_bytes())
+        assert record["sources"]["ct"]["path"] == str(ct)
+        assert sessions.verify_record(output, PROOFREADER, sessions.DEFAULT_LIMITS)[
+            "input_record_matches"
+        ]
+    else:
+        with pytest.raises(ValueError) as raised:
+            sessions.create_record(config, PROOFREADER, sessions.DEFAULT_LIMITS)
+        assert f"undefined fill_value and missing chunk {key}: {ct / '0'}" in str(
+            raised.value
+        )
+        assert not output.exists()
+    assert probes == []
+
+
+@pytest.mark.parametrize("separator", [".", "/"])
 @pytest.mark.parametrize(("dtype", "fill"), [("u1", None), ("u2", 256)])
 @pytest.mark.parametrize("missing_chunk", [False, True])
 def test_grouped_receipt_checks_label_coverage_before_voxel_reads(

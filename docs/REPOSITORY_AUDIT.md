@@ -4224,3 +4224,20 @@ complete inputs produced byte-identical receipts. Replacing the last chunk
 with a directory produced identical errors. These counts measure the
 coverage step. End-to-end timing, peak RSS and real-scroll behavior remain
 unmeasured.
+
+## Reuse the inventory for grouped proofreader CT coverage (2026-12-02 UTC)
+
+This pass starts from main `95368625` and follows up on
+[CT coverage with undefined fill](#require-complete-proofreader-ct-coverage-when-fill-is-undefined-2026-12-01-utc).
+Receipt preparation now derives the selected CT array's inventory prefix
+the same way it does for labels. A grouped CT with undefined fill uses
+captured file states for coverage and still names the first missing key.
+The selected level must contain a regular file at that key. Receipt
+preparation still rechecks the complete captured sources before publication.
+
+On synthetic grouped CT arrays with 2,048 chunks, coverage went from
+2,048 filesystem probes to zero with either key separator. Complete arrays
+produced byte-identical receipts. Both versions named the same missing
+final chunk in incomplete arrays. Grouped CT export verification still
+uses filesystem probes. Real-scroll startup time and peak process memory
+remain unmeasured.

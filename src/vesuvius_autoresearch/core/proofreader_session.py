@@ -243,16 +243,18 @@ def _expected_chunk_files(volume, *, entries=None, prefix=""):
         yield region, key, stored
 
 
-def _check_ct_chunk_coverage(volume, entries):
+def _check_ct_chunk_coverage(volume, entries, *, prefix=""):
     if volume.fill_value is not None:
         return
-    if entries is not None and ".zarray" in entries:
+    if entries is not None and f"{prefix}.zarray" not in entries:
+        entries = None
+    if entries is not None and not prefix:
         if not _has_all_chunks(volume, entries, _logical_chunk_count(volume)):
             raise ValueError(
                 f"recorded proofreader CT Zarr has missing chunks and undefined fill_value: {volume.path}"
             )
         return
-    for _, key, stored in _expected_chunk_files(volume):
+    for _, key, stored in _expected_chunk_files(volume, entries=entries, prefix=prefix):
         if not stored:
             raise ValueError(
                 f"proofreader CT Zarr has undefined fill_value and missing chunk {key}: {volume.path}"
@@ -366,6 +368,7 @@ def validate_input_arrays(
     label_entries=None,
     label_entry_prefix="",
     ct_entries=None,
+    ct_entry_prefix="",
 ):
     """Check the pinned proofreader's grid and lossless categorical label contract."""
     if volume.shape != labels.shape:
@@ -380,7 +383,7 @@ def validate_input_arrays(
         )
     if volume.path == labels.path:
         raise ValueError("CT and categorical labels must be distinct inputs")
-    _check_ct_chunk_coverage(volume, ct_entries)
+    _check_ct_chunk_coverage(volume, ct_entries, prefix=ct_entry_prefix)
     chunk_count = None
     fill = labels.fill_value
     fill_in_range = fill is not None and 0 <= int(fill) <= 255
@@ -473,6 +476,15 @@ def _file_hash(path):
     return hashlib.sha256(raw).hexdigest()
 
 
+def _selected_array_inventory(path, source_state):
+    root, entries = source_state
+    if path == root:
+        return entries, ""
+    if path.is_relative_to(root):
+        return entries, path.relative_to(root).as_posix() + "/"
+    return None, ""
+
+
 def prepare_record(config, proofreader, budget):
     """Capture and validate the same inputs and serialize the prospective receipt."""
     from volume_cartographer_wrapper.volume import FastLocalVolume
@@ -489,13 +501,12 @@ def prepare_record(config, proofreader, budget):
 
     volume = FastLocalVolume(selected["volume_path"])
     labels = FastLocalVolume(selected["label_path"], require_defined_chunks=True)
-    ct_path, ct_entries = source_states["ct"]
-    label_path, label_entries = source_states["labels"]
-    label_entry_prefix = ""
-    if not labels.path.is_relative_to(label_path):
-        label_entries = None
-    elif labels.path != label_path:
-        label_entry_prefix = labels.path.relative_to(label_path).as_posix() + "/"
+    ct_entries, ct_entry_prefix = _selected_array_inventory(
+        volume.path, source_states["ct"]
+    )
+    label_entries, label_entry_prefix = _selected_array_inventory(
+        labels.path, source_states["labels"]
+    )
     validate_input_arrays(
         volume,
         labels,
@@ -504,7 +515,8 @@ def prepare_record(config, proofreader, budget):
         max_label_chunk_bytes=budget["max_file_bytes"],
         label_entries=label_entries,
         label_entry_prefix=label_entry_prefix,
-        ct_entries=ct_entries if volume.path == ct_path else None,
+        ct_entries=ct_entries,
+        ct_entry_prefix=ct_entry_prefix,
     )
     _recheck_source_states(source_states, budget, "receipt creation")
     if _file_hash(proofreader) != proofreader_sha256:
