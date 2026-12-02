@@ -205,9 +205,10 @@ CT fill permits missing chunks.
 The regular launch scans wide or signed label values one storage chunk
 at a time when the chunk fits within 64³ voxels. With a fill value in
 range, it walks the canonical stored chunks in directory order. It falls
-back to checking expected paths if directory listing is denied. With
-undefined or out-of-range fill, it scans the grid after confirming
-complete coverage.
+back to checking expected paths if directory listing is denied. For slash
+keys, a denied listing confines these probes to that directory, and the scan
+continues through its accessible children. With undefined or out-of-range
+fill, it scans the grid after confirming complete coverage.
 
 All regular scans use the in-bounds extent of each chunk to decide
 whether it fits in one read. For a larger chunk, the scan compares

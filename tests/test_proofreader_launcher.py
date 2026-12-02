@@ -5,6 +5,7 @@ import math
 import os
 import subprocess
 import sys
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -352,6 +353,58 @@ def test_unrecorded_label_scan_can_read_chunks_without_listing(
         with pytest.raises(ValueError, match="proofreader labels must be in 0..255"):
             launcher._inputs(ct, labels, tmp_path / "out", 8)
     assert len(blocked) == 1
+
+
+@pytest.mark.parametrize("last_label", [255, 256])
+def test_denied_slash_listing_only_probes_that_subtree(
+    tmp_path, monkeypatch, capsys, last_label
+):
+    from volume_cartographer_wrapper.volume import FastLocalVolume
+
+    shape, chunks = (1025, 16, 16), (8, 8, 8)
+    ct, labels = _volumes(tmp_path, shape=shape)
+    array = zarr.open_array(
+        str(labels), mode="w", shape=shape, chunks=chunks, dtype="u2",
+        fill_value=3, dimension_separator="/",
+    )  # fmt: skip
+    array[0, 0, 0] = 42
+    array[-1, -1, -1] = last_label
+    restricted = labels / "128" / "1"
+    scandir, is_file = os.scandir, Path.is_file
+    get_chunk = FastLocalVolume.get_chunk
+    probes, reads = [], []
+
+    def restrict_listing(path):
+        if isinstance(path, int):
+            return scandir(path)
+        current = Path(path)
+        if current == restricted:
+            raise PermissionError("directory listing denied")
+        if current == labels:
+            with scandir(path) as entries:
+                return nullcontext(sorted(entries, key=lambda entry: entry.name))
+        return scandir(path)
+
+    def track_file(path):
+        if path.is_relative_to(labels) and path.name != ".zarray":
+            probes.append(path)
+        return is_file(path)
+
+    def track_read(self, *args):
+        reads.append(args)
+        return get_chunk(self, *args)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "scandir", restrict_listing)
+        patch.setattr(Path, "is_file", track_file)
+        patch.setattr(FastLocalVolume, "get_chunk", track_read)
+        status = launcher.main([*_arguments(ct, labels), "--preflight-only"])
+
+    assert status == int(last_label == 256)
+    if status:
+        assert "proofreader labels must be in 0..255" in capsys.readouterr().err
+    assert reads == [(0, 0, 0, *chunks), (1024, 8, 8, *chunks)]
+    assert probes == [restricted / "0", restricted / "1"]
 
 
 @pytest.mark.parametrize(("recorded", "peak_rss"), [(False, 65536), (True, None)])
