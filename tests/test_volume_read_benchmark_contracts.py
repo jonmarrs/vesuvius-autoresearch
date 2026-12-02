@@ -261,13 +261,17 @@ def test_payload_hash_preserves_order_and_raw_bits_across_blocks(monkeypatch):
         ("chunks", [1, 3, 4]),
         ("dtype", "|u1"),
         ("dimension_separator", "/"),
+        ("order", "F"),
+        ("compressor", {"id": "zlib", "level": 1}),
+        ("filters", [{"id": "shuffle", "elementsize": 2}]),
+        ("fill_value", 9),
     ],
 )
 def test_benchmark_rejects_schema_changes_between_reader_opens(
     tmp_path, monkeypatch, capsys, field, replacement
 ):
     path = tmp_path / "sparse.zarr"
-    zarr.open_array(
+    array = zarr.open_array(
         str(path),
         mode="w",
         shape=(4, 6, 8),
@@ -276,6 +280,9 @@ def test_benchmark_rejects_schema_changes_between_reader_opens(
         fill_value=7,
         dimension_separator=".",
     )
+    if field == "fill_value":
+        # The timed region is stored and will return the same bytes with either fill.
+        array[:2, :3, :4] = 8
     metadata = path / ".zarray"
     open_wrapper = bench.FastLocalVolume
     getitem = zarr.Array.__getitem__
@@ -308,6 +315,26 @@ def test_benchmark_rejects_schema_changes_between_reader_opens(
     assert captured.out == ""
     assert reads == []
     assert not output.exists()
+
+
+@pytest.mark.parametrize("fill", [float("nan"), float("inf"), -0.0])
+def test_benchmark_accepts_equal_special_fill_values(tmp_path, fill):
+    path = tmp_path / "sparse.zarr"
+    dtype = np.dtype(">f4")
+    array = zarr.open_array(
+        str(path),
+        mode="w",
+        shape=(4, 6, 8),
+        chunks=(2, 3, 4),
+        dtype=dtype,
+        fill_value=fill,
+    )
+    shape = (1, 2, 3)
+    report = bench.benchmark(
+        path, origin_zyx=(0, 0, 0), shape_zyx=shape, iterations=2, warmup=0
+    )
+    expected = array[:1, :2, :3]
+    assert report["payload_sha256"] == hashlib.sha256(expected.tobytes()).hexdigest()
 
 
 @pytest.mark.parametrize(
