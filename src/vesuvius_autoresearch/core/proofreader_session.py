@@ -400,6 +400,17 @@ def validate_input_arrays(
         )
     if volume.path == labels.path:
         raise ValueError("CT and categorical labels must be distinct inputs")
+    # Villa saves uint8 labels, so wide or signed labels need a range scan.
+    needs_label_scan = not _label_dtype_fits_uint8(labels.dtype)
+    block_shape = labels.chunks
+    if needs_label_scan and max_label_chunk_bytes is not None:
+        chunk_bytes = math.prod(block_shape) * labels.dtype.itemsize
+        if chunk_bytes > max_label_chunk_bytes:
+            raise ValueError(
+                f"decoded label chunk exceeds max_file_bytes={max_label_chunk_bytes}: "
+                f"{labels.path} ({chunk_bytes} bytes)"
+            )
+
     _check_ct_chunk_coverage(volume, ct_entries, prefix=ct_entry_prefix)
     chunk_count = None
     fill = labels.fill_value
@@ -422,17 +433,8 @@ def validate_input_arrays(
             entries=label_entries if has_label_inventory else None,
             prefix=label_entry_prefix,
         )
-    if _label_dtype_fits_uint8(labels.dtype):
+    if not needs_label_scan:
         return
-    # Villa saves uint8 labels, so check wide or signed values before launch.
-    block_shape = labels.chunks
-    if max_label_chunk_bytes is not None:
-        chunk_bytes = math.prod(block_shape) * labels.dtype.itemsize
-        if chunk_bytes > max_label_chunk_bytes:
-            raise ValueError(
-                f"decoded label chunk exceeds max_file_bytes={max_label_chunk_bytes}: "
-                f"{labels.path} ({chunk_bytes} bytes)"
-            )
     if not recorded and math.prod(block_shape) > _REGULAR_LABEL_SCAN_VOXELS:
         # Subdivide only when a full chunk exceeds the regular scan's returned voxel budget.
         block_shape = tuple(min(_REGULAR_LABEL_SCAN_EDGE, size) for size in block_shape)
