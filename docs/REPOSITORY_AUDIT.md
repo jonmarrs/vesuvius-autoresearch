@@ -4411,3 +4411,22 @@ for byte in both runs, and the 64³ crop retained its previous digest. These
 are individual process observations that include both readers and startup
 memory. Per-reader memory, cold-cache and representative throughput remain
 unmeasured.
+
+## Stream proofreader crop intersections as they are checked (2026-12-02 UTC)
+
+This pass starts from main `e8c9a86f` and follows up on
+[chunk-wise CT comparisons](#compare-approved-ct-crops-one-storage-chunk-at-a-time-2026-11-30-utc)
+and [approved CT coverage checks](#check-approved-ct-coverage-before-decoding-proofreader-crops-2026-12-01-utc).
+The comparison built every axis intersection up front, and the coverage check
+pooled every axis start. Both now traverse the same ZYX chunk ranges on demand
+and stop planning immediately when a check fails.
+
+In a synthetic 256³ crop with 1-by-64-by-64 chunks, a first-block value
+mismatch and a missing first key each reduced the number of enumerated axis
+starts from 264 to three. The comparison still made one voxel request and
+the coverage check named the same missing key. Peak traced Python allocations
+fell from 45,651 to 13,490 bytes for the comparison and from 5,430 to
+3,802 bytes for coverage. Both export modes returned identical reports
+for a cached Scroll 1 CT crop at local ZYX `(17, 33, 49)`, using synthetic
+label TIFF and edited Zarr data. Representative runtime, GUI behavior and
+process peak RSS remain open.

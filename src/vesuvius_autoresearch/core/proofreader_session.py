@@ -11,7 +11,6 @@ import json
 import math
 import os
 import stat
-from itertools import product
 from pathlib import Path
 from tempfile import TemporaryFile
 
@@ -903,30 +902,43 @@ def _crop_axis_chunk_starts(origin, size, chunk):
     return range(origin // chunk * chunk, origin + size, chunk)
 
 
+def _crop_chunk_origins(coords, shape, chunks):
+    z_starts, y_starts, x_starts = (
+        _crop_axis_chunk_starts(origin, size, chunk)
+        for origin, size, chunk in zip(coords, shape, chunks, strict=True)
+    )
+    for z in z_starts:
+        for y in y_starts:
+            for x in x_starts:
+                yield z, y, x
+
+
 def _zarr_crop_matches(volume, crop, coords, read, *, match_dtype):
     """Compare each storage-chunk intersection with its TIFF region."""
-    axes = []
-    for origin, size, extent, chunk in zip(
-        coords, crop.shape, volume.shape, volume.chunks, strict=True
+    if any(
+        origin < 0 or origin + size > extent
+        for origin, size, extent in zip(coords, crop.shape, volume.shape, strict=True)
     ):
-        stop = origin + size
-        if origin < 0 or stop > extent:
-            return False
-        intersections = []
-        for chunk_start in _crop_axis_chunk_starts(origin, size, chunk):
-            start = max(origin, chunk_start)
-            end = min(stop, chunk_start + chunk)
-            intersections.append(
-                (slice(start, end), slice(start - origin, end - origin))
-            )
-        axes.append(intersections)
+        return False
 
+    stops = tuple(
+        origin + size for origin, size in zip(coords, crop.shape, strict=True)
+    )
     dtype = crop.dtype.newbyteorder("=")
-    for region in product(*axes):
-        source_slices, crop_slices = zip(*region, strict=True)
+    for chunk_origin in _crop_chunk_origins(coords, crop.shape, volume.chunks):
+        source_slices = tuple(
+            slice(max(origin, start), min(stop, start + chunk))
+            for origin, stop, start, chunk in zip(
+                coords, stops, chunk_origin, volume.chunks, strict=True
+            )
+        )
         source = read(source_slices)
         if match_dtype and source.dtype.newbyteorder("=") != dtype:
             return False
+        crop_slices = tuple(
+            slice(axis.start - origin, axis.stop - origin)
+            for axis, origin in zip(source_slices, coords, strict=True)
+        )
         if not _crop_arrays_equal(crop[crop_slices], source):
             return False
         del source
@@ -951,12 +963,9 @@ def _require_ct_chunk(ct, origin, inventory=(None, "")):
 def _check_approved_ct_coverage(ct, approved, edge, inventory):
     if ct.fill_value is not None:
         return
+    shape = (edge, edge, edge)
     for patch in approved:
-        axes = (
-            _crop_axis_chunk_starts(origin, edge, chunk)
-            for origin, chunk in zip(patch["coords"], ct.chunks, strict=True)
-        )
-        for chunk_origin in product(*axes):
+        for chunk_origin in _crop_chunk_origins(patch["coords"], shape, ct.chunks):
             _require_ct_chunk(ct, chunk_origin, inventory)
 
 
