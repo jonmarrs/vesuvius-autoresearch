@@ -255,6 +255,62 @@ def test_payload_hash_preserves_order_and_raw_bits_across_blocks(monkeypatch):
 
 
 @pytest.mark.parametrize(
+    ("field", "replacement"),
+    [
+        ("shape", [8, 6, 8]),
+        ("chunks", [1, 3, 4]),
+        ("dtype", "|u1"),
+        ("dimension_separator", "/"),
+    ],
+)
+def test_benchmark_rejects_schema_changes_between_reader_opens(
+    tmp_path, monkeypatch, capsys, field, replacement
+):
+    path = tmp_path / "sparse.zarr"
+    zarr.open_array(
+        str(path),
+        mode="w",
+        shape=(4, 6, 8),
+        chunks=(2, 3, 4),
+        dtype="u2",
+        fill_value=7,
+        dimension_separator=".",
+    )
+    metadata = path / ".zarray"
+    open_wrapper = bench.FastLocalVolume
+    getitem = zarr.Array.__getitem__
+    reads = []
+
+    def open_then_change(*args):
+        wrapper = open_wrapper(*args)
+        parsed = json.loads(metadata.read_bytes())
+        parsed[field] = replacement
+        metadata.write_text(json.dumps(parsed))
+        return wrapper
+
+    def record_read(array, selection):
+        reads.append(selection)
+        return getitem(array, selection)
+
+    monkeypatch.setattr(bench, "FastLocalVolume", open_then_change)
+    monkeypatch.setattr(zarr.Array, "__getitem__", record_read)
+    output = tmp_path / "timings.json"
+    args = [
+        "--input", str(path),
+        "--shape-zyx", "1", "2", "3",
+        "--iterations", "2",
+        "--warmup", "0",
+        "--output", str(output),
+    ]  # fmt: skip
+    assert bench.main(args) == 1
+    captured = capsys.readouterr()
+    assert f"benchmark readers opened different array metadata: {path}" in captured.err
+    assert captured.out == ""
+    assert reads == []
+    assert not output.exists()
+
+
+@pytest.mark.parametrize(
     "change",
     [
         {"origin_zyx": (-1, 0, 0)},

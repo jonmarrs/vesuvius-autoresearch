@@ -26,6 +26,7 @@ from volume_cartographer_wrapper.volume import (
     VolumeCartographerUnavailable,
     local_volume_array_path,
     local_volume_path,
+    zarr_chunk_separator,
 )
 
 MAX_READ_BYTES = 64 * 1024**2
@@ -108,6 +109,16 @@ def benchmark(
     if payload_bytes > max_read_bytes:
         raise ValueError(f"benchmark region exceeds max_read_bytes={max_read_bytes}")
     direct, direct_open_ns = timed(lambda: zarr.open(str(wrapper.path), mode="r"))
+    if (
+        not isinstance(direct, zarr.Array)
+        or direct.shape != wrapper.shape
+        or direct.chunks != wrapper.chunks
+        or direct.dtype != wrapper.dtype
+        or zarr_chunk_separator(direct, wrapper.path) != wrapper.sep
+    ):
+        raise ValueError(
+            f"benchmark readers opened different array metadata: {wrapper.path}"
+        )
     selection = tuple(
         slice(start, start + size) for start, size in zip(origin, shape, strict=True)
     )

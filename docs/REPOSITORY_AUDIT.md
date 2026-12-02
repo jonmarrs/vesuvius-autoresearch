@@ -4326,3 +4326,21 @@ byte count and SHA-256, and hashing the captured snapshot returned the
 same digest. The regression checks short reads against a fixed byte limit.
 These figures cover capture only. Representative throughput and whole-process
 memory remain unmeasured.
+
+## Validate both volume benchmark opens before timing reads (2026-12-02 UTC)
+
+This pass starts from main `4a87d652` and follows up on the
+[paired local volume benchmark](LOCAL_VOLUME_READS.md#comparable-repeated-read-timings).
+Changing a sparse array's shape, chunk sizes or chunk-key separator between
+reader opens produced matching fill voxels. The benchmark published a report
+describing the first reader's metadata even though the second read from a
+different layout. A dtype change was caught after one voxel read.
+
+The two opens now compare the reported shape, chunk geometry, dtype and key
+separator before any warmup or timed reads. All four fixture changes fail
+with a diagnostic and no report. A cached Scroll 1 64³ crop at local ZYX
+`(17, 33, 49)` retained the source geometry and payload SHA-256
+`4933e796b5a9a3b75ad779b4e1910844b6ce7fbcfd7ead1a98308a2f9fea399a`,
+with four timed reads per path. The benchmark still depends on stable
+source files throughout the run. Representative throughput and process
+memory remain unmeasured.
