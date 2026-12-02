@@ -188,7 +188,9 @@ launches check the captured inventory. Regular launches check the expected
 files directly and report the first missing key before decoding. A complete
 array can use an out-of-range fill as long as its stored labels are in range.
 Boolean and uint8 labels satisfy the range by dtype and still require
-complete chunk coverage when fill is undefined.
+complete chunk coverage when fill is undefined. During a range scan, the
+Zarr v2 reader also checks at fetch time and names any missing key when fill
+is undefined. Keep inputs stable during preflight and the Villa session.
 
 CT arrays with undefined fill also require complete chunk coverage. The
 launcher checks saved chunk files before starting Villa because missing CT
