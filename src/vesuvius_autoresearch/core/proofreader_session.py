@@ -231,11 +231,16 @@ def _chunk_key(volume, origin):
     )
 
 
-def _expected_chunk_files(volume):
+def _expected_chunk_files(volume, *, entries=None, prefix=""):
     chunks = volume.chunks
     for region in _label_scan_regions(volume.shape, chunks, chunks):
         key = _chunk_key(volume, region[:3])
-        yield region, key, (volume.path / key).is_file()
+        if entries is None:
+            stored = (volume.path / key).is_file()
+        else:
+            state = entries.get(prefix + key)
+            stored = state is not None and stat.S_ISREG(state[2])
+        yield region, key, stored
 
 
 def _check_ct_chunk_coverage(volume, entries):
@@ -254,8 +259,8 @@ def _check_ct_chunk_coverage(volume, entries):
             )
 
 
-def _check_label_chunk_files(labels, fill):
-    for _, key, stored in _expected_chunk_files(labels):
+def _check_label_chunk_files(labels, fill, *, entries=None, prefix=""):
+    for _, key, stored in _expected_chunk_files(labels, entries=entries, prefix=prefix):
         if stored:
             continue
         if fill is None:
@@ -391,8 +396,12 @@ def validate_input_arrays(
                 f"recorded proofreader label Zarr has missing chunks and undefined fill_value: {labels.path}"
             )
     elif not fill_in_range:
-        # A receipt can name the enclosing OME group. Check the selected level directly.
-        _check_label_chunk_files(labels, fill)
+        _check_label_chunk_files(
+            labels,
+            fill,
+            entries=label_entries if has_label_inventory else None,
+            prefix=label_entry_prefix,
+        )
     if _label_dtype_fits_uint8(labels.dtype):
         return
     # Villa saves uint8 labels, so check wide or signed values before launch.

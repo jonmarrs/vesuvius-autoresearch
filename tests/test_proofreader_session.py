@@ -1207,11 +1207,33 @@ def test_grouped_receipt_checks_label_coverage_before_voxel_reads(
         dimension_separator=separator,
     )
     level[:] = 42
-    group.create_dataset("1", shape=(4, 8, 8), dtype="u1")[:] = 42
+    group.create_dataset(
+        "1",
+        shape=level.shape,
+        chunks=level.chunks,
+        dtype="u1",
+        dimension_separator=separator,
+    )[:] = 1
     key = separator.join(("1", "1", "1"))
     config = sessions.recorded_config(ct, labels, output, 8)
+    probes = []
+    is_file = Path.is_file
+    check_files = sessions._check_label_chunk_files
+
+    def track_probe(path):
+        probes.append(path)
+        return is_file(path)
+
+    def track_coverage(*args, **kwargs):
+        with monkeypatch.context() as patch:
+            patch.setattr(Path, "is_file", track_probe)
+            return check_files(*args, **kwargs)
+
+    monkeypatch.setattr(sessions, "_check_label_chunk_files", track_coverage)
     if missing_chunk:
-        (labels / "0" / key).unlink()
+        missing = labels / "0" / key
+        missing.unlink()
+        missing.mkdir()
         reads = []
         get_chunk = FastLocalVolume.get_chunk
 
@@ -1230,10 +1252,12 @@ def test_grouped_receipt_checks_label_coverage_before_voxel_reads(
         assert not output.exists()
     else:
         receipt = sessions.create_record(config, PROOFREADER, sessions.DEFAULT_LIMITS)
-        assert json.loads(receipt.read_bytes())["sources"]["labels"]["path"] == str(labels)
+        record = json.loads(receipt.read_bytes())
+        assert record["sources"]["labels"]["path"] == str(labels)
         assert sessions.verify_record(output, PROOFREADER, sessions.DEFAULT_LIMITS)[
             "input_record_matches"
         ]
+    assert probes == []
 
 
 @pytest.mark.parametrize("separator", [".", "/"])
