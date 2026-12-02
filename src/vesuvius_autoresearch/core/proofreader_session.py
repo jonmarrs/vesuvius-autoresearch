@@ -86,10 +86,12 @@ def _source_entries(root, budget):
 def _fingerprint_inventory(root, budget):
     states, files, size = {}, [], 0
     for path, info in _source_entries(root, budget):
-        states[path.relative_to(root).as_posix()] = _state(info)
+        relative = path.relative_to(root)
+        states[relative.as_posix()] = _state(info)
         if not stat.S_ISDIR(info.st_mode):
-            files.append(path)
+            files.append(relative)
             size += info.st_size
+    # The common root does not affect Path ordering.
     return sorted(files), states, size
 
 
@@ -123,9 +125,11 @@ def _fingerprint_source(path, budget):
     root = root.resolve()
     files, before, size = _fingerprint_inventory(root, budget)
     digest = hashlib.sha256()
-    for path in files:
-        file_digest, file_size = capture_sha256_and_size(path, budget["max_file_bytes"])
-        entry = [path.relative_to(root).as_posix(), file_size, file_digest]
+    for relative in files:
+        file_digest, file_size = capture_sha256_and_size(
+            root / relative, budget["max_file_bytes"]
+        )
+        entry = [relative.as_posix(), file_size, file_digest]
         digest.update(json.dumps(entry, ensure_ascii=True).encode() + b"\n")
     if not _inventory_matches(root, budget, before):
         raise ValueError("proofreader source changed while fingerprinting")

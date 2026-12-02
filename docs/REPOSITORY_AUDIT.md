@@ -4187,3 +4187,22 @@ and slash fixtures make two reads when labels are valid and still reject
 256 in the final partial chunk. Unrelated levels and noncanonical keys
 remain part of the group fingerprint. Invalid or undefined fill still
 requires complete coverage. Representative startup time remains unmeasured.
+
+## Retain relative paths for proofreader source fingerprints (2026-12-02 UTC)
+
+This pass starts from main `d193333f` and follows up on
+[streamed inventory rechecks](#stream-proofreader-source-inventory-rechecks-2026-11-30-utc).
+The sorted file list retained the common absolute root in every path while
+the inventory already tracked relative names. The list now retains relative
+paths, and the reader resolves each against the source root as it hashes it.
+Sorting still uses path components, which preserves the order of existing
+receipt fingerprints for mixed dot keys and nested directories.
+
+A synthetic source tree with 100 slash-key directories, 20,000 small
+chunks and one metadata file used 11.671 MiB of peak traced Python
+allocations on main and 9.835 MiB on the branch. Both runs reported
+20,001 files, 640,017 encoded bytes and the same tree SHA-256. The cached
+Scroll 1 CT tree from the [dtype check](#reject-a-proofreader-image-dtype-mismatch-before-decoding-2026-12-02-utc)
+also matched its recorded hash across 130 files. The inventory still scales
+with the number of entries. Representative runtime and peak process RSS
+remain unmeasured.
