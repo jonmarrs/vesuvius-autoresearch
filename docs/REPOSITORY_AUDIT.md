@@ -4274,3 +4274,20 @@ Both revisions returned the same file count, byte count and tree hash.
 The cached 130-file Scroll 1 CT tree also matched its recorded hash.
 The walk still retains one string per queued directory. Representative
 runtime and peak process RSS remain unmeasured.
+
+## Reject a proofreader image dtype mismatch before strip validation (2026-12-02 UTC)
+
+This pass starts from main `a7d979e4` and follows up on
+[early image dtype validation](#reject-a-proofreader-image-dtype-mismatch-before-decoding-2026-12-02-utc).
+Both export modes previously checked every page's strip table before
+reporting an image series dtype that could never match the CT. The reader
+now compares the dtype after the series shape and size checks, before the
+per-page validation and voxel decoding.
+
+On the cached Scroll 1 CT crop at ZYX `(17, 33, 49)`, a 64³ uint16 TIFF
+containing the original uint8 voxel values went from 64 page strip checks
+to zero and produced the same dtype error. The matching uint8 TIFF passed
+all 64 checks and returned identical voxels and encoded identity. The
+counts cover the explicit strip checks after the snapshot and series
+metadata reads. Representative verification time and peak RSS remain
+unmeasured.
