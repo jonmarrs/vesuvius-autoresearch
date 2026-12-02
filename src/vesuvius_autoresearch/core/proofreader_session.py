@@ -13,6 +13,7 @@ import os
 import stat
 from itertools import product
 from pathlib import Path
+from tempfile import TemporaryFile
 
 from .file_capture import capture_bytes, capture_sha256_and_size, capture_stream
 from .new_artifacts import publish_new_file
@@ -26,6 +27,7 @@ DEFAULT_LIMITS = {
     "max_entries": 100_000,
 }
 JSON_BYTES = 2 * 1024**2
+_TIFF_DECODE_MEMORY_LIMIT = 8 * 1024**2
 _CROP_COMPARE_BLOCK_VOXELS = 1 << 18
 _REGULAR_LABEL_SCAN_EDGE = 64
 _REGULAR_LABEL_SCAN_VOXELS = _REGULAR_LABEL_SCAN_EDGE**3
@@ -752,6 +754,26 @@ def _has_complete_tiff_strips(page, encoded_size):
     )
 
 
+def _decode_tiff(series, decoded_size):
+    if decoded_size <= _TIFF_DECODE_MEMORY_LIMIT or not hasattr(os, "posix_fallocate"):
+        return series.asarray()
+
+    import numpy as np
+
+    try:
+        with TemporaryFile() as backing:
+            # Reserve the disk blocks before the decoder writes through the mapping.
+            os.posix_fallocate(backing.fileno(), 0, decoded_size)
+            output = np.memmap(
+                backing, mode="r+", dtype=series.dtype, shape=series.shape
+            )
+    except OSError:
+        return series.asarray()
+    values = series.asarray(out=output)
+    values.setflags(write=False)
+    return values
+
+
 def _capture_tiff(path, edge, limit, role, *, expected_dtype=None):
     import tifffile
 
@@ -805,7 +827,7 @@ def _capture_tiff(path, edge, limit, role, *, expected_dtype=None):
             ):
                 values = series.asarray(out="memmap")
             else:
-                values = series.asarray()
+                values = _decode_tiff(series, decoded_size)
     except tifffile.TiffFileError as exc:
         # a structure tifffile cannot parse is refused as the other malformed exports are
         raise ValueError(f"unreadable proofreader TIFF: {path}: {exc}") from exc

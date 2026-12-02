@@ -109,8 +109,9 @@ tests the lower bound for signed labels and the upper bound for integers wider
 than one byte.
 On success, `progress.approved_exports` reports the pair count, coordinates,
 relative paths, sizes and SHA-256 digests of the bytes decoded. Encoded TIFF snapshots
-larger than 8 MiB use temporary disk space for one file at a time. The decoded
-crop still occupies memory. A saved log with zero approvals reports zero pairs.
+larger than 8 MiB use temporary disk space for one file at a time. A large crop
+that needs decoding can use additional temporary disk space for the decoded
+values. A saved log with zero approvals reports zero pairs.
 NumPy, Zarr and tifffile are sufficient for the array checks alongside the pinned
 Villa source file.
 
@@ -220,12 +221,16 @@ to the two export directories as a combined set. The per-file limit bounds the
 decoded size of one TIFF, CT patch or CT chunk. The checker hashes a
 seekable snapshot of each TIFF. For disk-backed snapshots with a contiguous
 layout supported by tifffile, it reads voxels through a read-only mapping
-of the same snapshot. In-memory snapshots, packed Boolean TIFFs and
-noncontiguous TIFFs use the ordinary decoder. The checker compares the
-image with one overlapping CT storage chunk at a time. It releases each
-CT read after comparison and releases the image before opening the label
-TIFF. Image and edited-label comparisons operate on blocks of up to
-262,144 voxels. The checker releases the label after verification and checks
+of the same snapshot. For other layouts with more than 8 MiB of decoded
+samples, the checker reserves room in a temporary file and decodes into
+its mapping when the system supports that reservation. Smaller crops and
+systems where the reservation fails or is unavailable decode into memory.
+Both the encoded snapshot and the decoded mapping can occupy temporary
+disk space during a decode. Mapped pages can contribute to process memory.
+The checker compares the image with one overlapping CT storage chunk at a
+time. It releases each CT read after comparison and releases the image
+before opening the label TIFF. Image and edited-label comparisons operate
+on blocks of up to 262,144 voxels. The checker releases the label after verification and checks
 the CT, source labels and exports for ordinary changes during the reads.
 The final TIFF inventory check compares each entry with its saved state during
 the bounded directory walk.
