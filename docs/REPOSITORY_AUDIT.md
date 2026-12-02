@@ -4258,3 +4258,19 @@ falling from two to zero and both live checks retained. The fixtures cover
 dot and slash keys, a missing chunk outside the crop, and a matching key
 in another level. Representative verification time and peak process memory
 remain unmeasured.
+
+## Defer path construction for queued proofreader directories (2026-12-02 UTC)
+
+This pass starts from main `7c05d57b` and follows up on the
+[streamed directory walk](#read-proofreader-source-files-as-the-directory-walk-discovers-them-2026-11-30-utc).
+The walk now queues directory path strings from `scandir` and constructs a
+`Path` when it visits each directory. It checks the directory type before opening
+it and still validates files while iterating each directory.
+
+On a synthetic tree with 12,000 sibling directories and one four-byte
+file in each, incremental traced Python allocations during the inventory
+recheck fell from 2.121 MiB to 0.919 MiB with the initial inventory resident.
+Both revisions returned the same file count, byte count and tree hash.
+The cached 130-file Scroll 1 CT tree also matched its recorded hash.
+The walk still retains one string per queued directory. Representative
+runtime and peak process RSS remain unmeasured.

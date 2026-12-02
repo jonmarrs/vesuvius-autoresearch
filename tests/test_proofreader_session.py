@@ -787,6 +787,28 @@ def test_source_recheck_validates_files_as_directory_entries_are_read(
     assert len(validated) == 8
 
 
+def test_source_walk_constructs_subdirectory_paths_when_visited(tmp_path, monkeypatch):
+    children = {str(tmp_path / str(index)) for index in range(8)}
+    for child in children:
+        Path(child).mkdir()
+    visited = []
+
+    def track_path(value):
+        if value in children:
+            visited.append(value)
+        return Path(value)
+
+    monkeypatch.setattr(sessions, "Path", track_path)
+    entries = sessions._source_entries(tmp_path, sessions.DEFAULT_LIMITS)
+    try:
+        assert next(entries)[0] == tmp_path
+        first_directory, _ = next(entries)
+        assert visited == [str(first_directory)]
+        assert {str(path) for path, _ in entries} == children - {str(first_directory)}
+    finally:
+        entries.close()
+
+
 def test_source_change_during_capture_refuses_publication(inputs, monkeypatch):
     original = sessions.capture_sha256_and_size
 

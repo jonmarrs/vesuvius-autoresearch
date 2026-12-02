@@ -55,9 +55,9 @@ def _state(info):
 
 
 def _source_entries(root, budget):
-    pending_dirs, count, size = [root], 1, 0
+    pending_dirs, count, size = [os.fspath(root)], 1, 0
     while pending_dirs:
-        directory = pending_dirs.pop()
+        directory = Path(pending_dirs.pop())
         info = directory.lstat()
         if not stat.S_ISDIR(info.st_mode):
             raise ValueError(
@@ -69,10 +69,10 @@ def _source_entries(root, budget):
                 count += 1
                 if count > budget["max_entries"]:
                     raise ValueError("proofreader source exceeds max_entries")
-                path = Path(entry.path)
                 if entry.is_dir(follow_symlinks=False):
-                    pending_dirs.append(path)
+                    pending_dirs.append(entry.path)
                     continue
+                path = Path(entry.path)
                 info = entry.stat(follow_symlinks=False)
                 validate_output_file(path, info, label="proofreader source")
                 if info.st_size > budget["max_file_bytes"]:
