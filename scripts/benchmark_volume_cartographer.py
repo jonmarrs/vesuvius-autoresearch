@@ -235,9 +235,16 @@ def main(argv=None) -> int:
         help="maximum decoded bytes in one Zarr storage chunk (default: 64 MiB)",
     )
     parser.add_argument(
+        "--profile-resources",
+        action="store_true",
+        help="report elapsed time and process lifetime peak RSS as JSON on stderr",
+    )
+    parser.add_argument(
         "--output", type=Path, help="optional new JSON report outside the source"
     )
     args = parser.parse_args(argv)
+    started = time.perf_counter() if args.profile_resources else None
+    profile = None
     try:
         output = None
         sources: tuple[Path, ...] = ()
@@ -256,6 +263,19 @@ def main(argv=None) -> int:
             max_read_bytes=args.max_read_bytes,
             max_decoded_chunk_bytes=args.max_decoded_chunk_bytes,
         )
+        if started is not None:
+            elapsed = time.perf_counter() - started
+            from vesuvius_autoresearch.core.regional_memory import (
+                process_lifetime_peak_rss_bytes,
+            )
+
+            profile = json.dumps(
+                {
+                    "elapsed_seconds": elapsed,
+                    "process_lifetime_peak_rss_bytes": process_lifetime_peak_rss_bytes(),
+                },
+                allow_nan=False,
+            )
         serialized = json.dumps(record, indent=2, allow_nan=False) + "\n"
         if output is not None:
             measured_sources = (record["source_input"], record["source"])
@@ -271,6 +291,8 @@ def main(argv=None) -> int:
     ) as exc:
         print(f"Volume-read benchmark failed: {exc}", file=sys.stderr)
         return 1
+    if profile is not None:
+        print(profile, file=sys.stderr)
     print(serialized, end="")
     return 0
 

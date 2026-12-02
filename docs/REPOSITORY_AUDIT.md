@@ -4391,3 +4391,23 @@ chunk limit to exactly 72 MiB preserved the one-byte payload and digest.
 A cached Scroll 1 64³ crop passed the defaults with 131,072 bytes per
 decoded chunk and the previously recorded payload digest. The limit is
 per chunk. Total process memory and representative throughput remain open.
+
+## Measure process resources during the volume benchmark (2026-12-02 UTC)
+
+This pass starts from main `cf04f896` and follows up on the
+[decoded chunk budget](#bound-decoded-storage-chunks-in-the-volume-benchmark-2026-12-02-utc).
+The benchmark exposed read timings and byte budgets, without an OS memory
+observation for the run. It now accepts `--profile-resources`, matching the
+proofreader CLI. The diagnostic records elapsed wall time through verification
+and process lifetime peak RSS as JSON on stderr. The timing report schema and
+sampling boundaries stay the same.
+
+Fresh Linux processes made four timed reads per path of cached Scroll 1
+CT crops at local ZYX `(17, 33, 49)`. The 64³ crop returned 262,144 bytes
+per read and took 0.074 seconds with 43,147,264 bytes of lifetime peak RSS.
+The 192³ crop returned 7,077,888 bytes per read and took 0.432 seconds with
+63,098,880 bytes of lifetime peak RSS. Stdout matched the saved report byte
+for byte in both runs, and the 64³ crop retained its previous digest. These
+are individual process observations that include both readers and startup
+memory. Per-reader memory, cold-cache and representative throughput remain
+unmeasured.

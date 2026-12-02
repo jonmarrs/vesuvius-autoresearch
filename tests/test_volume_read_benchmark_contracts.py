@@ -638,6 +638,59 @@ def test_actual_cli_runs_outside_checkout_and_publishes_a_real_report(tmp_path):
     assert json.loads(output.read_text())["source"] == str(path)
 
 
+@pytest.mark.parametrize("peak_rss", [65536, None])
+def test_resource_profile_leaves_the_timing_report_intact(
+    tmp_path, monkeypatch, capsys, peak_rss
+):
+    from vesuvius_autoresearch.core import regional_memory
+
+    path, _ = volume(tmp_path)
+    plain = tmp_path / "plain.json"
+    profiled = tmp_path / "profiled.json"
+    ticks = iter(range(100))
+    wall_times = iter((100.0, 100.25))
+    rss_observations = []
+
+    def peak():
+        rss_observations.append(peak_rss)
+        return peak_rss
+
+    monkeypatch.setattr(bench.time, "perf_counter_ns", lambda: next(ticks))
+    monkeypatch.setattr(bench.time, "perf_counter", lambda: next(wall_times))
+    monkeypatch.setattr(regional_memory, "process_lifetime_peak_rss_bytes", peak)
+
+    assert bench.main(cli_args(path, plain)) == 0
+    original = capsys.readouterr()
+    assert original.err == ""
+    assert rss_observations == []
+
+    assert bench.main([*cli_args(path, profiled), "--profile-resources"]) == 0
+    observed = capsys.readouterr()
+    assert original.out == observed.out == profiled.read_text() == plain.read_text()
+    assert rss_observations == [peak_rss]
+    assert json.loads(observed.err) == {
+        "elapsed_seconds": 0.25,
+        "process_lifetime_peak_rss_bytes": peak_rss,
+    }
+
+
+def test_invalid_profiled_benchmark_prints_only_the_diagnostic(tmp_path, capsys):
+    path, _ = volume(tmp_path)
+    output = tmp_path / "timings.json"
+    assert (
+        bench.main(
+            [*cli_args(path, output), "--profile-resources", "--iterations", "3"]
+        )
+        == 1
+    )
+    observed = capsys.readouterr()
+    assert observed.out == ""
+    assert observed.err.splitlines() == [
+        "Volume-read benchmark failed: iterations must be even to balance the first-read order"
+    ]
+    assert not output.exists()
+
+
 def test_report_is_refused_inside_linked_level_zero(tmp_path, capsys):
     selected, _ = volume(tmp_path, name="selected array.zarr")
     group = tmp_path / "input group.zarr"
@@ -710,7 +763,8 @@ def test_invalid_report_destinations_are_preserved(tmp_path, where):
         assert not output.exists()
 
 
-def test_failed_report_write_cleans_up_staging(tmp_path, monkeypatch):
+@pytest.mark.parametrize("profile", [False, True])
+def test_failed_report_write_cleans_up_staging(tmp_path, monkeypatch, capsys, profile):
     path, _ = volume(tmp_path)
     output = tmp_path / "timings.json"
 
@@ -718,7 +772,15 @@ def test_failed_report_write_cleans_up_staging(tmp_path, monkeypatch):
         raise OSError("controlled publication failure")
 
     monkeypatch.setattr(Path, "write_text", fail)
-    assert bench.main(cli_args(path, output)) == 1
+    args = cli_args(path, output)
+    if profile:
+        args.append("--profile-resources")
+    assert bench.main(args) == 1
+    stdout, stderr = capsys.readouterr()
+    assert stdout == ""
+    assert stderr.splitlines() == [
+        "Volume-read benchmark failed: controlled publication failure"
+    ]
     assert not output.exists()
     assert not list(tmp_path.glob(".timings-*"))
 
