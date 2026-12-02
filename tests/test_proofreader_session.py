@@ -1569,6 +1569,39 @@ def test_ct_crop_is_compared_one_storage_chunk_at_a_time(tmp_path, monkeypatch):
         _verify(tmp_path, progress, ct)
 
 
+@pytest.mark.parametrize("coverage", [False, True])
+def test_crop_traversal_plans_only_the_first_intersection_on_early_failure(
+    tmp_path, monkeypatch, coverage
+):
+    shape, origin = (16, 16, 16), (5, 6, 7)
+    ct = SimpleNamespace(
+        shape=shape, chunks=(2, 2, 2), fill_value=None, sep=".", path=tmp_path
+    )
+    starts = sessions._crop_axis_chunk_starts
+    visited = []
+
+    def track_starts(*args):
+        for start in starts(*args):
+            visited.append(start)
+            yield start
+
+    monkeypatch.setattr(sessions, "_crop_axis_chunk_starts", track_starts)
+    if coverage:
+        with pytest.raises(ValueError, match=r"missing chunk 2\.3\.3"):
+            sessions._check_approved_ct_coverage(ct, [{"coords": origin}], 8, ({}, ""))
+    else:
+        crop = np.zeros((8, 8, 8), dtype="u1")
+
+        def different(selection):
+            assert selection == (slice(5, 6), slice(6, 8), slice(7, 8))
+            return np.ones((1, 2, 1), dtype=crop.dtype)
+
+        assert not sessions._zarr_crop_matches(
+            ct, crop, origin, different, match_dtype=True
+        )
+    assert visited == [4, 6, 6]
+
+
 def test_no_approvals_and_no_export_folders_verify_nothing(tmp_path):
     progress = {
         "progress_log": [],
