@@ -100,12 +100,16 @@ OS/storage/codec caches; even warmup zero cannot establish cold-cache conditions
 Source order, contention, codec behavior and machine state can affect timings.
 The report states that scope rather than labeling the ratio a native speedup.
 
-The default per-read decoded payload budget is 67,108,864 bytes (64 MiB),
-checked before either path decodes a block. Adjust --max-read-bytes explicitly
-for a suitable machine. Verification hashes C-contiguous reads directly and
-uses a buffer of at most 1 MiB for other layouts. The benchmark releases each
-decoded region after verification and before the next read. Whole compressed
-chunks and decoder storage also contribute to process memory.
+The requested region and one full decoded storage chunk each have an
+independent default limit of 67,108,864 bytes (64 MiB). Both are checked
+before either path decodes data. A small region can overlap a much larger
+storage chunk, including at an array edge. Set `--max-read-bytes` for the
+returned region and `--max-decoded-chunk-bytes` for the storage chunk.
+The report records `bytes_per_read`, `decoded_chunk_bytes`, and
+`max_decoded_chunk_bytes`. Encoded data, decoder scratch space and live
+arrays can coexist, so total process memory can exceed either limit.
+Verification hashes C-contiguous reads directly and uses a buffer of at most
+1 MiB for other layouts. Each decoded region is released before the next read.
 
 JSON is printed to stdout. Optional --output publishes a new .json file by an
 adjacent temporary-file rename after all measurements and serialization succeed.

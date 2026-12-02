@@ -29,6 +29,7 @@ from volume_cartographer_wrapper.volume import (
 )
 
 MAX_READ_BYTES = 64 * 1024**2
+MAX_DECODED_CHUNK_BYTES = 64 * 1024**2
 MAX_REPEATS = 1000
 HASH_BLOCK_BYTES = 1024**2
 
@@ -89,6 +90,7 @@ def benchmark(
     iterations=10,
     warmup=2,
     max_read_bytes=MAX_READ_BYTES,
+    max_decoded_chunk_bytes=MAX_DECODED_CHUNK_BYTES,
 ):
     """Return verified repeated-read timings; no native C++ or cold-cache claim."""
     origin = triple(origin_zyx, "origin", 0)
@@ -98,6 +100,9 @@ def benchmark(
         raise ValueError("iterations must be even to balance the first-read order")
     warmup = integer(warmup, "warmup", 0, MAX_REPEATS)
     max_read_bytes = integer(max_read_bytes, "max_read_bytes", 1)
+    max_decoded_chunk_bytes = integer(
+        max_decoded_chunk_bytes, "max_decoded_chunk_bytes", 1
+    )
     wrapper, wrapper_open_ns = timed(
         lambda: FastLocalVolume(path, require_defined_chunks=True)
     )
@@ -109,6 +114,12 @@ def benchmark(
     payload_bytes = math.prod(shape) * wrapper.dtype.itemsize
     if payload_bytes > max_read_bytes:
         raise ValueError(f"benchmark region exceeds max_read_bytes={max_read_bytes}")
+    decoded_chunk_bytes = math.prod(wrapper.chunks) * wrapper.dtype.itemsize
+    if decoded_chunk_bytes > max_decoded_chunk_bytes:
+        raise ValueError(
+            f"decoded Zarr storage chunk for {wrapper.path} is {decoded_chunk_bytes} bytes "
+            f"and exceeds max_decoded_chunk_bytes={max_decoded_chunk_bytes}"
+        )
     direct, direct_open_ns = timed(
         lambda: open_local_zarr(wrapper.path, require_defined_chunks=True)
     )
@@ -181,6 +192,8 @@ def benchmark(
         "origin_zyx": list(origin),
         "shape_zyx": list(shape),
         "bytes_per_read": payload_bytes,
+        "decoded_chunk_bytes": decoded_chunk_bytes,
+        "max_decoded_chunk_bytes": max_decoded_chunk_bytes,
         "payload_sha256": payload_hash,
         "iterations_per_path": iterations,
         "warmup_per_path": warmup,
@@ -209,7 +222,18 @@ def main(argv=None) -> int:
     parser.add_argument("--shape-zyx", type=int, nargs=3, required=True)
     parser.add_argument("--iterations", type=int, default=10)
     parser.add_argument("--warmup", type=int, default=2)
-    parser.add_argument("--max-read-bytes", type=int, default=MAX_READ_BYTES)
+    parser.add_argument(
+        "--max-read-bytes",
+        type=int,
+        default=MAX_READ_BYTES,
+        help="maximum decoded bytes in the requested region (default: 64 MiB)",
+    )
+    parser.add_argument(
+        "--max-decoded-chunk-bytes",
+        type=int,
+        default=MAX_DECODED_CHUNK_BYTES,
+        help="maximum decoded bytes in one Zarr storage chunk (default: 64 MiB)",
+    )
     parser.add_argument(
         "--output", type=Path, help="optional new JSON report outside the source"
     )
@@ -230,6 +254,7 @@ def main(argv=None) -> int:
             iterations=args.iterations,
             warmup=args.warmup,
             max_read_bytes=args.max_read_bytes,
+            max_decoded_chunk_bytes=args.max_decoded_chunk_bytes,
         )
         serialized = json.dumps(record, indent=2, allow_nan=False) + "\n"
         if output is not None:

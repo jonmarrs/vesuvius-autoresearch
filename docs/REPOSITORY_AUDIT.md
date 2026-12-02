@@ -4375,3 +4375,19 @@ pass. A cached Scroll 1 64³ crop with declared fill retains its payload
 SHA-256 and four timing samples per reader. This checks the requested
 regions. Whole-source integrity, representative throughput and process
 memory remain open.
+
+## Bound decoded storage chunks in the volume benchmark (2026-12-02 UTC)
+
+This pass starts from main `0bae92c1` and follows up on the
+[volume benchmark memory budget](#bound-volume-benchmark-hash-allocations-2026-11-30-utc).
+The region limit accepted a one-byte request that decoded a 72 MiB storage
+chunk. The benchmark now checks the declared full decoded chunk size
+against a separate 64 MiB default before opening the direct reader.
+The report records the decoded chunk size and effective limit.
+
+In a synthetic one-voxel array backed by a 329,457-byte Zlib chunk,
+the default went from four 72 MiB codec decodes to zero. Setting the
+chunk limit to exactly 72 MiB preserved the one-byte payload and digest.
+A cached Scroll 1 64³ crop passed the defaults with 131,072 bytes per
+decoded chunk and the previously recorded payload digest. The limit is
+per chunk. Total process memory and representative throughput remain open.
