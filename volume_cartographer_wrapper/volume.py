@@ -73,6 +73,14 @@ def zarr_chunk_separator(array: zarr.Array, path: Path) -> str:
     return separator
 
 
+def validate_zarr_memory_order(array: zarr.Array, path: Path) -> None:
+    """Require one of the two storage orders defined by Zarr v2."""
+    # Zarr 2 can open an invalid order and fail or change layout on the first read.
+    order = array.order
+    if order not in ("C", "F"):
+        raise ValueError(f"invalid Zarr memory order for {path}: {order!r}")
+
+
 class FastLocalVolume:
     """Read local OME-Zarr volumes with the chunk API Autoresearch expects.
 
@@ -115,11 +123,7 @@ class FastLocalVolume:
         self.chunks = self._axis_sizes(self._zarr.chunks, "chunk geometry")
         if self._zarr.dtype.kind not in "uifb":
             raise ValueError("local volume must contain real numeric or boolean voxels")
-        # Zarr 2 opens any order value and fails, or reads another layout, at the first chunk.
-        if self._zarr.order not in ("C", "F"):
-            raise ValueError(
-                f"invalid Zarr memory order for {self.path}: {self._zarr.order!r}"
-            )
+        validate_zarr_memory_order(self._zarr, self.path)
         self.dtype = self._zarr.dtype
         self.fill_value = self._zarr.fill_value
         self.sep = zarr_chunk_separator(self._zarr, self.path)
