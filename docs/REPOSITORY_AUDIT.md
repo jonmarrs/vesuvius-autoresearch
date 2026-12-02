@@ -4155,3 +4155,19 @@ Widening just the TIFF from uint8 to uint16 reduced the rejection path
 from one TIFF decode and one CT read to zero of each. These counts cover
 voxel decoding. Representative verification time and peak process memory
 remain open.
+
+## Check level-0 label coverage in receipts configured with an OME group (2026-12-02 UTC)
+
+This pass starts from main `4fd79473` and follows up on
+[recorded label coverage](#verify-coverage-for-recorded-labels-with-undefined-fill-2026-12-01-utc).
+The CLI selects level 0 before creating a receipt. The receipt API also
+accepts the enclosing OME group, whose captured keys include the `0/`
+prefix. That API path skipped the coverage check. It wrote a receipt for an
+incomplete uint8 array with undefined fill and read eight regions before
+rejecting an incomplete uint16 array with fill 256.
+
+When the captured inventory cannot supply array-relative keys, receipt
+creation now checks the selected array's canonical files before inspecting
+voxel values. Both dot- and slash-keyed fixtures name the missing level-0
+chunk without a voxel read or receipt publication. Complete stores pass and
+retain the group fingerprint. Representative startup time remains unmeasured.

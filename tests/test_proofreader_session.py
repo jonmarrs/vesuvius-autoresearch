@@ -1188,6 +1188,54 @@ def test_recorded_launch_keeps_the_selected_ome_level_zero(tmp_path, monkeypatch
     ]
 
 
+@pytest.mark.parametrize("separator", [".", "/"])
+@pytest.mark.parametrize(("dtype", "fill"), [("u1", None), ("u2", 256)])
+@pytest.mark.parametrize("missing_chunk", [False, True])
+def test_grouped_receipt_checks_label_coverage_before_voxel_reads(
+    inputs, monkeypatch, separator, dtype, fill, missing_chunk
+):
+    from volume_cartographer_wrapper.volume import FastLocalVolume
+
+    ct, labels, output = inputs
+    group = zarr.open_group(str(labels), mode="w")
+    level = group.create_dataset(
+        "0",
+        shape=(8, 16, 16),
+        chunks=(4, 8, 8),
+        dtype=dtype,
+        fill_value=fill,
+        dimension_separator=separator,
+    )
+    level[:] = 42
+    group.create_dataset("1", shape=(4, 8, 8), dtype="u1")[:] = 42
+    key = separator.join(("1", "1", "1"))
+    config = sessions.recorded_config(ct, labels, output, 8)
+    if missing_chunk:
+        (labels / "0" / key).unlink()
+        reads = []
+        get_chunk = FastLocalVolume.get_chunk
+
+        def track_read(self, *args):
+            reads.append(self.path)
+            return get_chunk(self, *args)
+
+        monkeypatch.setattr(FastLocalVolume, "get_chunk", track_read)
+        with pytest.raises(ValueError) as raised:
+            sessions.create_record(config, PROOFREADER, sessions.DEFAULT_LIMITS)
+        assert reads == []
+        message = str(raised.value)
+        assert f"missing chunk {key}" in message and str(labels / "0") in message
+        expected_fill = "undefined fill_value" if fill is None else "fill_value=256"
+        assert expected_fill in message
+        assert not output.exists()
+    else:
+        receipt = sessions.create_record(config, PROOFREADER, sessions.DEFAULT_LIMITS)
+        assert json.loads(receipt.read_bytes())["sources"]["labels"]["path"] == str(labels)
+        assert sessions.verify_record(output, PROOFREADER, sessions.DEFAULT_LIMITS)[
+            "input_record_matches"
+        ]
+
+
 def test_record_cannot_raise_checker_limits_or_change_pinned_code(
     inputs, monkeypatch, tmp_path
 ):
