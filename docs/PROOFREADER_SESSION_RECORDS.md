@@ -180,10 +180,10 @@ For a recorded launch, the per-file limit also caps the decoded storage
 chunk size before scanning wide or signed categorical labels. The check
 uses the declared chunk shape and dtype, including for a partial edge
 chunk. The scan reads one storage chunk per request and releases its
-result before the next read. If the captured inventory is rooted at a
-Zarr v2 label array with a fill value in range, the scanner visits only
-its canonical stored chunks. Receipt creation rechecks the full inventory
-before publication.
+result before the next read. With a Zarr v2 label fill in range, the
+scanner visits only canonical stored chunks from the captured inventory.
+For a receipt configured with an OME group, it uses keys from the selected
+level 0. Receipt creation rechecks the full inventory before publication.
 
 Both launch modes require a canonical stored chunk file for every logical
 label chunk when the declared fill is undefined or outside 0..255. Recorded

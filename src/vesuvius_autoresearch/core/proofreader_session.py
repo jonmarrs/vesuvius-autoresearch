@@ -197,11 +197,11 @@ def _chunk_origin(volume, key):
     return origin if None not in origin else None
 
 
-def _stored_chunk_origins(volume, entries):
+def _stored_chunk_origins(volume, entries, *, prefix=""):
     for name, state in entries.items():
         _, _, mode, _, _, _, _ = state
-        if stat.S_ISREG(mode):
-            origin = _chunk_origin(volume, name)
+        if stat.S_ISREG(mode) and name.startswith(prefix):
+            origin = _chunk_origin(volume, name[len(prefix) :])
             if origin is not None:
                 yield origin
 
@@ -355,6 +355,7 @@ def validate_input_arrays(
     recorded=False,
     max_label_chunk_bytes=None,
     label_entries=None,
+    label_entry_prefix="",
     ct_entries=None,
 ):
     """Check the pinned proofreader's grid and lossless categorical label contract."""
@@ -374,7 +375,12 @@ def validate_input_arrays(
     chunk_count = None
     fill = labels.fill_value
     fill_in_range = fill is not None and 0 <= int(fill) <= 255
-    if recorded and label_entries is not None and ".zarray" in label_entries:
+    has_label_inventory = (
+        recorded
+        and label_entries is not None
+        and f"{label_entry_prefix}.zarray" in label_entries
+    )
+    if has_label_inventory and not label_entry_prefix:
         chunk_count = _logical_chunk_count(labels)
         if fill is None and not _has_all_chunks(labels, label_entries, chunk_count):
             raise ValueError(
@@ -398,17 +404,18 @@ def validate_input_arrays(
         # Subdivide only when a full chunk exceeds the regular scan's returned voxel budget.
         block_shape = tuple(min(_REGULAR_LABEL_SCAN_EDGE, size) for size in block_shape)
     regions = _label_scan_regions(labels.shape, labels.chunks, block_shape)
-    if chunk_count is not None and fill is not None:
-        if not fill_in_range:
-            if not _has_all_chunks(labels, label_entries, chunk_count):
-                raise ValueError(
-                    "proofreader labels must be in 0..255; "
-                    f"missing label chunks use fill_value={int(fill)}"
-                )
-        else:
-            regions = (
-                (*origin, *labels.chunks)
-                for origin in _stored_chunk_origins(labels, label_entries)
+    if has_label_inventory and fill_in_range:
+        regions = (
+            (*origin, *labels.chunks)
+            for origin in _stored_chunk_origins(
+                labels, label_entries, prefix=label_entry_prefix
+            )
+        )
+    elif chunk_count is not None and fill is not None:
+        if not _has_all_chunks(labels, label_entries, chunk_count):
+            raise ValueError(
+                "proofreader labels must be in 0..255; "
+                f"missing label chunks use fill_value={int(fill)}"
             )
     elif not recorded:
         regions = _regular_label_regions(
@@ -471,13 +478,19 @@ def prepare_record(config, proofreader, budget):
     labels = FastLocalVolume(selected["label_path"], require_defined_chunks=True)
     ct_path, ct_entries = source_states["ct"]
     label_path, label_entries = source_states["labels"]
+    label_entry_prefix = ""
+    if not labels.path.is_relative_to(label_path):
+        label_entries = None
+    elif labels.path != label_path:
+        label_entry_prefix = labels.path.relative_to(label_path).as_posix() + "/"
     validate_input_arrays(
         volume,
         labels,
         config["patch_size"],
         recorded=True,
         max_label_chunk_bytes=budget["max_file_bytes"],
-        label_entries=label_entries if labels.path == label_path else None,
+        label_entries=label_entries,
+        label_entry_prefix=label_entry_prefix,
         ct_entries=ct_entries if volume.path == ct_path else None,
     )
     _recheck_source_states(source_states, budget, "receipt creation")
