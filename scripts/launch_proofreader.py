@@ -86,7 +86,7 @@ def _inputs(
     if not record_session:
         validate_input_arrays(
             FastLocalVolume(volume),
-            FastLocalVolume(labels),
+            FastLocalVolume(labels, require_defined_chunks=True),
             patch_size,
             max_label_chunk_bytes=max_label_chunk_bytes,
         )

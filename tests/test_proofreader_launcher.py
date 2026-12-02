@@ -291,7 +291,7 @@ def test_unrecorded_label_scan_skips_missing_chunks_with_valid_fill(
     probes = []
 
     def track_file(path):
-        if path.is_relative_to(labels):
+        if path.is_relative_to(labels) and path.name != ".zarray":
             probes.append(path)
         return is_file(path)
 
@@ -532,6 +532,57 @@ def test_ct_coverage_requires_defined_values(
         assert (output / "autoresearch_session.json").is_file() == recorded
 
 
+@pytest.mark.parametrize("recorded", [False, True])
+@pytest.mark.parametrize("separator", [".", "/"])
+def test_label_range_scan_refuses_chunk_removed_after_coverage(
+    tmp_path, monkeypatch, capsys, recorded, separator
+):
+    shape = (8, 16, 16)
+    ct, labels = _volumes(tmp_path, shape=shape)
+    array = zarr.open_array(
+        str(labels),
+        mode="w",
+        shape=shape,
+        chunks=(4, 8, 8),
+        dtype="u2",
+        fill_value=None,
+        dimension_separator=separator,
+    )
+    array[:] = 197
+    key = separator.join(("0", "0", "0"))
+    chunk = labels / key
+    get_selection = zarr.Array._get_selection
+    label_reads = []
+
+    def remove_before_fetch(array, indexer, out=None, fields=None):
+        if array.store.path == str(labels):
+            label_reads.append(indexer.shape)
+            if len(label_reads) == 1:
+                chunk.unlink()
+                # Missing undefined-fill chunks leave the destination untouched.
+                out = np.full(indexer.shape, 197, dtype=array.dtype)
+        return get_selection(array, indexer, out=out, fields=fields)
+
+    launches = []
+
+    def launch(command, **kwargs):
+        launches.append(command)
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(zarr.Array, "_get_selection", remove_before_fetch)
+    monkeypatch.setattr(launcher.subprocess, "run", launch)
+    output = tmp_path / "session"
+    argv = [*_arguments(ct, labels), "--out-dir", str(output)]
+    if recorded:
+        argv.append("--record-session")
+
+    assert launcher.main(argv) == 1
+    assert not chunk.exists()
+    assert label_reads == [(4, 8, 8)]
+    assert not launches and not output.exists()
+    assert f"undefined fill_value and missing chunk {key}" in capsys.readouterr().err
+
+
 def test_help_does_not_load_scientific_or_gui_dependencies(tmp_path):
     result = subprocess.run(
         [sys.executable, "-S", str(Path(launcher.__file__).resolve()), "--help"],
@@ -647,9 +698,9 @@ def test_only_a_plain_launch_checks_the_arrays_in_its_preflight(tmp_path, monkey
     zarr.open(str(labels), mode="r+")[0, 0, 0] = 300
     original, opened = volume.FastLocalVolume, []
 
-    def open_volume(path):
+    def open_volume(path, **kwargs):
         opened.append(path)
-        return original(path)
+        return original(path, **kwargs)
 
     monkeypatch.setattr(volume, "FastLocalVolume", open_volume)
     output = tmp_path / "out"

@@ -4103,3 +4103,19 @@ backend call. Reads outside the missing chunk still pass. A declared fill
 continues to support sparse arrays, and permissive mode remains the training
 default. Whole-fragment integrity and representative failure-rate measurements
 remain open.
+
+## Refuse missing proofreader label chunks at fetch time (2026-12-02 UTC)
+
+This pass starts from main `008b794e` and follows up on
+[regular label coverage](#verify-coverage-for-regular-labels-with-undefined-fill-2026-12-01-utc)
+and [strict CT reads](#reject-undefined-missing-ct-chunks-in-strict-reads-2026-12-02-utc).
+A uint16 label chunk with undefined fill disappeared after coverage was checked
+but before Zarr fetched its bytes. The regular launcher accepted the seeded
+buffer and started the child. The recorded launcher flagged the change at its
+final inventory check after the label scan had already consumed the buffer.
+
+Both launchers now open their label reader with the existing strict chunk
+fetch option. In the dot and slash fixtures, setup stops at the missing key
+without starting Villa or writing a receipt. The coverage checks still catch
+chunks missing at the outset. Validation reads remain separate from the GUI's
+own reads, and representative real-scroll startup remains unmeasured.

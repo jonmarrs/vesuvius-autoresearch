@@ -471,7 +471,7 @@ def prepare_record(config, proofreader, budget):
         source_states[role] = (path, snapshot)
 
     volume = FastLocalVolume(selected["volume_path"])
-    labels = FastLocalVolume(selected["label_path"])
+    labels = FastLocalVolume(selected["label_path"], require_defined_chunks=True)
     ct_path, ct_entries = source_states["ct"]
     label_path, label_entries = source_states["labels"]
     validate_input_arrays(
