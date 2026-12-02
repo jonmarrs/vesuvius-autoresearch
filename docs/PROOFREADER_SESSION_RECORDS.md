@@ -100,10 +100,11 @@ where applicable.
 The image must match the recorded CT crop voxel for voxel and preserve its
 dtype. If the CT fill is undefined, the checker confirms that each approved
 crop has all its CT chunks before it decodes any TIFF or CT voxels. It checks
-each required chunk again when reading it for comparison. The labels
-must be integers or booleans in `0..255`. Boolean and
-uint8 TIFFs satisfy that range by dtype. The checker tests the lower bound
-for signed labels and the upper bound for integers wider than one byte.
+each required chunk before reading it for comparison. The Zarr v2 reader also
+rejects a chunk missing at fetch time. Labels must be integers or booleans in
+`0..255`. Boolean and uint8 TIFFs satisfy that range by dtype. The checker
+tests the lower bound for signed labels and the upper bound for integers wider
+than one byte.
 On success, `progress.approved_exports` reports the pair count, coordinates,
 relative paths, sizes and SHA-256 digests of the bytes decoded. Encoded TIFF snapshots
 larger than 8 MiB use temporary disk space for one file at a time. The decoded

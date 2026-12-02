@@ -1044,14 +1044,15 @@ def verify_record(
         fingerprint, snapshot = _fingerprint_source(source["path"], effective)
         if fingerprint != source:
             raise ValueError(f"{role} source differs from the proofreader input record")
-        volume = FastLocalVolume(source["path"])
+        read_ct = check_exports and role == "ct"
+        volume = FastLocalVolume(source["path"], require_defined_chunks=read_ct)
         if list(volume.shape) != shape:
             raise ValueError(
                 f"{role} source shape differs from the proofreader input record"
             )
         path = Path(source["path"])
         source_states[role] = (path, snapshot)
-        if check_exports and role == "ct":
+        if read_ct:
             ct = volume
             if volume.path == path:
                 ct_entries = snapshot

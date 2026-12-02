@@ -4119,3 +4119,18 @@ fetch option. In the dot and slash fixtures, setup stops at the missing key
 without starting Villa or writing a receipt. The coverage checks still catch
 chunks missing at the outset. Validation reads remain separate from the GUI's
 own reads, and representative real-scroll startup remains unmeasured.
+
+## Refuse missing proofreader CT chunks at fetch time (2026-12-02 UTC)
+
+This pass starts from main `dea66192` and follows up on
+[approved CT coverage](#check-approved-ct-coverage-before-decoding-proofreader-crops-2026-12-01-utc)
+and [strict CT reads](#reject-undefined-missing-ct-chunks-in-strict-reads-2026-12-02-utc).
+An undefined-fill CT chunk disappeared after the presence check and before
+Zarr fetched it. Both export checks compared the seeded buffer with the TIFF
+and only rejected the source change at the final inventory check.
+
+Both export checks now enable the existing strict chunk fetch on the CT
+reader. The dot and slash fixtures name the missing key before decoding the
+label TIFF. The verifier still checks approved-crop coverage up front and
+rechecks the source inventory after successful comparisons. Representative
+real-scroll verification time and peak RSS remain unmeasured.
