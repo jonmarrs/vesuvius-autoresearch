@@ -519,10 +519,11 @@ def test_production_uses_checkpoint_ridge_sigma(tmp_path, monkeypatch):
     checkpoint = torch.load(checkpoint_path, weights_only=False)
     checkpoint["config"].update(use_ridges=True, ridge_sigma=3.0, num_layers=3)
     torch.save(checkpoint, checkpoint_path)
+    argv.extend(["--max-tile-input-bytes", "2560"])
     seen = []
 
     def ridges(ct, *, sigma):
-        seen.append(sigma)
+        seen.append((ct.shape, sigma))
         return np.ones_like(ct)
 
     def forward(x):
@@ -534,12 +535,21 @@ def test_production_uses_checkpoint_ridge_sigma(tmp_path, monkeypatch):
     monkeypatch.setattr(vesuvius_loader, "detect_ridges", ridges)
     monkeypatch.setattr(model, "forward", forward)
     production.production_predict()
-    assert seen and set(seen) == {3.0}
+    assert seen and set(seen) == {((5, 8, 8), 3.0)}
     assert next(out.glob("*.zarr")).exists()
     metadata = json.loads(next(out.glob("*_meta.json")).read_text())
     batch_input = metadata["resource_plan"]["batch_input"]
     assert batch_input["channels"] == 2
     assert batch_input["bytes"] == 4 * 2 * 3 * 8 * 8 * 4
+    assert metadata["resource_plan"]["tile_input"] == {
+        "patch_size": 8,
+        "model_layers": 3,
+        "context_layers": 5,
+        "channels": 2,
+        "dtype": "float32",
+        "bytes": 2560,
+        "max_bytes": 2560,
+    }
 
 
 def test_failed_production_metadata_install_leaves_no_previous_record(

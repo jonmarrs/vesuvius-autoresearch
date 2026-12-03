@@ -243,6 +243,62 @@ def test_decoded_ct_chunk_budget_rejects_before_model_or_read(
     assert captured.out == "" and not out.exists()
 
 
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_production_tile_limit_counts_ridge_context_separately(
+    tmp_path, monkeypatch, capsys, dry_run
+):
+    out, argv, _ = production_fixture(tmp_path, monkeypatch)
+    source = argv[argv.index("--uri") + 1]
+    zarr.open_array(
+        source, mode="w", shape=(72, 1024, 1024), chunks=(2, 8, 8), dtype="u1"
+    )
+    checkpoint = tmp_path / "trained.pt"
+    record = torch.load(checkpoint, weights_only=True)
+    record["config"].update(patch_size=1024, num_layers=64, use_ridges=True)
+    torch.save(record, checkpoint)
+    for option, value in (
+        ("--width", 1024),
+        ("--height", 1024),
+        ("--x", 0),
+        ("--y", 0),
+        ("--z", 0),
+    ):
+        _set(argv, option, value)
+    if dry_run:
+        argv.append("--dry-run")
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("oversized tile reached CUDA, model construction or voxel reads")
+
+    monkeypatch.setattr(torch.cuda, "is_available", forbidden)
+    monkeypatch.setattr(production, "build_prediction_model", forbidden)
+    monkeypatch.setattr(zarr.Array, "__getitem__", forbidden)
+    with pytest.raises(SystemExit) as exc:
+        production.production_predict()
+    assert exc.value.code == 2
+    captured = capsys.readouterr()
+    assert "603979776" in captured.err
+    assert "--max-tile-input-bytes=536870912" in captured.err
+    assert captured.out == "" and not out.exists()
+
+    if dry_run:
+        argv.extend(["--max-tile-input-bytes", "603979776"])
+        plan = production.production_predict()
+        assert plan["tiles_total"] == 1
+        resources = plan["resource_plan"]
+        assert resources["batch_input"]["bytes"] == 536870912
+        assert resources["tile_input"] == {
+            "patch_size": 1024,
+            "model_layers": 64,
+            "context_layers": 72,
+            "channels": 2,
+            "dtype": "float32",
+            "bytes": 603979776,
+            "max_bytes": 603979776,
+        }
+        assert not out.exists()
+
+
 def test_artifact_stems_keep_comparisons_separate(tmp_path, monkeypatch):
     out, argv, _ = production_fixture(tmp_path, monkeypatch)
     production.production_predict()

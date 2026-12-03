@@ -34,6 +34,7 @@ from vesuvius_autoresearch.core.inference import (
     hann2d,
     iter_tile_starts,
     normalize_blend,
+    plan_normalized_tile_input,
     prepare_volume_input,
     quantize_probabilities,
     read_model_block,
@@ -46,6 +47,7 @@ from vesuvius_autoresearch.core.regional_resources import (
     MAX_ACCUMULATOR_BYTES,
     MAX_CHECKPOINT_BYTES,
     MAX_DECODED_CHUNK_BYTES,
+    MAX_TILE_INPUT_BYTES,
     plan_decoded_ct_chunk,
     plan_production_accumulators,
     validate_checkpoint_capture_limit,
@@ -76,6 +78,12 @@ def production_predict(argv=None):
         type=int,
         default=MAX_BATCH_INPUT_BYTES,
         help="byte limit for one float32 input batch (default: 512 MiB)",
+    )
+    parser.add_argument(
+        "--max-tile-input-bytes",
+        type=int,
+        default=MAX_TILE_INPUT_BYTES,
+        help="byte limit for one normalized tile with ridge context (default: 512 MiB)",
     )
     parser.add_argument(
         "--max-accumulator-bytes",
@@ -113,6 +121,8 @@ def production_predict(argv=None):
     args = parser.parse_args(argv)
     if args.max_batch_input_bytes < 1:
         parser.error("--max-batch-input-bytes must be positive")
+    if args.max_tile_input_bytes < 1:
+        parser.error("--max-tile-input-bytes must be positive")
     if args.max_decoded_chunk_bytes < 1:
         parser.error("--max-decoded-chunk-bytes must be positive")
     try:
@@ -244,6 +254,14 @@ def production_predict(argv=None):
     try:
         args.resource_plan["decoded_ct_chunk"] = plan_decoded_ct_chunk(
             dataset.vol, args.max_decoded_chunk_bytes, option="--max-decoded-chunk-bytes"
+        )
+        args.resource_plan["tile_input"] = plan_normalized_tile_input(
+            args,
+            size,
+            args.num_layers,
+            dataset.shape[0],
+            use_ridges,
+            option="--max-tile-input-bytes",
         )
     except ValueError as exc:
         parser.error(str(exc))

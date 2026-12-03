@@ -44,7 +44,7 @@ from vesuvius_autoresearch.core.inference import (
     multitask_inference_recipe,
     multitask_probabilities,
     normalize_blend,
-    plan_regional_tile_input,
+    plan_normalized_tile_input,
     positive_number,
     prepare_volume_input,
     probability_stats,
@@ -715,7 +715,7 @@ def predict():
     args.resource_plan["decoded_ct_chunk"] = plan_decoded_ct_chunk(
         dataset.vol, args.max_decoded_chunk_bytes
     )
-    args.resource_plan["tile_input"] = plan_regional_tile_input(
+    args.resource_plan["tile_input"] = plan_normalized_tile_input(
         args, patch_size, num_layers, dataset.shape[0], use_ridges
     )
 

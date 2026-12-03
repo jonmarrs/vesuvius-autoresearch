@@ -4800,3 +4800,19 @@ fixture retains ridge preprocessing in either member order and records the
 tile budget. Production's separate batch budget still covers the cropped
 input buffer. Codec buffers, ridge scratch space, whole-process memory and
 representative GPU peaks remain open.
+
+## Bound normalized production tiles before batching (2026-12-03 UTC)
+
+This pass starts from main `ecca3fc1` and follows up on the
+[regional tile input limit](#bound-normalized-regional-tile-inputs-2026-12-03-utc).
+A sparse 1024-by-1024 source with 72 slices fit the production blend and
+storage chunk limits. The cropped 64-slice batch fit exactly at 512 MiB,
+while the two-channel tile before cropping needed 576 MiB. A dry run
+accepted the plan and execution reached model construction.
+
+Both production modes now use the regional tile budget with an independent
+512 MiB default. The fixture exits 2 before model work or voxel reads.
+An exact override of 603,979,776 bytes preserves the one-tile dry run and
+its 512 MiB batch. A separate small CPU run preserves ridge context and
+records the tile and batch budgets in completion metadata. Ridge scratch
+space, codec buffers and representative whole-process peaks remain open.
