@@ -3,6 +3,7 @@
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -421,6 +422,88 @@ def test_remove_refuses_a_worktree_with_its_own_submodule_repositories(main_repo
     error = refused(main_repo, "remove", "feature")
     assert error.returncode == 1 and "submodule repositories" in error.stderr
     assert (wt / "villa" / ".git").exists()
+
+
+def requiring(main, spec):
+    """main's .venv holds this interpreter, and its branch requires `spec`."""
+    (main / ".venv" / "bin").mkdir(parents=True, exist_ok=True)
+    python = main / ".venv" / "bin" / "python"
+    if not python.is_symlink():
+        python.symlink_to(sys.executable)
+    if spec is None:
+        (main / "pyproject.toml").write_text('[project]\nname = "t"\n')
+    else:
+        (main / "pyproject.toml").write_text(
+            f'[project]\nname = "t"\nrequires-python = "{spec}"\n'
+        )
+    git(main, "add", "pyproject.toml")
+    git(main, "commit", "-q", "-m", f"requires-python {spec}")
+
+
+MAJOR, MINOR, MICRO = sys.version_info[:3]
+
+
+@pytest.mark.parametrize(
+    "spec",
+    [
+        None,
+        f">={MAJOR}.{MINOR}",
+        f">={MAJOR}.{MINOR},<{MAJOR}.{MINOR + 1}",
+        f"=={MAJOR}.{MINOR}.*",
+        f"~={MAJOR}.{MINOR}.0",
+        f"<={MAJOR}.{MINOR}.{MICRO}",
+        f"=={MAJOR}.{MINOR}.{MICRO}",
+    ],
+)
+def test_add_links_a_venv_whose_python_the_branch_accepts(main_repo, spec):
+    requiring(main_repo, spec)
+    result = run(main_repo, "add", "feature", "main")
+    wt = main_repo / ".claude" / "worktrees" / "feature"
+    assert (wt / ".venv").resolve() == (main_repo / ".venv").resolve()
+    assert "Not linking .venv" not in result.stderr
+
+
+@pytest.mark.parametrize(
+    "spec",
+    [
+        # A branch from before the move to the next minor version, and after it.
+        f">={MAJOR}.{MINOR - 1},<{MAJOR}.{MINOR}",
+        f">={MAJOR}.{MINOR + 1}",
+        f">{MAJOR}.{MINOR}.{MICRO}",
+        f"!={MAJOR}.{MINOR}.{MICRO}",
+        f"!={MAJOR}.{MINOR}.*",
+        f"~={MAJOR}.{MINOR - 1}.0",
+        pytest.param(
+            f"=={MAJOR}.{MINOR}",  # x.y.0 only: PEP 440 pads the release
+            marks=pytest.mark.skipif(MICRO == 0, reason="this is x.y.0"),
+        ),
+    ],
+)
+def test_add_does_not_link_a_venv_whose_python_the_branch_excludes(main_repo, spec):
+    """A syncing `uv run` replaces such a venv, and through the link it deleted the
+    main checkout's: the loop's, with villa's vesuvius, which no lockfile declares."""
+    requiring(main_repo, spec)
+    result = run(main_repo, "add", "feature", "main")
+    wt = main_repo / ".claude" / "worktrees" / "feature"
+    assert not (wt / ".venv").exists() and not (wt / ".venv").is_symlink()
+    assert "Not linking .venv" in result.stderr and spec in result.stderr
+    version = f"{MAJOR}.{MINOR}.{MICRO}"
+    assert f"Python {version}" in result.stderr
+    for link in ("local_data", "checkpoints", "models"):
+        assert (wt / link).is_symlink()
+    assert git(wt, "status", "--porcelain") == ""
+    assert "stopped part-way" not in result.stderr
+    run(main_repo, "remove", "feature")
+    assert not wt.exists()
+    assert (main_repo / ".venv" / "bin" / "python").is_symlink()
+
+
+def test_add_does_not_link_a_venv_it_cannot_check(main_repo):
+    requiring(main_repo, ">=3.x")
+    result = run(main_repo, "add", "feature", "main")
+    wt = main_repo / ".claude" / "worktrees" / "feature"
+    assert not (wt / ".venv").is_symlink()
+    assert "Not linking .venv" in result.stderr and ">=3.x" in result.stderr
 
 
 def test_remove_ignores_the_links_where_no_pattern_does(main_repo):
