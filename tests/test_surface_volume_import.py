@@ -269,6 +269,44 @@ def test_write_failure_removes_staging_without_publishing(
     assert not (tmp_path / "out").exists() and not list(tmp_path.glob(".out-*"))
 
 
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ("missing", r"missing CT chunk: .*0\.1\.1"),
+        ("short", r"incomplete CT chunk: .*0\.1\.1"),
+        ("voxel", r"CT readback differs at output slice 0"),
+    ],
+)
+def test_build_checks_stored_partial_edge_chunk_before_publishing(
+    tmp_path, monkeypatch, change, message
+):
+    values = np.zeros((131, 139), dtype=np.uint16)
+    Image.fromarray(values).save(tmp_path / "00.tif")
+    labels = tmp_path / "inklabels.png"
+    Image.fromarray(values.astype(np.uint8)).save(labels)
+    manifest = tmp_path / "plan.json"
+    importer.write_plan(
+        importer.plan_import(tmp_path, labels, 0, 1, aligned_labels=True), manifest
+    )
+    write = zarr.Array.__setitem__
+
+    def change_edge(array, key, value):
+        write(array, key, value)
+        store, chunk = array.chunk_store, "0.1.1"
+        if change == "missing":
+            del store[chunk]
+        elif change == "short":
+            store[chunk] = store[chunk][:-2]
+        else:
+            store[chunk] = b"\x01\x00" + store[chunk][2:]
+
+    monkeypatch.setattr(zarr.Array, "__setitem__", change_edge)
+    output = tmp_path / "out"
+    with pytest.raises(ValueError, match=message):
+        importer.build_import(manifest, output)
+    assert not output.exists() and not list(tmp_path.glob(".out-*"))
+
+
 @pytest.mark.parametrize("changed", ["manifest", "labels"])
 def test_changes_after_capture_prevent_publication(
     source, tmp_path, monkeypatch, changed
