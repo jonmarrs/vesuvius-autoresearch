@@ -4542,3 +4542,20 @@ previous reports were identical. The updated reports distinguish both
 layouts and retain the same payload digest. Tests cover undefined fill,
 signed zero and JSON-safe nonfinite settings. Whole-source integrity and
 representative throughput remain open.
+
+## Distinguish signed zeros when comparing benchmark codecs (2026-12-03 UTC)
+
+This pass starts from main `56179b67` and follows up on
+[recording the decoding settings](#record-the-decoding-settings-used-by-the-volume-benchmark-2026-12-03-utc).
+Codec equality treated a filter offset of positive zero as equal to
+negative zero. When that offset changed between the two opens on a sparse
+array, the benchmark made four reads and saved a report with only the
+second value. Both readers returned the same declared fill.
+On a stored float32 negative zero, the codec also decodes to different
+bit patterns for the two offsets (`0x00000000` and `0x80000000`).
+
+The comparison and report now use the same opened codec configurations.
+Comparing their sorted Zarr encoding preserves the sign of zero. The fixture
+now returns status 1 and names the source before reading voxels or publishing
+a report. Stable signed zero, NaN and infinity still produce reports.
+Whole-source integrity and representative throughput remain open.
