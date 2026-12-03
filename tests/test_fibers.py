@@ -1,3 +1,5 @@
+import tracemalloc
+
 import numpy as np
 import pytest
 from conftest import (
@@ -12,6 +14,7 @@ from vesuvius_autoresearch.fibers import (
     detect_ridges_tiled,
     detect_vesselness,
     detect_vesselness_tiled,
+    hessian,
 )
 
 
@@ -24,6 +27,35 @@ def test_eigensolver_matches_numpy():
     np.testing.assert_allclose(
         np.sort(ours, -1), np.sort(ref, -1), rtol=1e-4, atol=1e-6
     )
+
+
+def test_hessian_scaling_reuses_the_float64_buffer():
+    volume = np.random.default_rng(4090).random((8, 64, 64), dtype=np.float32)
+
+    tracemalloc.start()
+    try:
+        actual, zero_mask = hessian(volume)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    assert peak < 2 * actual.nbytes
+    unscaled, _ = hessian(volume, sigma=1)
+    expected = np.multiply(6**2, unscaled)
+    np.testing.assert_array_equal(actual, expected, strict=True)
+    np.testing.assert_array_equal(zero_mask, np.trace(expected, axis1=-2, axis2=-1) == 0)
+
+
+@pytest.mark.parametrize("sigma", [np.nextafter(np.longdouble(2), np.longdouble(3)), 1e-170])
+def test_hessian_scaling_preserves_dtype_and_mask(sigma):
+    volume = np.random.default_rng(4090).random((4, 5, 6), dtype=np.float32)
+    unscaled, _ = hessian(volume, sigma=1)
+    expected = np.multiply(sigma**2, unscaled)
+
+    actual, zero_mask = hessian(volume, sigma=sigma)
+
+    np.testing.assert_array_equal(actual, expected, strict=True)
+    np.testing.assert_array_equal(zero_mask, np.trace(expected, axis1=-2, axis2=-1) == 0)
 
 
 def test_vesselness_nonzero_and_finite():
