@@ -188,7 +188,7 @@ def markdown_name(value):
 
 
 def default_output(kind):
-    stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    stamp = dt.datetime.now(dt.UTC).strftime("%Y%m%dT%H%M%S%fZ")
     return Path("reports") / f"{kind}_{stamp}"
 
 

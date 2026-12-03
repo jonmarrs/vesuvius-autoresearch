@@ -8,7 +8,7 @@ import re
 import shutil
 import stat
 import tempfile
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timezone
 from pathlib import Path
 
 from .file_modes import replacement_mode
@@ -104,7 +104,7 @@ def _expected_digest(value):
 def _status(record):
     if not isinstance(record.get("created_at_utc"), str) or datetime.fromisoformat(
         record["created_at_utc"]
-    ).utcoffset() != timezone.utc.utcoffset(None):
+    ).utcoffset() != UTC.utcoffset(None):
         raise ValueError("report creation time must be an ISO timestamp in UTC")
     status = record.get("report_status")
     if not isinstance(status, str) or status not in {"COMPLETE", "PARTIAL", "FAILED"}:
@@ -218,7 +218,7 @@ def publish_report(directory, payloads, marker, metadata, kind, *, inputs=()):
         **metadata,
         "artifact_contract": 1,
         "report_kind": kind,
-        "created_at_utc": datetime.now(timezone.utc).isoformat(),
+        "created_at_utc": datetime.now(UTC).isoformat(),
         "artifacts": {name: _identity(payloads[name]) for name in names},
     }
     _status(record)

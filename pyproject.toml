@@ -20,7 +20,8 @@ name = "vesuvius-autoresearch"
 version = "0.1.0"
 description = "Single-GPU research and software workflows for the Vesuvius Challenge"
 readme = "README.md"
-requires-python = ">=3.10,<3.11"
+# Not below 3.11.5: soupsieve 4, the first release without its advisories, requires it.
+requires-python = ">=3.11.5,<3.12"
 dependencies = [
     "alphashape>=1.3.1",
     "connected-components-3d",
@@ -115,7 +116,7 @@ url = "https://download.pytorch.org/whl/cu128"
 explicit = true
 
 [tool.ruff]
-target-version = "py310"
+target-version = "py311"
 line-length = 88
 extend-exclude = [
     "villa", # Submodules have their own configs
@@ -152,12 +153,16 @@ ignore = [
     "E722",   # Bare except
 ]
 
+[tool.ruff.lint.per-file-ignores]
+# Pinned by sha256 in configs/studies/render_1667_v2_2026-11-17.json; the script refuses to run if it changes.
+"repro/sota_data/revalidate_render_1667_v2.py" = ["UP017"]
+
 [tool.ruff.lint.isort]
 combine-as-imports = true
 known-first-party = ["vesuvius_autoresearch", "vesuvius_model", "scroll_augmentations", "scripts"]
 
 [tool.mypy]
-python_version = "3.10"
+python_version = "3.11"
 warn_return_any = true
 warn_unused_configs = true
 disallow_untyped_defs = false

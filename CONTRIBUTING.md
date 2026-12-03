@@ -8,11 +8,11 @@ PRs and issues are welcome.
 
 ## Development
 
-For the bounded CPU checks without the research environment, use Python 3.10
+For the bounded CPU checks without the research environment, use Python 3.11
 and a fresh virtual environment:
 
 ```sh
-python3.10 -m venv /tmp/vesuvius-cpu-tests
+python3.11 -m venv /tmp/vesuvius-cpu-tests
 /tmp/vesuvius-cpu-tests/bin/python -m pip install --require-hashes --only-binary=:all: -r requirements/ci-cpu.txt
 /tmp/vesuvius-cpu-tests/bin/python scripts/run_validation_tests.py --profile portable -- --tb=short
 ```
@@ -42,7 +42,7 @@ To make the job a merge requirement, add it as a required status check in branch
 Regenerate the CPU lock after changing its direct pins:
 
 ```sh
-uv pip compile requirements/ci-cpu.in --python-version 3.10 --generate-hashes --output-file requirements/ci-cpu.txt
+uv pip compile requirements/ci-cpu.in --python-version 3.11 --generate-hashes --output-file requirements/ci-cpu.txt
 ```
 
 Keep pytest/Ruff pins aligned with the root dev group and NumPy with `uv.lock`.

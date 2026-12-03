@@ -81,7 +81,7 @@ def test_the_url_field_is_exactly_the_november_merges():
         when = _utc(stamp).astimezone(ZoneInfo("America/Los_Angeles"))
         assert when.date().isoformat() == day
         assert when > OCTOBER_DEADLINE and when.month == 11
-    deadline = OCTOBER_DEADLINE.astimezone(dt.timezone.utc)
+    deadline = OCTOBER_DEADLINE.astimezone(dt.UTC)
     assert f"after October's deadline ({deadline:%Y-%m-%d %H:%M} UTC)" in TEXT
 
 
@@ -755,9 +755,9 @@ def _record(tmp_path, monkeypatch, objects=None):
     calls: list = []
     monkeypatch.setattr(module, "gh", _stand_in_gh(objects or GH_OBJECTS, calls))
     out = tmp_path / "villa_open_prs.json"
-    before = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
+    before = dt.datetime.now(dt.UTC).replace(microsecond=0)
     module.main(str(out))
-    after = dt.datetime.now(dt.timezone.utc)
+    after = dt.datetime.now(dt.UTC)
     return out, json.loads(out.read_text()), calls, (before, after)
 
 

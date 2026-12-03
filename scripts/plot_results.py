@@ -29,7 +29,7 @@ REPORT_ERRORS = (OSError, ValueError, csv.Error, RuntimeError)
 
 
 def default_output(kind):
-    stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    stamp = dt.datetime.now(dt.UTC).strftime("%Y%m%dT%H%M%S%fZ")
     return Path("reports") / f"{kind}_{stamp}"
 
 
@@ -57,9 +57,9 @@ def render_charts(results: Results, directory: Path):
     axes[0].set_ylim(-0.03, 1.03)
     # Unqualified datetimes use these coordinates only to retain wall labels;
     # aware records were normalized to UTC by the shared input reader.
-    locator = AutoDateLocator(tz=dt.timezone.utc)
+    locator = AutoDateLocator(tz=dt.UTC)
     axes[1].xaxis.set_major_locator(locator)
-    axes[1].xaxis.set_major_formatter(ConciseDateFormatter(locator, tz=dt.timezone.utc))
+    axes[1].xaxis.set_major_formatter(ConciseDateFormatter(locator, tz=dt.UTC))
     axes[1].set_xlabel(results.time_basis)
     diagnostics.suptitle(
         "Recorded experiment diagnostics\n"
