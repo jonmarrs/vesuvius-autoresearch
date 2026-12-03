@@ -112,6 +112,8 @@ def test_production_reuses_host_batch_without_retaining_tiles(
 ):
     out, argv, model = production_fixture(tmp_path, monkeypatch)
     argv[argv.index("--batch-size") + 1] = str(batch_size)
+    batch_bytes = max(expected_batches) * 2 * 8 * 8 * 4
+    argv.extend(["--max-batch-input-bytes", str(batch_bytes)])
     prepare = production.prepare_volume_input
     normalize = production.normalize_blend
     tiles = []
@@ -149,6 +151,14 @@ def test_production_reuses_host_batch_without_retaining_tiles(
 
     assert model.batches == expected_batches
     assert observed == [(0, max(expected_batches), True)] * len(expected_batches)
+    metadata = json.loads(next(out.glob("*_meta.json")).read_text())
+    assert metadata["resource_plan"]["batch_input"] == {
+        "capacity": max(expected_batches),
+        "channels": 1,
+        "dtype": "float32",
+        "bytes": batch_bytes,
+        "max_bytes": batch_bytes,
+    }
     store = next(out.glob("*.zarr"))
     pixels = zarr.open_group(str(store), mode="r")["0"][:]
     np.testing.assert_array_equal(pixels, np.full((1, 11, 13), 127, np.uint8))
@@ -495,6 +505,10 @@ def test_production_uses_checkpoint_ridge_sigma(tmp_path, monkeypatch):
     production.production_predict()
     assert seen and set(seen) == {3.0}
     assert next(out.glob("*.zarr")).exists()
+    metadata = json.loads(next(out.glob("*_meta.json")).read_text())
+    batch_input = metadata["resource_plan"]["batch_input"]
+    assert batch_input["channels"] == 2
+    assert batch_input["bytes"] == 4 * 2 * 3 * 8 * 8 * 4
 
 
 def test_failed_production_metadata_install_leaves_no_previous_record(
