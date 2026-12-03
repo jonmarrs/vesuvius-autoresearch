@@ -128,7 +128,12 @@ def hessian(volume, gauss_sigma=2, sigma=6, norm_range=None):
     # joint_hessian[:, :, :, 2, 0] = joint_hessian[:, :, :, 0, 2]
     del Dx
 
-    joint_hessian = xp.multiply(sigma**2, joint_hessian)
+    scale = sigma**2
+    # Preserve dtype promotion for scales such as a NumPy long double.
+    if xp.result_type(scale, joint_hessian) == joint_hessian.dtype:
+        xp.multiply(scale, joint_hessian, out=joint_hessian)
+    else:
+        joint_hessian = xp.multiply(scale, joint_hessian)
 
     # zero_mask = (Dxx + Dyy + Dzz) == 0
     zero_mask = xp.trace(joint_hessian, axis1=3, axis2=4) == 0

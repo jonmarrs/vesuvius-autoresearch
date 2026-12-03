@@ -4854,3 +4854,20 @@ Each output had the same SHA-256 digest before and after the change.
 The regression test checks the shared solver's allocation peak and
 compares its eigenvalues with NumPy's symmetric eigensolver. Hessian
 construction, GPU allocator peaks and whole-process memory remain open.
+
+## Scale the Hessian in its existing buffer (2026-12-03 UTC)
+
+This pass starts from main `5d6aac31` and follows up on the
+[eigensolver allocation review](#release-ridge-eigensolver-scratch-between-stages-2026-12-03-utc).
+Hessian construction held two full matrix arrays during multiplication by
+the squared scale. When the multiplication result has the existing dtype,
+it now writes into the original buffer. Scales that promote the dtype
+still allocate a promoted result. The zero-trace mask uses the scaled
+matrix, including when the squared scale underflows to zero.
+
+On a synthetic 16-by-128-by-128 float32 volume, the peak traced during
+Hessian construction fell from 38,800,383 to 24,088,187 bytes. The matrix,
+zero-trace mask, ridge and vesselness outputs each retained their SHA-256
+digest. Dense ridge detection still peaked at 53,026,127 traced bytes
+because its eigensolver was the larger allocation phase. GPU allocator
+peaks and representative whole-process memory remain open.
