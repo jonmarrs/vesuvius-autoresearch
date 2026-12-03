@@ -226,8 +226,17 @@ covers both full-region blend planes at the planned dtype, or
 `width × height × 8` bytes for the default float32. An 8192-by-8192
 float32 region fits exactly. Use a smaller region or explicitly raise
 the limit after checking capacity. The plan and completion metadata record
-the byte count and limit under `resource_plan`. Models, tile batches,
-decoding and export need additional memory.
+the byte count and limit under `resource_plan`.
+
+The separate `--max-batch-input-bytes` option defaults to 512 MiB per
+input buffer. The effective capacity is the smaller of `--batch-size`
+and the tile count. Each tile uses
+`channels × num_layers × patch_size² × 4` bytes after normalization,
+with two channels when the checkpoint requests ridges. An oversized
+batch is refused before opening the CT reader. Its capacity, channels,
+dtype, byte count and limit are recorded in `resource_plan.batch_input`.
+On CUDA the host buffer and its device copy can coexist. Models, decoding,
+temporary patches and export need additional memory.
 
 For a production inference run, add `--profile-memory` to save the same
 memory observation schema in the completion record. The observations span

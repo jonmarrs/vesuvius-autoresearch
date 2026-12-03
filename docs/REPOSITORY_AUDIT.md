@@ -4644,3 +4644,21 @@ constructing a model. Raising the limit to the exact required value
 preserves the dry-run tile count. Plans and completed metadata record the
 budget. The cap covers the two buffers. Representative GPU memory, model
 activations and whole-process peaks remain unmeasured.
+
+## Bound production input batches before opening CT (2026-12-03 UTC)
+
+This pass starts from main `c2f5bbe1` and follows up on the
+[reusable host batch](#reuse-the-production-host-batch-buffer-2026-11-29-utc).
+A 1024-by-1024 sparse CT fixture needed only 8 MiB for blending, but a
+request for 64 tiles with 64 layers and 256-pixel patches would allocate
+784 MiB for the effective 49-tile input batch. The dry run returned
+`PLANNED` and execution reached model construction. The reproduction
+stopped before allocating the batch.
+
+Both paths now apply an independent 512 MiB limit before opening the CT
+reader. The calculation uses the effective tile capacity and counts the
+ridge channel when requested. An explicit override at 822,083,584 bytes
+preserves the 49-tile plan. Tests check exact-size buffers for full and
+partial batches, plus recorded bytes for ridge inputs. The limit covers
+one input buffer. CUDA transfers, model activations and whole-process
+peaks still require representative measurements.

@@ -49,6 +49,8 @@ from vesuvius_autoresearch.core.regional_resources import (
 from vesuvius_autoresearch.core.tensor_validation import all_finite
 from vesuvius_autoresearch.core.vesuvius_loader import FastVesuviusVolume
 
+MAX_BATCH_INPUT_BYTES = 512 * 1024**2
+
 
 def production_predict(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
@@ -65,6 +67,12 @@ def production_predict(argv=None):
         "--stride", type=int, help="defaults to half the checkpoint patch size"
     )
     parser.add_argument("--batch-size", type=int, default=16)
+    parser.add_argument(
+        "--max-batch-input-bytes",
+        type=int,
+        default=MAX_BATCH_INPUT_BYTES,
+        help="byte limit for one float32 input batch (default: 512 MiB)",
+    )
     parser.add_argument(
         "--max-accumulator-bytes",
         type=int,
@@ -93,6 +101,8 @@ def production_predict(argv=None):
         help="checkpoint capture byte limit (default: 4 GiB; not a model-memory estimate)",
     )
     args = parser.parse_args(argv)
+    if args.max_batch_input_bytes < 1:
+        parser.error("--max-batch-input-bytes must be positive")
     if not 1 <= args.max_checkpoint_bytes < sys.maxsize:
         parser.error(
             "max-checkpoint-bytes must be a positive byte count below the system read limit"
@@ -181,6 +191,27 @@ def production_predict(argv=None):
 
     use_ridges = config_dict.get("use_ridges", False)
     args.inference_recipe["ridge_depth_context"] = ridge_depth_context(use_ridges)
+    tiles_total = tile_count(args.height, size, args.stride) * tile_count(
+        args.width, size, args.stride
+    )
+    batch_capacity = min(args.batch_size, tiles_total)
+    input_channels = 2 if use_ridges else 1
+    # The loader normalizes both CT and ridge inputs to float32 before batching.
+    tile_bytes = input_channels * args.num_layers * size**2 * torch.float32.itemsize
+    batch_bytes = batch_capacity * tile_bytes
+    if batch_bytes > args.max_batch_input_bytes:
+        parser.error(
+            f"production input batch requires {batch_bytes} bytes, exceeding "
+            f"--max-batch-input-bytes={args.max_batch_input_bytes}. "
+            "Reduce --batch-size or explicitly raise the limit after checking capacity."
+        )
+    args.resource_plan["batch_input"] = {
+        "capacity": batch_capacity,
+        "channels": input_channels,
+        "dtype": "float32",
+        "bytes": batch_bytes,
+        "max_bytes": args.max_batch_input_bytes,
+    }
     # Readers may print which OME level was selected. Keep the dry-run's stdout
     # a single JSON document, while retaining those diagnostics on stderr.
     with redirect_stdout(sys.stderr) if args.dry_run else nullcontext():
@@ -218,8 +249,7 @@ def production_predict(argv=None):
             "resource_plan": args.resource_plan,
             "voxel_size_um": args.voxel_size_um,
             "model_config": config_dict,
-            "tiles_total": tile_count(args.height, size, args.stride)
-            * tile_count(args.width, size, args.stride),
+            "tiles_total": tiles_total,
             "artifact_stem": plan.stem,
             "outputs": {
                 "ink_zarr": str(plan.zarr_path),
@@ -243,8 +273,6 @@ def production_predict(argv=None):
         memory_profile.sample("models_loaded")
     ys = tile_starts(args.height, size, args.stride)
     xs = tile_starts(args.width, size, args.stride)
-    tiles_total = len(ys) * len(xs)
-    batch_capacity = min(args.batch_size, tiles_total)
     full_prob = torch.zeros(
         (args.height, args.width), dtype=accumulator_dtype, device=device
     )

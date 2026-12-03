@@ -177,6 +177,39 @@ def test_dry_run_large_geometry_does_not_allocate_tile_lists(tmp_path, monkeypat
     assert result["resource_plan"]["accumulator_bytes"] == 8 * 10**20
 
 
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_input_batch_budget_rejects_over_budget_before_ct_open(
+    tmp_path, monkeypatch, capsys, dry_run
+):
+    out, argv, model = production_fixture(tmp_path, monkeypatch)
+    checkpoint = tmp_path / "trained.pt"
+    record = torch.load(checkpoint, weights_only=True)
+    record["config"].update(patch_size=256, num_layers=64)
+    torch.save(record, checkpoint)
+    _set(argv, "--width", 1024)
+    _set(argv, "--height", 1024)
+    _set(argv, "--stride", 128)
+    _set(argv, "--batch-size", 64)
+    if dry_run:
+        argv.append("--dry-run")
+
+    def forbidden(*args, **kwargs):
+        pytest.fail(
+            "over-budget input batch reached CT open, CUDA or model construction"
+        )
+
+    monkeypatch.setattr(production, "FastVesuviusVolume", forbidden)
+    monkeypatch.setattr(production, "build_prediction_model", forbidden)
+    monkeypatch.setattr(torch.cuda, "is_available", forbidden)
+    with pytest.raises(SystemExit) as exc:
+        production.production_predict()
+    assert exc.value.code == 2
+    captured = capsys.readouterr()
+    assert "822083584" in captured.err and "536870912" in captured.err
+    assert "--max-batch-input-bytes" in captured.err
+    assert captured.out == "" and not out.exists() and not model.batches
+
+
 def test_artifact_stems_keep_comparisons_separate(tmp_path, monkeypatch):
     out, argv, _ = production_fixture(tmp_path, monkeypatch)
     production.production_predict()
