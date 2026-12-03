@@ -4745,3 +4745,20 @@ remain open. Earlier records retain their original scope and results.
 [November root-lock snapshot](../reports/dependency_audit.json) ·
 [November 14 migration](../reports/dependency_migration_review_2026-11-14.json) ·
 [November 15 migration](../reports/dependency_migration_review_2026-11-15.json)
+
+## Bound regional checkpoint capture bytes (2026-12-03 UTC)
+
+This pass starts from main `2c7d4201` and follows up on the
+[disk-backed regional checkpoint snapshots](#bound-the-single-model-regional-checkpoint-snapshot-2026-11-29-utc).
+Production limited serialized checkpoint captures to 4 GiB. Both regional
+modes accepted a checkpoint with a declared size one byte above that limit
+and reached temporary snapshot creation. A sentinel stopped the test before
+copying the sparse file.
+
+Both regional modes now apply a configurable 4 GiB limit to each opened
+checkpoint, before copying or deserializing it. The sparse fixture stops
+before snapshot creation with a diagnostic naming the checkpoint and limit.
+Completed regional metadata records the cap and the captured archive sizes
+in loading order. The exact-limit ensemble fixture retains the original
+digests and weights, including the disk-backed member. Deserialized tensor
+memory, resident ensemble models and representative GPU peaks remain open.

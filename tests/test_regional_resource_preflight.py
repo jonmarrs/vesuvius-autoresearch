@@ -1,6 +1,7 @@
 """Preflight refusals occur before voxel reads or replacement of outputs."""
 
 import json
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -9,6 +10,28 @@ import zarr
 from test_volume_inference_contracts import setup_prediction
 
 from scripts.inference import ensemble_predict as ensemble, predict as single
+
+
+@pytest.mark.parametrize("mode", ["single", "ensemble"])
+def test_checkpoint_capture_limit_is_checked_before_loading(
+    tmp_path, monkeypatch, mode
+):
+    run, argv, models, _, checkpoints = setup_prediction(tmp_path, monkeypatch, mode)
+    checkpoint = Path(checkpoints[0])
+    limit = checkpoint.stat().st_size - 1
+    argv.extend(["--max_checkpoint_bytes", str(limit)])
+    module = single if mode == "single" else ensemble
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("oversized checkpoint reached deserialization, CUDA or CT setup")
+
+    monkeypatch.setattr(module, "load_checkpoint", forbidden)
+    monkeypatch.setattr(module, "FastVesuviusVolume", forbidden)
+    monkeypatch.setattr(torch.cuda, "is_available", forbidden)
+    with pytest.raises(ValueError, match=f"input exceeds {limit} bytes") as error:
+        run()
+    assert str(checkpoint) in str(error.value)
+    assert not models and not (tmp_path / "out").exists()
 
 
 @pytest.mark.parametrize(

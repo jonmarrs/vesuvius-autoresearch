@@ -56,9 +56,11 @@ from vesuvius_autoresearch.core.prediction_artifacts import prediction_stem
 from vesuvius_autoresearch.core.regional_memory import RegionalMemoryProfile
 from vesuvius_autoresearch.core.regional_resources import (
     MAX_ACCUMULATOR_BYTES,
+    MAX_CHECKPOINT_BYTES,
     MAX_DECODED_CHUNK_BYTES,
     plan_decoded_ct_chunk,
     plan_regional_accumulators,
+    validate_checkpoint_capture_limit,
 )
 from vesuvius_autoresearch.core.vesuvius_loader import FastVesuviusVolume
 
@@ -82,6 +84,7 @@ class EnsembleArgs(Tap):
     part_id: int = 0
     gaussian_blend: bool = True
     max_accumulator_bytes: int = MAX_ACCUMULATOR_BYTES  # Blend-plane budget in bytes
+    max_checkpoint_bytes: int = MAX_CHECKPOINT_BYTES  # Serialized byte limit per member
     max_decoded_chunk_bytes: int = MAX_DECODED_CHUNK_BYTES  # Byte limit per decoded CT storage chunk
     profile_memory: bool = False  # Record process RSS and selected-device PyTorch allocator peaks in metadata
 
@@ -120,6 +123,7 @@ def _plan_region(args, patch_size, layers, checkpoint_paths):
 
 def ensemble_predict():
     args = EnsembleArgs().parse_args()
+    validate_checkpoint_capture_limit(args.max_checkpoint_bytes)
     prediction_stem("unused", getattr(args, "artifact_stem", None))
     args.inference_recipe = multitask_inference_recipe(
         args.disable_tta, args.gaussian_blend
@@ -139,16 +143,17 @@ def ensemble_predict():
 
     models, configs = [], []
     checkpoint_sha256s = []
+    checkpoint_sizes = []
     memory_profile = None
     patch_size, voxel_size_um = args.patch_size, args.voxel_size_um
     ridge_settings: tuple[float, int] | None = None
     max_layers = 0
     for checkpoint_path in checkpoint_paths:
-        with capture_stream(checkpoint_path, sys.maxsize) as (
+        with capture_stream(checkpoint_path, args.max_checkpoint_bytes) as (
             resolved_path,
             snapshot,
             digest,
-            _,
+            checkpoint_size,
         ):
             if resolved_path != checkpoint_path:
                 raise RuntimeError(
@@ -161,6 +166,7 @@ def ensemble_predict():
                 allow_numpy_scalars=True,
             )
         checkpoint_sha256s.append(digest)
+        checkpoint_sizes.append(checkpoint_size)
         if not isinstance(checkpoint, dict) or not isinstance(
             checkpoint.get("config", {}), dict
         ):
@@ -241,6 +247,10 @@ def ensemble_predict():
     if memory_profile is not None:
         memory_profile.sample("models_loaded")
     args.inference_recipe["ridge_depth_context"] = ridge_depth_context(use_ridges_any)
+    args.resource_plan["checkpoint_capture"] = {
+        "max_bytes": args.max_checkpoint_bytes,
+        "sizes_bytes": checkpoint_sizes,
+    }
     args.patch_size = patch_size
     args.voxel_size_um = voxel_size_um
     artifacts.validate_source_selection(args.uri)

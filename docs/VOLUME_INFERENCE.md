@@ -301,11 +301,12 @@ store, and publishes metadata last. A preparation failure preserves the
 previous outputs. If installation fails after invalidation, the completion
 record stays absent.
 
-Production and single-model regional checkpoint loading and hashing use the
-same captured bytes. For production, the default capture limit is 4 GiB.
-Use `--max-checkpoint-bytes N` to set a positive byte limit below the system
-read limit. Nonregular files, oversized captures and observed changes
-during capture fail before deserialization. Captures up to 8 MiB stay in
+Production and regional checkpoint loading and hashing use the same captured
+bytes. The default capture limit is 4 GiB per checkpoint, including each
+ensemble member. Use `--max-checkpoint-bytes N` in production or
+`--max_checkpoint_bytes N` in regional inference to set a positive byte limit
+below the system read limit. Nonregular files, oversized captures and changes
+observed during capture fail before deserialization. Captures up to 8 MiB stay in
 memory. Larger checkpoints are copied in 1 MiB blocks to a temporary file and
 closed after decoding. Allow temporary space for one copy of a large checkpoint,
 including during dry runs. Deserialized tensors still use host memory.
@@ -443,6 +444,8 @@ record `ensemble_checkpoints`, `ensemble_checkpoint_sha256s`, and
 `ensemble_model_configs` in member order, as well as maximum loaded depth.
 The `model_config` field identifies the first member. Each ensemble digest is
 computed from the same snapshot used to load that member's weights.
+Regional metadata records the capture limit and actual archive sizes in
+`resource_plan.checkpoint_capture`. Ensemble sizes follow member order.
 Archives larger than 8 MiB use temporary file space for one member at a time.
 
 Input tensors and output logits must be finite floating-point arrays of the

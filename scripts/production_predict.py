@@ -44,9 +44,11 @@ from vesuvius_autoresearch.core.inference import (
 from vesuvius_autoresearch.core.regional_memory import RegionalMemoryProfile
 from vesuvius_autoresearch.core.regional_resources import (
     MAX_ACCUMULATOR_BYTES,
+    MAX_CHECKPOINT_BYTES,
     MAX_DECODED_CHUNK_BYTES,
     plan_decoded_ct_chunk,
     plan_production_accumulators,
+    validate_checkpoint_capture_limit,
 )
 from vesuvius_autoresearch.core.tensor_validation import all_finite
 from vesuvius_autoresearch.core.vesuvius_loader import FastVesuviusVolume
@@ -105,7 +107,7 @@ def production_predict(argv=None):
     parser.add_argument(
         "--max-checkpoint-bytes",
         type=int,
-        default=4 * 1024**3,
+        default=MAX_CHECKPOINT_BYTES,
         help="checkpoint capture byte limit (default: 4 GiB; not a model-memory estimate)",
     )
     args = parser.parse_args(argv)
@@ -113,10 +115,12 @@ def production_predict(argv=None):
         parser.error("--max-batch-input-bytes must be positive")
     if args.max_decoded_chunk_bytes < 1:
         parser.error("--max-decoded-chunk-bytes must be positive")
-    if not 1 <= args.max_checkpoint_bytes < sys.maxsize:
-        parser.error(
-            "max-checkpoint-bytes must be a positive byte count below the system read limit"
+    try:
+        validate_checkpoint_capture_limit(
+            args.max_checkpoint_bytes, option="--max-checkpoint-bytes"
         )
+    except ValueError as exc:
+        parser.error(str(exc))
     base = f"prod_pred_{args.z}_{args.y}_{args.x}_{args.width}x{args.height}"
     plan = ProductionArtifactPlan.create(
         args.out_dir, base, args.artifact_stem, args.uri, args.checkpoint
