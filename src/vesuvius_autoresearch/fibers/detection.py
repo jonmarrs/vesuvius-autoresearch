@@ -158,24 +158,32 @@ def compute_eigenvalues_3x3_batch(J):
         scale, xp.maximum(xp.maximum(xp.abs(a12), xp.abs(a13)), xp.abs(a23))
     )
     safe_scale = xp.where(scale > 0, scale, xp.ones_like(scale))
+    # Release per-voxel temporaries so the allocator can reuse their storage.
+    del scale
     d1, d2, d3 = a11 / safe_scale, a22 / safe_scale, a33 / safe_scale
     o1, o2, o3 = a12 / safe_scale, a13 / safe_scale, a23 / safe_scale
     mean = (d1 + d2 + d3) / 3.0
     c1, c2, c3 = d1 - mean, d2 - mean, d3 - mean
+    del d1, d2, d3
     p = xp.sqrt((c1 * c1 + c2 * c2 + c3 * c3 + 2 * (o1 * o1 + o2 * o2 + o3 * o3)) / 6.0)
     safe_p = xp.where(p > 0, p, xp.ones_like(p))
     b1, b2, b3 = c1 / safe_p, c2 / safe_p, c3 / safe_p
     b12, b13, b23 = o1 / safe_p, o2 / safe_p, o3 / safe_p
+    del c1, c2, c3, o1, o2, o3, safe_p
     determinant = (
         b1 * (b2 * b3 - b23 * b23)
         - b12 * (b12 * b3 - b13 * b23)
         + b13 * (b12 * b23 - b13 * b2)
     )
+    del b1, b2, b3, b12, b13, b23
     phi = xp.arccos(xp.clip(determinant / 2.0, -1.0, 1.0)) / 3.0
+    del determinant
     largest = mean + 2.0 * p * xp.cos(phi)
     smallest = mean + 2.0 * p * xp.cos(phi + 2.0 * math.pi / 3.0)
     middle = 3.0 * mean - largest - smallest
+    del mean, p, phi
     values = xp.stack([smallest, middle, largest], axis=-1) * safe_scale[..., None]
+    del smallest, middle, largest, safe_scale
     exact = xp.stack([a11, a22, a33], axis=-1)
     return xp.sort(xp.where(diagonal[..., None], exact, values), axis=-1)
 
