@@ -1952,6 +1952,33 @@ def test_tiff_strip_sizes_follow_rows_per_strip(tmp_path, packed, layout):
 
 
 @pytest.mark.parametrize("packed", [False, True])
+@pytest.mark.parametrize("page_index", [0, -1])
+def test_tiff_refuses_a_multivalued_rows_per_strip_tag(
+    tmp_path, monkeypatch, packed, page_index
+):
+    path = tmp_path / "crop.tif"
+    expected = np.arange(EDGE**3, dtype=np.uint16).reshape((EDGE,) * 3)
+    if packed:
+        expected = expected % 3 == 0
+    tifffile.imwrite(path, expected, photometric="minisblack")
+    with tifffile.TiffFile(path, mode="r+") as tiff:
+        tiff.pages[page_index].tags["RowsPerStrip"].overwrite((EDGE, EDGE))
+    with tifffile.TiffFile(path) as tiff:
+        assert tiff.pages[page_index].tags["RowsPerStrip"].count == 2
+        assert tiff.pages[page_index].rowsperstrip == EDGE
+        np.testing.assert_array_equal(tiff.asarray(), expected)
+
+    def unexpected_decode(*args, **kwargs):
+        pytest.fail("malformed RowsPerStrip reached TIFF decode")
+
+    monkeypatch.setattr(tifffile.TiffPageSeries, "asarray", unexpected_decode)
+    with pytest.raises(ValueError, match="invalid or incomplete proofreader TIFF data"):
+        sessions._capture_tiff(
+            path, EDGE, sessions.DEFAULT_LIMITS["max_file_bytes"], "label"
+        )
+
+
+@pytest.mark.parametrize("packed", [False, True])
 @pytest.mark.parametrize("storage", ["small", "mapped", "unavailable"])
 def test_nonmappable_tiff_decodes_with_bounded_heap_storage(
     tmp_path, monkeypatch, packed, storage

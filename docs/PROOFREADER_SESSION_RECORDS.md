@@ -96,7 +96,7 @@ leftover files as unlisted. Review those files before using the exports.
 Each TIFF must be a complete uncompressed cube of the recorded patch size.
 Every page must declare exactly the offsets and byte counts required by its
 strip layout, including a shorter final strip and packed Boolean row padding
-where applicable.
+where applicable. If present, the `RowsPerStrip` tag must contain one value.
 The image must match the recorded CT crop voxel for voxel. The checker
 compares the captured TIFF's dtype with the recorded CT dtype before
 decoding either volume, accepting either byte order. If the CT fill is

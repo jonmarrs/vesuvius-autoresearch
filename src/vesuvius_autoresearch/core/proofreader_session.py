@@ -750,6 +750,10 @@ def _export_entries(root, approved, budget):
 def _has_complete_tiff_strips(page, encoded_size):
     """Check the declared strip tables before decoding an uncompressed page."""
     planes, depth, rows, width, samples = page.shaped
+    # tifffile substitutes the image length for a multivalued RowsPerStrip tag.
+    rows_tag = page.tags.get("RowsPerStrip")
+    if rows_tag is not None and rows_tag.count != 1:
+        return False
     strip_rows = page.rowsperstrip
     if not 0 < strip_rows <= rows:
         return False
