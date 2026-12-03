@@ -4879,3 +4879,21 @@ checkpoint validation after the
 The tests now open valid Zarr metadata and fail on any voxel chunk read.
 They verify that empty weights, mismatched weights and a model without
 task heads raise their expected errors before any voxel reads.
+
+## Reuse ridge eigensolver coefficient buffers (2026-12-03 UTC)
+
+This pass starts from main `9e95b733` and follows up on the
+[dense ridge allocation measurement](#scale-the-hessian-in-its-existing-buffer-2026-12-03-utc).
+Centering and normalizing scaled Hessian entries allocated separate
+coefficient arrays. The solver now performs those operations in its
+existing coefficient buffers. Dense ridge and vesselness filters release
+the Hessian after solving for its eigenvalues, before scoring the volume.
+
+On a synthetic 16-by-128-by-128 float32 volume, the traced eigensolver
+peak with a precomputed Hessian fell from 33,820,672 to 25,434,318 bytes.
+Dense ridge detection fell from 53,024,039 to 44,569,233 bytes and dense
+vesselness from 52,956,473 to 44,569,033 bytes. The three output hashes
+matched. The regression tests bound traced allocations in the solver and
+both dense filters. The solver test uses a read-only input and checks the
+result against NumPy's symmetric eigensolver. GPU allocator peaks and
+representative whole-process memory remain open.

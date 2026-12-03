@@ -168,19 +168,25 @@ def compute_eigenvalues_3x3_batch(J):
     d1, d2, d3 = a11 / safe_scale, a22 / safe_scale, a33 / safe_scale
     o1, o2, o3 = a12 / safe_scale, a13 / safe_scale, a23 / safe_scale
     mean = (d1 + d2 + d3) / 3.0
-    c1, c2, c3 = d1 - mean, d2 - mean, d3 - mean
-    del d1, d2, d3
-    p = xp.sqrt((c1 * c1 + c2 * c2 + c3 * c3 + 2 * (o1 * o1 + o2 * o2 + o3 * o3)) / 6.0)
+    # The scaled coefficients own their storage and can be reused for the cubic.
+    d1 -= mean
+    d2 -= mean
+    d3 -= mean
+    p = xp.sqrt((d1 * d1 + d2 * d2 + d3 * d3 + 2 * (o1 * o1 + o2 * o2 + o3 * o3)) / 6.0)
     safe_p = xp.where(p > 0, p, xp.ones_like(p))
-    b1, b2, b3 = c1 / safe_p, c2 / safe_p, c3 / safe_p
-    b12, b13, b23 = o1 / safe_p, o2 / safe_p, o3 / safe_p
-    del c1, c2, c3, o1, o2, o3, safe_p
+    d1 /= safe_p
+    d2 /= safe_p
+    d3 /= safe_p
+    o1 /= safe_p
+    o2 /= safe_p
+    o3 /= safe_p
+    del safe_p
     determinant = (
-        b1 * (b2 * b3 - b23 * b23)
-        - b12 * (b12 * b3 - b13 * b23)
-        + b13 * (b12 * b23 - b13 * b2)
+        d1 * (d2 * d3 - o3 * o3)
+        - o1 * (o1 * d3 - o2 * o3)
+        + o2 * (o1 * o3 - o2 * d2)
     )
-    del b1, b2, b3, b12, b13, b23
+    del d1, d2, d3, o1, o2, o3
     phi = xp.arccos(xp.clip(determinant / 2.0, -1.0, 1.0)) / 3.0
     del determinant
     largest = mean + 2.0 * p * xp.cos(phi)
@@ -342,6 +348,7 @@ def detect_ridges(
         volume, gauss_sigma, sigma, norm_range=norm_range
     )
     eigvals = compute_eigenvalues_3x3_batch(joint_hessian)
+    del joint_hessian
     # Sort in increasing size of the absolute value of the eigenvalues
     idxs = xp.argsort(xp.abs(eigvals), axis=-1)
     eigvals = xp.take_along_axis(eigvals, idxs, axis=-1)
@@ -390,6 +397,7 @@ def detect_vesselness(
         volume, gauss_sigma, sigma, norm_range=norm_range
     )
     eigvals = compute_eigenvalues_3x3_batch(joint_hessian)
+    del joint_hessian
     # Sort eigenvalues by magnitude (ascending order)
     idxs = xp.argsort(xp.abs(eigvals), axis=-1)
     eigvals = xp.take_along_axis(eigvals, idxs, axis=-1)
