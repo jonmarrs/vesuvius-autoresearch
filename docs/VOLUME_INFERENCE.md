@@ -113,9 +113,16 @@ three planes. An 8192-by-8192 region requires 805306368 bytes (768 MiB), so the
 default refuses it. Prefer a smaller region; an intentional override uses, for
 example, `--max_accumulator_bytes 805306368` after checking available capacity.
 
-The cap covers the planned blend planes. Checkpoint capture/deserialization,
-resident ensemble models, activations, normalization temporaries, tile inputs,
-host copies, exports and CT decoding consume additional memory. Ensemble
+Both regional commands also check `--max_decoded_chunk_bytes` (default 64 MiB)
+against the full padded CT storage chunk before reading voxels or allocating
+blend planes. A smaller prediction region can still require the full decode.
+Use a source with smaller storage chunks or explicitly raise the limit after
+checking capacity. Successful metadata records the ZYX chunk shape, on-disk
+dtype, byte count and limit in `resource_plan.decoded_ct_chunk`.
+
+Checkpoint capture and deserialization, resident ensemble models, activations,
+normalization temporaries, tile inputs, host copies, exports and CT decoding
+can add to the process peak. Ensemble
 members reside together during tiled prediction. Both commands release their
 models before blend normalization and the raw blend buffers before rendering
 the preview. Both clear the rendered figure's image arrays before staging

@@ -1,4 +1,4 @@
-"""Memory refusal precedes models, CT reads and replacement of previous outputs."""
+"""Preflight refusals occur before voxel reads or replacement of outputs."""
 
 import json
 
@@ -212,12 +212,48 @@ def test_large_region_is_refused_before_model_or_ct_work(
     assert list(output.iterdir()) == [old]
 
 
+@pytest.mark.parametrize(
+    "mode,auto_z", [("single", False), ("single", True), ("ensemble", False)]
+)
+def test_oversized_ct_storage_chunk_leaves_prior_outputs_intact(
+    tmp_path, monkeypatch, mode, auto_z
+):
+    run, argv, models, _, _ = setup_prediction(tmp_path, monkeypatch, mode)
+    source = tmp_path / "input.zarr"
+    group = zarr.open_group(str(source), mode="w")
+    group.create_dataset("0", shape=(6, 24, 24), chunks=(6, 2048, 3072), dtype=">u2")
+    argv[argv.index("--uri") + 1] = source.as_uri()
+    if auto_z:
+        start = argv.index("--z")
+        del argv[start : start + 2]
+    argv.extend(["--artifact_stem", "region"])
+    output = tmp_path / "out"
+    output.mkdir()
+    previous = output / "region_meta.json"
+    previous.write_bytes(b"previous prediction")
+
+    def unexpected_read(*args, **kwargs):
+        pytest.fail("over-budget CT chunk reached voxel reads")
+
+    monkeypatch.setattr(zarr.Array, "__getitem__", unexpected_read)
+    with pytest.raises(
+        ValueError, match="75497472.*--max_decoded_chunk_bytes=67108864"
+    ) as exc:
+        run()
+
+    assert str(source / "0") in str(exc.value)
+    assert not any(model.inputs for model in models)
+    assert previous.read_bytes() == b"previous prediction"
+    assert list(output.iterdir()) == [previous]
+
+
 @pytest.mark.parametrize("mode", ["single", "ensemble"])
 def test_explicit_budget_is_recorded_and_allocations_are_float32(
     tmp_path, monkeypatch, mode
 ):
     run, argv, _, _, _ = setup_prediction(tmp_path, monkeypatch, mode)
     argv.extend(["--max_accumulator_bytes", "1716", "--artifact_stem", "region"])
+    argv.extend(["--max_decoded_chunk_bytes", "128"])
     previous = torch.get_default_dtype()
     try:
         torch.set_default_dtype(torch.float64)
@@ -228,6 +264,12 @@ def test_explicit_budget_is_recorded_and_allocations_are_float32(
     assert metadata["resource_plan"]["accumulator_bytes"] == 1716
     assert metadata["resource_plan"]["max_accumulator_bytes"] == 1716
     assert not metadata["resource_plan"]["whole_process_peak_estimated"]
+    assert metadata["resource_plan"]["decoded_ct_chunk"] == {
+        "shape_zyx": [2, 8, 8],
+        "dtype": "|u1",
+        "bytes": 128,
+        "max_bytes": 128,
+    }
     for name in ("ink", "fiber"):
         array = np.load(tmp_path / f"out/region_{name}.npy")
         assert array.dtype == np.float32

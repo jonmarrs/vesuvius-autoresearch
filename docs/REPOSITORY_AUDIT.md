@@ -4679,3 +4679,20 @@ preserves all 64 output pixels and records the full chunk budget.
 Tests also cover a level-0 OME group and account for the on-disk uint16
 dtype and padded edges. Codec scratch space, total host memory and
 representative GPU peaks remain open.
+
+## Bound decoded CT storage chunks in regional inference (2026-12-03 UTC)
+
+This pass starts from main `9fe79a34` and follows up on the
+[production CT limit](#bound-decoded-production-ct-storage-chunks-2026-12-03-utc).
+An 8-by-8 CPU prediction using a 329,981-byte Zlib chunk decoded 72 MiB
+twice in each regional command, once for inference and once for the preview.
+The region fit the blend-plane budget.
+
+Both regional commands now reuse production's chunk planning and enforce
+a 64 MiB default before voxel reads or blend allocation. The fixture
+performs zero decodes and publishes no artifacts. An override at
+75,497,472 bytes preserves 64 ink and 64 fiber probabilities in each command
+and records the chunk budget. Tests cover explicit and automatic depth
+selection, padded uint16 chunks and retention of prior output files.
+The ensemble still loads members before opening CT. Representative GPU
+peaks, whole-process memory and codec scratch requirements remain open.

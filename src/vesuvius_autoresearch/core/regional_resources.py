@@ -1,10 +1,31 @@
-"""Allocation-free limits for predictors' persistent blend arrays.
+"""Allocation-free limits for prediction blend arrays and decoded CT chunks.
 
 This is not a peak RAM/VRAM estimate: weights, activations, normalization and
 export temporaries, storage decoding and host copies need additional memory.
 """
 
 MAX_ACCUMULATOR_BYTES = 512 * 1024**2
+MAX_DECODED_CHUNK_BYTES = 64 * 1024**2
+
+
+def plan_decoded_ct_chunk(volume, max_bytes, *, option="--max_decoded_chunk_bytes"):
+    """Budget a full storage chunk using the reader that will decode it."""
+    if type(max_bytes) is not int or max_bytes < 1:
+        raise ValueError(f"{option} must be a positive integer")
+    decoded_bytes = volume.decoded_chunk_bytes
+    if decoded_bytes > max_bytes:
+        raise ValueError(
+            f"decoded CT storage chunk for {volume.path} requires "
+            f"{decoded_bytes} bytes, exceeding {option}={max_bytes}. "
+            "Use a source with smaller chunks or explicitly raise the limit "
+            "after checking capacity."
+        )
+    return {
+        "shape_zyx": list(volume.chunks),
+        "dtype": volume.dtype.str,
+        "bytes": decoded_bytes,
+        "max_bytes": max_bytes,
+    }
 
 
 def plan_regional_accumulators(
