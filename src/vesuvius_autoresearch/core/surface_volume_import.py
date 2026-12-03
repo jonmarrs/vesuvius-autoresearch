@@ -59,18 +59,23 @@ def _state(path):
     return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
 
 
-def _capture(path, limit):
+def _capture_stable(path, limit):
     before = _state(path)
     resolved, data = capture_bytes(path, limit)
     after = _state(path)
     if before != after:
         raise ValueError(f"source changed while capturing: {path}")
+    return resolved, data, after
+
+
+def _capture(path, limit):
+    resolved, data, state = _capture_stable(path, limit)
     record = {
         "path": str(resolved),
         "bytes": len(data),
         "sha256": hashlib.sha256(data).hexdigest(),
     }
-    return record, data, after
+    return record, data, state
 
 
 def _image(data, path, role, max_pixels):
@@ -414,12 +419,13 @@ def verify_import(
 
     def read(path, limit):
         validate_output_file(path, label="prepared fragment")
-        record, raw, state = _capture(path, limit)
+        _, raw, state = _capture_stable(path, limit)
         states[path] = state
-        return record, raw
+        return raw
 
     receipt_path = root / "import.json"
-    receipt_id, raw = read(receipt_path, RECEIPT_BYTES)
+    raw = read(receipt_path, RECEIPT_BYTES)
+    receipt_sha256 = hashlib.sha256(raw).hexdigest()
     receipt = _verified_json(raw, receipt_path)
     if (
         type(receipt.get("contract")) is not int
@@ -456,7 +462,7 @@ def verify_import(
         raise ValueError("receipt chunk byte count disagrees with geometry")
 
     header_path = store / ".zarray"
-    header = _verified_json(read(header_path, RECEIPT_BYTES)[1], header_path)
+    header = _verified_json(read(header_path, RECEIPT_BYTES), header_path)
     separator = header.pop("dimension_separator", ".")
     expected_header = {
         "zarr_format": 2,
@@ -475,7 +481,7 @@ def verify_import(
             f"CT Zarr metadata differs from the import contract: {header_path}"
         )
     attrs_path = store / ".zattrs"
-    attrs = _verified_json(read(attrs_path, RECEIPT_BYTES)[1], attrs_path)
+    attrs = _verified_json(read(attrs_path, RECEIPT_BYTES), attrs_path)
     for key, value in _ct_attrs(plan).items():
         if json.dumps(attrs.get(key)) != json.dumps(value):
             raise ValueError(f"CT Zarr attribute {key} differs from the import receipt")
@@ -488,12 +494,13 @@ def verify_import(
             if path.exists() or path.is_symlink():
                 raise ValueError(f"unexpected {filename} in prepared fragment")
             continue
-        record, raw = read(path, limits["max_file_bytes"])
-        if any(record[key] != expected[key] for key in ("bytes", "sha256")):
+        raw = read(path, limits["max_file_bytes"])
+        image_sha256 = hashlib.sha256(raw).hexdigest()
+        if len(raw) != expected["bytes"] or image_sha256 != expected["sha256"]:
             raise ValueError(f"{filename} differs from the import receipt")
         if _image(raw, path, role, limits["max_pixels"]).shape != (height, width):
             raise ValueError(f"{filename} shape differs from the import receipt")
-        images[filename] = record["sha256"]
+        images[filename] = image_sha256
     del raw
 
     digest = hashlib.sha256()
@@ -505,7 +512,7 @@ def verify_import(
             for cx, x in enumerate(range(0, width, tile_x)):
                 chunk = store / f"{z}.{cy}.{cx}"
                 try:
-                    _, raw = read(chunk, chunk_bytes)
+                    raw = read(chunk, chunk_bytes)
                 except FileNotFoundError as exc:
                     raise ValueError(f"missing CT chunk: {chunk}") from exc
                 if len(raw) != chunk_bytes:
@@ -523,7 +530,7 @@ def verify_import(
     return {
         "status": "verified",
         "path": str(root),
-        "import_receipt_sha256": receipt_id["sha256"],
+        "import_receipt_sha256": receipt_sha256,
         "shape_zyx": shape,
         "ct_chunk_count": stored_bytes // chunk_bytes,
         "ct_decoded_sha256": actual,

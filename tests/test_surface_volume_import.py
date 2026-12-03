@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -481,7 +482,7 @@ def test_verify_refuses_changes_to_prepared_fragment(source, tmp_path, change, m
 def test_verify_detects_chunk_changed_after_capture(source, tmp_path, monkeypatch):
     dest = importer.build_import(pin(source, tmp_path), tmp_path / "out")
     target = dest / "surface_volume.zarr/0.0.0"
-    capture = importer._capture
+    capture = importer._capture_stable
 
     def change_after_capture(path, limit):
         result = capture(path, limit)
@@ -490,7 +491,7 @@ def test_verify_detects_chunk_changed_after_capture(source, tmp_path, monkeypatc
             target.write_bytes(bytes([data[0] ^ 1]) + data[1:])
         return result
 
-    monkeypatch.setattr(importer, "_capture", change_after_capture)
+    monkeypatch.setattr(importer, "_capture_stable", change_after_capture)
     with pytest.raises(ValueError, match="changed during verification"):
         importer.verify_import(dest)
 
@@ -656,9 +657,18 @@ def _sha256(path):
 
 
 def test_verify_reports_the_fragment_s_geometry_and_the_digests_it_checked(
-    source, tmp_path
+    source, tmp_path, monkeypatch
 ):
     dest = _prepared(source, tmp_path)
+    file_hash_inputs = []
+
+    def record_sha256(data=None):
+        if data is None:
+            return hashlib.sha256()
+        file_hash_inputs.append(data)
+        return hashlib.sha256(data)
+
+    monkeypatch.setattr(importer, "hashlib", SimpleNamespace(sha256=record_sha256))
     report = importer.verify_import(dest)
     assert report["shape_zyx"] == [3, 8, 10]
     assert report["ct_chunk_count"] == 3
@@ -666,6 +676,10 @@ def test_verify_reports_the_fragment_s_geometry_and_the_digests_it_checked(
     assert report["image_sha256"] == {
         name: _sha256(dest / name) for name in ("inklabels.png", "mask.png")
     }
+    assert file_hash_inputs == [
+        (dest / name).read_bytes()
+        for name in ("import.json", "inklabels.png", "mask.png")
+    ]
 
 
 @pytest.mark.parametrize(
