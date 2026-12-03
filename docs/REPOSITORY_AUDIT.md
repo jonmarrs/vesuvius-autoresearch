@@ -4832,3 +4832,25 @@ to 34,604 bytes for strided arrays. The output digest matched in both cases.
 The trace used preallocated inputs and a stub detector that returned a
 preallocated ridge result. It covers wrapper validation. Ridge solver and
 GPU allocations and whole-process peaks remain open.
+
+## Release ridge eigensolver scratch between stages (2026-12-03 UTC)
+
+This pass starts from main `a9ef8d0e` and follows up on the
+[ridge validation allocation review](#avoid-full-tile-masks-during-ridge-validation-2026-12-03-utc).
+The shared 3-by-3 eigenvalue solver held per-voxel arrays from scaling,
+centering and solving the characteristic cubic until it returned. It now
+releases those arrays at their last use.
+
+A synthetic 16-by-128-by-128 float32 volume yielded these CPU allocation
+peaks with `tracemalloc` enabled around each call:
+
+| Operation | Base peak bytes | Revised peak bytes |
+| --- | ---: | ---: |
+| Eigenvalues from a precomputed Hessian | 77,866,430 | 33,820,672 |
+| Dense ridge detection | 97,001,345 | 53,024,097 |
+| Dense vesselness detection | 97,001,145 | 52,956,473 |
+
+Each output had the same SHA-256 digest before and after the change.
+The regression test checks the shared solver's allocation peak and
+compares its eigenvalues with NumPy's symmetric eigensolver. Hessian
+construction, GPU allocator peaks and whole-process memory remain open.

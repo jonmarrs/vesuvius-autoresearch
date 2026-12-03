@@ -1,9 +1,28 @@
 """Curvature eigenvalues must scale with the Hessian, without a fixed floor."""
 
+import tracemalloc
+
 import numpy as np
 import pytest
 
 from vesuvius_autoresearch.fibers import detection
+
+
+def test_eigensolver_releases_scratch_between_stages():
+    matrices = np.random.default_rng(4090).normal(size=(128, 256, 3, 3))
+    component_bytes = matrices[..., 0, 0].size * matrices.itemsize
+
+    tracemalloc.start()
+    try:
+        eigenvalues = detection.compute_eigenvalues_3x3_batch(matrices)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    # Allow bookkeeping overhead while catching retention of entire stages.
+    assert peak < 20 * component_bytes
+    reference = np.linalg.eigvalsh(matrices, UPLO="U")
+    np.testing.assert_allclose(eigenvalues, reference, atol=1e-12, rtol=1e-12)
 
 
 @pytest.mark.parametrize("dtype", [np.float32, np.float64])
