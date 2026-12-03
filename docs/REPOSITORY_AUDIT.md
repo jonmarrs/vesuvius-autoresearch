@@ -4696,3 +4696,21 @@ and records the chunk budget. Tests cover explicit and automatic depth
 selection, padded uint16 chunks and retention of prior output files.
 The ensemble still loads members before opening CT. Representative GPU
 peaks, whole-process memory and codec scratch requirements remain open.
+
+## Check ensemble CT metadata before building members (2026-12-03 UTC)
+
+This pass starts from main `46735a38` and follows up on the
+[regional decoded chunk limit](#bound-decoded-ct-storage-chunks-in-regional-inference-2026-12-03-utc).
+A two-member fixture constructed and transferred both models before
+refusing an oversized CT chunk or a region beyond the source bounds.
+
+The ensemble now opens the CT reader after planning with its first
+checkpoint. An oversized chunk or first-member bounds error stops before
+the CUDA probe or either model construction. If a later member needs more
+slices than the source provides, the command refuses that member before
+building it. In the two-member fixture, the first model could still load
+before a second-member depth error. No rejected run read voxels or
+replaced outputs. Tests exercise mixed-depth ridge preprocessing in either
+member order and source-link changes before reads and publication.
+All valid ensemble members still reside together during inference.
+Representative GPU memory remains open.

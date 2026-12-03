@@ -124,7 +124,6 @@ def ensemble_predict():
     args.inference_recipe = multitask_inference_recipe(
         args.disable_tta, args.gaussian_blend
     )
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     if not args.checkpoints:
         raise ValueError("at least one checkpoint is required")
 
@@ -190,6 +189,15 @@ def ensemble_predict():
             patch_size, voxel_size_um = member_patch_size, scale
             artifacts = _plan_region(args, patch_size, layers, checkpoint_paths)
             tiles = region_tiles(args, patch_size)
+            dataset = FastVesuviusVolume(str(artifacts.source_array), strict_reads=True)
+            if dataset.vol.path != artifacts.source_array:
+                raise RuntimeError(
+                    "CT source selection changed while opening the ensemble volume"
+                )
+            artifacts.validate_source_selection(args.uri)
+            args.resource_plan["decoded_ct_chunk"] = plan_decoded_ct_chunk(
+                dataset.vol, args.max_decoded_chunk_bytes
+            )
         max_layers = max(max_layers, layers)
         if use_ridges:
             if ridge_settings is not None and ridge_sigma != ridge_settings[0]:
@@ -203,6 +211,9 @@ def ensemble_predict():
             raise ValueError(
                 "ridge-enabled ensemble num_layers must match the maximum depth; ridge filtering depends on the full depth context"
             )
+        validate_region(args, patch_size, layers, dataset.shape)
+        if not models:
+            device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         if args.profile_memory and memory_profile is None:
             memory_profile = RegionalMemoryProfile(device)
         model = build_inference_model(
@@ -223,7 +234,7 @@ def ensemble_predict():
 
     # A member without a fiber head returns its ink logits as "fiber"; the
     # ensemble's fiber is exported only when every member has one. Asked before
-    # inference, so a member that declares no heads fails before the volume is read.
+    # inference, so a member that declares no heads fails before any CT voxel reads.
     member_heads = [sorted(task_heads(member[0])) for member in models]
     has_fiber = all("fiber" in heads for heads in member_heads)
     use_ridges_any = ridge_settings is not None
@@ -235,18 +246,10 @@ def ensemble_predict():
     artifacts.validate_source_selection(args.uri)
     base = artifacts.stem
     output_img, output_dir = str(artifacts.image), str(artifacts.directory)
-    dataset = FastVesuviusVolume(
-        str(artifacts.source_array),
-        use_ridges=use_ridges_any,
-        ridge_sigma=ridge_settings[0] if ridge_settings is not None else 2.0,
-        strict_reads=True,
-    )
-    if dataset.vol.path != artifacts.source_array:
-        raise RuntimeError("CT source selection changed while opening the ensemble volume")
-    validate_region(args, patch_size, max_layers, dataset.shape)
-    args.resource_plan["decoded_ct_chunk"] = plan_decoded_ct_chunk(
-        dataset.vol, args.max_decoded_chunk_bytes
-    )
+    # Configure the shared reader's ridge preprocessing once all members agree.
+    if ridge_settings is not None:
+        dataset.use_ridges = True
+        dataset.ridge_sigma = ridge_settings[0]
     full_ink = torch.zeros(
         (args.height, args.width), device=device, dtype=torch.float32
     )
