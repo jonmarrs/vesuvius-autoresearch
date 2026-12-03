@@ -4662,3 +4662,20 @@ preserves the 49-tile plan. Tests check exact-size buffers for full and
 partial batches, plus recorded bytes for ridge inputs. The limit covers
 one input buffer. CUDA transfers, model activations and whole-process
 peaks still require representative measurements.
+
+## Bound decoded production CT storage chunks (2026-12-03 UTC)
+
+This pass starts from main `9fca7f3d` and follows up on the
+[volume benchmark's storage chunk limit](#bound-decoded-storage-chunks-in-the-volume-benchmark-2026-12-02-utc).
+A synthetic 128-voxel CT tile fit the blend and input batch budgets but
+required one 75,497,472-byte decode from a 329,522-byte Zlib chunk.
+The dry run reported `PLANNED` and inference constructed a model and
+decoded the entire chunk.
+
+Both modes now check a 64 MiB default against the opened CT array's
+declared chunk shape and dtype. The fixture exits 2 with zero decodes
+and zero model constructions. An explicit 75,497,472-byte limit
+preserves all 64 output pixels and records the full chunk budget.
+Tests also cover a level-0 OME group and account for the on-disk uint16
+dtype and padded edges. Codec scratch space, total host memory and
+representative GPU peaks remain open.

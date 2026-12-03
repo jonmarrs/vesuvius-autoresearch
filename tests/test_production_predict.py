@@ -84,7 +84,14 @@ def production_fixture(tmp_path, monkeypatch):
 
 def test_production_checkpoint_volume_edges_and_metadata(tmp_path, monkeypatch):
     out, argv, model = production_fixture(tmp_path, monkeypatch)
-    argv.extend(["--max-accumulator-bytes", str(13 * 11 * 8)])
+    argv.extend(
+        [
+            "--max-accumulator-bytes",
+            str(13 * 11 * 8),
+            "--max-decoded-chunk-bytes",
+            "128",
+        ]
+    )
     production.production_predict()
     dest = next(out.glob("*.zarr"))
     result = zarr.open(str(dest / "0"), mode="r")[:]
@@ -104,6 +111,12 @@ def test_production_checkpoint_volume_edges_and_metadata(tmp_path, monkeypatch):
     assert resources["accumulator_dtype"] == "float32"
     assert resources["accumulator_arrays"] == 2
     assert resources["accumulator_bytes"] == resources["max_accumulator_bytes"] == 1144
+    assert resources["decoded_ct_chunk"] == {
+        "shape_zyx": [2, 8, 8],
+        "dtype": "|u1",
+        "bytes": 128,
+        "max_bytes": 128,
+    }
 
 
 @pytest.mark.parametrize("batch_size, expected_batches", [(4, [4, 2]), (32, [6])])
@@ -337,11 +350,20 @@ def test_production_memory_profile_is_opt_in_and_preserves_pixels(
 
 @pytest.mark.parametrize(
     "option,value",
-    [("--width", "4"), ("--stride", "9"), ("--batch-size", "0"), ("--x", "-1")],
+    [
+        ("--width", "4"),
+        ("--stride", "9"),
+        ("--batch-size", "0"),
+        ("--x", "-1"),
+        ("--max-decoded-chunk-bytes", "0"),
+    ],
 )
 def test_invalid_prediction_geometry_fails_early(tmp_path, monkeypatch, option, value):
     out, argv, model = production_fixture(tmp_path, monkeypatch)
-    argv[argv.index(option) + 1] = value
+    if option in argv:
+        argv[argv.index(option) + 1] = value
+    else:
+        argv.extend([option, value])
     with pytest.raises((ValueError, SystemExit)):
         production.production_predict()
     assert model.batches == []

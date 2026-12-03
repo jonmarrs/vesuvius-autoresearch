@@ -209,8 +209,8 @@ uv run python -m scripts.production_predict \
 ```
 
 The JSON document on stdout includes resolved source/checkpoint/output paths,
-checkpoint SHA-256 and byte count, source shape, geometry, tile count, the
-accumulator budget and the inference recipe.
+checkpoint SHA-256 and byte count, source shape, geometry, tile count,
+resource budgets and the inference recipe.
 Reader diagnostics go to stderr. `PLANNED` means the declared geometry and
 artifact paths passed preflight. The command deserializes the **trusted project
 checkpoint, including tensors, on CPU**, and opens source metadata. It does not
@@ -235,8 +235,17 @@ and the tile count. Each tile uses
 with two channels when the checkpoint requests ridges. An oversized
 batch is refused before opening the CT reader. Its capacity, channels,
 dtype, byte count and limit are recorded in `resource_plan.batch_input`.
-On CUDA the host buffer and its device copy can coexist. Models, decoding,
-temporary patches and export need additional memory.
+On CUDA the host buffer and its device copy can coexist.
+
+Both modes also check `--max-decoded-chunk-bytes` after reading the selected
+CT array metadata and before CUDA setup, model construction or voxel reads.
+The default is 64 MiB per decoded storage chunk. Even a small patch or partial
+edge can require decoding an entire padded chunk. Plans and completion
+metadata report the chunk's ZYX shape, on-disk dtype, byte count and limit in
+`resource_plan.decoded_ct_chunk`. Use a source with smaller storage chunks
+or explicitly raise the limit after checking capacity. Codec temporaries,
+multiple chunk reads, models, temporary patches and export can use additional
+memory.
 
 For a production inference run, add `--profile-memory` to save the same
 memory observation schema in the completion record. The observations span
