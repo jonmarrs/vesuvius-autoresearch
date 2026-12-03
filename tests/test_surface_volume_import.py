@@ -7,6 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
@@ -325,12 +326,24 @@ def test_changes_after_capture_prevent_publication(
     assert not (tmp_path / "out").exists() and not list(tmp_path.glob(".out-*"))
 
 
-def test_big_endian_tiff_values_survive_import(source, tmp_path):
+def test_big_endian_tiff_values_survive_import(source, tmp_path, monkeypatch):
     values = np.arange(80, dtype=np.uint16).reshape(8, 10) * 811
     values[0, 0], values[-1, -1] = 0, 65535
     Image.fromarray(values.astype(">u2")).save(source / "16.tif")
     manifest = pin(source, tmp_path)
+    digest = Mock(wraps=hashlib.sha256())
+
+    def observe_sha256(data=None):
+        return digest if data is None else hashlib.sha256(data)
+
+    monkeypatch.setattr(importer, "hashlib", SimpleNamespace(sha256=observe_sha256))
     result = importer.build_import(manifest, tmp_path / "out")
+    assert digest.update.call_count == 3
+    for call in digest.update.call_args_list:
+        buffer = call.args[0]
+        assert isinstance(buffer, memoryview)
+        assert buffer.format == "B" and buffer.nbytes == values.nbytes
+        assert buffer.obj.dtype.str == "<u2" and buffer.obj.flags.c_contiguous
     array = zarr.open(str(result / "surface_volume.zarr"), mode="r")
     np.testing.assert_array_equal(array[0], values)
 

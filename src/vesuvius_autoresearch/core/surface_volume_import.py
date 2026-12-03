@@ -381,10 +381,10 @@ def build_import(
                 raise ValueError("decoded input shape does not match the manifest")
             if role == "layer":
                 z = expected["index"] - plan["source_z_range"][0]
-                values = values.astype("<u2", copy=False)
+                values = np.ascontiguousarray(values, dtype="<u2")
                 array[z] = values
                 _check_written_ct_plane(store, z, values, chunks[1:])
-                digest.update(values.tobytes(order="C"))
+                digest.update(memoryview(values).cast("B"))
             else:
                 (
                     staged / ("inklabels.png" if role == "labels" else "mask.png")
