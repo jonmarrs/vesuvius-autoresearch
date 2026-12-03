@@ -281,6 +281,12 @@ def _cupy():
     return _CUPY
 
 
+def _finite_extrema(array: np.ndarray) -> bool:
+    """Check a nonempty real array without allocating a full boolean mask."""
+    # Both reductions propagate NaN. The extrema also expose either infinity.
+    return bool(np.isfinite(array.min()) and np.isfinite(array.max()))
+
+
 def ridge_channel(ct, sigma, uri, strict=False) -> torch.Tensor:
     """The ridge channel for a ``[Z, H, W]`` CT patch, as float32 on the CPU.
 
@@ -297,14 +303,14 @@ def ridge_channel(ct, sigma, uri, strict=False) -> torch.Tensor:
         return _ridge_failure(
             ct, uri, strict, f"a {ct.shape} patch is too small for ridge detection"
         )
-    if not np.isfinite(ct).all():
+    if not _finite_extrema(ct):
         return _ridge_failure(ct, uri, strict, "non-finite CT values")
 
     def checked(ridges):
         # A result of the wrong shape or with non-finite values is a failure,
         # not a feature (from #48's strict-preprocessing contract).
         ridges = np.asarray(ridges, dtype=np.float32)
-        if ridges.shape != ct.shape or not np.isfinite(ridges).all():
+        if ridges.shape != ct.shape or not _finite_extrema(ridges):
             raise ValueError("ridge detection returned invalid shape or values")
         return torch.from_numpy(ridges)
 

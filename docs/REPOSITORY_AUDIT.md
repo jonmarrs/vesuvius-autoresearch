@@ -4816,3 +4816,19 @@ An exact override of 603,979,776 bytes preserves the one-tile dry run and
 its 512 MiB batch. A separate small CPU run preserves ridge context and
 records the tile and batch budgets in completion metadata. Ridge scratch
 space, codec buffers and representative whole-process peaks remain open.
+
+## Avoid full-tile masks during ridge validation (2026-12-03 UTC)
+
+This pass starts from main `41f40459` and follows up on
+[strict CT validation](#remove-full-chunk-temporaries-from-strict-ct-validation-2026-11-26-utc).
+The shared ridge wrapper allocated a boolean array for the input and
+again for the result. The checks now use the minimum and maximum of each
+nonempty float32 array. NaN and either infinity still trigger the existing
+strict error or counted permissive fallback.
+
+On synthetic 16-by-1024-by-1024 float32 data, peak traced allocations fell
+from 16,787,386 to 34,712 bytes for contiguous arrays and from 16,787,338
+to 34,604 bytes for strided arrays. The output digest matched in both cases.
+The trace used preallocated inputs and a stub detector that returned a
+preallocated ridge result. It covers wrapper validation. Ridge solver and
+GPU allocations and whole-process peaks remain open.
