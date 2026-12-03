@@ -181,21 +181,6 @@ def _inb(idx: np.ndarray, shape) -> np.ndarray:
     return np.all((idx >= 0) & (idx < np.asarray(shape)), axis=1)
 
 
-def coverage_at(
-    dist: np.ndarray, idx: np.ndarray, dl: np.ndarray, shift=(0, 0, 0)
-) -> float:
-    """Length-weighted fraction of in-bounds points within TOL of the mask, after shifting the skeleton by `shift`."""
-    idx, dl = sample_arrays(idx, dl)
-    if len(shift) != 3 or any(
-        isinstance(v, (bool, np.bool_))
-        or not isinstance(v, Integral)
-        or abs(v) > MAX_SHIFT
-        for v in shift
-    ):
-        raise ValueError(f"shift must contain three integers within +/-{MAX_SHIFT}")
-    return _coverage_at(dist, idx, dl, shift)
-
-
 def _coverage_at(dist, idx, dl, shift):
     j = idx + np.asarray(shift, dtype=np.int64)
     inb, tot = in_bounds_length(j, dl, dist.shape)
@@ -236,11 +221,6 @@ def shift_search(
         ]
     return {"zero": cov[(0, 0, 0)], "best_shift": list(best), "best": cov[best], "gain": cov[best] - cov[(0, 0, 0)],
             "axis_profiles": axes}  # fmt: skip
-
-
-def ball_max(prob: np.ndarray, idx: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """For each in-bounds point: the max probability over voxels within TOL. Returns (values, in-bounds mask)."""
-    return _ball_max(probability_array(prob), sample_indices(idx))
 
 
 def _ball_max(prob, idx):

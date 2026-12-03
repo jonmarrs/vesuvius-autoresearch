@@ -39,11 +39,6 @@ from scripts.patch_selection_manifest import selection_manifests
 N_BANDS = 10
 
 
-def load_boxes(dataset_dir, ids):
-    """Read every requested bbox; missing/invalid geometry fails explicitly."""
-    return geometry(Path(dataset_dir), ids)[0]
-
-
 def radial_extent(box, cx, cy):
     """(r_min, r_max) of an axis-aligned XY footprint about (cx, cy).
 

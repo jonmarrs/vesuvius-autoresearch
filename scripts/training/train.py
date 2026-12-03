@@ -1645,22 +1645,6 @@ def uamt_views(x_unlabeled, step, config):
     return view, view
 
 
-def compute_hard_dice(pred_2d, target, smooth=1e-5):
-    """
-    Hard Dice Score (thresholded at 0.5) for evaluation.
-    """
-    pred_2d = (torch.sigmoid(pred_2d) > 0.5).float()
-
-    if target.dim() == 3:
-        target = target.unsqueeze(1)
-
-    intersection = (pred_2d * target).sum(dim=(-2, -1))
-    union = pred_2d.sum(dim=(-2, -1)) + target.sum(dim=(-2, -1))
-
-    dice = (2.0 * intersection + smooth) / (union + smooth)
-    return dice.mean()
-
-
 def apply_augmentations(x, target_ink, target_fiber, step, max_steps, config=None):
     """Villa Augmentation recipes.
 
