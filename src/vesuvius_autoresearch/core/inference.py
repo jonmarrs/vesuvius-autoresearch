@@ -8,6 +8,7 @@ Ink probability is sigmoid(ink) on every path: the quantity training validates
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
+from itertools import chain
 from numbers import Real
 from typing import overload
 
@@ -135,9 +136,15 @@ def tile_count(length, size, stride):
     return edge // stride + 1 + int(edge % stride != 0)
 
 
-def tile_starts(length, size, stride):
+def iter_tile_starts(length, size, stride):
+    """Yield regular starts followed by the final edge, exactly once."""
     count = tile_count(length, size, stride)
-    return [min(index * stride, length - size) for index in range(count)]
+    step = int(stride)
+    return chain(range(0, (count - 1) * step, step), (int(length) - int(size),))
+
+
+def tile_starts(length, size, stride):
+    return list(iter_tile_starts(length, size, stride))
 
 
 @dataclass(frozen=True)

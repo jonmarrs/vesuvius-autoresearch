@@ -234,6 +234,10 @@ fields are explicitly false. A plan is not a GPU memory estimate or proof that
 inference will succeed. Remove `--dry-run` to execute the command with the same
 options; a later invocation reads and validates its inputs again.
 
+The dry run counts tiles without enumerating them. Execution generates tile
+starts in row-major order, adding the final edge on each axis exactly once.
+The command retains only the current batch's coordinates.
+
 Production plans and runs enforce `--max-accumulator-bytes` before opening
 the CT reader or constructing a model. The default is 512 MiB. The budget
 covers both full-region blend planes at the planned dtype, or

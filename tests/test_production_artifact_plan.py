@@ -111,7 +111,7 @@ def test_dry_run_is_json_without_model_voxel_reads_or_writes(
     monkeypatch.setattr(torch.cuda, "is_available", forbidden)
     monkeypatch.setattr(production.FastVesuviusVolume, "read_ct", forbidden)
     monkeypatch.setattr(production.FastVesuviusVolume, "get_raw_patch", forbidden)
-    monkeypatch.setattr(production, "tile_starts", forbidden)
+    monkeypatch.setattr(production, "iter_tile_starts", forbidden)
     before = _tree(tmp_path)
     result = production.production_predict()
     assert json.loads(capsys.readouterr().out) == result
@@ -164,7 +164,7 @@ def test_accumulator_budget_is_checked_before_opening_ct(
     assert captured.out == "" and not out.exists() and not model.batches
 
 
-def test_dry_run_large_geometry_does_not_allocate_tile_lists(tmp_path, monkeypatch):
+def test_dry_run_large_geometry_does_not_enumerate_tile_starts(tmp_path, monkeypatch):
     _, argv, _ = production_fixture(tmp_path, monkeypatch)
     _set(argv, "--width", 10**10)
     _set(argv, "--height", 10**10)
@@ -173,7 +173,9 @@ def test_dry_run_large_geometry_does_not_allocate_tile_lists(tmp_path, monkeypat
     zarr.open_array(
         str(source), mode="w", shape=(5, 10**11, 10**11), chunks=(2, 8, 8), dtype="u1"
     )
-    monkeypatch.setattr(production, "tile_starts", lambda *a: pytest.fail("tile list"))
+    monkeypatch.setattr(
+        production, "iter_tile_starts", lambda *a: pytest.fail("tile starts")
+    )
     result = production.production_predict()
     assert result["tiles_total"] == (2_499_999_999) ** 2
     assert result["resource_plan"]["accumulator_bytes"] == 8 * 10**20

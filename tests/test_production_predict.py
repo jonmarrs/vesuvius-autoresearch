@@ -92,12 +92,21 @@ def test_production_checkpoint_volume_edges_and_metadata(tmp_path, monkeypatch):
             "128",
         ]
     )
+    read_model_block = production.read_model_block
+    origins = []
+
+    def track_block(volume, z, y, x, depth, size):
+        origins.append((z, y, x))
+        return read_model_block(volume, z, y, x, depth, size)
+
+    monkeypatch.setattr(production, "read_model_block", track_block)
     production.production_predict()
     dest = next(out.glob("*.zarr"))
     result = zarr.open(str(dest / "0"), mode="r")[:]
     assert result.shape == (1, 11, 13)
     np.testing.assert_array_equal(result, np.full((1, 11, 13), 127, np.uint8))
     assert model.batches == [4, 2]  # six tiles, including the remainder batch
+    assert origins == [(1, y, x) for y in (2, 5) for x in (3, 7, 8)]
     attrs = json.loads((dest / ".zattrs").read_text())
     transforms = attrs["multiscales"][0]["datasets"][0]["coordinateTransformations"]
     assert transforms[0]["scale"] == [2.0, 2.0, 2.0]
