@@ -14,6 +14,8 @@ from numbers import Integral
 from pathlib import Path
 
 import numpy as np
+from zarr.meta import Metadata2
+from zarr.util import json_dumps as zarr_json_dumps
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
@@ -82,6 +84,19 @@ def _payload_sha256(value: np.ndarray) -> str:
     return digest.hexdigest()
 
 
+def _decode_settings(array):
+    compressor = array.compressor
+    settings = {
+        "order": array.order,
+        "compressor": compressor.get_config() if compressor is not None else None,
+        "filters": [codec.get_config() for codec in (array.filters or ())],
+        "fill_value": Metadata2.encode_fill_value(array.fill_value, array.dtype),
+    }
+    # Use Zarr's NumPy scalar encoding and keep nonfinite codec values in JSON
+    # as strings using the same spellings as Zarr's nonfinite fill values.
+    return json.loads(zarr_json_dumps(settings), parse_constant=str)
+
+
 def benchmark(
     path,
     *,
@@ -127,6 +142,7 @@ def benchmark(
         raise ValueError(
             f"benchmark readers opened different array metadata: {wrapper.path}"
         )
+    decode_settings = _decode_settings(direct)
     selection = tuple(
         slice(start, start + size) for start, size in zip(origin, shape, strict=True)
     )
@@ -189,6 +205,7 @@ def benchmark(
         "chunks_zyx": list(wrapper.chunks),
         "dtype": wrapper.dtype.str,
         "dimension_separator": wrapper.sep,
+        "decode_settings": decode_settings,
         "origin_zyx": list(origin),
         "shape_zyx": list(shape),
         "bytes_per_read": payload_bytes,

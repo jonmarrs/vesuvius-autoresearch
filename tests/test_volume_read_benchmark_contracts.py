@@ -405,8 +405,50 @@ def test_benchmark_reports_unreadable_second_open_without_reading_voxels(
     assert captured.out == "" and not output.exists()
 
 
-@pytest.mark.parametrize("fill", [float("nan"), float("inf"), -0.0])
-def test_benchmark_accepts_equal_special_fill_values(tmp_path, fill):
+def test_reports_distinguish_storage_settings_for_identical_voxels(
+    tmp_path, monkeypatch, capsys
+):
+    path = tmp_path / "ct.zarr"
+    shape = (2, 3, 4)
+    values = np.arange(24, dtype="u2").reshape(shape)
+    monkeypatch.setattr(bench, "timed", lambda read: (read(), 10))
+    records = []
+    for order, compressor, filters, fill in (
+        ("C", zarr.Zlib(level=1), None, 0),
+        ("F", zarr.Zlib(level=4), [zarr.Shuffle(elementsize=2)], 3),
+    ):
+        array = zarr.open_array(
+            str(path), mode="w", shape=shape, chunks=shape, dtype=values.dtype,
+            order=order, compressor=compressor, filters=filters, fill_value=fill,
+        )  # fmt: skip
+        array[:] = values
+        output = tmp_path / f"{order}.json"
+        assert bench.main(cli_args(path, output)) == 0
+        captured = capsys.readouterr()
+        assert captured.err == "" and captured.out == output.read_text()
+        records.append(json.loads(captured.out))
+
+    assert records[0].pop("decode_settings") == {
+        "order": "C",
+        "compressor": {"id": "zlib", "level": 1},
+        "filters": [],
+        "fill_value": 0,
+    }
+    assert records[1].pop("decode_settings") == {
+        "order": "F",
+        "compressor": {"id": "zlib", "level": 4},
+        "filters": [{"id": "shuffle", "elementsize": 2}],
+        "fill_value": 3,
+    }
+    assert records[0] == records[1]
+
+
+@pytest.mark.parametrize(
+    ("fill", "recorded_fill"),
+    [(float("nan"), "NaN"), (float("inf"), "Infinity"),
+     (float("-inf"), "-Infinity"), (-0.0, -0.0)],
+)  # fmt: skip
+def test_benchmark_accepts_equal_special_fill_values(tmp_path, fill, recorded_fill):
     path = tmp_path / "sparse.zarr"
     dtype = np.dtype(">f4")
     array = zarr.open_array(
@@ -417,12 +459,45 @@ def test_benchmark_accepts_equal_special_fill_values(tmp_path, fill):
         dtype=dtype,
         fill_value=fill,
     )
+    if fill == 0:
+        # Zarr's writer normalizes signed zero. Declare it explicitly for this read.
+        metadata = path / ".zarray"
+        header = json.loads(metadata.read_text())
+        header["fill_value"] = fill
+        metadata.write_text(json.dumps(header))
+        array = zarr.open_array(str(path), mode="r")
     shape = (1, 2, 3)
     report = bench.benchmark(
         path, origin_zyx=(0, 0, 0), shape_zyx=shape, iterations=2, warmup=0
     )
     expected = array[:1, :2, :3]
     assert report["payload_sha256"] == hashlib.sha256(expected.tobytes()).hexdigest()
+    settings = json.loads(json.dumps(report, allow_nan=False))["decode_settings"]
+    assert settings["fill_value"] == recorded_fill
+    if fill == 0:
+        assert np.signbit(settings["fill_value"])
+
+
+def test_benchmark_serializes_nonfinite_codec_settings(tmp_path, capsys):
+    from numcodecs import FixedScaleOffset
+
+    path = tmp_path / "sparse.zarr"
+    zarr.open_array(
+        str(path),
+        mode="w",
+        shape=(2, 3, 4),
+        chunks=(2, 3, 4),
+        dtype="f4",
+        compressor=None,
+        filters=[FixedScaleOffset(offset=float("inf"), scale=1, dtype="f4")],
+    )
+    output = tmp_path / "timings.json"
+    assert bench.main(cli_args(path, output)) == 0
+    captured = capsys.readouterr()
+    assert captured.err == "" and captured.out == output.read_text()
+    settings = json.loads(captured.out)["decode_settings"]
+    assert settings["compressor"] is None
+    assert settings["filters"][0]["offset"] == "Infinity"
 
 
 @pytest.mark.parametrize("separator", [".", "/"])
@@ -478,6 +553,7 @@ def test_benchmark_refuses_missing_undefined_chunks_during_either_read(
         source, origin_zyx=(0, 0, 0), shape_zyx=(1, 1, 1), iterations=2, warmup=0
     )
     assert result["payload_sha256"] == hashlib.sha256(bytes([197])).hexdigest()
+    assert result["decode_settings"]["fill_value"] is None
 
 
 @pytest.mark.parametrize(

@@ -4527,3 +4527,18 @@ JSON now return status 1 with the level-0 path, before either reader
 requests voxels or publishes a timing report. Stable metadata still
 passes the paired read and digest checks. Whole-source integrity and
 representative throughput remain open.
+
+## Record the decoding settings used by the volume benchmark (2026-12-03 UTC)
+
+This pass starts from main `9ee130c1` and follows up on
+[comparing decoding settings between readers](#compare-decoding-settings-for-both-volume-benchmark-opens-2026-12-02-utc).
+Re-encoding a region at the same path could leave its payload hash and
+the storage information in the report identical. The report now records
+the settings from the matching opened readers before measuring reads.
+
+A synthetic uint16 fixture preserved its values while switching memory
+order, compressor level, filters and fill value. With a fixed timer, the
+previous reports were identical. The updated reports distinguish both
+layouts and retain the same payload digest. Tests cover undefined fill,
+signed zero and JSON-safe nonfinite settings. Whole-source integrity and
+representative throughput remain open.
