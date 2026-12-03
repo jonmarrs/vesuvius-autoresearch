@@ -302,3 +302,77 @@ rebuilt from its description; the absorption test is the mechanism it describes.
 
 **Cost.** CPU, from the cached fields: three arms on each of the eighteen cubes and on the zone, about two to three
 hours. It runs after finding 141, which holds the GPU and part of the CPU until about 04:00 on 2026-11-30.
+
+## Addendum 5 (2026-11-30, before any spacing between annotated fibers is computed)
+
+**Why.** Addendum 4 (`JOINS_PARTLY`) found that `c8c642293`'s trim let one written fiber absorb 275 of main's fibers on
+Scroll 3, and left open whether those were second copies of one fiber or distinct traces. On Scroll 3 the joins-only
+trim gives up 2.3 points of median gain to keep them. villa's review calls two traces 2.83 voxels apart over 107
+voxels distinct.
+
+**Read from addendum 4's record after its decision, not registered** (`fold_reading` below; recorded figures have four
+decimals, and each sum carries the bound that rounding allows). Net of everything else the two trims do differently,
+`checked` writes 6,219 scored voxels fewer than `joins` on Scroll 3, 4,300 ± 103 of them within 2 voxels of the
+annotation. Only 372 ± 206 voxels of annotation (9%, 4% to 14%) are within 2 voxels of `joins`'s fibers and not of
+`checked`'s. At 4 voxels the figure is −24 ± 206 (0% to 4%). On Scrolls 1 and 5 it is 13% (10% to 17%) at 2 voxels and 0%
+(0% to 3%) at 4, and on the zone's annotated cube 10% and 0%. So at the annotation's 4-voxel tolerance, whatever
+`checked` folded lay on annotation that its other fibers also covered. That says the folds covered nothing the scores
+can see. It does not say whether two distinct fibers can run as close as the review's case.
+
+**The question, registered.** The annotation that scores these cubes traces every papyrus fiber in each cube by hand.
+How often do two distinct annotated fibers run as close as the review's two traces?
+
+**Measure** (`scripts/afv_generator_annotation_spacing.py`, tests `tests/test_afv_generator_annotation_spacing.py`).
+- **Inputs:** each of addendum 4's eighteen cubes, with the annotation as it is scored: ScrollGT's target for the
+  eight Scroll-3 cubes, and the harness's `ground_truth` for the ten of Scrolls 1 and 5.
+- **Samples:** each fiber's edges are cut into pieces of at most 0.5 voxels, and pieces whose midpoint is outside the
+  cube are dropped.
+- **Alongside:** a piece of fiber A is alongside fiber B at radius r when a piece of B lies within r voxels and their
+  directions differ by at most 30°, in either sense. A crossing is never alongside.
+- **Close pair:** two fibers where one is alongside the other at r for at least 16 voxels (`CUT_END`).
+- **Near-total pair:** a close pair whose alongside length is at least 80% of the shorter fiber's length in the cube.
+  One fiber traced twice looks like this, and so do two fibers side by side for their whole length. Near-total pairs
+  are counted in the verdict, and the share without them is reported beside it.
+- **Share:** the annotated length alongside a close partner, each piece once, divided by all annotated length in the
+  set's cubes.
+- **Radii:** r = 3, the cover distance (the review's case is 2.83). Also r = 6, described: two fibers each within 3 of
+  one written fiber.
+
+**Verdict, on Scroll 3's eight cubes at r = 3:**
+
+| verdict | rule |
+|---|---|
+| `ANNOTATED_FIBERS_NEVER_THAT_CLOSE` | share under 1% |
+| `ANNOTATED_FIBERS_SOMETIMES_THAT_CLOSE` | 1% to under 5% |
+| `ANNOTATED_FIBERS_OFTEN_THAT_CLOSE` | 5% or more |
+
+Scrolls 1 and 5 and r = 6 are described and decide nothing.
+
+**Predictions.**
+1. `ANNOTATED_FIBERS_NEVER_THAT_CLOSE`. Moderate confidence. Same-direction fibers in one layer lie side by side
+   about one fiber's width apart, more than 3 voxels at 7.91 µm. Against it: crushed wraps press layers together, and
+   an annotation that splits one fiber into two overlapping traces counts as close.
+2. On Scroll 3, the share at r = 6 is under 5%. Low confidence.
+3. Fewer than 20 near-total pairs on Scroll 3. Low confidence.
+
+**What each verdict does.**
+- **`ANNOTATED_FIBERS_NEVER_THAT_CLOSE`:** by the standard the scores use, two traces within 3 voxels of each other
+  over 16 voxels or more are one fiber. That is a reason, not a proof, to offer the review a trim that lets a written
+  fiber absorb main's fibers lying within 3 voxels of it along their whole length. Writing and offering it is the
+  owner's decision. Any such trim is measured under its own addendum before it goes anywhere, and nothing is posted
+  from this addendum.
+- **`ANNOTATED_FIBERS_OFTEN_THAT_CLOSE`:** distinct fibers do run that close. The joins-only rule is the right one, its
+  cost is the price of keeping them, and nothing changes on #2711.
+- **`ANNOTATED_FIBERS_SOMETIMES_THAT_CLOSE`:** described; the owner decides.
+
+**Limits.**
+- **What the annotation can show:** it is one team's hand tracing at 7.91 µm of what they could see. A fiber they did
+  not trace cannot be close to anything.
+- **Bias:** near-total pairs and split traces of one fiber are counted as close. Both can only push the share up,
+  against the prediction.
+- **Fibers, not traces:** this measures how close distinct fibers run. It does not measure whether the generator writes
+  one fiber twice that close; that was addendum 4's count.
+- **Coverage:** the eighteen cubes only. The zone's annotated cube is one of the eight.
+
+**Cost.** CPU, about a minute per cube, on annotations already on this machine. It runs once, after this addendum is
+committed.

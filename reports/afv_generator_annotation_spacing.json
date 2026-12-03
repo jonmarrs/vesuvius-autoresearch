@@ -1,0 +1,12482 @@
+{
+ "finding": 140,
+ "addendum": 5,
+ "parameters": {
+  "step": 0.5,
+  "angle_degrees": 30.0,
+  "radii": [
+   3.0,
+   6.0
+  ],
+  "close": 16.0,
+  "near_total": 0.8,
+  "deciding_radius": 3.0,
+  "never": 0.01,
+  "often": 0.05
+ },
+ "summary": {
+  "scroll3": {
+   "r3": {
+    "length": 2061740.8,
+    "alongside_length": 4605.8,
+    "alongside_share": 0.00223,
+    "alongside_share_without_near_total": 0.00223,
+    "close_pairs": 59,
+    "near_total_pairs": 0,
+    "fibers": 5396,
+    "fibers_with_close_partner": 115,
+    "cubes_over_never_line": 0
+   },
+   "r6": {
+    "length": 2061740.8,
+    "alongside_length": 61999.0,
+    "alongside_share": 0.03007,
+    "alongside_share_without_near_total": 0.02787,
+    "close_pairs": 504,
+    "near_total_pairs": 15,
+    "fibers": 5396,
+    "fibers_with_close_partner": 901,
+    "cubes_over_never_line": 8
+   }
+  },
+  "confirm": {
+   "r3": {
+    "length": 1093276.9,
+    "alongside_length": 1614.8,
+    "alongside_share": 0.00148,
+    "alongside_share_without_near_total": 0.00148,
+    "close_pairs": 20,
+    "near_total_pairs": 0,
+    "fibers": 3264,
+    "fibers_with_close_partner": 40,
+    "cubes_over_never_line": 0
+   },
+   "r6": {
+    "length": 1093276.9,
+    "alongside_length": 26039.7,
+    "alongside_share": 0.02382,
+    "alongside_share_without_near_total": 0.02247,
+    "close_pairs": 209,
+    "near_total_pairs": 4,
+    "fibers": 3264,
+    "fibers_with_close_partner": 382,
+    "cubes_over_never_line": 8
+   }
+  },
+  "verdict": "ANNOTATED_FIBERS_NEVER_THAT_CLOSE"
+ },
+ "fold_reading": {
+  "scroll3": {
+   "tol2": {
+    "removed": 6219.0,
+    "on_annotation": 4299.8,
+    "on_annotation_bound": 102.5,
+    "alone": 372.5,
+    "alone_bound": 206.2,
+    "alone_share": 0.0866,
+    "alone_share_range": [
+     0.0378,
+     0.1379
+    ]
+   },
+   "tol4": {
+    "removed": 6219.0,
+    "on_annotation": 5215.9,
+    "on_annotation_bound": 102.5,
+    "alone": -24.1,
+    "alone_bound": 206.2,
+    "alone_share": -0.0046,
+    "alone_share_range": [
+     0.0,
+     0.0356
+    ]
+   }
+  },
+  "confirm": {
+   "tol2": {
+    "removed": 4829.0,
+    "on_annotation": 3297.6,
+    "on_annotation_bound": 59.8,
+    "alone": 441.3,
+    "alone_bound": 109.4,
+    "alone_share": 0.1338,
+    "alone_share_range": [
+     0.0989,
+     0.1701
+    ]
+   },
+   "tol4": {
+    "removed": 4829.0,
+    "on_annotation": 4489.2,
+    "on_annotation_bound": 59.8,
+    "alone": 14.5,
+    "alone_bound": 109.4,
+    "alone_share": 0.0032,
+    "alone_share_range": [
+     0.0,
+     0.028
+    ]
+   }
+  },
+  "zone_cube": {
+   "tol2": {
+    "removed": 999.0,
+    "on_annotation": 771.5,
+    "on_annotation_bound": 16.2,
+    "alone": 77.0,
+    "alone_bound": 25.7,
+    "alone_share": 0.0998,
+    "alone_share_range": [
+     0.0652,
+     0.1359
+    ]
+   },
+   "tol4": {
+    "removed": 999.0,
+    "on_annotation": 988.6,
+    "on_annotation_bound": 16.2,
+    "alone": 0.0,
+    "alone_bound": 25.7,
+    "alone_share": 0.0,
+    "alone_share_range": [
+     0.0,
+     0.0264
+    ]
+   }
+  }
+ },
+ "seconds": 29.1,
+ "cubes": {
+  "scroll3": {
+   "s3_00994_00494_01994_512": {
+    "fibers": 649,
+    "r3": {
+     "length": 228464.9,
+     "close_pairs": 6,
+     "near_total_pairs": 0,
+     "fibers_with_close_partner": 12,
+     "alongside_length": 395.0,
+     "alongside_share": 0.00173,
+     "alongside_length_without_near_total": 395.0,
+     "pairs": [
+      {
+       "fibers": [
+        30,
+        466
+       ],
+       "alongside": [
+        16.45,
+        14.97
+       ],
+       "near_total": false,
+       "lengths": [
+        582.49,
+        382.36
+       ]
+      },
+      {
+       "fibers": [
+        88,
+        399
+       ],
+       "alongside": [
+        64.87,
+        63.56
+       ],
+       "near_total": false,
+       "lengths": [
+        403.58,
+        393.65
+       ]
+      },
+      {
+       "fibers": [
+        106,
+        156
+       ],
+       "alongside": [
+        17.11,
+        18.5
+       ],
+       "near_total": false,
+       "lengths": [
+        596.54,
+        743.92
+       ]
+      },
+      {
+       "fibers": [
+        316,
+        356
+       ],
+       "alongside": [
+        19.82,
+        17.38
+       ],
+       "near_total": false,
+       "lengths": [
+        267.45,
+        78.46
+       ]
+      },
+      {
+       "fibers": [
+        423,
+        424
+       ],
+       "alongside": [
+        19.87,
+        17.34
+       ],
+       "near_total": false,
+       "lengths": [
+        131.14,
+        117.3
+       ]
+      },
+      {
+       "fibers": [
+        485,
+        486
+       ],
+       "alongside": [
+        62.89,
+        62.24
+       ],
+       "near_total": false,
+       "lengths": [
+        187.55,
+        196.51
+       ]
+      }
+     ]
+    },
+    "r6": {
+     "length": 228464.9,
+     "close_pairs": 37,
+     "near_total_pairs": 1,
+     "fibers_with_close_partner": 68,
+     "alongside_length": 4076.2,
+     "alongside_share": 0.01784,
+     "alongside_length_without_near_total": 3934.4,
+     "pairs": [
+      {
+       "fibers": [
+        1,
+        334
+       ],
+       "alongside": [
+        147.9,
+        134.89
+       ],
+       "near_total": false,
+       "lengths": [
+        855.38,
+        313.73
+       ]
+      },
+      {
+       "fibers": [
+        2,
+        531
+       ],
+       "alongside": [
+        29.6,
+        31.78
+       ],
+       "near_total": false,
+       "lengths": [
+        617.06,
+        704.63
+       ]
+      },
+      {
+       "fibers": [
+        29,
+        123
+       ],
+       "alongside": [
+        24.06,
+        26.73
+       ],
+       "near_total": false,
+       "lengths": [
+        673.86,
+        602.82
+       ]
+      },
+      {
+       "fibers": [
+        30,
+        466
+       ],
+       "alongside": [
+        62.03,
+        63.11
+       ],
+       "near_total": false,
+       "lengths": [
+        582.49,
+        382.36
+       ]
+      },
+      {
+       "fibers": [
+        38,
+        79
+       ],
+       "alongside": [
+        50.2,
+        50.63
+       ],
+       "near_total": false,
+       "lengths": [
+        655.94,
+        566.8
+       ]
+      },
+      {
+       "fibers": [
+        49,
+        150
+       ],
+       "alongside": [
+        23.07,
+        23.29
+       ],
+       "near_total": false,
+       "lengths": [
+        309.54,
+        826.85
+       ]
+      },
+      {
+       "fibers": [
+        50,
+        523
+       ],
+       "alongside": [
+        23.59,
+        23.15
+       ],
+       "near_total": false,
+       "lengths": [
+        119.07,
+        124.45
+       ]
+      },
+      {
+       "fibers": [
+        63,
+        150
+       ],
+       "alongside": [
+        51.85,
+        55.15
+       ],
+       "near_total": false,
+       "lengths": [
+        819.32,
+        826.85
+       ]
+      },
+      {
+       "fibers": [
+        76,
+        79
+       ],
+       "alongside": [
+        46.1,
+        52.0
+       ],
+       "near_total": false,
+       "lengths": [
+        880.08,
+        566.8
+       ]
+      },
+      {
+       "fibers": [
+        79,
+        197
+       ],
+       "alongside": [
+        34.08,
+        29.07
+       ],
+       "near_total": false,
+       "lengths": [
+        566.8,
+        299.04
+       ]
+      },
+      {
+       "fibers": [
+        81,
+        433
+       ],
+       "alongside": [
+        39.67,
+        38.33
+       ],
+       "near_total": false,
+       "lengths": [
+        302.19,
+        510.27
+       ]
+      },
+      {
+       "fibers": [
+        84,
+        338
+       ],
+       "alongside": [
+        78.03,
+        63.82
+       ],
+       "near_total": true,
+       "lengths": [
+        112.22,
+        86.84
+       ]
+      },
+      {
+       "fibers": [
+        88,
+        399
+       ],
+       "alongside": [
+        192.57,
+        206.73
+       ],
+       "near_total": false,
+       "lengths": [
+        403.58,
+        393.65
+       ]
+      },
+      {
+       "fibers": [
+        98,
+        180
+       ],
+       "alongside": [
+        23.53,
+        26.62
+       ],
+       "near_total": false,
+       "lengths": [
+        274.96,
+        699.53
+       ]
+      },
+      {
+       "fibers": [
+        99,
+        593
+       ],
+       "alongside": [
+        31.22,
+        34.38
+       ],
+       "near_total": false,
+       "lengths": [
+        238.27,
+        460.11
+       ]
+      },
+      {
+       "fibers": [
+        100,
+        388
+       ],
+       "alongside": [
+        21.04,
+        24.17
+       ],
+       "near_total": false,
+       "lengths": [
+        806.7,
+        797.04
+       ]
+      },
+      {
+       "fibers": [
+        101,
+        507
+       ],
+       "alongside": [
+        25.15,
+        24.11
+       ],
+       "near_total": false,
+       "lengths": [
+        484.42,
+        519.09
+       ]
+      },
+      {
+       "fibers": [
+        105,
+        538
+       ],
+       "alongside": [
+        28.9,
+        29.02
+       ],
+       "near_total": false,
+       "lengths": [
+        564.18,
+        410.14
+       ]
+      },
+      {
+       "fibers": [
+        106,
+        156
+       ],
+       "alongside": [
+        166.9,
+        165.63
+       ],
+       "near_total": false,
+       "lengths": [
+        596.54,
+        743.92
+       ]
+      },
+      {
+       "fibers": [
+        107,
+        610
+       ],
+       "alongside": [
+        27.85,
+        23.27
+       ],
+       "near_total": false,
+       "lengths": [
+        605.85,
+        645.27
+       ]
+      },
+      {
+       "fibers": [
+        118,
+        213
+       ],
+       "alongside": [
+        15.54,
+        17.92
+       ],
+       "near_total": false,
+       "lengths": [
+        445.45,
+        571.14
+       ]
+      },
+      {
+       "fibers": [
+        124,
+        427
+       ],
+       "alongside": [
+        26.32,
+        26.06
+       ],
+       "near_total": false,
+       "lengths": [
+        561.0,
+        584.84
+       ]
+      },
+      {
+       "fibers": [
+        142,
+        624
+       ],
+       "alongside": [
+        61.24,
+        60.39
+       ],
+       "near_total": false,
+       "lengths": [
+        603.09,
+        590.95
+       ]
+      },
+      {
+       "fibers": [
+        168,
+        197
+       ],
+       "alongside": [
+        19.4,
+        17.25
+       ],
+       "near_total": false,
+       "lengths": [
+        571.14,
+        299.04
+       ]
+      },
+      {
+       "fibers": [
+        171,
+        172
+       ],
+       "alongside": [
+        203.17,
+        201.02
+       ],
+       "near_total": false,
+       "lengths": [
+        516.05,
+        564.18
+       ]
+      },
+      {
+       "fibers": [
+        171,
+        585
+       ],
+       "alongside": [
+        75.79,
+        71.98
+       ],
+       "near_total": false,
+       "lengths": [
+        516.05,
+        559.42
+       ]
+      },
+      {
+       "fibers": [
+        243,
+        468
+       ],
+       "alongside": [
+        44.5,
+        45.82
+       ],
+       "near_total": false,
+       "lengths": [
+        503.6,
+        524.39
+       ]
+      },
+      {
+       "fibers": [
+        250,
+        439
+       ],
+       "alongside": [
+        19.3,
+        21.55
+       ],
+       "near_total": false,
+       "lengths": [
+        675.68,
+        903.41
+       ]
+      },
+      {
+       "fibers": [
+        273,
+        388
+       ],
+       "alongside": [
+        37.92,
+        36.44
+       ],
+       "near_total": false,
+       "lengths": [
+        824.95,
+        797.04
+       ]
+      },
+      {
+       "fibers": [
+        316,
+        356
+       ],
+       "alongside": [
+        49.9,
+        47.83
+       ],
+       "near_total": false,
+       "lengths": [
+        267.45,
+        78.46
+       ]
+      },
+      {
+       "fibers": [
+        345,
+        446
+       ],
+       "alongside": [
+        29.17,
+        21.21
+       ],
+       "near_total": false,
+       "lengths": [
+        363.54,
+        402.33
+       ]
+      },
+      {
+       "fibers": [
+        379,
+        420
+       ],
+       "alongside": [
+        29.0,
+        29.11
+       ],
+       "near_total": false,
+       "lengths": [
+        130.23,
+        331.46
+       ]
+      },
+      {
+       "fibers": [
+        410,
+        641
+       ],
+       "alongside": [
+        26.55,
+        23.68
+       ],
+       "near_total": false,
+       "lengths": [
+        604.13,
+        612.8
+       ]
+      },
+      {
+       "fibers": [
+        423,
+        424
+       ],
+       "alongside": [
+        87.58,
+        79.39
+       ],
+       "near_total": false,
+       "lengths": [
+        131.14,
+        117.3
+       ]
+      },
+      {
+       "fibers": [
+        485,
+        486
+       ],
+       "alongside": [
+        113.85,
+        123.1
+       ],
+       "near_total": false,
+       "lengths": [
+        187.55,
+        196.51
+       ]
+      },
+      {
+       "fibers": [
+        508,
+        509
+       ],
+       "alongside": [
+        57.02,
+        59.56
+       ],
+       "near_total": false,
+       "lengths": [
+        100.41,
+        91.39
+       ]
+      },
+      {
+       "fibers": [
+        539,
+        543
+       ],
+       "alongside": [
+        22.71,
+        21.74
+       ],
+       "near_total": false,
+       "lengths": [
+        151.73,
+        138.63
+       ]
+      }
+     ]
+    }
+   },
+   "s3_00994_01994_00494_512": {
+    "fibers": 728,
+    "r3": {
+     "length": 290367.3,
+     "close_pairs": 13,
+     "near_total_pairs": 0,
+     "fibers_with_close_partner": 25,
+     "alongside_length": 806.5,
+     "alongside_share": 0.00278,
+     "alongside_length_without_near_total": 806.5,
+     "pairs": [
+      {
+       "fibers": [
+        0,
+        138
+       ],
+       "alongside": [
+        133.41,
+        135.2
+       ],
+       "near_total": false,
+       "lengths": [
+        615.69,
+        345.57
+       ]
+      },
+      {
+       "fibers": [
+        6,
+        110
+       ],
+       "alongside": [
+        36.16,
+        33.95
+       ],
+       "near_total": false,
+       "lengths": [
+        614.93,
+        627.42
+       ]
+      },
+      {
+       "fibers": [
+        6,
+        541
+       ],
+       "alongside": [
+        16.21,
+        15.53
+       ],
+       "near_total": false,
+       "lengths": [
+        614.93,
+        625.16
+       ]
+      },
+      {
+       "fibers": [
+        7,
+        349
+       ],
+       "alongside": [
+        22.88,
+        20.71
+       ],
+       "near_total": false,
+       "lengths": [
+        733.42,
+        735.6
+       ]
+      },
+      {
+       "fibers": [
+        13,
+        247
+       ],
+       "alongside": [
+        20.04,
+        21.76
+       ],
+       "near_total": false,
+       "lengths": [
+        637.82,
+        642.76
+       ]
+      },
+      {
+       "fibers": [
+        18,
+        319
+       ],
+       "alongside": [
+        19.46,
+        20.66
+       ],
+       "near_total": false,
+       "lengths": [
+        78.53,
+        95.45
+       ]
+      },
+      {
+       "fibers": [
+        37,
+        517
+       ],
+       "alongside": [
+        36.82,
+        37.55
+       ],
+       "near_total": false,
+       "lengths": [
+        275.25,
+        281.17
+       ]
+      },
+      {
+       "fibers": [
+        38,
+        564
+       ],
+       "alongside": [
+        22.6,
+        22.57
+       ],
+       "near_total": false,
+       "lengths": [
+        251.95,
+        683.34
+       ]
+      },
+      {
+       "fibers": [
+        43,
+        582
+       ],
+       "alongside": [
+        18.92,
+        17.88
+       ],
+       "near_total": false,
+       "lengths": [
+        663.66,
+        664.05
+       ]
+      },
+      {
+       "fibers": [
+        93,
+        119
+       ],
+       "alongside": [
+        23.68,
+        23.67
+       ],
+       "near_total": false,
+       "lengths": [
+        704.85,
+        563.09
+       ]
+      },
+      {
+       "fibers": [
+        142,
+        297
+       ],
+       "alongside": [
+        16.82,
+        18.59
+       ],
+       "near_total": false,
+       "lengths": [
+        376.9,
+        332.95
+       ]
+      },
+      {
+       "fibers": [
+        243,
+        679
+       ],
+       "alongside": [
+        19.0,
+        18.69
+       ],
+       "near_total": false,
+       "lengths": [
+        685.63,
+        627.22
+       ]
+      },
+      {
+       "fibers": [
+        450,
+        451
+       ],
+       "alongside": [
+        16.88,
+        16.84
+       ],
+       "near_total": false,
+       "lengths": [
+        85.66,
+        192.92
+       ]
+      }
+     ]
+    },
+    "r6": {
+     "length": 290367.3,
+     "close_pairs": 89,
+     "near_total_pairs": 5,
+     "fibers_with_close_partner": 155,
+     "alongside_length": 11377.7,
+     "alongside_share": 0.03918,
+     "alongside_length_without_near_total": 10932.3,
+     "pairs": [
+      {
+       "fibers": [
+        0,
+        138
+       ],
+       "alongside": [
+        244.52,
+        234.94
+       ],
+       "near_total": false,
+       "lengths": [
+        615.69,
+        345.57
+       ]
+      },
+      {
+       "fibers": [
+        5,
+        70
+       ],
+       "alongside": [
+        39.68,
+        39.64
+       ],
+       "near_total": false,
+       "lengths": [
+        836.55,
+        802.82
+       ]
+      },
+      {
+       "fibers": [
+        6,
+        110
+       ],
+       "alongside": [
+        247.51,
+        251.93
+       ],
+       "near_total": false,
+       "lengths": [
+        614.93,
+        627.42
+       ]
+      },
+      {
+       "fibers": [
+        6,
+        541
+       ],
+       "alongside": [
+        83.24,
+        83.86
+       ],
+       "near_total": false,
+       "lengths": [
+        614.93,
+        625.16
+       ]
+      },
+      {
+       "fibers": [
+        7,
+        349
+       ],
+       "alongside": [
+        185.29,
+        177.0
+       ],
+       "near_total": false,
+       "lengths": [
+        733.42,
+        735.6
+       ]
+      },
+      {
+       "fibers": [
+        8,
+        214
+       ],
+       "alongside": [
+        29.5,
+        31.47
+       ],
+       "near_total": true,
+       "lengths": [
+        35.66,
+        146.81
+       ]
+      },
+      {
+       "fibers": [
+        9,
+        113
+       ],
+       "alongside": [
+        46.54,
+        49.8
+       ],
+       "near_total": false,
+       "lengths": [
+        433.79,
+        453.97
+       ]
+      },
+      {
+       "fibers": [
+        13,
+        247
+       ],
+       "alongside": [
+        213.43,
+        205.7
+       ],
+       "near_total": false,
+       "lengths": [
+        637.82,
+        642.76
+       ]
+      },
+      {
+       "fibers": [
+        13,
+        311
+       ],
+       "alongside": [
+        28.5,
+        27.35
+       ],
+       "near_total": false,
+       "lengths": [
+        637.82,
+        661.65
+       ]
+      },
+      {
+       "fibers": [
+        17,
+        295
+       ],
+       "alongside": [
+        26.74,
+        25.71
+       ],
+       "near_total": false,
+       "lengths": [
+        555.12,
+        566.1
+       ]
+      },
+      {
+       "fibers": [
+        18,
+        319
+       ],
+       "alongside": [
+        78.53,
+        90.7
+       ],
+       "near_total": true,
+       "lengths": [
+        78.53,
+        95.45
+       ]
+      },
+      {
+       "fibers": [
+        20,
+        711
+       ],
+       "alongside": [
+        46.24,
+        50.73
+       ],
+       "near_total": true,
+       "lengths": [
+        52.15,
+        137.67
+       ]
+      },
+      {
+       "fibers": [
+        21,
+        711
+       ],
+       "alongside": [
+        37.69,
+        37.18
+       ],
+       "near_total": true,
+       "lengths": [
+        37.69,
+        137.67
+       ]
+      },
+      {
+       "fibers": [
+        23,
+        329
+       ],
+       "alongside": [
+        115.26,
+        115.57
+       ],
+       "near_total": false,
+       "lengths": [
+        624.37,
+        624.66
+       ]
+      },
+      {
+       "fibers": [
+        27,
+        113
+       ],
+       "alongside": [
+        205.32,
+        199.17
+       ],
+       "near_total": false,
+       "lengths": [
+        453.46,
+        453.97
+       ]
+      },
+      {
+       "fibers": [
+        30,
+        408
+       ],
+       "alongside": [
+        59.06,
+        56.87
+       ],
+       "near_total": false,
+       "lengths": [
+        499.14,
+        576.85
+       ]
+      },
+      {
+       "fibers": [
+        32,
+        33
+       ],
+       "alongside": [
+        73.77,
+        73.5
+       ],
+       "near_total": false,
+       "lengths": [
+        658.42,
+        661.61
+       ]
+      },
+      {
+       "fibers": [
+        33,
+        197
+       ],
+       "alongside": [
+        33.78,
+        39.74
+       ],
+       "near_total": false,
+       "lengths": [
+        661.61,
+        659.75
+       ]
+      },
+      {
+       "fibers": [
+        37,
+        517
+       ],
+       "alongside": [
+        158.49,
+        158.98
+       ],
+       "near_total": false,
+       "lengths": [
+        275.25,
+        281.17
+       ]
+      },
+      {
+       "fibers": [
+        38,
+        564
+       ],
+       "alongside": [
+        68.41,
+        69.77
+       ],
+       "near_total": false,
+       "lengths": [
+        251.95,
+        683.34
+       ]
+      },
+      {
+       "fibers": [
+        42,
+        210
+       ],
+       "alongside": [
+        31.57,
+        28.29
+       ],
+       "near_total": false,
+       "lengths": [
+        664.18,
+        616.56
+       ]
+      },
+      {
+       "fibers": [
+        43,
+        582
+       ],
+       "alongside": [
+        175.08,
+        166.41
+       ],
+       "near_total": false,
+       "lengths": [
+        663.66,
+        664.05
+       ]
+      },
+      {
+       "fibers": [
+        47,
+        440
+       ],
+       "alongside": [
+        56.5,
+        55.23
+       ],
+       "near_total": false,
+       "lengths": [
+        863.08,
+        787.01
+       ]
+      },
+      {
+       "fibers": [
+        49,
+        286
+       ],
+       "alongside": [
+        25.88,
+        23.08
+       ],
+       "near_total": false,
+       "lengths": [
+        200.85,
+        174.5
+       ]
+      },
+      {
+       "fibers": [
+        50,
+        275
+       ],
+       "alongside": [
+        14.64,
+        17.11
+       ],
+       "near_total": false,
+       "lengths": [
+        572.29,
+        592.07
+       ]
+      },
+      {
+       "fibers": [
+        52,
+        128
+       ],
+       "alongside": [
+        67.82,
+        71.69
+       ],
+       "near_total": false,
+       "lengths": [
+        716.01,
+        707.29
+       ]
+      },
+      {
+       "fibers": [
+        53,
+        515
+       ],
+       "alongside": [
+        25.69,
+        27.07
+       ],
+       "near_total": false,
+       "lengths": [
+        678.25,
+        679.7
+       ]
+      },
+      {
+       "fibers": [
+        58,
+        152
+       ],
+       "alongside": [
+        12.76,
+        21.24
+       ],
+       "near_total": false,
+       "lengths": [
+        395.42,
+        464.26
+       ]
+      },
+      {
+       "fibers": [
+        61,
+        429
+       ],
+       "alongside": [
+        207.9,
+        203.15
+       ],
+       "near_total": false,
+       "lengths": [
+        737.55,
+        723.04
+       ]
+      },
+      {
+       "fibers": [
+        78,
+        195
+       ],
+       "alongside": [
+        41.87,
+        40.41
+       ],
+       "near_total": false,
+       "lengths": [
+        754.38,
+        743.06
+       ]
+      },
+      {
+       "fibers": [
+        79,
+        195
+       ],
+       "alongside": [
+        25.0,
+        27.3
+       ],
+       "near_total": false,
+       "lengths": [
+        715.07,
+        743.06
+       ]
+      },
+      {
+       "fibers": [
+        81,
+        489
+       ],
+       "alongside": [
+        27.19,
+        25.76
+       ],
+       "near_total": false,
+       "lengths": [
+        372.25,
+        650.23
+       ]
+      },
+      {
+       "fibers": [
+        82,
+        272
+       ],
+       "alongside": [
+        33.33,
+        32.7
+       ],
+       "near_total": false,
+       "lengths": [
+        618.16,
+        627.08
+       ]
+      },
+      {
+       "fibers": [
+        83,
+        147
+       ],
+       "alongside": [
+        48.28,
+        47.6
+       ],
+       "near_total": false,
+       "lengths": [
+        615.23,
+        600.77
+       ]
+      },
+      {
+       "fibers": [
+        83,
+        272
+       ],
+       "alongside": [
+        37.6,
+        37.1
+       ],
+       "near_total": false,
+       "lengths": [
+        615.23,
+        627.08
+       ]
+      },
+      {
+       "fibers": [
+        87,
+        155
+       ],
+       "alongside": [
+        22.59,
+        21.0
+       ],
+       "near_total": false,
+       "lengths": [
+        661.56,
+        696.47
+       ]
+      },
+      {
+       "fibers": [
+        87,
+        600
+       ],
+       "alongside": [
+        46.75,
+        35.16
+       ],
+       "near_total": false,
+       "lengths": [
+        661.56,
+        696.84
+       ]
+      },
+      {
+       "fibers": [
+        93,
+        119
+       ],
+       "alongside": [
+        171.01,
+        174.49
+       ],
+       "near_total": false,
+       "lengths": [
+        704.85,
+        563.09
+       ]
+      },
+      {
+       "fibers": [
+        97,
+        203
+       ],
+       "alongside": [
+        27.49,
+        28.57
+       ],
+       "near_total": false,
+       "lengths": [
+        589.62,
+        523.74
+       ]
+      },
+      {
+       "fibers": [
+        97,
+        542
+       ],
+       "alongside": [
+        58.58,
+        61.04
+       ],
+       "near_total": false,
+       "lengths": [
+        589.62,
+        606.83
+       ]
+      },
+      {
+       "fibers": [
+        102,
+        358
+       ],
+       "alongside": [
+        49.45,
+        48.54
+       ],
+       "near_total": false,
+       "lengths": [
+        658.73,
+        654.82
+       ]
+      },
+      {
+       "fibers": [
+        102,
+        439
+       ],
+       "alongside": [
+        74.81,
+        73.77
+       ],
+       "near_total": false,
+       "lengths": [
+        658.73,
+        679.5
+       ]
+      },
+      {
+       "fibers": [
+        104,
+        369
+       ],
+       "alongside": [
+        16.14,
+        15.56
+       ],
+       "near_total": false,
+       "lengths": [
+        633.88,
+        639.17
+       ]
+      },
+      {
+       "fibers": [
+        105,
+        371
+       ],
+       "alongside": [
+        57.63,
+        51.07
+       ],
+       "near_total": false,
+       "lengths": [
+        642.16,
+        654.02
+       ]
+      },
+      {
+       "fibers": [
+        115,
+        116
+       ],
+       "alongside": [
+        41.12,
+        39.56
+       ],
+       "near_total": false,
+       "lengths": [
+        551.74,
+        525.53
+       ]
+      },
+      {
+       "fibers": [
+        118,
+        402
+       ],
+       "alongside": [
+        64.16,
+        61.11
+       ],
+       "near_total": false,
+       "lengths": [
+        449.49,
+        482.19
+       ]
+      },
+      {
+       "fibers": [
+        119,
+        597
+       ],
+       "alongside": [
+        12.19,
+        19.94
+       ],
+       "near_total": false,
+       "lengths": [
+        563.09,
+        395.58
+       ]
+      },
+      {
+       "fibers": [
+        142,
+        297
+       ],
+       "alongside": [
+        236.5,
+        234.07
+       ],
+       "near_total": false,
+       "lengths": [
+        376.9,
+        332.95
+       ]
+      },
+      {
+       "fibers": [
+        146,
+        455
+       ],
+       "alongside": [
+        36.56,
+        37.51
+       ],
+       "near_total": false,
+       "lengths": [
+        54.06,
+        240.99
+       ]
+      },
+      {
+       "fibers": [
+        148,
+        613
+       ],
+       "alongside": [
+        27.58,
+        30.09
+       ],
+       "near_total": false,
+       "lengths": [
+        312.06,
+        202.08
+       ]
+      },
+      {
+       "fibers": [
+        153,
+        288
+       ],
+       "alongside": [
+        38.23,
+        33.22
+       ],
+       "near_total": false,
+       "lengths": [
+        485.02,
+        499.38
+       ]
+      },
+      {
+       "fibers": [
+        158,
+        270
+       ],
+       "alongside": [
+        55.93,
+        54.24
+       ],
+       "near_total": false,
+       "lengths": [
+        366.38,
+        193.66
+       ]
+      },
+      {
+       "fibers": [
+        165,
+        494
+       ],
+       "alongside": [
+        21.42,
+        21.12
+       ],
+       "near_total": false,
+       "lengths": [
+        328.39,
+        281.01
+       ]
+      },
+      {
+       "fibers": [
+        166,
+        167
+       ],
+       "alongside": [
+        16.05,
+        11.9
+       ],
+       "near_total": false,
+       "lengths": [
+        340.84,
+        36.42
+       ]
+      },
+      {
+       "fibers": [
+        171,
+        602
+       ],
+       "alongside": [
+        47.48,
+        45.31
+       ],
+       "near_total": false,
+       "lengths": [
+        369.33,
+        465.82
+       ]
+      },
+      {
+       "fibers": [
+        175,
+        689
+       ],
+       "alongside": [
+        16.58,
+        26.78
+       ],
+       "near_total": true,
+       "lengths": [
+        26.8,
+        383.68
+       ]
+      },
+      {
+       "fibers": [
+        180,
+        679
+       ],
+       "alongside": [
+        41.54,
+        47.7
+       ],
+       "near_total": false,
+       "lengths": [
+        605.65,
+        627.22
+       ]
+      },
+      {
+       "fibers": [
+        184,
+        604
+       ],
+       "alongside": [
+        34.01,
+        30.6
+       ],
+       "near_total": false,
+       "lengths": [
+        472.55,
+        485.14
+       ]
+      },
+      {
+       "fibers": [
+        188,
+        436
+       ],
+       "alongside": [
+        13.42,
+        16.47
+       ],
+       "near_total": false,
+       "lengths": [
+        369.47,
+        418.19
+       ]
+      },
+      {
+       "fibers": [
+        225,
+        608
+       ],
+       "alongside": [
+        84.41,
+        77.88
+       ],
+       "near_total": false,
+       "lengths": [
+        633.06,
+        640.62
+       ]
+      },
+      {
+       "fibers": [
+        231,
+        233
+       ],
+       "alongside": [
+        17.84,
+        12.54
+       ],
+       "near_total": false,
+       "lengths": [
+        49.92,
+        26.53
+       ]
+      },
+      {
+       "fibers": [
+        243,
+        245
+       ],
+       "alongside": [
+        85.43,
+        84.19
+       ],
+       "near_total": false,
+       "lengths": [
+        685.63,
+        634.17
+       ]
+      },
+      {
+       "fibers": [
+        243,
+        679
+       ],
+       "alongside": [
+        32.94,
+        40.59
+       ],
+       "near_total": false,
+       "lengths": [
+        685.63,
+        627.22
+       ]
+      },
+      {
+       "fibers": [
+        244,
+        245
+       ],
+       "alongside": [
+        19.42,
+        21.03
+       ],
+       "near_total": false,
+       "lengths": [
+        610.09,
+        634.17
+       ]
+      },
+      {
+       "fibers": [
+        248,
+        353
+       ],
+       "alongside": [
+        82.09,
+        86.58
+       ],
+       "near_total": false,
+       "lengths": [
+        651.6,
+        650.48
+       ]
+      },
+      {
+       "fibers": [
+        251,
+        492
+       ],
+       "alongside": [
+        35.22,
+        33.64
+       ],
+       "near_total": false,
+       "lengths": [
+        636.78,
+        640.99
+       ]
+      },
+      {
+       "fibers": [
+        255,
+        256
+       ],
+       "alongside": [
+        144.53,
+        153.42
+       ],
+       "near_total": false,
+       "lengths": [
+        255.3,
+        263.76
+       ]
+      },
+      {
+       "fibers": [
+        263,
+        643
+       ],
+       "alongside": [
+        16.23,
+        12.27
+       ],
+       "near_total": false,
+       "lengths": [
+        166.68,
+        467.48
+       ]
+      },
+      {
+       "fibers": [
+        264,
+        309
+       ],
+       "alongside": [
+        28.4,
+        26.19
+       ],
+       "near_total": false,
+       "lengths": [
+        669.12,
+        661.55
+       ]
+      },
+      {
+       "fibers": [
+        278,
+        347
+       ],
+       "alongside": [
+        37.0,
+        38.94
+       ],
+       "near_total": false,
+       "lengths": [
+        648.96,
+        354.19
+       ]
+      },
+      {
+       "fibers": [
+        288,
+        402
+       ],
+       "alongside": [
+        75.2,
+        73.69
+       ],
+       "near_total": false,
+       "lengths": [
+        499.38,
+        482.19
+       ]
+      },
+      {
+       "fibers": [
+        295,
+        539
+       ],
+       "alongside": [
+        24.53,
+        23.5
+       ],
+       "near_total": false,
+       "lengths": [
+        566.1,
+        551.18
+       ]
+      },
+      {
+       "fibers": [
+        329,
+        369
+       ],
+       "alongside": [
+        40.36,
+        41.09
+       ],
+       "near_total": false,
+       "lengths": [
+        624.66,
+        639.17
+       ]
+      },
+      {
+       "fibers": [
+        331,
+        489
+       ],
+       "alongside": [
+        13.27,
+        16.85
+       ],
+       "near_total": false,
+       "lengths": [
+        90.91,
+        650.23
+       ]
+      },
+      {
+       "fibers": [
+        348,
+        437
+       ],
+       "alongside": [
+        27.23,
+        30.01
+       ],
+       "near_total": false,
+       "lengths": [
+        640.55,
+        498.91
+       ]
+      },
+      {
+       "fibers": [
+        350,
+        718
+       ],
+       "alongside": [
+        238.02,
+        226.35
+       ],
+       "near_total": false,
+       "lengths": [
+        704.51,
+        710.5
+       ]
+      },
+      {
+       "fibers": [
+        379,
+        418
+       ],
+       "alongside": [
+        303.96,
+        307.99
+       ],
+       "near_total": false,
+       "lengths": [
+        517.7,
+        525.61
+       ]
+      },
+      {
+       "fibers": [
+        407,
+        468
+       ],
+       "alongside": [
+        25.24,
+        23.91
+       ],
+       "near_total": false,
+       "lengths": [
+        294.53,
+        245.66
+       ]
+      },
+      {
+       "fibers": [
+        410,
+        548
+       ],
+       "alongside": [
+        17.76,
+        18.25
+       ],
+       "near_total": false,
+       "lengths": [
+        98.66,
+        149.32
+       ]
+      },
+      {
+       "fibers": [
+        426,
+        521
+       ],
+       "alongside": [
+        47.01,
+        45.42
+       ],
+       "near_total": false,
+       "lengths": [
+        500.91,
+        471.8
+       ]
+      },
+      {
+       "fibers": [
+        448,
+        726
+       ],
+       "alongside": [
+        18.3,
+        18.07
+       ],
+       "near_total": false,
+       "lengths": [
+        475.25,
+        522.66
+       ]
+      },
+      {
+       "fibers": [
+        450,
+        451
+       ],
+       "alongside": [
+        19.33,
+        22.97
+       ],
+       "near_total": false,
+       "lengths": [
+        85.66,
+        192.92
+       ]
+      },
+      {
+       "fibers": [
+        461,
+        531
+       ],
+       "alongside": [
+        50.52,
+        50.74
+       ],
+       "near_total": false,
+       "lengths": [
+        680.4,
+        682.95
+       ]
+      },
+      {
+       "fibers": [
+        489,
+        599
+       ],
+       "alongside": [
+        18.77,
+        19.18
+       ],
+       "near_total": false,
+       "lengths": [
+        650.23,
+        190.35
+       ]
+      },
+      {
+       "fibers": [
+        541,
+        575
+       ],
+       "alongside": [
+        17.49,
+        15.51
+       ],
+       "near_total": false,
+       "lengths": [
+        625.16,
+        615.9
+       ]
+      },
+      {
+       "fibers": [
+        544,
+        722
+       ],
+       "alongside": [
+        57.31,
+        57.32
+       ],
+       "near_total": false,
+       "lengths": [
+        174.97,
+        136.22
+       ]
+      },
+      {
+       "fibers": [
+        594,
+        639
+       ],
+       "alongside": [
+        53.06,
+        54.17
+       ],
+       "near_total": false,
+       "lengths": [
+        268.61,
+        199.35
+       ]
+      },
+      {
+       "fibers": [
+        612,
+        624
+       ],
+       "alongside": [
+        27.62,
+        24.1
+       ],
+       "near_total": false,
+       "lengths": [
+        197.49,
+        238.94
+       ]
+      },
+      {
+       "fibers": [
+        615,
+        623
+       ],
+       "alongside": [
+        29.78,
+        33.87
+       ],
+       "near_total": false,
+       "lengths": [
+        355.57,
+        418.37
+       ]
+      }
+     ]
+    }
+   },
+   "s3_00994_02494_01494_512": {
+    "fibers": 656,
+    "r3": {
+     "length": 293232.6,
+     "close_pairs": 10,
+     "near_total_pairs": 0,
+     "fibers_with_close_partner": 19,
+     "alongside_length": 621.5,
+     "alongside_share": 0.00212,
+     "alongside_length_without_near_total": 621.5,
+     "pairs": [
+      {
+       "fibers": [
+        19,
+        312
+       ],
+       "alongside": [
+        27.38,
+        25.81
+       ],
+       "near_total": false,
+       "lengths": [
+        691.24,
+        721.39
+       ]
+      },
+      {
+       "fibers": [
+        40,
+        164
+       ],
+       "alongside": [
+        16.55,
+        15.71
+       ],
+       "near_total": false,
+       "lengths": [
+        372.42,
+        740.33
+       ]
+      },
+      {
+       "fibers": [
+        50,
+        51
+       ],
+       "alongside": [
+        20.99,
+        21.13
+       ],
+       "near_total": false,
+       "lengths": [
+        399.42,
+        366.25
+       ]
+      },
+      {
+       "fibers": [
+        54,
+        655
+       ],
+       "alongside": [
+        84.86,
+        83.75
+       ],
+       "near_total": false,
+       "lengths": [
+        550.19,
+        557.12
+       ]
+      },
+      {
+       "fibers": [
+        73,
+        226
+       ],
+       "alongside": [
+        36.67,
+        38.81
+       ],
+       "near_total": false,
+       "lengths": [
+        817.9,
+        805.92
+       ]
+      },
+      {
+       "fibers": [
+        87,
+        594
+       ],
+       "alongside": [
+        24.41,
+        24.45
+       ],
+       "near_total": false,
+       "lengths": [
+        735.93,
+        804.8
+       ]
+      },
+      {
+       "fibers": [
+        88,
+        226
+       ],
+       "alongside": [
+        22.49,
+        21.51
+       ],
+       "near_total": false,
+       "lengths": [
+        842.58,
+        805.92
+       ]
+      },
+      {
+       "fibers": [
+        215,
+        336
+       ],
+       "alongside": [
+        39.2,
+        38.02
+       ],
+       "near_total": false,
+       "lengths": [
+        710.49,
+        718.76
+       ]
+      },
+      {
+       "fibers": [
+        389,
+        516
+       ],
+       "alongside": [
+        21.5,
+        19.24
+       ],
+       "near_total": false,
+       "lengths": [
+        758.73,
+        763.71
+       ]
+      },
+      {
+       "fibers": [
+        459,
+        510
+       ],
+       "alongside": [
+        19.48,
+        19.53
+       ],
+       "near_total": false,
+       "lengths": [
+        725.33,
+        692.46
+       ]
+      }
+     ]
+    },
+    "r6": {
+     "length": 293232.6,
+     "close_pairs": 70,
+     "near_total_pairs": 0,
+     "fibers_with_close_partner": 127,
+     "alongside_length": 11541.1,
+     "alongside_share": 0.03936,
+     "alongside_length_without_near_total": 11541.1,
+     "pairs": [
+      {
+       "fibers": [
+        5,
+        177
+       ],
+       "alongside": [
+        18.95,
+        10.16
+       ],
+       "near_total": false,
+       "lengths": [
+        24.27,
+        28.0
+       ]
+      },
+      {
+       "fibers": [
+        6,
+        182
+       ],
+       "alongside": [
+        205.37,
+        207.75
+       ],
+       "near_total": false,
+       "lengths": [
+        742.08,
+        744.91
+       ]
+      },
+      {
+       "fibers": [
+        19,
+        312
+       ],
+       "alongside": [
+        233.0,
+        217.71
+       ],
+       "near_total": false,
+       "lengths": [
+        691.24,
+        721.39
+       ]
+      },
+      {
+       "fibers": [
+        20,
+        230
+       ],
+       "alongside": [
+        25.24,
+        24.51
+       ],
+       "near_total": false,
+       "lengths": [
+        341.38,
+        572.91
+       ]
+      },
+      {
+       "fibers": [
+        20,
+        342
+       ],
+       "alongside": [
+        17.64,
+        19.12
+       ],
+       "near_total": false,
+       "lengths": [
+        341.38,
+        281.43
+       ]
+      },
+      {
+       "fibers": [
+        23,
+        156
+       ],
+       "alongside": [
+        104.26,
+        111.36
+       ],
+       "near_total": false,
+       "lengths": [
+        768.23,
+        728.24
+       ]
+      },
+      {
+       "fibers": [
+        28,
+        173
+       ],
+       "alongside": [
+        86.19,
+        89.36
+       ],
+       "near_total": false,
+       "lengths": [
+        736.16,
+        886.93
+       ]
+      },
+      {
+       "fibers": [
+        29,
+        30
+       ],
+       "alongside": [
+        217.52,
+        223.42
+       ],
+       "near_total": false,
+       "lengths": [
+        704.54,
+        706.3
+       ]
+      },
+      {
+       "fibers": [
+        32,
+        420
+       ],
+       "alongside": [
+        235.66,
+        245.92
+       ],
+       "near_total": false,
+       "lengths": [
+        727.2,
+        727.79
+       ]
+      },
+      {
+       "fibers": [
+        36,
+        37
+       ],
+       "alongside": [
+        41.12,
+        44.36
+       ],
+       "near_total": false,
+       "lengths": [
+        118.24,
+        127.64
+       ]
+      },
+      {
+       "fibers": [
+        40,
+        164
+       ],
+       "alongside": [
+        151.9,
+        150.35
+       ],
+       "near_total": false,
+       "lengths": [
+        372.42,
+        740.33
+       ]
+      },
+      {
+       "fibers": [
+        50,
+        51
+       ],
+       "alongside": [
+        90.83,
+        89.42
+       ],
+       "near_total": false,
+       "lengths": [
+        399.42,
+        366.25
+       ]
+      },
+      {
+       "fibers": [
+        54,
+        655
+       ],
+       "alongside": [
+        155.33,
+        156.38
+       ],
+       "near_total": false,
+       "lengths": [
+        550.19,
+        557.12
+       ]
+      },
+      {
+       "fibers": [
+        55,
+        227
+       ],
+       "alongside": [
+        23.65,
+        23.7
+       ],
+       "near_total": false,
+       "lengths": [
+        391.42,
+        510.69
+       ]
+      },
+      {
+       "fibers": [
+        57,
+        252
+       ],
+       "alongside": [
+        46.01,
+        44.52
+       ],
+       "near_total": false,
+       "lengths": [
+        671.14,
+        620.35
+       ]
+      },
+      {
+       "fibers": [
+        66,
+        445
+       ],
+       "alongside": [
+        107.54,
+        108.74
+       ],
+       "near_total": false,
+       "lengths": [
+        522.6,
+        916.74
+       ]
+      },
+      {
+       "fibers": [
+        67,
+        265
+       ],
+       "alongside": [
+        20.28,
+        18.89
+       ],
+       "near_total": false,
+       "lengths": [
+        880.43,
+        830.21
+       ]
+      },
+      {
+       "fibers": [
+        67,
+        289
+       ],
+       "alongside": [
+        48.95,
+        47.68
+       ],
+       "near_total": false,
+       "lengths": [
+        880.43,
+        687.54
+       ]
+      },
+      {
+       "fibers": [
+        73,
+        226
+       ],
+       "alongside": [
+        197.83,
+        202.47
+       ],
+       "near_total": false,
+       "lengths": [
+        817.9,
+        805.92
+       ]
+      },
+      {
+       "fibers": [
+        74,
+        538
+       ],
+       "alongside": [
+        57.75,
+        56.86
+       ],
+       "near_total": false,
+       "lengths": [
+        525.32,
+        660.18
+       ]
+      },
+      {
+       "fibers": [
+        87,
+        594
+       ],
+       "alongside": [
+        66.84,
+        72.15
+       ],
+       "near_total": false,
+       "lengths": [
+        735.93,
+        804.8
+       ]
+      },
+      {
+       "fibers": [
+        88,
+        226
+       ],
+       "alongside": [
+        202.96,
+        210.62
+       ],
+       "near_total": false,
+       "lengths": [
+        842.58,
+        805.92
+       ]
+      },
+      {
+       "fibers": [
+        94,
+        528
+       ],
+       "alongside": [
+        52.26,
+        54.43
+       ],
+       "near_total": false,
+       "lengths": [
+        769.08,
+        764.64
+       ]
+      },
+      {
+       "fibers": [
+        96,
+        562
+       ],
+       "alongside": [
+        117.11,
+        118.79
+       ],
+       "near_total": false,
+       "lengths": [
+        626.99,
+        616.9
+       ]
+      },
+      {
+       "fibers": [
+        98,
+        128
+       ],
+       "alongside": [
+        16.24,
+        17.48
+       ],
+       "near_total": false,
+       "lengths": [
+        753.91,
+        740.41
+       ]
+      },
+      {
+       "fibers": [
+        104,
+        530
+       ],
+       "alongside": [
+        32.69,
+        38.29
+       ],
+       "near_total": false,
+       "lengths": [
+        837.21,
+        707.2
+       ]
+      },
+      {
+       "fibers": [
+        105,
+        420
+       ],
+       "alongside": [
+        41.52,
+        37.84
+       ],
+       "near_total": false,
+       "lengths": [
+        832.57,
+        727.79
+       ]
+      },
+      {
+       "fibers": [
+        108,
+        550
+       ],
+       "alongside": [
+        22.87,
+        15.76
+       ],
+       "near_total": false,
+       "lengths": [
+        168.48,
+        831.63
+       ]
+      },
+      {
+       "fibers": [
+        118,
+        164
+       ],
+       "alongside": [
+        171.72,
+        166.77
+       ],
+       "near_total": false,
+       "lengths": [
+        745.09,
+        740.33
+       ]
+      },
+      {
+       "fibers": [
+        118,
+        166
+       ],
+       "alongside": [
+        41.16,
+        40.83
+       ],
+       "near_total": false,
+       "lengths": [
+        745.09,
+        499.23
+       ]
+      },
+      {
+       "fibers": [
+        120,
+        220
+       ],
+       "alongside": [
+        97.27,
+        94.15
+       ],
+       "near_total": false,
+       "lengths": [
+        441.15,
+        715.33
+       ]
+      },
+      {
+       "fibers": [
+        136,
+        490
+       ],
+       "alongside": [
+        190.68,
+        183.08
+       ],
+       "near_total": false,
+       "lengths": [
+        782.51,
+        737.43
+       ]
+      },
+      {
+       "fibers": [
+        144,
+        269
+       ],
+       "alongside": [
+        95.31,
+        97.11
+       ],
+       "near_total": false,
+       "lengths": [
+        531.91,
+        525.25
+       ]
+      },
+      {
+       "fibers": [
+        149,
+        645
+       ],
+       "alongside": [
+        71.93,
+        76.82
+       ],
+       "near_total": false,
+       "lengths": [
+        570.51,
+        590.7
+       ]
+      },
+      {
+       "fibers": [
+        154,
+        241
+       ],
+       "alongside": [
+        16.63,
+        13.34
+       ],
+       "near_total": false,
+       "lengths": [
+        704.84,
+        776.65
+       ]
+      },
+      {
+       "fibers": [
+        154,
+        284
+       ],
+       "alongside": [
+        50.54,
+        47.6
+       ],
+       "near_total": false,
+       "lengths": [
+        704.84,
+        732.91
+       ]
+      },
+      {
+       "fibers": [
+        155,
+        460
+       ],
+       "alongside": [
+        174.48,
+        163.34
+       ],
+       "near_total": false,
+       "lengths": [
+        848.93,
+        814.23
+       ]
+      },
+      {
+       "fibers": [
+        175,
+        402
+       ],
+       "alongside": [
+        194.88,
+        182.11
+       ],
+       "near_total": false,
+       "lengths": [
+        396.92,
+        374.11
+       ]
+      },
+      {
+       "fibers": [
+        180,
+        198
+       ],
+       "alongside": [
+        42.57,
+        43.41
+       ],
+       "near_total": false,
+       "lengths": [
+        561.73,
+        470.78
+       ]
+      },
+      {
+       "fibers": [
+        181,
+        186
+       ],
+       "alongside": [
+        89.75,
+        86.99
+       ],
+       "near_total": false,
+       "lengths": [
+        800.35,
+        779.51
+       ]
+      },
+      {
+       "fibers": [
+        187,
+        311
+       ],
+       "alongside": [
+        30.88,
+        24.56
+       ],
+       "near_total": false,
+       "lengths": [
+        785.49,
+        783.15
+       ]
+      },
+      {
+       "fibers": [
+        192,
+        529
+       ],
+       "alongside": [
+        94.66,
+        91.28
+       ],
+       "near_total": false,
+       "lengths": [
+        775.98,
+        787.68
+       ]
+      },
+      {
+       "fibers": [
+        200,
+        203
+       ],
+       "alongside": [
+        42.02,
+        38.42
+       ],
+       "near_total": false,
+       "lengths": [
+        868.23,
+        911.24
+       ]
+      },
+      {
+       "fibers": [
+        200,
+        306
+       ],
+       "alongside": [
+        35.16,
+        42.16
+       ],
+       "near_total": false,
+       "lengths": [
+        868.23,
+        923.65
+       ]
+      },
+      {
+       "fibers": [
+        205,
+        352
+       ],
+       "alongside": [
+        16.43,
+        14.71
+       ],
+       "near_total": false,
+       "lengths": [
+        597.21,
+        607.85
+       ]
+      },
+      {
+       "fibers": [
+        215,
+        336
+       ],
+       "alongside": [
+        337.59,
+        336.44
+       ],
+       "near_total": false,
+       "lengths": [
+        710.49,
+        718.76
+       ]
+      },
+      {
+       "fibers": [
+        222,
+        234
+       ],
+       "alongside": [
+        17.67,
+        11.54
+       ],
+       "near_total": false,
+       "lengths": [
+        570.62,
+        568.34
+       ]
+      },
+      {
+       "fibers": [
+        223,
+        315
+       ],
+       "alongside": [
+        50.69,
+        52.56
+       ],
+       "near_total": false,
+       "lengths": [
+        395.13,
+        519.97
+       ]
+      },
+      {
+       "fibers": [
+        232,
+        309
+       ],
+       "alongside": [
+        24.89,
+        27.17
+       ],
+       "near_total": false,
+       "lengths": [
+        814.17,
+        683.54
+       ]
+      },
+      {
+       "fibers": [
+        235,
+        399
+       ],
+       "alongside": [
+        17.43,
+        17.55
+       ],
+       "near_total": false,
+       "lengths": [
+        768.51,
+        758.44
+       ]
+      },
+      {
+       "fibers": [
+        238,
+        579
+       ],
+       "alongside": [
+        22.08,
+        15.78
+       ],
+       "near_total": false,
+       "lengths": [
+        555.9,
+        565.56
+       ]
+      },
+      {
+       "fibers": [
+        257,
+        405
+       ],
+       "alongside": [
+        187.77,
+        180.79
+       ],
+       "near_total": false,
+       "lengths": [
+        548.45,
+        554.47
+       ]
+      },
+      {
+       "fibers": [
+        263,
+        543
+       ],
+       "alongside": [
+        20.15,
+        21.43
+       ],
+       "near_total": false,
+       "lengths": [
+        722.96,
+        904.89
+       ]
+      },
+      {
+       "fibers": [
+        265,
+        467
+       ],
+       "alongside": [
+        24.2,
+        23.31
+       ],
+       "near_total": false,
+       "lengths": [
+        830.21,
+        694.46
+       ]
+      },
+      {
+       "fibers": [
+        289,
+        467
+       ],
+       "alongside": [
+        47.02,
+        38.84
+       ],
+       "near_total": false,
+       "lengths": [
+        687.54,
+        694.46
+       ]
+      },
+      {
+       "fibers": [
+        309,
+        416
+       ],
+       "alongside": [
+        17.07,
+        17.17
+       ],
+       "near_total": false,
+       "lengths": [
+        683.54,
+        745.97
+       ]
+      },
+      {
+       "fibers": [
+        310,
+        415
+       ],
+       "alongside": [
+        35.34,
+        36.53
+       ],
+       "near_total": false,
+       "lengths": [
+        655.36,
+        650.88
+       ]
+      },
+      {
+       "fibers": [
+        324,
+        649
+       ],
+       "alongside": [
+        63.21,
+        67.3
+       ],
+       "near_total": false,
+       "lengths": [
+        290.12,
+        299.23
+       ]
+      },
+      {
+       "fibers": [
+        325,
+        511
+       ],
+       "alongside": [
+        61.08,
+        60.86
+       ],
+       "near_total": false,
+       "lengths": [
+        549.25,
+        394.95
+       ]
+      },
+      {
+       "fibers": [
+        339,
+        460
+       ],
+       "alongside": [
+        50.05,
+        57.06
+       ],
+       "near_total": false,
+       "lengths": [
+        715.62,
+        814.23
+       ]
+      },
+      {
+       "fibers": [
+        341,
+        380
+       ],
+       "alongside": [
+        30.57,
+        26.12
+       ],
+       "near_total": false,
+       "lengths": [
+        820.12,
+        483.12
+       ]
+      },
+      {
+       "fibers": [
+        346,
+        632
+       ],
+       "alongside": [
+        368.03,
+        371.64
+       ],
+       "near_total": false,
+       "lengths": [
+        632.36,
+        627.28
+       ]
+      },
+      {
+       "fibers": [
+        381,
+        388
+       ],
+       "alongside": [
+        28.87,
+        33.73
+       ],
+       "near_total": false,
+       "lengths": [
+        217.44,
+        896.44
+       ]
+      },
+      {
+       "fibers": [
+        389,
+        516
+       ],
+       "alongside": [
+        104.64,
+        87.85
+       ],
+       "near_total": false,
+       "lengths": [
+        758.73,
+        763.71
+       ]
+      },
+      {
+       "fibers": [
+        437,
+        555
+       ],
+       "alongside": [
+        41.92,
+        41.5
+       ],
+       "near_total": false,
+       "lengths": [
+        555.43,
+        567.26
+       ]
+      },
+      {
+       "fibers": [
+        459,
+        510
+       ],
+       "alongside": [
+        76.17,
+        77.99
+       ],
+       "near_total": false,
+       "lengths": [
+        725.33,
+        692.46
+       ]
+      },
+      {
+       "fibers": [
+        477,
+        627
+       ],
+       "alongside": [
+        14.6,
+        16.91
+       ],
+       "near_total": false,
+       "lengths": [
+        782.47,
+        606.86
+       ]
+      },
+      {
+       "fibers": [
+        480,
+        533
+       ],
+       "alongside": [
+        52.52,
+        51.14
+       ],
+       "near_total": false,
+       "lengths": [
+        247.08,
+        224.75
+       ]
+      },
+      {
+       "fibers": [
+        526,
+        653
+       ],
+       "alongside": [
+        48.96,
+        51.64
+       ],
+       "near_total": false,
+       "lengths": [
+        301.7,
+        526.22
+       ]
+      },
+      {
+       "fibers": [
+        589,
+        602
+       ],
+       "alongside": [
+        18.14,
+        17.11
+       ],
+       "near_total": false,
+       "lengths": [
+        728.86,
+        659.69
+       ]
+      }
+     ]
+    }
+   },
+   "s3_01994_01494_00994_512": {
+    "fibers": 637,
+    "r3": {
+     "length": 195861.6,
+     "close_pairs": 6,
+     "near_total_pairs": 0,
+     "fibers_with_close_partner": 12,
+     "alongside_length": 419.2,
+     "alongside_share": 0.00214,
+     "alongside_length_without_near_total": 419.2,
+     "pairs": [
+      {
+       "fibers": [
+        64,
+        400
+       ],
+       "alongside": [
+        51.88,
+        50.76
+       ],
+       "near_total": false,
+       "lengths": [
+        273.08,
+        145.24
+       ]
+      },
+      {
+       "fibers": [
+        65,
+        233
+       ],
+       "alongside": [
+        14.81,
+        18.0
+       ],
+       "near_total": false,
+       "lengths": [
+        101.2,
+        371.65
+       ]
+      },
+      {
+       "fibers": [
+        75,
+        291
+       ],
+       "alongside": [
+        69.26,
+        69.72
+       ],
+       "near_total": false,
+       "lengths": [
+        396.36,
+        377.54
+       ]
+      },
+      {
+       "fibers": [
+        174,
+        403
+       ],
+       "alongside": [
+        19.45,
+        19.23
+       ],
+       "near_total": false,
+       "lengths": [
+        410.33,
+        409.32
+       ]
+      },
+      {
+       "fibers": [
+        273,
+        275
+       ],
+       "alongside": [
+        23.93,
+        25.42
+       ],
+       "near_total": false,
+       "lengths": [
+        569.84,
+        483.26
+       ]
+      },
+      {
+       "fibers": [
+        459,
+        461
+       ],
+       "alongside": [
+        29.7,
+        27.01
+       ],
+       "near_total": false,
+       "lengths": [
+        217.33,
+        181.3
+       ]
+      }
+     ]
+    },
+    "r6": {
+     "length": 195861.6,
+     "close_pairs": 37,
+     "near_total_pairs": 1,
+     "fibers_with_close_partner": 67,
+     "alongside_length": 4979.4,
+     "alongside_share": 0.02542,
+     "alongside_length_without_near_total": 4700.6,
+     "pairs": [
+      {
+       "fibers": [
+        0,
+        60
+       ],
+       "alongside": [
+        81.74,
+        70.86
+       ],
+       "near_total": false,
+       "lengths": [
+        327.02,
+        333.94
+       ]
+      },
+      {
+       "fibers": [
+        4,
+        235
+       ],
+       "alongside": [
+        18.41,
+        19.44
+       ],
+       "near_total": false,
+       "lengths": [
+        43.62,
+        148.7
+       ]
+      },
+      {
+       "fibers": [
+        9,
+        348
+       ],
+       "alongside": [
+        42.67,
+        39.94
+       ],
+       "near_total": false,
+       "lengths": [
+        204.56,
+        381.15
+       ]
+      },
+      {
+       "fibers": [
+        12,
+        202
+       ],
+       "alongside": [
+        16.64,
+        16.58
+       ],
+       "near_total": false,
+       "lengths": [
+        450.3,
+        184.62
+       ]
+      },
+      {
+       "fibers": [
+        12,
+        334
+       ],
+       "alongside": [
+        23.46,
+        23.3
+       ],
+       "near_total": false,
+       "lengths": [
+        450.3,
+        476.09
+       ]
+      },
+      {
+       "fibers": [
+        14,
+        591
+       ],
+       "alongside": [
+        270.38,
+        244.2
+       ],
+       "near_total": false,
+       "lengths": [
+        629.99,
+        425.17
+       ]
+      },
+      {
+       "fibers": [
+        17,
+        28
+       ],
+       "alongside": [
+        137.49,
+        141.35
+       ],
+       "near_total": true,
+       "lengths": [
+        175.01,
+        178.14
+       ]
+      },
+      {
+       "fibers": [
+        48,
+        300
+       ],
+       "alongside": [
+        32.29,
+        33.46
+       ],
+       "near_total": false,
+       "lengths": [
+        254.44,
+        239.41
+       ]
+      },
+      {
+       "fibers": [
+        49,
+        355
+       ],
+       "alongside": [
+        17.66,
+        16.09
+       ],
+       "near_total": false,
+       "lengths": [
+        241.55,
+        585.11
+       ]
+      },
+      {
+       "fibers": [
+        63,
+        64
+       ],
+       "alongside": [
+        76.58,
+        78.06
+       ],
+       "near_total": false,
+       "lengths": [
+        279.66,
+        273.08
+       ]
+      },
+      {
+       "fibers": [
+        64,
+        400
+       ],
+       "alongside": [
+        106.98,
+        99.96
+       ],
+       "near_total": false,
+       "lengths": [
+        273.08,
+        145.24
+       ]
+      },
+      {
+       "fibers": [
+        65,
+        233
+       ],
+       "alongside": [
+        67.73,
+        72.57
+       ],
+       "near_total": false,
+       "lengths": [
+        101.2,
+        371.65
+       ]
+      },
+      {
+       "fibers": [
+        66,
+        236
+       ],
+       "alongside": [
+        35.61,
+        37.32
+       ],
+       "near_total": false,
+       "lengths": [
+        126.13,
+        230.69
+       ]
+      },
+      {
+       "fibers": [
+        75,
+        291
+       ],
+       "alongside": [
+        266.88,
+        264.6
+       ],
+       "near_total": false,
+       "lengths": [
+        396.36,
+        377.54
+       ]
+      },
+      {
+       "fibers": [
+        76,
+        201
+       ],
+       "alongside": [
+        100.95,
+        101.94
+       ],
+       "near_total": false,
+       "lengths": [
+        490.32,
+        490.88
+       ]
+      },
+      {
+       "fibers": [
+        93,
+        277
+       ],
+       "alongside": [
+        43.07,
+        45.27
+       ],
+       "near_total": false,
+       "lengths": [
+        629.16,
+        627.5
+       ]
+      },
+      {
+       "fibers": [
+        98,
+        141
+       ],
+       "alongside": [
+        23.4,
+        23.2
+       ],
+       "near_total": false,
+       "lengths": [
+        78.9,
+        84.1
+       ]
+      },
+      {
+       "fibers": [
+        104,
+        315
+       ],
+       "alongside": [
+        24.45,
+        25.02
+       ],
+       "near_total": false,
+       "lengths": [
+        202.05,
+        99.28
+       ]
+      },
+      {
+       "fibers": [
+        105,
+        337
+       ],
+       "alongside": [
+        16.08,
+        19.22
+       ],
+       "near_total": false,
+       "lengths": [
+        310.91,
+        353.66
+       ]
+      },
+      {
+       "fibers": [
+        108,
+        365
+       ],
+       "alongside": [
+        17.11,
+        17.41
+       ],
+       "near_total": false,
+       "lengths": [
+        476.06,
+        450.59
+       ]
+      },
+      {
+       "fibers": [
+        116,
+        366
+       ],
+       "alongside": [
+        24.61,
+        23.83
+       ],
+       "near_total": false,
+       "lengths": [
+        513.94,
+        481.34
+       ]
+      },
+      {
+       "fibers": [
+        124,
+        465
+       ],
+       "alongside": [
+        70.33,
+        60.17
+       ],
+       "near_total": false,
+       "lengths": [
+        750.31,
+        187.32
+       ]
+      },
+      {
+       "fibers": [
+        161,
+        271
+       ],
+       "alongside": [
+        16.51,
+        20.69
+       ],
+       "near_total": false,
+       "lengths": [
+        71.2,
+        219.55
+       ]
+      },
+      {
+       "fibers": [
+        173,
+        459
+       ],
+       "alongside": [
+        75.96,
+        72.66
+       ],
+       "near_total": false,
+       "lengths": [
+        289.07,
+        217.33
+       ]
+      },
+      {
+       "fibers": [
+        174,
+        403
+       ],
+       "alongside": [
+        52.85,
+        52.77
+       ],
+       "near_total": false,
+       "lengths": [
+        410.33,
+        409.32
+       ]
+      },
+      {
+       "fibers": [
+        192,
+        193
+       ],
+       "alongside": [
+        15.44,
+        18.38
+       ],
+       "near_total": false,
+       "lengths": [
+        583.11,
+        609.15
+       ]
+      },
+      {
+       "fibers": [
+        193,
+        213
+       ],
+       "alongside": [
+        25.31,
+        17.62
+       ],
+       "near_total": false,
+       "lengths": [
+        609.15,
+        643.31
+       ]
+      },
+      {
+       "fibers": [
+        261,
+        341
+       ],
+       "alongside": [
+        17.35,
+        12.11
+       ],
+       "near_total": false,
+       "lengths": [
+        496.08,
+        370.98
+       ]
+      },
+      {
+       "fibers": [
+        268,
+        362
+       ],
+       "alongside": [
+        23.08,
+        17.53
+       ],
+       "near_total": false,
+       "lengths": [
+        739.42,
+        385.64
+       ]
+      },
+      {
+       "fibers": [
+        273,
+        275
+       ],
+       "alongside": [
+        363.44,
+        372.69
+       ],
+       "near_total": false,
+       "lengths": [
+        569.84,
+        483.26
+       ]
+      },
+      {
+       "fibers": [
+        305,
+        544
+       ],
+       "alongside": [
+        30.81,
+        29.92
+       ],
+       "near_total": false,
+       "lengths": [
+        569.43,
+        675.27
+       ]
+      },
+      {
+       "fibers": [
+        305,
+        549
+       ],
+       "alongside": [
+        200.78,
+        199.19
+       ],
+       "near_total": false,
+       "lengths": [
+        569.43,
+        458.83
+       ]
+      },
+      {
+       "fibers": [
+        337,
+        339
+       ],
+       "alongside": [
+        44.62,
+        45.34
+       ],
+       "near_total": false,
+       "lengths": [
+        353.66,
+        347.83
+       ]
+      },
+      {
+       "fibers": [
+        377,
+        378
+       ],
+       "alongside": [
+        39.86,
+        38.31
+       ],
+       "near_total": false,
+       "lengths": [
+        600.91,
+        210.26
+       ]
+      },
+      {
+       "fibers": [
+        399,
+        406
+       ],
+       "alongside": [
+        30.86,
+        33.13
+       ],
+       "near_total": false,
+       "lengths": [
+        882.71,
+        879.03
+       ]
+      },
+      {
+       "fibers": [
+        459,
+        461
+       ],
+       "alongside": [
+        75.1,
+        68.47
+       ],
+       "near_total": false,
+       "lengths": [
+        217.33,
+        181.3
+       ]
+      },
+      {
+       "fibers": [
+        544,
+        564
+       ],
+       "alongside": [
+        33.04,
+        35.25
+       ],
+       "near_total": false,
+       "lengths": [
+        675.27,
+        490.14
+       ]
+      }
+     ]
+    }
+   },
+   "s3_01994_01994_01494_512": {
+    "fibers": 718,
+    "r3": {
+     "length": 201394.4,
+     "close_pairs": 4,
+     "near_total_pairs": 0,
+     "fibers_with_close_partner": 7,
+     "alongside_length": 391.0,
+     "alongside_share": 0.00194,
+     "alongside_length_without_near_total": 391.0,
+     "pairs": [
+      {
+       "fibers": [
+        2,
+        24
+       ],
+       "alongside": [
+        123.38,
+        125.35
+       ],
+       "near_total": false,
+       "lengths": [
+        674.8,
+        520.74
+       ]
+      },
+      {
+       "fibers": [
+        2,
+        336
+       ],
+       "alongside": [
+        16.94,
+        13.19
+       ],
+       "near_total": false,
+       "lengths": [
+        674.8,
+        570.77
+       ]
+      },
+      {
+       "fibers": [
+        22,
+        577
+       ],
+       "alongside": [
+        23.05,
+        23.73
+       ],
+       "near_total": false,
+       "lengths": [
+        415.22,
+        582.91
+       ]
+      },
+      {
+       "fibers": [
+        49,
+        451
+       ],
+       "alongside": [
+        31.91,
+        33.43
+       ],
+       "near_total": false,
+       "lengths": [
+        417.95,
+        482.32
+       ]
+      }
+     ]
+    },
+    "r6": {
+     "length": 201394.4,
+     "close_pairs": 48,
+     "near_total_pairs": 1,
+     "fibers_with_close_partner": 87,
+     "alongside_length": 4629.0,
+     "alongside_share": 0.02298,
+     "alongside_length_without_near_total": 4481.6,
+     "pairs": [
+      {
+       "fibers": [
+        0,
+        1
+       ],
+       "alongside": [
+        67.98,
+        79.38
+       ],
+       "near_total": true,
+       "lengths": [
+        67.98,
+        89.39
+       ]
+      },
+      {
+       "fibers": [
+        2,
+        3
+       ],
+       "alongside": [
+        89.53,
+        93.55
+       ],
+       "near_total": false,
+       "lengths": [
+        674.8,
+        665.91
+       ]
+      },
+      {
+       "fibers": [
+        2,
+        4
+       ],
+       "alongside": [
+        22.83,
+        23.03
+       ],
+       "near_total": false,
+       "lengths": [
+        674.8,
+        662.32
+       ]
+      },
+      {
+       "fibers": [
+        2,
+        24
+       ],
+       "alongside": [
+        316.68,
+        315.01
+       ],
+       "near_total": false,
+       "lengths": [
+        674.8,
+        520.74
+       ]
+      },
+      {
+       "fibers": [
+        2,
+        336
+       ],
+       "alongside": [
+        21.79,
+        13.19
+       ],
+       "near_total": false,
+       "lengths": [
+        674.8,
+        570.77
+       ]
+      },
+      {
+       "fibers": [
+        3,
+        24
+       ],
+       "alongside": [
+        174.69,
+        166.82
+       ],
+       "near_total": false,
+       "lengths": [
+        665.91,
+        520.74
+       ]
+      },
+      {
+       "fibers": [
+        9,
+        628
+       ],
+       "alongside": [
+        22.42,
+        32.08
+       ],
+       "near_total": false,
+       "lengths": [
+        121.8,
+        337.39
+       ]
+      },
+      {
+       "fibers": [
+        16,
+        75
+       ],
+       "alongside": [
+        52.04,
+        50.09
+       ],
+       "near_total": false,
+       "lengths": [
+        115.74,
+        432.0
+       ]
+      },
+      {
+       "fibers": [
+        19,
+        162
+       ],
+       "alongside": [
+        32.66,
+        34.16
+       ],
+       "near_total": false,
+       "lengths": [
+        133.44,
+        331.85
+       ]
+      },
+      {
+       "fibers": [
+        20,
+        162
+       ],
+       "alongside": [
+        90.91,
+        90.74
+       ],
+       "near_total": false,
+       "lengths": [
+        150.47,
+        331.85
+       ]
+      },
+      {
+       "fibers": [
+        22,
+        577
+       ],
+       "alongside": [
+        84.38,
+        84.82
+       ],
+       "near_total": false,
+       "lengths": [
+        415.22,
+        582.91
+       ]
+      },
+      {
+       "fibers": [
+        26,
+        27
+       ],
+       "alongside": [
+        19.33,
+        17.94
+       ],
+       "near_total": false,
+       "lengths": [
+        258.4,
+        165.2
+       ]
+      },
+      {
+       "fibers": [
+        30,
+        151
+       ],
+       "alongside": [
+        34.51,
+        31.28
+       ],
+       "near_total": false,
+       "lengths": [
+        94.58,
+        95.36
+       ]
+      },
+      {
+       "fibers": [
+        37,
+        38
+       ],
+       "alongside": [
+        30.36,
+        30.1
+       ],
+       "near_total": false,
+       "lengths": [
+        351.19,
+        462.66
+       ]
+      },
+      {
+       "fibers": [
+        37,
+        572
+       ],
+       "alongside": [
+        33.7,
+        35.94
+       ],
+       "near_total": false,
+       "lengths": [
+        351.19,
+        330.03
+       ]
+      },
+      {
+       "fibers": [
+        38,
+        383
+       ],
+       "alongside": [
+        17.95,
+        17.16
+       ],
+       "near_total": false,
+       "lengths": [
+        462.66,
+        484.26
+       ]
+      },
+      {
+       "fibers": [
+        43,
+        596
+       ],
+       "alongside": [
+        28.53,
+        30.51
+       ],
+       "near_total": false,
+       "lengths": [
+        596.61,
+        598.06
+       ]
+      },
+      {
+       "fibers": [
+        49,
+        451
+       ],
+       "alongside": [
+        252.17,
+        268.85
+       ],
+       "near_total": false,
+       "lengths": [
+        417.95,
+        482.32
+       ]
+      },
+      {
+       "fibers": [
+        51,
+        313
+       ],
+       "alongside": [
+        18.29,
+        13.08
+       ],
+       "near_total": false,
+       "lengths": [
+        393.94,
+        107.97
+       ]
+      },
+      {
+       "fibers": [
+        56,
+        425
+       ],
+       "alongside": [
+        17.92,
+        18.67
+       ],
+       "near_total": false,
+       "lengths": [
+        267.09,
+        209.7
+       ]
+      },
+      {
+       "fibers": [
+        58,
+        453
+       ],
+       "alongside": [
+        31.53,
+        30.71
+       ],
+       "near_total": false,
+       "lengths": [
+        360.75,
+        644.97
+       ]
+      },
+      {
+       "fibers": [
+        62,
+        634
+       ],
+       "alongside": [
+        43.63,
+        51.6
+       ],
+       "near_total": false,
+       "lengths": [
+        618.37,
+        715.96
+       ]
+      },
+      {
+       "fibers": [
+        105,
+        594
+       ],
+       "alongside": [
+        17.18,
+        18.62
+       ],
+       "near_total": false,
+       "lengths": [
+        455.46,
+        340.7
+       ]
+      },
+      {
+       "fibers": [
+        109,
+        434
+       ],
+       "alongside": [
+        22.61,
+        22.86
+       ],
+       "near_total": false,
+       "lengths": [
+        406.94,
+        400.56
+       ]
+      },
+      {
+       "fibers": [
+        127,
+        332
+       ],
+       "alongside": [
+        25.06,
+        26.72
+       ],
+       "near_total": false,
+       "lengths": [
+        481.29,
+        532.66
+       ]
+      },
+      {
+       "fibers": [
+        133,
+        142
+       ],
+       "alongside": [
+        23.62,
+        21.28
+       ],
+       "near_total": false,
+       "lengths": [
+        269.87,
+        228.73
+       ]
+      },
+      {
+       "fibers": [
+        151,
+        513
+       ],
+       "alongside": [
+        11.4,
+        16.27
+       ],
+       "near_total": false,
+       "lengths": [
+        95.36,
+        367.04
+       ]
+      },
+      {
+       "fibers": [
+        154,
+        667
+       ],
+       "alongside": [
+        47.98,
+        48.95
+       ],
+       "near_total": false,
+       "lengths": [
+        708.96,
+        699.38
+       ]
+      },
+      {
+       "fibers": [
+        206,
+        468
+       ],
+       "alongside": [
+        85.95,
+        82.76
+       ],
+       "near_total": false,
+       "lengths": [
+        224.12,
+        382.6
+       ]
+      },
+      {
+       "fibers": [
+        224,
+        626
+       ],
+       "alongside": [
+        40.86,
+        42.43
+       ],
+       "near_total": false,
+       "lengths": [
+        419.2,
+        681.55
+       ]
+      },
+      {
+       "fibers": [
+        225,
+        265
+       ],
+       "alongside": [
+        46.22,
+        47.75
+       ],
+       "near_total": false,
+       "lengths": [
+        488.99,
+        483.76
+       ]
+      },
+      {
+       "fibers": [
+        242,
+        283
+       ],
+       "alongside": [
+        16.91,
+        14.44
+       ],
+       "near_total": false,
+       "lengths": [
+        293.21,
+        498.05
+       ]
+      },
+      {
+       "fibers": [
+        263,
+        599
+       ],
+       "alongside": [
+        22.31,
+        25.72
+       ],
+       "near_total": false,
+       "lengths": [
+        337.09,
+        334.28
+       ]
+      },
+      {
+       "fibers": [
+        268,
+        376
+       ],
+       "alongside": [
+        30.97,
+        37.36
+       ],
+       "near_total": false,
+       "lengths": [
+        603.73,
+        603.96
+       ]
+      },
+      {
+       "fibers": [
+        284,
+        469
+       ],
+       "alongside": [
+        28.66,
+        26.83
+       ],
+       "near_total": false,
+       "lengths": [
+        36.11,
+        358.22
+       ]
+      },
+      {
+       "fibers": [
+        292,
+        586
+       ],
+       "alongside": [
+        19.56,
+        23.42
+       ],
+       "near_total": false,
+       "lengths": [
+        154.88,
+        271.75
+       ]
+      },
+      {
+       "fibers": [
+        302,
+        684
+       ],
+       "alongside": [
+        34.99,
+        38.47
+       ],
+       "near_total": false,
+       "lengths": [
+        585.03,
+        593.86
+       ]
+      },
+      {
+       "fibers": [
+        338,
+        575
+       ],
+       "alongside": [
+        22.11,
+        28.18
+       ],
+       "near_total": false,
+       "lengths": [
+        561.74,
+        591.57
+       ]
+      },
+      {
+       "fibers": [
+        351,
+        592
+       ],
+       "alongside": [
+        26.79,
+        23.41
+       ],
+       "near_total": false,
+       "lengths": [
+        586.7,
+        232.42
+       ]
+      },
+      {
+       "fibers": [
+        377,
+        559
+       ],
+       "alongside": [
+        28.48,
+        31.89
+       ],
+       "near_total": false,
+       "lengths": [
+        270.32,
+        576.34
+       ]
+      },
+      {
+       "fibers": [
+        378,
+        620
+       ],
+       "alongside": [
+        59.63,
+        62.93
+       ],
+       "near_total": false,
+       "lengths": [
+        184.83,
+        622.9
+       ]
+      },
+      {
+       "fibers": [
+        417,
+        670
+       ],
+       "alongside": [
+        78.68,
+        83.54
+       ],
+       "near_total": false,
+       "lengths": [
+        503.87,
+        501.14
+       ]
+      },
+      {
+       "fibers": [
+        420,
+        482
+       ],
+       "alongside": [
+        13.3,
+        16.14
+       ],
+       "near_total": false,
+       "lengths": [
+        372.7,
+        488.62
+       ]
+      },
+      {
+       "fibers": [
+        435,
+        597
+       ],
+       "alongside": [
+        38.19,
+        43.53
+       ],
+       "near_total": false,
+       "lengths": [
+        352.08,
+        332.36
+       ]
+      },
+      {
+       "fibers": [
+        459,
+        462
+       ],
+       "alongside": [
+        39.18,
+        43.77
+       ],
+       "near_total": false,
+       "lengths": [
+        233.25,
+        237.57
+       ]
+      },
+      {
+       "fibers": [
+        530,
+        678
+       ],
+       "alongside": [
+        18.12,
+        15.36
+       ],
+       "near_total": false,
+       "lengths": [
+        209.39,
+        228.27
+       ]
+      },
+      {
+       "fibers": [
+        532,
+        544
+       ],
+       "alongside": [
+        30.55,
+        36.11
+       ],
+       "near_total": false,
+       "lengths": [
+        164.96,
+        320.6
+       ]
+      },
+      {
+       "fibers": [
+        593,
+        662
+       ],
+       "alongside": [
+        12.88,
+        17.95
+       ],
+       "near_total": false,
+       "lengths": [
+        103.41,
+        745.55
+       ]
+      }
+     ]
+    }
+   },
+   "s3_02994_02494_01994_512": {
+    "fibers": 602,
+    "r3": {
+     "length": 256209.3,
+     "close_pairs": 0,
+     "near_total_pairs": 0,
+     "fibers_with_close_partner": 0,
+     "alongside_length": 0.0,
+     "alongside_share": 0.0,
+     "alongside_length_without_near_total": 0.0,
+     "pairs": []
+    },
+    "r6": {
+     "length": 256209.3,
+     "close_pairs": 41,
+     "near_total_pairs": 0,
+     "fibers_with_close_partner": 79,
+     "alongside_length": 3697.3,
+     "alongside_share": 0.01443,
+     "alongside_length_without_near_total": 3697.3,
+     "pairs": [
+      {
+       "fibers": [
+        3,
+        156
+       ],
+       "alongside": [
+        17.87,
+        21.37
+       ],
+       "near_total": false,
+       "lengths": [
+        85.58,
+        337.22
+       ]
+      },
+      {
+       "fibers": [
+        5,
+        573
+       ],
+       "alongside": [
+        32.22,
+        32.99
+       ],
+       "near_total": false,
+       "lengths": [
+        546.9,
+        552.8
+       ]
+      },
+      {
+       "fibers": [
+        7,
+        557
+       ],
+       "alongside": [
+        20.5,
+        21.13
+       ],
+       "near_total": false,
+       "lengths": [
+        571.47,
+        581.95
+       ]
+      },
+      {
+       "fibers": [
+        8,
+        251
+       ],
+       "alongside": [
+        41.29,
+        39.97
+       ],
+       "near_total": false,
+       "lengths": [
+        621.14,
+        631.39
+       ]
+      },
+      {
+       "fibers": [
+        9,
+        10
+       ],
+       "alongside": [
+        62.71,
+        64.03
+       ],
+       "near_total": false,
+       "lengths": [
+        617.67,
+        616.39
+       ]
+      },
+      {
+       "fibers": [
+        10,
+        82
+       ],
+       "alongside": [
+        59.41,
+        71.71
+       ],
+       "near_total": false,
+       "lengths": [
+        616.39,
+        615.21
+       ]
+      },
+      {
+       "fibers": [
+        11,
+        95
+       ],
+       "alongside": [
+        75.23,
+        79.29
+       ],
+       "near_total": false,
+       "lengths": [
+        603.07,
+        260.99
+       ]
+      },
+      {
+       "fibers": [
+        12,
+        169
+       ],
+       "alongside": [
+        23.53,
+        29.55
+       ],
+       "near_total": false,
+       "lengths": [
+        613.75,
+        630.53
+       ]
+      },
+      {
+       "fibers": [
+        22,
+        105
+       ],
+       "alongside": [
+        253.43,
+        248.82
+       ],
+       "near_total": false,
+       "lengths": [
+        569.61,
+        578.4
+       ]
+      },
+      {
+       "fibers": [
+        33,
+        376
+       ],
+       "alongside": [
+        121.05,
+        118.54
+       ],
+       "near_total": false,
+       "lengths": [
+        435.17,
+        449.8
+       ]
+      },
+      {
+       "fibers": [
+        37,
+        73
+       ],
+       "alongside": [
+        51.17,
+        47.91
+       ],
+       "near_total": false,
+       "lengths": [
+        595.06,
+        149.28
+       ]
+      },
+      {
+       "fibers": [
+        38,
+        360
+       ],
+       "alongside": [
+        21.59,
+        20.08
+       ],
+       "near_total": false,
+       "lengths": [
+        386.0,
+        603.19
+       ]
+      },
+      {
+       "fibers": [
+        39,
+        598
+       ],
+       "alongside": [
+        20.46,
+        17.94
+       ],
+       "near_total": false,
+       "lengths": [
+        537.36,
+        640.19
+       ]
+      },
+      {
+       "fibers": [
+        70,
+        178
+       ],
+       "alongside": [
+        54.02,
+        50.22
+       ],
+       "near_total": false,
+       "lengths": [
+        250.4,
+        523.97
+       ]
+      },
+      {
+       "fibers": [
+        72,
+        353
+       ],
+       "alongside": [
+        21.09,
+        19.06
+       ],
+       "near_total": false,
+       "lengths": [
+        597.0,
+        304.91
+       ]
+      },
+      {
+       "fibers": [
+        78,
+        489
+       ],
+       "alongside": [
+        15.95,
+        16.36
+       ],
+       "near_total": false,
+       "lengths": [
+        594.94,
+        583.61
+       ]
+      },
+      {
+       "fibers": [
+        83,
+        84
+       ],
+       "alongside": [
+        22.92,
+        21.27
+       ],
+       "near_total": false,
+       "lengths": [
+        607.23,
+        596.75
+       ]
+      },
+      {
+       "fibers": [
+        84,
+        85
+       ],
+       "alongside": [
+        100.39,
+        101.35
+       ],
+       "near_total": false,
+       "lengths": [
+        596.75,
+        306.95
+       ]
+      },
+      {
+       "fibers": [
+        87,
+        219
+       ],
+       "alongside": [
+        26.74,
+        25.65
+       ],
+       "near_total": false,
+       "lengths": [
+        551.54,
+        556.37
+       ]
+      },
+      {
+       "fibers": [
+        107,
+        372
+       ],
+       "alongside": [
+        16.41,
+        28.5
+       ],
+       "near_total": false,
+       "lengths": [
+        417.94,
+        380.81
+       ]
+      },
+      {
+       "fibers": [
+        117,
+        318
+       ],
+       "alongside": [
+        33.42,
+        33.77
+       ],
+       "near_total": false,
+       "lengths": [
+        578.72,
+        574.42
+       ]
+      },
+      {
+       "fibers": [
+        119,
+        460
+       ],
+       "alongside": [
+        40.07,
+        41.83
+       ],
+       "near_total": false,
+       "lengths": [
+        608.5,
+        608.73
+       ]
+      },
+      {
+       "fibers": [
+        136,
+        446
+       ],
+       "alongside": [
+        51.61,
+        50.15
+       ],
+       "near_total": false,
+       "lengths": [
+        266.83,
+        379.39
+       ]
+      },
+      {
+       "fibers": [
+        144,
+        335
+       ],
+       "alongside": [
+        30.79,
+        28.09
+       ],
+       "near_total": false,
+       "lengths": [
+        617.36,
+        585.35
+       ]
+      },
+      {
+       "fibers": [
+        161,
+        255
+       ],
+       "alongside": [
+        27.5,
+        28.49
+       ],
+       "near_total": false,
+       "lengths": [
+        594.11,
+        579.81
+       ]
+      },
+      {
+       "fibers": [
+        168,
+        216
+       ],
+       "alongside": [
+        43.65,
+        49.25
+       ],
+       "near_total": false,
+       "lengths": [
+        163.63,
+        232.58
+       ]
+      },
+      {
+       "fibers": [
+        177,
+        191
+       ],
+       "alongside": [
+        17.54,
+        14.75
+       ],
+       "near_total": false,
+       "lengths": [
+        584.55,
+        580.69
+       ]
+      },
+      {
+       "fibers": [
+        215,
+        216
+       ],
+       "alongside": [
+        27.27,
+        30.06
+       ],
+       "near_total": false,
+       "lengths": [
+        348.7,
+        232.58
+       ]
+      },
+      {
+       "fibers": [
+        218,
+        316
+       ],
+       "alongside": [
+        101.4,
+        99.35
+       ],
+       "near_total": false,
+       "lengths": [
+        576.15,
+        562.2
+       ]
+      },
+      {
+       "fibers": [
+        223,
+        227
+       ],
+       "alongside": [
+        15.74,
+        23.51
+       ],
+       "near_total": false,
+       "lengths": [
+        150.95,
+        110.48
+       ]
+      },
+      {
+       "fibers": [
+        230,
+        290
+       ],
+       "alongside": [
+        37.66,
+        41.17
+       ],
+       "near_total": false,
+       "lengths": [
+        367.53,
+        299.23
+       ]
+      },
+      {
+       "fibers": [
+        249,
+        336
+       ],
+       "alongside": [
+        21.11,
+        22.71
+       ],
+       "near_total": false,
+       "lengths": [
+        630.88,
+        643.81
+       ]
+      },
+      {
+       "fibers": [
+        271,
+        409
+       ],
+       "alongside": [
+        33.7,
+        36.15
+       ],
+       "near_total": false,
+       "lengths": [
+        560.55,
+        574.85
+       ]
+      },
+      {
+       "fibers": [
+        323,
+        423
+       ],
+       "alongside": [
+        32.23,
+        29.69
+       ],
+       "near_total": false,
+       "lengths": [
+        571.24,
+        569.13
+       ]
+      },
+      {
+       "fibers": [
+        328,
+        471
+       ],
+       "alongside": [
+        18.19,
+        24.85
+       ],
+       "near_total": false,
+       "lengths": [
+        559.08,
+        595.34
+       ]
+      },
+      {
+       "fibers": [
+        330,
+        493
+       ],
+       "alongside": [
+        36.84,
+        38.74
+       ],
+       "near_total": false,
+       "lengths": [
+        223.41,
+        209.84
+       ]
+      },
+      {
+       "fibers": [
+        382,
+        468
+       ],
+       "alongside": [
+        103.33,
+        93.59
+       ],
+       "near_total": false,
+       "lengths": [
+        578.75,
+        566.42
+       ]
+      },
+      {
+       "fibers": [
+        384,
+        585
+       ],
+       "alongside": [
+        16.26,
+        17.54
+       ],
+       "near_total": false,
+       "lengths": [
+        506.51,
+        446.39
+       ]
+      },
+      {
+       "fibers": [
+        399,
+        480
+       ],
+       "alongside": [
+        18.66,
+        18.67
+       ],
+       "near_total": false,
+       "lengths": [
+        563.76,
+        572.22
+       ]
+      },
+      {
+       "fibers": [
+        402,
+        417
+       ],
+       "alongside": [
+        32.4,
+        29.39
+       ],
+       "near_total": false,
+       "lengths": [
+        585.74,
+        577.62
+       ]
+      },
+      {
+       "fibers": [
+        439,
+        522
+       ],
+       "alongside": [
+        35.96,
+        37.98
+       ],
+       "near_total": false,
+       "lengths": [
+        486.98,
+        561.98
+       ]
+      }
+     ]
+    }
+   },
+   "s3_03494_01494_00494_512": {
+    "fibers": 741,
+    "r3": {
+     "length": 339622.8,
+     "close_pairs": 15,
+     "near_total_pairs": 0,
+     "fibers_with_close_partner": 30,
+     "alongside_length": 1558.9,
+     "alongside_share": 0.00459,
+     "alongside_length_without_near_total": 1558.9,
+     "pairs": [
+      {
+       "fibers": [
+        7,
+        191
+       ],
+       "alongside": [
+        141.56,
+        129.36
+       ],
+       "near_total": false,
+       "lengths": [
+        673.02,
+        699.06
+       ]
+      },
+      {
+       "fibers": [
+        22,
+        41
+       ],
+       "alongside": [
+        50.5,
+        52.17
+       ],
+       "near_total": false,
+       "lengths": [
+        548.25,
+        549.78
+       ]
+      },
+      {
+       "fibers": [
+        45,
+        529
+       ],
+       "alongside": [
+        22.17,
+        20.35
+       ],
+       "near_total": false,
+       "lengths": [
+        521.07,
+        677.89
+       ]
+      },
+      {
+       "fibers": [
+        46,
+        249
+       ],
+       "alongside": [
+        62.24,
+        61.81
+       ],
+       "near_total": false,
+       "lengths": [
+        555.93,
+        559.55
+       ]
+      },
+      {
+       "fibers": [
+        97,
+        104
+       ],
+       "alongside": [
+        16.44,
+        14.66
+       ],
+       "near_total": false,
+       "lengths": [
+        465.06,
+        268.62
+       ]
+      },
+      {
+       "fibers": [
+        151,
+        178
+       ],
+       "alongside": [
+        20.25,
+        20.5
+       ],
+       "near_total": false,
+       "lengths": [
+        661.41,
+        659.32
+       ]
+      },
+      {
+       "fibers": [
+        180,
+        183
+       ],
+       "alongside": [
+        24.7,
+        23.66
+       ],
+       "near_total": false,
+       "lengths": [
+        713.67,
+        710.38
+       ]
+      },
+      {
+       "fibers": [
+        193,
+        520
+       ],
+       "alongside": [
+        83.78,
+        81.85
+       ],
+       "near_total": false,
+       "lengths": [
+        716.81,
+        725.53
+       ]
+      },
+      {
+       "fibers": [
+        194,
+        236
+       ],
+       "alongside": [
+        20.46,
+        19.88
+       ],
+       "near_total": false,
+       "lengths": [
+        539.82,
+        541.28
+       ]
+      },
+      {
+       "fibers": [
+        195,
+        367
+       ],
+       "alongside": [
+        17.59,
+        18.09
+       ],
+       "near_total": false,
+       "lengths": [
+        536.46,
+        535.28
+       ]
+      },
+      {
+       "fibers": [
+        197,
+        505
+       ],
+       "alongside": [
+        196.43,
+        192.9
+       ],
+       "near_total": false,
+       "lengths": [
+        529.39,
+        533.38
+       ]
+      },
+      {
+       "fibers": [
+        237,
+        640
+       ],
+       "alongside": [
+        19.15,
+        17.47
+       ],
+       "near_total": false,
+       "lengths": [
+        281.0,
+        277.72
+       ]
+      },
+      {
+       "fibers": [
+        251,
+        267
+       ],
+       "alongside": [
+        65.07,
+        63.8
+       ],
+       "near_total": false,
+       "lengths": [
+        534.91,
+        534.77
+       ]
+      },
+      {
+       "fibers": [
+        554,
+        638
+       ],
+       "alongside": [
+        15.49,
+        17.9
+       ],
+       "near_total": false,
+       "lengths": [
+        232.18,
+        120.45
+       ]
+      },
+      {
+       "fibers": [
+        645,
+        673
+       ],
+       "alongside": [
+        34.59,
+        34.08
+       ],
+       "near_total": false,
+       "lengths": [
+        656.08,
+        712.14
+       ]
+      }
+     ]
+    },
+    "r6": {
+     "length": 339622.8,
+     "close_pairs": 131,
+     "near_total_pairs": 7,
+     "fibers_with_close_partner": 225,
+     "alongside_length": 16998.1,
+     "alongside_share": 0.05005,
+     "alongside_length_without_near_total": 13483.5,
+     "pairs": [
+      {
+       "fibers": [
+        1,
+        675
+       ],
+       "alongside": [
+        27.82,
+        33.24
+       ],
+       "near_total": false,
+       "lengths": [
+        153.27,
+        619.16
+       ]
+      },
+      {
+       "fibers": [
+        3,
+        362
+       ],
+       "alongside": [
+        67.17,
+        76.35
+       ],
+       "near_total": false,
+       "lengths": [
+        538.56,
+        536.06
+       ]
+      },
+      {
+       "fibers": [
+        3,
+        396
+       ],
+       "alongside": [
+        25.86,
+        27.93
+       ],
+       "near_total": false,
+       "lengths": [
+        538.56,
+        551.53
+       ]
+      },
+      {
+       "fibers": [
+        5,
+        118
+       ],
+       "alongside": [
+        46.45,
+        45.74
+       ],
+       "near_total": false,
+       "lengths": [
+        831.73,
+        643.97
+       ]
+      },
+      {
+       "fibers": [
+        5,
+        728
+       ],
+       "alongside": [
+        69.35,
+        64.43
+       ],
+       "near_total": false,
+       "lengths": [
+        831.73,
+        874.97
+       ]
+      },
+      {
+       "fibers": [
+        6,
+        152
+       ],
+       "alongside": [
+        19.07,
+        12.82
+       ],
+       "near_total": false,
+       "lengths": [
+        631.55,
+        621.66
+       ]
+      },
+      {
+       "fibers": [
+        7,
+        191
+       ],
+       "alongside": [
+        604.29,
+        585.64
+       ],
+       "near_total": true,
+       "lengths": [
+        673.02,
+        699.06
+       ]
+      },
+      {
+       "fibers": [
+        10,
+        314
+       ],
+       "alongside": [
+        23.93,
+        22.81
+       ],
+       "near_total": false,
+       "lengths": [
+        112.12,
+        102.98
+       ]
+      },
+      {
+       "fibers": [
+        11,
+        696
+       ],
+       "alongside": [
+        65.02,
+        64.28
+       ],
+       "near_total": false,
+       "lengths": [
+        452.65,
+        418.97
+       ]
+      },
+      {
+       "fibers": [
+        15,
+        351
+       ],
+       "alongside": [
+        23.84,
+        14.7
+       ],
+       "near_total": true,
+       "lengths": [
+        50.81,
+        14.7
+       ]
+      },
+      {
+       "fibers": [
+        19,
+        20
+       ],
+       "alongside": [
+        90.08,
+        93.63
+       ],
+       "near_total": false,
+       "lengths": [
+        682.5,
+        665.88
+       ]
+      },
+      {
+       "fibers": [
+        19,
+        115
+       ],
+       "alongside": [
+        35.45,
+        35.59
+       ],
+       "near_total": false,
+       "lengths": [
+        682.5,
+        683.97
+       ]
+      },
+      {
+       "fibers": [
+        22,
+        41
+       ],
+       "alongside": [
+        350.37,
+        352.46
+       ],
+       "near_total": false,
+       "lengths": [
+        548.25,
+        549.78
+       ]
+      },
+      {
+       "fibers": [
+        24,
+        468
+       ],
+       "alongside": [
+        28.35,
+        28.32
+       ],
+       "near_total": true,
+       "lengths": [
+        28.35,
+        66.15
+       ]
+      },
+      {
+       "fibers": [
+        26,
+        27
+       ],
+       "alongside": [
+        41.81,
+        44.44
+       ],
+       "near_total": false,
+       "lengths": [
+        92.7,
+        97.64
+       ]
+      },
+      {
+       "fibers": [
+        29,
+        30
+       ],
+       "alongside": [
+        29.56,
+        22.24
+       ],
+       "near_total": true,
+       "lengths": [
+        71.8,
+        30.55
+       ]
+      },
+      {
+       "fibers": [
+        31,
+        33
+       ],
+       "alongside": [
+        32.64,
+        31.17
+       ],
+       "near_total": false,
+       "lengths": [
+        63.21,
+        60.59
+       ]
+      },
+      {
+       "fibers": [
+        34,
+        152
+       ],
+       "alongside": [
+        30.09,
+        30.15
+       ],
+       "near_total": false,
+       "lengths": [
+        625.57,
+        621.66
+       ]
+      },
+      {
+       "fibers": [
+        35,
+        110
+       ],
+       "alongside": [
+        62.54,
+        64.67
+       ],
+       "near_total": false,
+       "lengths": [
+        561.31,
+        403.68
+       ]
+      },
+      {
+       "fibers": [
+        37,
+        50
+       ],
+       "alongside": [
+        71.57,
+        69.29
+       ],
+       "near_total": false,
+       "lengths": [
+        735.47,
+        757.36
+       ]
+      },
+      {
+       "fibers": [
+        42,
+        343
+       ],
+       "alongside": [
+        63.8,
+        64.81
+       ],
+       "near_total": false,
+       "lengths": [
+        692.93,
+        869.49
+       ]
+      },
+      {
+       "fibers": [
+        42,
+        347
+       ],
+       "alongside": [
+        39.28,
+        36.85
+       ],
+       "near_total": false,
+       "lengths": [
+        692.93,
+        790.35
+       ]
+      },
+      {
+       "fibers": [
+        42,
+        556
+       ],
+       "alongside": [
+        19.33,
+        19.68
+       ],
+       "near_total": false,
+       "lengths": [
+        692.93,
+        777.34
+       ]
+      },
+      {
+       "fibers": [
+        45,
+        529
+       ],
+       "alongside": [
+        103.69,
+        91.4
+       ],
+       "near_total": false,
+       "lengths": [
+        521.07,
+        677.89
+       ]
+      },
+      {
+       "fibers": [
+        45,
+        641
+       ],
+       "alongside": [
+        55.68,
+        56.81
+       ],
+       "near_total": false,
+       "lengths": [
+        521.07,
+        699.43
+       ]
+      },
+      {
+       "fibers": [
+        46,
+        249
+       ],
+       "alongside": [
+        460.22,
+        464.84
+       ],
+       "near_total": true,
+       "lengths": [
+        555.93,
+        559.55
+       ]
+      },
+      {
+       "fibers": [
+        53,
+        240
+       ],
+       "alongside": [
+        70.73,
+        71.38
+       ],
+       "near_total": false,
+       "lengths": [
+        761.87,
+        742.06
+       ]
+      },
+      {
+       "fibers": [
+        54,
+        452
+       ],
+       "alongside": [
+        25.93,
+        26.96
+       ],
+       "near_total": false,
+       "lengths": [
+        538.23,
+        545.84
+       ]
+      },
+      {
+       "fibers": [
+        55,
+        313
+       ],
+       "alongside": [
+        42.4,
+        38.81
+       ],
+       "near_total": false,
+       "lengths": [
+        652.37,
+        643.26
+       ]
+      },
+      {
+       "fibers": [
+        59,
+        455
+       ],
+       "alongside": [
+        117.03,
+        116.65
+       ],
+       "near_total": false,
+       "lengths": [
+        536.91,
+        544.29
+       ]
+      },
+      {
+       "fibers": [
+        61,
+        356
+       ],
+       "alongside": [
+        46.31,
+        52.09
+       ],
+       "near_total": false,
+       "lengths": [
+        544.67,
+        527.84
+       ]
+      },
+      {
+       "fibers": [
+        61,
+        497
+       ],
+       "alongside": [
+        152.83,
+        154.05
+       ],
+       "near_total": false,
+       "lengths": [
+        544.67,
+        548.48
+       ]
+      },
+      {
+       "fibers": [
+        65,
+        390
+       ],
+       "alongside": [
+        19.97,
+        20.53
+       ],
+       "near_total": false,
+       "lengths": [
+        565.57,
+        614.53
+       ]
+      },
+      {
+       "fibers": [
+        67,
+        404
+       ],
+       "alongside": [
+        25.86,
+        23.93
+       ],
+       "near_total": false,
+       "lengths": [
+        558.99,
+        561.11
+       ]
+      },
+      {
+       "fibers": [
+        77,
+        539
+       ],
+       "alongside": [
+        29.22,
+        24.25
+       ],
+       "near_total": false,
+       "lengths": [
+        506.12,
+        520.07
+       ]
+      },
+      {
+       "fibers": [
+        78,
+        427
+       ],
+       "alongside": [
+        29.58,
+        26.77
+       ],
+       "near_total": false,
+       "lengths": [
+        650.7,
+        292.69
+       ]
+      },
+      {
+       "fibers": [
+        79,
+        347
+       ],
+       "alongside": [
+        15.68,
+        19.72
+       ],
+       "near_total": false,
+       "lengths": [
+        598.36,
+        790.35
+       ]
+      },
+      {
+       "fibers": [
+        79,
+        736
+       ],
+       "alongside": [
+        38.72,
+        33.65
+       ],
+       "near_total": false,
+       "lengths": [
+        598.36,
+        781.43
+       ]
+      },
+      {
+       "fibers": [
+        81,
+        139
+       ],
+       "alongside": [
+        43.15,
+        41.29
+       ],
+       "near_total": false,
+       "lengths": [
+        812.6,
+        882.46
+       ]
+      },
+      {
+       "fibers": [
+        82,
+        452
+       ],
+       "alongside": [
+        27.89,
+        31.33
+       ],
+       "near_total": false,
+       "lengths": [
+        544.74,
+        545.84
+       ]
+      },
+      {
+       "fibers": [
+        89,
+        350
+       ],
+       "alongside": [
+        41.51,
+        42.28
+       ],
+       "near_total": false,
+       "lengths": [
+        122.42,
+        552.56
+       ]
+      },
+      {
+       "fibers": [
+        90,
+        725
+       ],
+       "alongside": [
+        185.9,
+        205.93
+       ],
+       "near_total": false,
+       "lengths": [
+        448.52,
+        640.41
+       ]
+      },
+      {
+       "fibers": [
+        92,
+        136
+       ],
+       "alongside": [
+        96.2,
+        94.07
+       ],
+       "near_total": false,
+       "lengths": [
+        719.38,
+        710.29
+       ]
+      },
+      {
+       "fibers": [
+        95,
+        398
+       ],
+       "alongside": [
+        155.35,
+        158.31
+       ],
+       "near_total": false,
+       "lengths": [
+        566.95,
+        395.81
+       ]
+      },
+      {
+       "fibers": [
+        97,
+        104
+       ],
+       "alongside": [
+        94.93,
+        85.62
+       ],
+       "near_total": false,
+       "lengths": [
+        465.06,
+        268.62
+       ]
+      },
+      {
+       "fibers": [
+        103,
+        439
+       ],
+       "alongside": [
+        58.03,
+        60.64
+       ],
+       "near_total": false,
+       "lengths": [
+        695.46,
+        707.39
+       ]
+      },
+      {
+       "fibers": [
+        105,
+        272
+       ],
+       "alongside": [
+        21.31,
+        22.88
+       ],
+       "near_total": false,
+       "lengths": [
+        641.86,
+        780.0
+       ]
+      },
+      {
+       "fibers": [
+        111,
+        636
+       ],
+       "alongside": [
+        40.51,
+        41.4
+       ],
+       "near_total": false,
+       "lengths": [
+        665.04,
+        670.12
+       ]
+      },
+      {
+       "fibers": [
+        112,
+        675
+       ],
+       "alongside": [
+        47.62,
+        50.66
+       ],
+       "near_total": false,
+       "lengths": [
+        476.86,
+        619.16
+       ]
+      },
+      {
+       "fibers": [
+        113,
+        282
+       ],
+       "alongside": [
+        27.55,
+        30.03
+       ],
+       "near_total": false,
+       "lengths": [
+        640.0,
+        868.96
+       ]
+      },
+      {
+       "fibers": [
+        113,
+        729
+       ],
+       "alongside": [
+        61.6,
+        60.51
+       ],
+       "near_total": false,
+       "lengths": [
+        640.0,
+        635.2
+       ]
+      },
+      {
+       "fibers": [
+        117,
+        496
+       ],
+       "alongside": [
+        22.27,
+        20.4
+       ],
+       "near_total": false,
+       "lengths": [
+        539.41,
+        550.75
+       ]
+      },
+      {
+       "fibers": [
+        119,
+        434
+       ],
+       "alongside": [
+        43.59,
+        40.17
+       ],
+       "near_total": false,
+       "lengths": [
+        705.91,
+        693.23
+       ]
+      },
+      {
+       "fibers": [
+        121,
+        519
+       ],
+       "alongside": [
+        17.69,
+        17.19
+       ],
+       "near_total": false,
+       "lengths": [
+        690.73,
+        698.72
+       ]
+      },
+      {
+       "fibers": [
+        124,
+        599
+       ],
+       "alongside": [
+        82.08,
+        88.66
+       ],
+       "near_total": false,
+       "lengths": [
+        724.87,
+        732.95
+       ]
+      },
+      {
+       "fibers": [
+        133,
+        158
+       ],
+       "alongside": [
+        26.06,
+        21.66
+       ],
+       "near_total": false,
+       "lengths": [
+        629.03,
+        738.44
+       ]
+      },
+      {
+       "fibers": [
+        134,
+        209
+       ],
+       "alongside": [
+        16.33,
+        15.77
+       ],
+       "near_total": false,
+       "lengths": [
+        257.62,
+        210.13
+       ]
+      },
+      {
+       "fibers": [
+        134,
+        318
+       ],
+       "alongside": [
+        59.0,
+        55.88
+       ],
+       "near_total": false,
+       "lengths": [
+        257.62,
+        267.72
+       ]
+      },
+      {
+       "fibers": [
+        137,
+        293
+       ],
+       "alongside": [
+        35.35,
+        33.67
+       ],
+       "near_total": false,
+       "lengths": [
+        542.9,
+        547.01
+       ]
+      },
+      {
+       "fibers": [
+        140,
+        259
+       ],
+       "alongside": [
+        25.99,
+        23.32
+       ],
+       "near_total": false,
+       "lengths": [
+        484.59,
+        466.14
+       ]
+      },
+      {
+       "fibers": [
+        151,
+        170
+       ],
+       "alongside": [
+        61.01,
+        60.24
+       ],
+       "near_total": false,
+       "lengths": [
+        661.41,
+        678.94
+       ]
+      },
+      {
+       "fibers": [
+        151,
+        178
+       ],
+       "alongside": [
+        132.68,
+        135.86
+       ],
+       "near_total": false,
+       "lengths": [
+        661.41,
+        659.32
+       ]
+      },
+      {
+       "fibers": [
+        153,
+        188
+       ],
+       "alongside": [
+        25.82,
+        26.03
+       ],
+       "near_total": false,
+       "lengths": [
+        700.41,
+        692.15
+       ]
+      },
+      {
+       "fibers": [
+        169,
+        722
+       ],
+       "alongside": [
+        21.76,
+        27.58
+       ],
+       "near_total": false,
+       "lengths": [
+        48.93,
+        178.75
+       ]
+      },
+      {
+       "fibers": [
+        170,
+        178
+       ],
+       "alongside": [
+        26.14,
+        29.44
+       ],
+       "near_total": false,
+       "lengths": [
+        678.94,
+        659.32
+       ]
+      },
+      {
+       "fibers": [
+        170,
+        719
+       ],
+       "alongside": [
+        28.01,
+        27.61
+       ],
+       "near_total": false,
+       "lengths": [
+        678.94,
+        659.95
+       ]
+      },
+      {
+       "fibers": [
+        180,
+        183
+       ],
+       "alongside": [
+        133.41,
+        141.47
+       ],
+       "near_total": false,
+       "lengths": [
+        713.67,
+        710.38
+       ]
+      },
+      {
+       "fibers": [
+        181,
+        388
+       ],
+       "alongside": [
+        31.28,
+        28.76
+       ],
+       "near_total": false,
+       "lengths": [
+        481.45,
+        431.96
+       ]
+      },
+      {
+       "fibers": [
+        182,
+        388
+       ],
+       "alongside": [
+        48.12,
+        50.24
+       ],
+       "near_total": false,
+       "lengths": [
+        438.41,
+        431.96
+       ]
+      },
+      {
+       "fibers": [
+        187,
+        714
+       ],
+       "alongside": [
+        77.92,
+        73.91
+       ],
+       "near_total": false,
+       "lengths": [
+        650.39,
+        660.13
+       ]
+      },
+      {
+       "fibers": [
+        189,
+        430
+       ],
+       "alongside": [
+        79.39,
+        78.96
+       ],
+       "near_total": false,
+       "lengths": [
+        114.01,
+        247.94
+       ]
+      },
+      {
+       "fibers": [
+        192,
+        497
+       ],
+       "alongside": [
+        97.65,
+        95.0
+       ],
+       "near_total": false,
+       "lengths": [
+        538.25,
+        548.48
+       ]
+      },
+      {
+       "fibers": [
+        193,
+        520
+       ],
+       "alongside": [
+        141.28,
+        139.55
+       ],
+       "near_total": false,
+       "lengths": [
+        716.81,
+        725.53
+       ]
+      },
+      {
+       "fibers": [
+        194,
+        236
+       ],
+       "alongside": [
+        127.99,
+        126.37
+       ],
+       "near_total": false,
+       "lengths": [
+        539.82,
+        541.28
+       ]
+      },
+      {
+       "fibers": [
+        195,
+        367
+       ],
+       "alongside": [
+        140.76,
+        142.32
+       ],
+       "near_total": false,
+       "lengths": [
+        536.46,
+        535.28
+       ]
+      },
+      {
+       "fibers": [
+        197,
+        505
+       ],
+       "alongside": [
+        486.89,
+        483.36
+       ],
+       "near_total": true,
+       "lengths": [
+        529.39,
+        533.38
+       ]
+      },
+      {
+       "fibers": [
+        204,
+        520
+       ],
+       "alongside": [
+        21.94,
+        22.65
+       ],
+       "near_total": false,
+       "lengths": [
+        734.81,
+        725.53
+       ]
+      },
+      {
+       "fibers": [
+        209,
+        563
+       ],
+       "alongside": [
+        29.15,
+        28.0
+       ],
+       "near_total": false,
+       "lengths": [
+        210.13,
+        222.89
+       ]
+      },
+      {
+       "fibers": [
+        213,
+        214
+       ],
+       "alongside": [
+        41.47,
+        43.41
+       ],
+       "near_total": false,
+       "lengths": [
+        550.08,
+        554.21
+       ]
+      },
+      {
+       "fibers": [
+        226,
+        359
+       ],
+       "alongside": [
+        36.79,
+        35.06
+       ],
+       "near_total": false,
+       "lengths": [
+        538.0,
+        538.49
+       ]
+      },
+      {
+       "fibers": [
+        229,
+        410
+       ],
+       "alongside": [
+        35.9,
+        37.48
+       ],
+       "near_total": false,
+       "lengths": [
+        556.16,
+        558.3
+       ]
+      },
+      {
+       "fibers": [
+        230,
+        397
+       ],
+       "alongside": [
+        28.89,
+        28.86
+       ],
+       "near_total": false,
+       "lengths": [
+        553.83,
+        562.42
+       ]
+      },
+      {
+       "fibers": [
+        231,
+        643
+       ],
+       "alongside": [
+        25.0,
+        25.47
+       ],
+       "near_total": false,
+       "lengths": [
+        548.13,
+        569.54
+       ]
+      },
+      {
+       "fibers": [
+        235,
+        262
+       ],
+       "alongside": [
+        39.8,
+        39.17
+       ],
+       "near_total": false,
+       "lengths": [
+        531.72,
+        541.18
+       ]
+      },
+      {
+       "fibers": [
+        237,
+        640
+       ],
+       "alongside": [
+        60.52,
+        56.03
+       ],
+       "near_total": false,
+       "lengths": [
+        281.0,
+        277.72
+       ]
+      },
+      {
+       "fibers": [
+        238,
+        603
+       ],
+       "alongside": [
+        113.45,
+        120.54
+       ],
+       "near_total": false,
+       "lengths": [
+        723.89,
+        731.61
+       ]
+      },
+      {
+       "fibers": [
+        242,
+        272
+       ],
+       "alongside": [
+        16.1,
+        17.6
+       ],
+       "near_total": false,
+       "lengths": [
+        738.97,
+        780.0
+       ]
+      },
+      {
+       "fibers": [
+        242,
+        716
+       ],
+       "alongside": [
+        54.85,
+        59.12
+       ],
+       "near_total": false,
+       "lengths": [
+        738.97,
+        783.83
+       ]
+      },
+      {
+       "fibers": [
+        243,
+        245
+       ],
+       "alongside": [
+        88.4,
+        93.64
+       ],
+       "near_total": false,
+       "lengths": [
+        640.07,
+        460.84
+       ]
+      },
+      {
+       "fibers": [
+        251,
+        267
+       ],
+       "alongside": [
+        312.37,
+        312.91
+       ],
+       "near_total": false,
+       "lengths": [
+        534.91,
+        534.77
+       ]
+      },
+      {
+       "fibers": [
+        252,
+        253
+       ],
+       "alongside": [
+        24.49,
+        22.66
+       ],
+       "near_total": false,
+       "lengths": [
+        653.89,
+        645.31
+       ]
+      },
+      {
+       "fibers": [
+        254,
+        255
+       ],
+       "alongside": [
+        24.99,
+        19.75
+       ],
+       "near_total": false,
+       "lengths": [
+        542.0,
+        546.6
+       ]
+      },
+      {
+       "fibers": [
+        256,
+        452
+       ],
+       "alongside": [
+        53.51,
+        54.94
+       ],
+       "near_total": false,
+       "lengths": [
+        534.01,
+        545.84
+       ]
+      },
+      {
+       "fibers": [
+        265,
+        502
+       ],
+       "alongside": [
+        19.0,
+        19.99
+       ],
+       "near_total": false,
+       "lengths": [
+        546.59,
+        556.62
+       ]
+      },
+      {
+       "fibers": [
+        276,
+        552
+       ],
+       "alongside": [
+        19.54,
+        19.81
+       ],
+       "near_total": false,
+       "lengths": [
+        193.27,
+        441.09
+       ]
+      },
+      {
+       "fibers": [
+        280,
+        306
+       ],
+       "alongside": [
+        164.88,
+        160.85
+       ],
+       "near_total": false,
+       "lengths": [
+        683.29,
+        652.4
+       ]
+      },
+      {
+       "fibers": [
+        281,
+        733
+       ],
+       "alongside": [
+        42.21,
+        50.47
+       ],
+       "near_total": false,
+       "lengths": [
+        658.43,
+        642.8
+       ]
+      },
+      {
+       "fibers": [
+        282,
+        637
+       ],
+       "alongside": [
+        22.95,
+        20.62
+       ],
+       "near_total": false,
+       "lengths": [
+        868.96,
+        764.75
+       ]
+      },
+      {
+       "fibers": [
+        287,
+        568
+       ],
+       "alongside": [
+        18.39,
+        21.81
+       ],
+       "near_total": false,
+       "lengths": [
+        593.2,
+        527.16
+       ]
+      },
+      {
+       "fibers": [
+        299,
+        721
+       ],
+       "alongside": [
+        14.77,
+        18.19
+       ],
+       "near_total": false,
+       "lengths": [
+        47.18,
+        500.51
+       ]
+      },
+      {
+       "fibers": [
+        306,
+        690
+       ],
+       "alongside": [
+        64.88,
+        70.87
+       ],
+       "near_total": false,
+       "lengths": [
+        652.4,
+        674.02
+       ]
+      },
+      {
+       "fibers": [
+        306,
+        714
+       ],
+       "alongside": [
+        27.54,
+        24.83
+       ],
+       "near_total": false,
+       "lengths": [
+        652.4,
+        660.13
+       ]
+      },
+      {
+       "fibers": [
+        326,
+        497
+       ],
+       "alongside": [
+        67.32,
+        69.53
+       ],
+       "near_total": false,
+       "lengths": [
+        552.41,
+        548.48
+       ]
+      },
+      {
+       "fibers": [
+        331,
+        495
+       ],
+       "alongside": [
+        16.41,
+        18.75
+       ],
+       "near_total": false,
+       "lengths": [
+        556.32,
+        540.05
+       ]
+      },
+      {
+       "fibers": [
+        342,
+        416
+       ],
+       "alongside": [
+        25.99,
+        27.61
+       ],
+       "near_total": false,
+       "lengths": [
+        72.58,
+        95.95
+       ]
+      },
+      {
+       "fibers": [
+        352,
+        463
+       ],
+       "alongside": [
+        53.0,
+        53.03
+       ],
+       "near_total": false,
+       "lengths": [
+        334.08,
+        299.63
+       ]
+      },
+      {
+       "fibers": [
+        371,
+        446
+       ],
+       "alongside": [
+        58.07,
+        58.48
+       ],
+       "near_total": false,
+       "lengths": [
+        540.92,
+        553.98
+       ]
+      },
+      {
+       "fibers": [
+        375,
+        568
+       ],
+       "alongside": [
+        16.35,
+        16.33
+       ],
+       "near_total": false,
+       "lengths": [
+        495.16,
+        527.16
+       ]
+      },
+      {
+       "fibers": [
+        395,
+        690
+       ],
+       "alongside": [
+        21.26,
+        23.59
+       ],
+       "near_total": false,
+       "lengths": [
+        695.25,
+        674.02
+       ]
+      },
+      {
+       "fibers": [
+        406,
+        407
+       ],
+       "alongside": [
+        25.75,
+        29.19
+       ],
+       "near_total": false,
+       "lengths": [
+        547.2,
+        550.85
+       ]
+      },
+      {
+       "fibers": [
+        418,
+        670
+       ],
+       "alongside": [
+        30.92,
+        30.73
+       ],
+       "near_total": false,
+       "lengths": [
+        688.03,
+        476.85
+       ]
+      },
+      {
+       "fibers": [
+        421,
+        669
+       ],
+       "alongside": [
+        43.66,
+        45.17
+       ],
+       "near_total": false,
+       "lengths": [
+        702.96,
+        683.57
+       ]
+      },
+      {
+       "fibers": [
+        422,
+        642
+       ],
+       "alongside": [
+        49.84,
+        47.03
+       ],
+       "near_total": false,
+       "lengths": [
+        645.46,
+        665.45
+       ]
+      },
+      {
+       "fibers": [
+        454,
+        461
+       ],
+       "alongside": [
+        16.76,
+        16.85
+       ],
+       "near_total": false,
+       "lengths": [
+        544.44,
+        540.39
+       ]
+      },
+      {
+       "fibers": [
+        473,
+        474
+       ],
+       "alongside": [
+        144.08,
+        138.32
+       ],
+       "near_total": true,
+       "lengths": [
+        157.4,
+        143.23
+       ]
+      },
+      {
+       "fibers": [
+        475,
+        477
+       ],
+       "alongside": [
+        18.74,
+        22.05
+       ],
+       "near_total": false,
+       "lengths": [
+        440.01,
+        566.97
+       ]
+      },
+      {
+       "fibers": [
+        477,
+        569
+       ],
+       "alongside": [
+        16.41,
+        18.89
+       ],
+       "near_total": false,
+       "lengths": [
+        566.97,
+        511.74
+       ]
+      },
+      {
+       "fibers": [
+        492,
+        653
+       ],
+       "alongside": [
+        25.87,
+        27.09
+       ],
+       "near_total": false,
+       "lengths": [
+        551.61,
+        387.03
+       ]
+      },
+      {
+       "fibers": [
+        492,
+        662
+       ],
+       "alongside": [
+        17.07,
+        21.59
+       ],
+       "near_total": false,
+       "lengths": [
+        551.61,
+        536.45
+       ]
+      },
+      {
+       "fibers": [
+        526,
+        706
+       ],
+       "alongside": [
+        27.93,
+        26.58
+       ],
+       "near_total": false,
+       "lengths": [
+        323.74,
+        355.69
+       ]
+      },
+      {
+       "fibers": [
+        532,
+        598
+       ],
+       "alongside": [
+        17.9,
+        17.92
+       ],
+       "near_total": false,
+       "lengths": [
+        717.93,
+        730.19
+       ]
+      },
+      {
+       "fibers": [
+        540,
+        542
+       ],
+       "alongside": [
+        20.9,
+        20.36
+       ],
+       "near_total": false,
+       "lengths": [
+        539.27,
+        534.6
+       ]
+      },
+      {
+       "fibers": [
+        554,
+        638
+       ],
+       "alongside": [
+        30.1,
+        34.6
+       ],
+       "near_total": false,
+       "lengths": [
+        232.18,
+        120.45
+       ]
+      },
+      {
+       "fibers": [
+        566,
+        567
+       ],
+       "alongside": [
+        17.55,
+        17.47
+       ],
+       "near_total": false,
+       "lengths": [
+        285.82,
+        686.13
+       ]
+      },
+      {
+       "fibers": [
+        569,
+        591
+       ],
+       "alongside": [
+        24.13,
+        21.24
+       ],
+       "near_total": false,
+       "lengths": [
+        511.74,
+        500.77
+       ]
+      },
+      {
+       "fibers": [
+        580,
+        581
+       ],
+       "alongside": [
+        16.45,
+        15.06
+       ],
+       "near_total": false,
+       "lengths": [
+        334.13,
+        423.61
+       ]
+      },
+      {
+       "fibers": [
+        641,
+        668
+       ],
+       "alongside": [
+        34.17,
+        31.62
+       ],
+       "near_total": false,
+       "lengths": [
+        699.43,
+        686.15
+       ]
+      },
+      {
+       "fibers": [
+        645,
+        673
+       ],
+       "alongside": [
+        163.02,
+        214.08
+       ],
+       "near_total": false,
+       "lengths": [
+        656.08,
+        712.14
+       ]
+      },
+      {
+       "fibers": [
+        648,
+        678
+       ],
+       "alongside": [
+        96.49,
+        92.23
+       ],
+       "near_total": false,
+       "lengths": [
+        130.05,
+        150.87
+       ]
+      },
+      {
+       "fibers": [
+        671,
+        719
+       ],
+       "alongside": [
+        31.4,
+        30.62
+       ],
+       "near_total": false,
+       "lengths": [
+        649.51,
+        659.95
+       ]
+      },
+      {
+       "fibers": [
+        692,
+        708
+       ],
+       "alongside": [
+        17.91,
+        21.58
+       ],
+       "near_total": false,
+       "lengths": [
+        282.09,
+        214.96
+       ]
+      }
+     ]
+    }
+   },
+   "s3_04494_00994_01494_512": {
+    "fibers": 665,
+    "r3": {
+     "length": 256587.9,
+     "close_pairs": 5,
+     "near_total_pairs": 0,
+     "fibers_with_close_partner": 10,
+     "alongside_length": 413.7,
+     "alongside_share": 0.00161,
+     "alongside_length_without_near_total": 413.7,
+     "pairs": [
+      {
+       "fibers": [
+        66,
+        402
+       ],
+       "alongside": [
+        16.03,
+        15.87
+       ],
+       "near_total": false,
+       "lengths": [
+        597.37,
+        586.9
+       ]
+      },
+      {
+       "fibers": [
+        122,
+        661
+       ],
+       "alongside": [
+        27.46,
+        25.72
+       ],
+       "near_total": false,
+       "lengths": [
+        264.18,
+        516.68
+       ]
+      },
+      {
+       "fibers": [
+        206,
+        400
+       ],
+       "alongside": [
+        60.98,
+        63.61
+       ],
+       "near_total": false,
+       "lengths": [
+        606.84,
+        597.42
+       ]
+      },
+      {
+       "fibers": [
+        227,
+        228
+       ],
+       "alongside": [
+        55.08,
+        52.55
+       ],
+       "near_total": false,
+       "lengths": [
+        546.66,
+        711.16
+       ]
+      },
+      {
+       "fibers": [
+        440,
+        442
+       ],
+       "alongside": [
+        46.23,
+        50.16
+       ],
+       "near_total": false,
+       "lengths": [
+        691.84,
+        680.88
+       ]
+      }
+     ]
+    },
+    "r6": {
+     "length": 256587.9,
+     "close_pairs": 51,
+     "near_total_pairs": 0,
+     "fibers_with_close_partner": 93,
+     "alongside_length": 4700.2,
+     "alongside_share": 0.01832,
+     "alongside_length_without_near_total": 4700.2,
+     "pairs": [
+      {
+       "fibers": [
+        14,
+        114
+       ],
+       "alongside": [
+        28.12,
+        28.53
+       ],
+       "near_total": false,
+       "lengths": [
+        684.62,
+        696.07
+       ]
+      },
+      {
+       "fibers": [
+        41,
+        521
+       ],
+       "alongside": [
+        25.62,
+        26.18
+       ],
+       "near_total": false,
+       "lengths": [
+        95.52,
+        597.8
+       ]
+      },
+      {
+       "fibers": [
+        42,
+        297
+       ],
+       "alongside": [
+        95.58,
+        91.94
+       ],
+       "near_total": false,
+       "lengths": [
+        289.91,
+        680.32
+       ]
+      },
+      {
+       "fibers": [
+        53,
+        404
+       ],
+       "alongside": [
+        43.19,
+        47.04
+       ],
+       "near_total": false,
+       "lengths": [
+        661.68,
+        608.33
+       ]
+      },
+      {
+       "fibers": [
+        56,
+        101
+       ],
+       "alongside": [
+        29.99,
+        31.1
+       ],
+       "near_total": false,
+       "lengths": [
+        698.43,
+        416.98
+       ]
+      },
+      {
+       "fibers": [
+        60,
+        507
+       ],
+       "alongside": [
+        47.05,
+        50.48
+       ],
+       "near_total": false,
+       "lengths": [
+        711.33,
+        709.55
+       ]
+      },
+      {
+       "fibers": [
+        66,
+        402
+       ],
+       "alongside": [
+        41.93,
+        44.31
+       ],
+       "near_total": false,
+       "lengths": [
+        597.37,
+        586.9
+       ]
+      },
+      {
+       "fibers": [
+        89,
+        362
+       ],
+       "alongside": [
+        26.83,
+        24.57
+       ],
+       "near_total": false,
+       "lengths": [
+        621.33,
+        389.28
+       ]
+      },
+      {
+       "fibers": [
+        91,
+        478
+       ],
+       "alongside": [
+        45.51,
+        48.34
+       ],
+       "near_total": false,
+       "lengths": [
+        595.42,
+        596.98
+       ]
+      },
+      {
+       "fibers": [
+        95,
+        376
+       ],
+       "alongside": [
+        20.36,
+        23.79
+       ],
+       "near_total": false,
+       "lengths": [
+        224.98,
+        433.17
+       ]
+      },
+      {
+       "fibers": [
+        96,
+        357
+       ],
+       "alongside": [
+        35.81,
+        36.25
+       ],
+       "near_total": false,
+       "lengths": [
+        109.17,
+        730.13
+       ]
+      },
+      {
+       "fibers": [
+        102,
+        469
+       ],
+       "alongside": [
+        22.31,
+        19.77
+       ],
+       "near_total": false,
+       "lengths": [
+        473.6,
+        685.75
+       ]
+      },
+      {
+       "fibers": [
+        107,
+        309
+       ],
+       "alongside": [
+        29.46,
+        27.72
+       ],
+       "near_total": false,
+       "lengths": [
+        484.23,
+        77.54
+       ]
+      },
+      {
+       "fibers": [
+        109,
+        283
+       ],
+       "alongside": [
+        15.83,
+        19.45
+       ],
+       "near_total": false,
+       "lengths": [
+        166.72,
+        586.72
+       ]
+      },
+      {
+       "fibers": [
+        115,
+        119
+       ],
+       "alongside": [
+        64.7,
+        63.85
+       ],
+       "near_total": false,
+       "lengths": [
+        578.85,
+        563.17
+       ]
+      },
+      {
+       "fibers": [
+        118,
+        534
+       ],
+       "alongside": [
+        29.58,
+        30.5
+       ],
+       "near_total": false,
+       "lengths": [
+        722.95,
+        736.97
+       ]
+      },
+      {
+       "fibers": [
+        122,
+        661
+       ],
+       "alongside": [
+        79.24,
+        75.67
+       ],
+       "near_total": false,
+       "lengths": [
+        264.18,
+        516.68
+       ]
+      },
+      {
+       "fibers": [
+        126,
+        549
+       ],
+       "alongside": [
+        79.46,
+        80.5
+       ],
+       "near_total": false,
+       "lengths": [
+        579.85,
+        592.82
+       ]
+      },
+      {
+       "fibers": [
+        129,
+        404
+       ],
+       "alongside": [
+        31.78,
+        28.35
+       ],
+       "near_total": false,
+       "lengths": [
+        608.57,
+        608.33
+       ]
+      },
+      {
+       "fibers": [
+        129,
+        653
+       ],
+       "alongside": [
+        32.46,
+        28.26
+       ],
+       "near_total": false,
+       "lengths": [
+        608.57,
+        648.83
+       ]
+      },
+      {
+       "fibers": [
+        145,
+        614
+       ],
+       "alongside": [
+        191.46,
+        197.34
+       ],
+       "near_total": false,
+       "lengths": [
+        652.65,
+        642.62
+       ]
+      },
+      {
+       "fibers": [
+        146,
+        430
+       ],
+       "alongside": [
+        26.54,
+        26.98
+       ],
+       "near_total": false,
+       "lengths": [
+        612.25,
+        607.05
+       ]
+      },
+      {
+       "fibers": [
+        146,
+        563
+       ],
+       "alongside": [
+        27.96,
+        28.76
+       ],
+       "near_total": false,
+       "lengths": [
+        612.25,
+        607.47
+       ]
+      },
+      {
+       "fibers": [
+        154,
+        518
+       ],
+       "alongside": [
+        21.8,
+        21.6
+       ],
+       "near_total": false,
+       "lengths": [
+        689.82,
+        719.49
+       ]
+      },
+      {
+       "fibers": [
+        154,
+        651
+       ],
+       "alongside": [
+        14.5,
+        16.76
+       ],
+       "near_total": false,
+       "lengths": [
+        689.82,
+        706.33
+       ]
+      },
+      {
+       "fibers": [
+        157,
+        521
+       ],
+       "alongside": [
+        14.8,
+        18.04
+       ],
+       "near_total": false,
+       "lengths": [
+        424.89,
+        597.8
+       ]
+      },
+      {
+       "fibers": [
+        175,
+        372
+       ],
+       "alongside": [
+        90.59,
+        90.28
+       ],
+       "near_total": false,
+       "lengths": [
+        352.36,
+        557.11
+       ]
+      },
+      {
+       "fibers": [
+        175,
+        484
+       ],
+       "alongside": [
+        21.0,
+        23.32
+       ],
+       "near_total": false,
+       "lengths": [
+        352.36,
+        574.64
+       ]
+      },
+      {
+       "fibers": [
+        180,
+        424
+       ],
+       "alongside": [
+        15.93,
+        16.07
+       ],
+       "near_total": false,
+       "lengths": [
+        634.39,
+        488.85
+       ]
+      },
+      {
+       "fibers": [
+        182,
+        259
+       ],
+       "alongside": [
+        20.14,
+        20.92
+       ],
+       "near_total": false,
+       "lengths": [
+        646.34,
+        388.61
+       ]
+      },
+      {
+       "fibers": [
+        183,
+        446
+       ],
+       "alongside": [
+        15.85,
+        19.42
+       ],
+       "near_total": false,
+       "lengths": [
+        335.5,
+        609.88
+       ]
+      },
+      {
+       "fibers": [
+        184,
+        459
+       ],
+       "alongside": [
+        16.44,
+        13.24
+       ],
+       "near_total": false,
+       "lengths": [
+        433.92,
+        304.12
+       ]
+      },
+      {
+       "fibers": [
+        202,
+        236
+       ],
+       "alongside": [
+        18.64,
+        14.55
+       ],
+       "near_total": false,
+       "lengths": [
+        258.83,
+        712.53
+       ]
+      },
+      {
+       "fibers": [
+        206,
+        400
+       ],
+       "alongside": [
+        172.61,
+        176.61
+       ],
+       "near_total": false,
+       "lengths": [
+        606.84,
+        597.42
+       ]
+      },
+      {
+       "fibers": [
+        206,
+        429
+       ],
+       "alongside": [
+        16.0,
+        21.65
+       ],
+       "near_total": false,
+       "lengths": [
+        606.84,
+        607.77
+       ]
+      },
+      {
+       "fibers": [
+        227,
+        228
+       ],
+       "alongside": [
+        134.37,
+        132.0
+       ],
+       "near_total": false,
+       "lengths": [
+        546.66,
+        711.16
+       ]
+      },
+      {
+       "fibers": [
+        251,
+        535
+       ],
+       "alongside": [
+        20.64,
+        19.8
+       ],
+       "near_total": false,
+       "lengths": [
+        59.57,
+        322.75
+       ]
+      },
+      {
+       "fibers": [
+        254,
+        255
+       ],
+       "alongside": [
+        37.87,
+        38.23
+       ],
+       "near_total": false,
+       "lengths": [
+        712.12,
+        481.15
+       ]
+      },
+      {
+       "fibers": [
+        255,
+        257
+       ],
+       "alongside": [
+        15.23,
+        18.21
+       ],
+       "near_total": false,
+       "lengths": [
+        481.15,
+        697.24
+       ]
+      },
+      {
+       "fibers": [
+        258,
+        533
+       ],
+       "alongside": [
+        20.21,
+        24.99
+       ],
+       "near_total": false,
+       "lengths": [
+        726.92,
+        733.14
+       ]
+      },
+      {
+       "fibers": [
+        287,
+        343
+       ],
+       "alongside": [
+        50.95,
+        43.46
+       ],
+       "near_total": false,
+       "lengths": [
+        712.1,
+        407.97
+       ]
+      },
+      {
+       "fibers": [
+        288,
+        541
+       ],
+       "alongside": [
+        42.73,
+        40.5
+       ],
+       "near_total": false,
+       "lengths": [
+        597.11,
+        633.16
+       ]
+      },
+      {
+       "fibers": [
+        290,
+        508
+       ],
+       "alongside": [
+        42.7,
+        35.33
+       ],
+       "near_total": false,
+       "lengths": [
+        680.23,
+        688.49
+       ]
+      },
+      {
+       "fibers": [
+        291,
+        515
+       ],
+       "alongside": [
+        24.8,
+        23.27
+       ],
+       "near_total": false,
+       "lengths": [
+        524.13,
+        724.21
+       ]
+      },
+      {
+       "fibers": [
+        305,
+        391
+       ],
+       "alongside": [
+        124.57,
+        131.91
+       ],
+       "near_total": false,
+       "lengths": [
+        587.98,
+        619.03
+       ]
+      },
+      {
+       "fibers": [
+        359,
+        466
+       ],
+       "alongside": [
+        31.66,
+        29.14
+       ],
+       "near_total": false,
+       "lengths": [
+        173.74,
+        713.49
+       ]
+      },
+      {
+       "fibers": [
+        367,
+        626
+       ],
+       "alongside": [
+        26.76,
+        24.91
+       ],
+       "near_total": false,
+       "lengths": [
+        610.35,
+        635.25
+       ]
+      },
+      {
+       "fibers": [
+        372,
+        562
+       ],
+       "alongside": [
+        16.18,
+        15.7
+       ],
+       "near_total": false,
+       "lengths": [
+        557.11,
+        555.61
+       ]
+      },
+      {
+       "fibers": [
+        440,
+        442
+       ],
+       "alongside": [
+        185.17,
+        204.99
+       ],
+       "near_total": false,
+       "lengths": [
+        691.84,
+        680.88
+       ]
+      },
+      {
+       "fibers": [
+        445,
+        620
+       ],
+       "alongside": [
+        21.86,
+        23.21
+       ],
+       "near_total": false,
+       "lengths": [
+        585.87,
+        622.99
+       ]
+      },
+      {
+       "fibers": [
+        645,
+        654
+       ],
+       "alongside": [
+        32.01,
+        31.59
+       ],
+       "near_total": false,
+       "lengths": [
+        682.68,
+        633.69
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "confirm": {
+   "s1_02494_01494_03994_512": {
+    "fibers": 664,
+    "r3": {
+     "length": 270240.3,
+     "close_pairs": 3,
+     "near_total_pairs": 0,
+     "fibers_with_close_partner": 6,
+     "alongside_length": 122.3,
+     "alongside_share": 0.00045,
+     "alongside_length_without_near_total": 122.3,
+     "pairs": [
+      {
+       "fibers": [
+        37,
+        38
+       ],
+       "alongside": [
+        16.78,
+        16.3
+       ],
+       "near_total": false,
+       "lengths": [
+        558.67,
+        564.43
+       ]
+      },
+      {
+       "fibers": [
+        61,
+        231
+       ],
+       "alongside": [
+        16.78,
+        16.08
+       ],
+       "near_total": false,
+       "lengths": [
+        528.26,
+        537.29
+       ]
+      },
+      {
+       "fibers": [
+        124,
+        258
+       ],
+       "alongside": [
+        28.5,
+        27.85
+       ],
+       "near_total": false,
+       "lengths": [
+        565.28,
+        567.35
+       ]
+      }
+     ]
+    },
+    "r6": {
+     "length": 270240.3,
+     "close_pairs": 33,
+     "near_total_pairs": 0,
+     "fibers_with_close_partner": 65,
+     "alongside_length": 3061.4,
+     "alongside_share": 0.01133,
+     "alongside_length_without_near_total": 3061.4,
+     "pairs": [
+      {
+       "fibers": [
+        13,
+        560
+       ],
+       "alongside": [
+        31.98,
+        30.51
+       ],
+       "near_total": false,
+       "lengths": [
+        486.14,
+        479.1
+       ]
+      },
+      {
+       "fibers": [
+        17,
+        154
+       ],
+       "alongside": [
+        16.31,
+        15.05
+       ],
+       "near_total": false,
+       "lengths": [
+        310.17,
+        540.43
+       ]
+      },
+      {
+       "fibers": [
+        25,
+        119
+       ],
+       "alongside": [
+        111.14,
+        111.16
+       ],
+       "near_total": false,
+       "lengths": [
+        523.22,
+        522.74
+       ]
+      },
+      {
+       "fibers": [
+        27,
+        541
+       ],
+       "alongside": [
+        108.4,
+        111.37
+       ],
+       "near_total": false,
+       "lengths": [
+        411.62,
+        442.27
+       ]
+      },
+      {
+       "fibers": [
+        29,
+        293
+       ],
+       "alongside": [
+        21.34,
+        21.32
+       ],
+       "near_total": false,
+       "lengths": [
+        470.8,
+        505.55
+       ]
+      },
+      {
+       "fibers": [
+        30,
+        52
+       ],
+       "alongside": [
+        31.64,
+        32.37
+       ],
+       "near_total": false,
+       "lengths": [
+        537.14,
+        532.73
+       ]
+      },
+      {
+       "fibers": [
+        37,
+        38
+       ],
+       "alongside": [
+        188.64,
+        185.52
+       ],
+       "near_total": false,
+       "lengths": [
+        558.67,
+        564.43
+       ]
+      },
+      {
+       "fibers": [
+        37,
+        574
+       ],
+       "alongside": [
+        80.99,
+        80.98
+       ],
+       "near_total": false,
+       "lengths": [
+        558.67,
+        567.93
+       ]
+      },
+      {
+       "fibers": [
+        44,
+        240
+       ],
+       "alongside": [
+        53.04,
+        51.58
+       ],
+       "near_total": false,
+       "lengths": [
+        215.39,
+        264.36
+       ]
+      },
+      {
+       "fibers": [
+        49,
+        125
+       ],
+       "alongside": [
+        22.49,
+        25.26
+       ],
+       "near_total": false,
+       "lengths": [
+        440.77,
+        472.57
+       ]
+      },
+      {
+       "fibers": [
+        54,
+        591
+       ],
+       "alongside": [
+        23.74,
+        20.61
+       ],
+       "near_total": false,
+       "lengths": [
+        577.95,
+        605.51
+       ]
+      },
+      {
+       "fibers": [
+        58,
+        317
+       ],
+       "alongside": [
+        55.87,
+        57.16
+       ],
+       "near_total": false,
+       "lengths": [
+        530.99,
+        528.73
+       ]
+      },
+      {
+       "fibers": [
+        61,
+        231
+       ],
+       "alongside": [
+        74.25,
+        69.25
+       ],
+       "near_total": false,
+       "lengths": [
+        528.26,
+        537.29
+       ]
+      },
+      {
+       "fibers": [
+        93,
+        319
+       ],
+       "alongside": [
+        16.93,
+        17.4
+       ],
+       "near_total": false,
+       "lengths": [
+        504.91,
+        557.68
+       ]
+      },
+      {
+       "fibers": [
+        95,
+        96
+       ],
+       "alongside": [
+        21.14,
+        21.23
+       ],
+       "near_total": false,
+       "lengths": [
+        99.97,
+        113.61
+       ]
+      },
+      {
+       "fibers": [
+        121,
+        524
+       ],
+       "alongside": [
+        21.75,
+        21.05
+       ],
+       "near_total": false,
+       "lengths": [
+        562.57,
+        593.27
+       ]
+      },
+      {
+       "fibers": [
+        124,
+        258
+       ],
+       "alongside": [
+        155.54,
+        155.42
+       ],
+       "near_total": false,
+       "lengths": [
+        565.28,
+        567.35
+       ]
+      },
+      {
+       "fibers": [
+        149,
+        563
+       ],
+       "alongside": [
+        15.47,
+        16.32
+       ],
+       "near_total": false,
+       "lengths": [
+        459.02,
+        469.96
+       ]
+      },
+      {
+       "fibers": [
+        170,
+        376
+       ],
+       "alongside": [
+        17.35,
+        16.47
+       ],
+       "near_total": false,
+       "lengths": [
+        322.64,
+        545.93
+       ]
+      },
+      {
+       "fibers": [
+        183,
+        562
+       ],
+       "alongside": [
+        39.05,
+        38.28
+       ],
+       "near_total": false,
+       "lengths": [
+        500.22,
+        402.76
+       ]
+      },
+      {
+       "fibers": [
+        196,
+        366
+       ],
+       "alongside": [
+        31.97,
+        30.64
+       ],
+       "near_total": false,
+       "lengths": [
+        230.12,
+        185.37
+       ]
+      },
+      {
+       "fibers": [
+        200,
+        395
+       ],
+       "alongside": [
+        100.38,
+        101.16
+       ],
+       "near_total": false,
+       "lengths": [
+        544.78,
+        542.64
+       ]
+      },
+      {
+       "fibers": [
+        243,
+        532
+       ],
+       "alongside": [
+        20.14,
+        19.86
+       ],
+       "near_total": false,
+       "lengths": [
+        560.09,
+        566.07
+       ]
+      },
+      {
+       "fibers": [
+        262,
+        463
+       ],
+       "alongside": [
+        44.7,
+        47.16
+       ],
+       "near_total": false,
+       "lengths": [
+        586.37,
+        584.42
+       ]
+      },
+      {
+       "fibers": [
+        271,
+        590
+       ],
+       "alongside": [
+        18.29,
+        17.29
+       ],
+       "near_total": false,
+       "lengths": [
+        472.77,
+        471.83
+       ]
+      },
+      {
+       "fibers": [
+        339,
+        340
+       ],
+       "alongside": [
+        23.74,
+        21.26
+       ],
+       "near_total": false,
+       "lengths": [
+        344.62,
+        273.99
+       ]
+      },
+      {
+       "fibers": [
+        361,
+        465
+       ],
+       "alongside": [
+        37.81,
+        35.36
+       ],
+       "near_total": false,
+       "lengths": [
+        559.59,
+        558.92
+       ]
+      },
+      {
+       "fibers": [
+        397,
+        398
+       ],
+       "alongside": [
+        20.2,
+        19.97
+       ],
+       "near_total": false,
+       "lengths": [
+        546.95,
+        537.7
+       ]
+      },
+      {
+       "fibers": [
+        449,
+        459
+       ],
+       "alongside": [
+        20.73,
+        33.72
+       ],
+       "near_total": false,
+       "lengths": [
+        421.48,
+        428.05
+       ]
+      },
+      {
+       "fibers": [
+        473,
+        526
+       ],
+       "alongside": [
+        24.2,
+        25.86
+       ],
+       "near_total": false,
+       "lengths": [
+        565.04,
+        560.68
+       ]
+      },
+      {
+       "fibers": [
+        521,
+        522
+       ],
+       "alongside": [
+        21.12,
+        25.77
+       ],
+       "near_total": false,
+       "lengths": [
+        191.18,
+        169.86
+       ]
+      },
+      {
+       "fibers": [
+        539,
+        540
+       ],
+       "alongside": [
+        29.38,
+        30.3
+       ],
+       "near_total": false,
+       "lengths": [
+        578.38,
+        578.4
+       ]
+      },
+      {
+       "fibers": [
+        544,
+        655
+       ],
+       "alongside": [
+        36.88,
+        36.84
+       ],
+       "near_total": false,
+       "lengths": [
+        575.05,
+        435.92
+       ]
+      }
+     ]
+    }
+   },
+   "s1_08994_02494_03494_512": {
+    "fibers": 686,
+    "r3": {
+     "length": 266907.9,
+     "close_pairs": 3,
+     "near_total_pairs": 0,
+     "fibers_with_close_partner": 6,
+     "alongside_length": 146.6,
+     "alongside_share": 0.00055,
+     "alongside_length_without_near_total": 146.6,
+     "pairs": [
+      {
+       "fibers": [
+        178,
+        621
+       ],
+       "alongside": [
+        35.39,
+        33.78
+       ],
+       "near_total": false,
+       "lengths": [
+        561.14,
+        573.97
+       ]
+      },
+      {
+       "fibers": [
+        184,
+        597
+       ],
+       "alongside": [
+        19.27,
+        17.8
+       ],
+       "near_total": false,
+       "lengths": [
+        313.3,
+        311.38
+       ]
+      },
+      {
+       "fibers": [
+        250,
+        446
+       ],
+       "alongside": [
+        20.79,
+        19.55
+       ],
+       "near_total": false,
+       "lengths": [
+        396.3,
+        391.71
+       ]
+      }
+     ]
+    },
+    "r6": {
+     "length": 266907.9,
+     "close_pairs": 41,
+     "near_total_pairs": 0,
+     "fibers_with_close_partner": 77,
+     "alongside_length": 5289.8,
+     "alongside_share": 0.01982,
+     "alongside_length_without_near_total": 5289.8,
+     "pairs": [
+      {
+       "fibers": [
+        3,
+        605
+       ],
+       "alongside": [
+        177.36,
+        179.25
+       ],
+       "near_total": false,
+       "lengths": [
+        317.12,
+        537.71
+       ]
+      },
+      {
+       "fibers": [
+        15,
+        70
+       ],
+       "alongside": [
+        41.96,
+        44.88
+       ],
+       "near_total": false,
+       "lengths": [
+        156.4,
+        182.16
+       ]
+      },
+      {
+       "fibers": [
+        73,
+        81
+       ],
+       "alongside": [
+        16.03,
+        13.99
+       ],
+       "near_total": false,
+       "lengths": [
+        305.31,
+        287.54
+       ]
+      },
+      {
+       "fibers": [
+        128,
+        129
+       ],
+       "alongside": [
+        45.65,
+        44.06
+       ],
+       "near_total": false,
+       "lengths": [
+        138.51,
+        130.62
+       ]
+      },
+      {
+       "fibers": [
+        140,
+        143
+       ],
+       "alongside": [
+        78.08,
+        84.53
+       ],
+       "near_total": false,
+       "lengths": [
+        230.03,
+        452.93
+       ]
+      },
+      {
+       "fibers": [
+        141,
+        144
+       ],
+       "alongside": [
+        25.76,
+        25.44
+       ],
+       "near_total": false,
+       "lengths": [
+        545.54,
+        517.69
+       ]
+      },
+      {
+       "fibers": [
+        148,
+        149
+       ],
+       "alongside": [
+        47.19,
+        49.32
+       ],
+       "near_total": false,
+       "lengths": [
+        529.8,
+        533.73
+       ]
+      },
+      {
+       "fibers": [
+        148,
+        403
+       ],
+       "alongside": [
+        28.43,
+        19.54
+       ],
+       "near_total": false,
+       "lengths": [
+        529.8,
+        501.64
+       ]
+      },
+      {
+       "fibers": [
+        155,
+        436
+       ],
+       "alongside": [
+        68.32,
+        66.71
+       ],
+       "near_total": false,
+       "lengths": [
+        382.47,
+        390.86
+       ]
+      },
+      {
+       "fibers": [
+        157,
+        317
+       ],
+       "alongside": [
+        48.52,
+        45.64
+       ],
+       "near_total": false,
+       "lengths": [
+        558.05,
+        566.27
+       ]
+      },
+      {
+       "fibers": [
+        163,
+        362
+       ],
+       "alongside": [
+        19.86,
+        23.0
+       ],
+       "near_total": false,
+       "lengths": [
+        549.34,
+        548.15
+       ]
+      },
+      {
+       "fibers": [
+        166,
+        247
+       ],
+       "alongside": [
+        21.54,
+        19.76
+       ],
+       "near_total": false,
+       "lengths": [
+        455.9,
+        562.71
+       ]
+      },
+      {
+       "fibers": [
+        167,
+        493
+       ],
+       "alongside": [
+        20.92,
+        22.11
+       ],
+       "near_total": false,
+       "lengths": [
+        467.83,
+        507.4
+       ]
+      },
+      {
+       "fibers": [
+        168,
+        510
+       ],
+       "alongside": [
+        17.45,
+        15.67
+       ],
+       "near_total": false,
+       "lengths": [
+        349.53,
+        359.93
+       ]
+      },
+      {
+       "fibers": [
+        171,
+        298
+       ],
+       "alongside": [
+        20.8,
+        14.27
+       ],
+       "near_total": false,
+       "lengths": [
+        563.63,
+        594.94
+       ]
+      },
+      {
+       "fibers": [
+        178,
+        621
+       ],
+       "alongside": [
+        192.99,
+        186.58
+       ],
+       "near_total": false,
+       "lengths": [
+        561.14,
+        573.97
+       ]
+      },
+      {
+       "fibers": [
+        183,
+        468
+       ],
+       "alongside": [
+        39.46,
+        33.23
+       ],
+       "near_total": false,
+       "lengths": [
+        533.95,
+        543.69
+       ]
+      },
+      {
+       "fibers": [
+        184,
+        597
+       ],
+       "alongside": [
+        216.36,
+        202.34
+       ],
+       "near_total": false,
+       "lengths": [
+        313.3,
+        311.38
+       ]
+      },
+      {
+       "fibers": [
+        195,
+        468
+       ],
+       "alongside": [
+        65.72,
+        66.15
+       ],
+       "near_total": false,
+       "lengths": [
+        533.54,
+        543.69
+       ]
+      },
+      {
+       "fibers": [
+        209,
+        390
+       ],
+       "alongside": [
+        90.35,
+        84.06
+       ],
+       "near_total": false,
+       "lengths": [
+        552.76,
+        570.83
+       ]
+      },
+      {
+       "fibers": [
+        210,
+        223
+       ],
+       "alongside": [
+        212.2,
+        216.57
+       ],
+       "near_total": false,
+       "lengths": [
+        550.94,
+        544.51
+       ]
+      },
+      {
+       "fibers": [
+        236,
+        411
+       ],
+       "alongside": [
+        94.56,
+        95.66
+       ],
+       "near_total": false,
+       "lengths": [
+        540.98,
+        543.92
+       ]
+      },
+      {
+       "fibers": [
+        237,
+        238
+       ],
+       "alongside": [
+        16.99,
+        12.93
+       ],
+       "near_total": false,
+       "lengths": [
+        546.74,
+        556.86
+       ]
+      },
+      {
+       "fibers": [
+        248,
+        442
+       ],
+       "alongside": [
+        16.72,
+        17.01
+       ],
+       "near_total": false,
+       "lengths": [
+        560.77,
+        566.18
+       ]
+      },
+      {
+       "fibers": [
+        250,
+        446
+       ],
+       "alongside": [
+        137.02,
+        137.86
+       ],
+       "near_total": false,
+       "lengths": [
+        396.3,
+        391.71
+       ]
+      },
+      {
+       "fibers": [
+        251,
+        454
+       ],
+       "alongside": [
+        107.76,
+        108.6
+       ],
+       "near_total": false,
+       "lengths": [
+        377.76,
+        372.24
+       ]
+      },
+      {
+       "fibers": [
+        253,
+        372
+       ],
+       "alongside": [
+        137.25,
+        143.63
+       ],
+       "near_total": false,
+       "lengths": [
+        483.09,
+        527.68
+       ]
+      },
+      {
+       "fibers": [
+        253,
+        524
+       ],
+       "alongside": [
+        26.67,
+        24.26
+       ],
+       "near_total": false,
+       "lengths": [
+        483.09,
+        279.71
+       ]
+      },
+      {
+       "fibers": [
+        254,
+        532
+       ],
+       "alongside": [
+        92.3,
+        95.11
+       ],
+       "near_total": false,
+       "lengths": [
+        573.63,
+        572.3
+       ]
+      },
+      {
+       "fibers": [
+        258,
+        259
+       ],
+       "alongside": [
+        63.6,
+        62.26
+       ],
+       "near_total": false,
+       "lengths": [
+        545.23,
+        547.82
+       ]
+      },
+      {
+       "fibers": [
+        261,
+        562
+       ],
+       "alongside": [
+        71.55,
+        66.58
+       ],
+       "near_total": false,
+       "lengths": [
+        564.74,
+        574.97
+       ]
+      },
+      {
+       "fibers": [
+        302,
+        303
+       ],
+       "alongside": [
+        128.85,
+        134.32
+       ],
+       "near_total": false,
+       "lengths": [
+        537.53,
+        562.94
+       ]
+      },
+      {
+       "fibers": [
+        317,
+        680
+       ],
+       "alongside": [
+        16.38,
+        18.06
+       ],
+       "near_total": false,
+       "lengths": [
+        566.27,
+        579.43
+       ]
+      },
+      {
+       "fibers": [
+        319,
+        335
+       ],
+       "alongside": [
+        64.86,
+        62.46
+       ],
+       "near_total": false,
+       "lengths": [
+        564.26,
+        571.51
+       ]
+      },
+      {
+       "fibers": [
+        340,
+        519
+       ],
+       "alongside": [
+        33.02,
+        32.91
+       ],
+       "near_total": false,
+       "lengths": [
+        453.46,
+        443.78
+       ]
+      },
+      {
+       "fibers": [
+        342,
+        437
+       ],
+       "alongside": [
+        31.55,
+        31.17
+       ],
+       "near_total": false,
+       "lengths": [
+        484.52,
+        485.08
+       ]
+      },
+      {
+       "fibers": [
+        343,
+        438
+       ],
+       "alongside": [
+        20.48,
+        19.4
+       ],
+       "near_total": false,
+       "lengths": [
+        233.03,
+        276.44
+       ]
+      },
+      {
+       "fibers": [
+        400,
+        401
+       ],
+       "alongside": [
+        31.12,
+        30.37
+       ],
+       "near_total": false,
+       "lengths": [
+        483.61,
+        474.34
+       ]
+      },
+      {
+       "fibers": [
+        402,
+        403
+       ],
+       "alongside": [
+        16.55,
+        15.1
+       ],
+       "near_total": false,
+       "lengths": [
+        534.59,
+        501.64
+       ]
+      },
+      {
+       "fibers": [
+        479,
+        676
+       ],
+       "alongside": [
+        15.87,
+        23.7
+       ],
+       "near_total": false,
+       "lengths": [
+        567.88,
+        552.67
+       ]
+      },
+      {
+       "fibers": [
+        535,
+        673
+       ],
+       "alongside": [
+        48.77,
+        50.87
+       ],
+       "near_total": false,
+       "lengths": [
+        560.49,
+        574.82
+       ]
+      }
+     ]
+    }
+   },
+   "s1_09997_02497_03497_256": {
+    "fibers": 123,
+    "r3": {
+     "length": 23710.7,
+     "close_pairs": 1,
+     "near_total_pairs": 0,
+     "fibers_with_close_partner": 2,
+     "alongside_length": 135.2,
+     "alongside_share": 0.0057,
+     "alongside_length_without_near_total": 135.2,
+     "pairs": [
+      {
+       "fibers": [
+        114,
+        118
+       ],
+       "alongside": [
+        67.32,
+        67.87
+       ],
+       "near_total": false,
+       "lengths": [
+        239.55,
+        234.76
+       ]
+      }
+     ]
+    },
+    "r6": {
+     "length": 23710.7,
+     "close_pairs": 4,
+     "near_total_pairs": 0,
+     "fibers_with_close_partner": 8,
+     "alongside_length": 567.2,
+     "alongside_share": 0.02392,
+     "alongside_length_without_near_total": 567.2,
+     "pairs": [
+      {
+       "fibers": [
+        0,
+        45
+       ],
+       "alongside": [
+        22.85,
+        25.65
+       ],
+       "near_total": false,
+       "lengths": [
+        295.72,
+        287.64
+       ]
+      },
+      {
+       "fibers": [
+        10,
+        107
+       ],
+       "alongside": [
+        62.76,
+        61.15
+       ],
+       "near_total": false,
+       "lengths": [
+        313.1,
+        238.98
+       ]
+      },
+      {
+       "fibers": [
+        51,
+        52
+       ],
+       "alongside": [
+        38.43,
+        36.55
+       ],
+       "near_total": false,
+       "lengths": [
+        242.9,
+        232.02
+       ]
+      },
+      {
+       "fibers": [
+        114,
+        118
+       ],
+       "alongside": [
+        161.18,
+        158.61
+       ],
+       "near_total": false,
+       "lengths": [
+        239.55,
+        234.76
+       ]
+      }
+     ]
+    }
+   },
+   "s5_05497_01997_02997_256": {
+    "fibers": 140,
+    "r3": {
+     "length": 26257.5,
+     "close_pairs": 1,
+     "near_total_pairs": 0,
+     "fibers_with_close_partner": 2,
+     "alongside_length": 50.6,
+     "alongside_share": 0.00193,
+     "alongside_length_without_near_total": 50.6,
+     "pairs": [
+      {
+       "fibers": [
+        9,
+        102
+       ],
+       "alongside": [
+        25.56,
+        25.06
+       ],
+       "near_total": false,
+       "lengths": [
+        158.42,
+        85.76
+       ]
+      }
+     ]
+    },
+    "r6": {
+     "length": 26257.5,
+     "close_pairs": 7,
+     "near_total_pairs": 1,
+     "fibers_with_close_partner": 14,
+     "alongside_length": 672.0,
+     "alongside_share": 0.02559,
+     "alongside_length_without_near_total": 503.8,
+     "pairs": [
+      {
+       "fibers": [
+        2,
+        94
+       ],
+       "alongside": [
+        71.74,
+        62.77
+       ],
+       "near_total": false,
+       "lengths": [
+        363.12,
+        357.25
+       ]
+      },
+      {
+       "fibers": [
+        9,
+        102
+       ],
+       "alongside": [
+        86.92,
+        81.36
+       ],
+       "near_total": true,
+       "lengths": [
+        158.42,
+        85.76
+       ]
+      },
+      {
+       "fibers": [
+        22,
+        120
+       ],
+       "alongside": [
+        55.53,
+        58.3
+       ],
+       "near_total": false,
+       "lengths": [
+        292.56,
+        284.51
+       ]
+      },
+      {
+       "fibers": [
+        23,
+        72
+       ],
+       "alongside": [
+        21.36,
+        22.47
+       ],
+       "near_total": false,
+       "lengths": [
+        55.0,
+        67.61
+       ]
+      },
+      {
+       "fibers": [
+        32,
+        97
+       ],
+       "alongside": [
+        56.58,
+        55.07
+       ],
+       "near_total": false,
+       "lengths": [
+        234.35,
+        281.62
+       ]
+      },
+      {
+       "fibers": [
+        62,
+        133
+       ],
+       "alongside": [
+        22.11,
+        23.14
+       ],
+       "near_total": false,
+       "lengths": [
+        277.91,
+        295.6
+       ]
+      },
+      {
+       "fibers": [
+        75,
+        119
+       ],
+       "alongside": [
+        28.9,
+        25.77
+       ],
+       "near_total": false,
+       "lengths": [
+        116.76,
+        107.17
+       ]
+      }
+     ]
+    }
+   },
+   "s5_05497_02497_02497_256": {
+    "fibers": 108,
+    "r3": {
+     "length": 22680.9,
+     "close_pairs": 1,
+     "near_total_pairs": 0,
+     "fibers_with_close_partner": 2,
+     "alongside_length": 71.9,
+     "alongside_share": 0.00317,
+     "alongside_length_without_near_total": 71.9,
+     "pairs": [
+      {
+       "fibers": [
+        7,
+        87
+       ],
+       "alongside": [
+        35.79,
+        36.08
+       ],
+       "near_total": false,
+       "lengths": [
+        289.05,
+        290.06
+       ]
+      }
+     ]
+    },
+    "r6": {
+     "length": 22680.9,
+     "close_pairs": 7,
+     "near_total_pairs": 0,
+     "fibers_with_close_partner": 14,
+     "alongside_length": 623.9,
+     "alongside_share": 0.02751,
+     "alongside_length_without_near_total": 623.9,
+     "pairs": [
+      {
+       "fibers": [
+        7,
+        87
+       ],
+       "alongside": [
+        65.67,
+        67.62
+       ],
+       "near_total": false,
+       "lengths": [
+        289.05,
+        290.06
+       ]
+      },
+      {
+       "fibers": [
+        9,
+        10
+       ],
+       "alongside": [
+        57.18,
+        54.0
+       ],
+       "near_total": false,
+       "lengths": [
+        117.59,
+        95.99
+       ]
+      },
+      {
+       "fibers": [
+        32,
+        59
+       ],
+       "alongside": [
+        46.96,
+        33.21
+       ],
+       "near_total": false,
+       "lengths": [
+        322.38,
+        283.32
+       ]
+      },
+      {
+       "fibers": [
+        33,
+        55
+       ],
+       "alongside": [
+        67.91,
+        68.75
+       ],
+       "near_total": false,
+       "lengths": [
+        289.51,
+        291.97
+       ]
+      },
+      {
+       "fibers": [
+        37,
+        100
+       ],
+       "alongside": [
+        15.3,
+        18.88
+       ],
+       "near_total": false,
+       "lengths": [
+        313.26,
+        297.39
+       ]
+      },
+      {
+       "fibers": [
+        49,
+        78
+       ],
+       "alongside": [
+        46.35,
+        49.54
+       ],
+       "near_total": false,
+       "lengths": [
+        290.51,
+        288.48
+       ]
+      },
+      {
+       "fibers": [
+        88,
+        97
+       ],
+       "alongside": [
+        17.37,
+        15.21
+       ],
+       "near_total": false,
+       "lengths": [
+        295.81,
+        261.05
+       ]
+      }
+     ]
+    }
+   },
+   "s5_08994_02994_03994_512": {
+    "fibers": 235,
+    "r3": {
+     "length": 105906.9,
+     "close_pairs": 1,
+     "near_total_pairs": 0,
+     "fibers_with_close_partner": 2,
+     "alongside_length": 100.9,
+     "alongside_share": 0.00095,
+     "alongside_length_without_near_total": 100.9,
+     "pairs": [
+      {
+       "fibers": [
+        209,
+        210
+       ],
+       "alongside": [
+        51.87,
+        49.07
+       ],
+       "near_total": false,
+       "lengths": [
+        562.01,
+        573.62
+       ]
+      }
+     ]
+    },
+    "r6": {
+     "length": 105906.9,
+     "close_pairs": 16,
+     "near_total_pairs": 0,
+     "fibers_with_close_partner": 32,
+     "alongside_length": 2859.9,
+     "alongside_share": 0.027,
+     "alongside_length_without_near_total": 2859.9,
+     "pairs": [
+      {
+       "fibers": [
+        4,
+        129
+       ],
+       "alongside": [
+        31.16,
+        27.06
+       ],
+       "near_total": false,
+       "lengths": [
+        788.12,
+        992.27
+       ]
+      },
+      {
+       "fibers": [
+        28,
+        29
+       ],
+       "alongside": [
+        44.92,
+        36.91
+       ],
+       "near_total": false,
+       "lengths": [
+        537.74,
+        557.4
+       ]
+      },
+      {
+       "fibers": [
+        43,
+        44
+       ],
+       "alongside": [
+        36.25,
+        28.35
+       ],
+       "near_total": false,
+       "lengths": [
+        763.42,
+        750.99
+       ]
+      },
+      {
+       "fibers": [
+        65,
+        66
+       ],
+       "alongside": [
+        102.9,
+        103.96
+       ],
+       "near_total": false,
+       "lengths": [
+        967.26,
+        963.93
+       ]
+      },
+      {
+       "fibers": [
+        82,
+        83
+       ],
+       "alongside": [
+        27.22,
+        27.34
+       ],
+       "near_total": false,
+       "lengths": [
+        862.6,
+        285.0
+       ]
+      },
+      {
+       "fibers": [
+        151,
+        152
+       ],
+       "alongside": [
+        203.7,
+        206.19
+       ],
+       "near_total": false,
+       "lengths": [
+        543.97,
+        540.27
+       ]
+      },
+      {
+       "fibers": [
+        156,
+        157
+       ],
+       "alongside": [
+        247.76,
+        251.18
+       ],
+       "near_total": false,
+       "lengths": [
+        535.19,
+        529.15
+       ]
+      },
+      {
+       "fibers": [
+        158,
+        159
+       ],
+       "alongside": [
+        166.42,
+        164.71
+       ],
+       "near_total": false,
+       "lengths": [
+        551.57,
+        549.01
+       ]
+      },
+      {
+       "fibers": [
+        168,
+        169
+       ],
+       "alongside": [
+        43.89,
+        43.34
+       ],
+       "near_total": false,
+       "lengths": [
+        404.04,
+        359.52
+       ]
+      },
+      {
+       "fibers": [
+        185,
+        187
+       ],
+       "alongside": [
+        26.66,
+        27.42
+       ],
+       "near_total": false,
+       "lengths": [
+        545.22,
+        538.25
+       ]
+      },
+      {
+       "fibers": [
+        195,
+        196
+       ],
+       "alongside": [
+        45.5,
+        46.58
+       ],
+       "near_total": false,
+       "lengths": [
+        534.36,
+        562.09
+       ]
+      },
+      {
+       "fibers": [
+        199,
+        200
+       ],
+       "alongside": [
+        20.81,
+        18.91
+       ],
+       "near_total": false,
+       "lengths": [
+        231.95,
+        45.95
+       ]
+      },
+      {
+       "fibers": [
+        202,
+        203
+       ],
+       "alongside": [
+        49.59,
+        48.3
+       ],
+       "near_total": false,
+       "lengths": [
+        437.1,
+        456.36
+       ]
+      },
+      {
+       "fibers": [
+        207,
+        211
+       ],
+       "alongside": [
+        36.82,
+        35.49
+       ],
+       "near_total": false,
+       "lengths": [
+        576.01,
+        595.86
+       ]
+      },
+      {
+       "fibers": [
+        209,
+        210
+       ],
+       "alongside": [
+        306.81,
+        303.68
+       ],
+       "near_total": false,
+       "lengths": [
+        562.01,
+        573.62
+       ]
+      },
+      {
+       "fibers": [
+        218,
+        219
+       ],
+       "alongside": [
+        49.39,
+        50.65
+       ],
+       "near_total": false,
+       "lengths": [
+        608.92,
+        583.23
+       ]
+      }
+     ]
+    }
+   },
+   "s5_08997_02497_04997_256": {
+    "fibers": 120,
+    "r3": {
+     "length": 26377.6,
+     "close_pairs": 1,
+     "near_total_pairs": 0,
+     "fibers_with_close_partner": 2,
+     "alongside_length": 34.4,
+     "alongside_share": 0.0013,
+     "alongside_length_without_near_total": 34.4,
+     "pairs": [
+      {
+       "fibers": [
+        51,
+        115
+       ],
+       "alongside": [
+        16.69,
+        17.68
+       ],
+       "near_total": false,
+       "lengths": [
+        307.9,
+        295.74
+       ]
+      }
+     ]
+    },
+    "r6": {
+     "length": 26377.6,
+     "close_pairs": 8,
+     "near_total_pairs": 0,
+     "fibers_with_close_partner": 15,
+     "alongside_length": 571.2,
+     "alongside_share": 0.02165,
+     "alongside_length_without_near_total": 571.2,
+     "pairs": [
+      {
+       "fibers": [
+        8,
+        46
+       ],
+       "alongside": [
+        17.65,
+        16.26
+       ],
+       "near_total": false,
+       "lengths": [
+        301.72,
+        335.09
+       ]
+      },
+      {
+       "fibers": [
+        22,
+        88
+       ],
+       "alongside": [
+        16.52,
+        16.82
+       ],
+       "near_total": false,
+       "lengths": [
+        184.44,
+        299.99
+       ]
+      },
+      {
+       "fibers": [
+        38,
+        54
+       ],
+       "alongside": [
+        17.09,
+        16.69
+       ],
+       "near_total": false,
+       "lengths": [
+        337.31,
+        291.58
+       ]
+      },
+      {
+       "fibers": [
+        46,
+        112
+       ],
+       "alongside": [
+        37.01,
+        37.41
+       ],
+       "near_total": false,
+       "lengths": [
+        335.09,
+        278.17
+       ]
+      },
+      {
+       "fibers": [
+        51,
+        115
+       ],
+       "alongside": [
+        24.74,
+        29.81
+       ],
+       "near_total": false,
+       "lengths": [
+        307.9,
+        295.74
+       ]
+      },
+      {
+       "fibers": [
+        55,
+        94
+       ],
+       "alongside": [
+        51.29,
+        51.47
+       ],
+       "near_total": false,
+       "lengths": [
+        296.54,
+        267.89
+       ]
+      },
+      {
+       "fibers": [
+        57,
+        111
+       ],
+       "alongside": [
+        105.78,
+        112.52
+       ],
+       "near_total": false,
+       "lengths": [
+        312.06,
+        318.67
+       ]
+      },
+      {
+       "fibers": [
+        95,
+        99
+       ],
+       "alongside": [
+        17.43,
+        15.61
+       ],
+       "near_total": false,
+       "lengths": [
+        329.56,
+        347.33
+       ]
+      }
+     ]
+    }
+   },
+   "s5_11497_05497_03997_256": {
+    "fibers": 148,
+    "r3": {
+     "length": 34024.4,
+     "close_pairs": 0,
+     "near_total_pairs": 0,
+     "fibers_with_close_partner": 0,
+     "alongside_length": 0.0,
+     "alongside_share": 0.0,
+     "alongside_length_without_near_total": 0.0,
+     "pairs": []
+    },
+    "r6": {
+     "length": 34024.4,
+     "close_pairs": 2,
+     "near_total_pairs": 0,
+     "fibers_with_close_partner": 4,
+     "alongside_length": 192.8,
+     "alongside_share": 0.00567,
+     "alongside_length_without_near_total": 192.8,
+     "pairs": [
+      {
+       "fibers": [
+        2,
+        105
+       ],
+       "alongside": [
+        71.0,
+        63.86
+       ],
+       "near_total": false,
+       "lengths": [
+        263.1,
+        273.89
+       ]
+      },
+      {
+       "fibers": [
+        48,
+        114
+       ],
+       "alongside": [
+        29.83,
+        28.08
+       ],
+       "near_total": false,
+       "lengths": [
+        232.51,
+        247.93
+       ]
+      }
+     ]
+    }
+   },
+   "s5_15494_04494_02494_512": {
+    "fibers": 877,
+    "r3": {
+     "length": 283888.0,
+     "close_pairs": 9,
+     "near_total_pairs": 0,
+     "fibers_with_close_partner": 18,
+     "alongside_length": 952.9,
+     "alongside_share": 0.00336,
+     "alongside_length_without_near_total": 952.9,
+     "pairs": [
+      {
+       "fibers": [
+        54,
+        596
+       ],
+       "alongside": [
+        73.82,
+        75.48
+       ],
+       "near_total": false,
+       "lengths": [
+        552.33,
+        553.98
+       ]
+      },
+      {
+       "fibers": [
+        63,
+        64
+       ],
+       "alongside": [
+        130.53,
+        130.27
+       ],
+       "near_total": false,
+       "lengths": [
+        558.49,
+        558.96
+       ]
+      },
+      {
+       "fibers": [
+        160,
+        176
+       ],
+       "alongside": [
+        16.27,
+        14.56
+       ],
+       "near_total": false,
+       "lengths": [
+        409.18,
+        416.07
+       ]
+      },
+      {
+       "fibers": [
+        162,
+        225
+       ],
+       "alongside": [
+        95.39,
+        92.67
+       ],
+       "near_total": false,
+       "lengths": [
+        337.72,
+        327.5
+       ]
+      },
+      {
+       "fibers": [
+        179,
+        417
+       ],
+       "alongside": [
+        31.43,
+        31.31
+       ],
+       "near_total": false,
+       "lengths": [
+        453.0,
+        445.06
+       ]
+      },
+      {
+       "fibers": [
+        183,
+        445
+       ],
+       "alongside": [
+        25.63,
+        29.53
+       ],
+       "near_total": false,
+       "lengths": [
+        304.04,
+        743.99
+       ]
+      },
+      {
+       "fibers": [
+        188,
+        189
+       ],
+       "alongside": [
+        27.37,
+        26.56
+       ],
+       "near_total": false,
+       "lengths": [
+        682.43,
+        693.02
+       ]
+      },
+      {
+       "fibers": [
+        380,
+        436
+       ],
+       "alongside": [
+        47.9,
+        47.35
+       ],
+       "near_total": false,
+       "lengths": [
+        390.32,
+        398.55
+       ]
+      },
+      {
+       "fibers": [
+        830,
+        831
+       ],
+       "alongside": [
+        29.37,
+        27.49
+       ],
+       "near_total": false,
+       "lengths": [
+        491.69,
+        501.09
+       ]
+      }
+     ]
+    },
+    "r6": {
+     "length": 283888.0,
+     "close_pairs": 89,
+     "near_total_pairs": 3,
+     "fibers_with_close_partner": 149,
+     "alongside_length": 12064.6,
+     "alongside_share": 0.0425,
+     "alongside_length_without_near_total": 10758.9,
+     "pairs": [
+      {
+       "fibers": [
+        2,
+        603
+       ],
+       "alongside": [
+        125.06,
+        129.0
+       ],
+       "near_total": false,
+       "lengths": [
+        465.8,
+        472.56
+       ]
+      },
+      {
+       "fibers": [
+        6,
+        649
+       ],
+       "alongside": [
+        26.53,
+        25.22
+       ],
+       "near_total": true,
+       "lengths": [
+        26.53,
+        25.22
+       ]
+      },
+      {
+       "fibers": [
+        8,
+        207
+       ],
+       "alongside": [
+        29.58,
+        32.3
+       ],
+       "near_total": false,
+       "lengths": [
+        353.72,
+        352.22
+       ]
+      },
+      {
+       "fibers": [
+        8,
+        358
+       ],
+       "alongside": [
+        81.06,
+        81.31
+       ],
+       "near_total": false,
+       "lengths": [
+        353.72,
+        361.63
+       ]
+      },
+      {
+       "fibers": [
+        9,
+        445
+       ],
+       "alongside": [
+        64.69,
+        64.96
+       ],
+       "near_total": false,
+       "lengths": [
+        433.86,
+        743.99
+       ]
+      },
+      {
+       "fibers": [
+        15,
+        154
+       ],
+       "alongside": [
+        28.17,
+        31.87
+       ],
+       "near_total": false,
+       "lengths": [
+        438.74,
+        362.89
+       ]
+      },
+      {
+       "fibers": [
+        15,
+        208
+       ],
+       "alongside": [
+        21.32,
+        20.62
+       ],
+       "near_total": false,
+       "lengths": [
+        438.74,
+        448.4
+       ]
+      },
+      {
+       "fibers": [
+        17,
+        459
+       ],
+       "alongside": [
+        34.33,
+        37.38
+       ],
+       "near_total": false,
+       "lengths": [
+        597.04,
+        579.69
+       ]
+      },
+      {
+       "fibers": [
+        29,
+        808
+       ],
+       "alongside": [
+        26.92,
+        26.62
+       ],
+       "near_total": false,
+       "lengths": [
+        83.44,
+        583.6
+       ]
+      },
+      {
+       "fibers": [
+        30,
+        800
+       ],
+       "alongside": [
+        17.18,
+        16.88
+       ],
+       "near_total": false,
+       "lengths": [
+        174.3,
+        634.22
+       ]
+      },
+      {
+       "fibers": [
+        34,
+        267
+       ],
+       "alongside": [
+        34.49,
+        37.94
+       ],
+       "near_total": false,
+       "lengths": [
+        369.87,
+        369.58
+       ]
+      },
+      {
+       "fibers": [
+        36,
+        41
+       ],
+       "alongside": [
+        74.25,
+        73.85
+       ],
+       "near_total": false,
+       "lengths": [
+        272.86,
+        305.96
+       ]
+      },
+      {
+       "fibers": [
+        37,
+        50
+       ],
+       "alongside": [
+        79.99,
+        76.44
+       ],
+       "near_total": false,
+       "lengths": [
+        452.77,
+        546.17
+       ]
+      },
+      {
+       "fibers": [
+        37,
+        215
+       ],
+       "alongside": [
+        74.02,
+        72.3
+       ],
+       "near_total": false,
+       "lengths": [
+        452.77,
+        598.55
+       ]
+      },
+      {
+       "fibers": [
+        40,
+        52
+       ],
+       "alongside": [
+        26.2,
+        26.96
+       ],
+       "near_total": false,
+       "lengths": [
+        612.13,
+        615.05
+       ]
+      },
+      {
+       "fibers": [
+        40,
+        825
+       ],
+       "alongside": [
+        47.2,
+        42.36
+       ],
+       "near_total": false,
+       "lengths": [
+        612.13,
+        597.41
+       ]
+      },
+      {
+       "fibers": [
+        42,
+        215
+       ],
+       "alongside": [
+        33.99,
+        39.83
+       ],
+       "near_total": false,
+       "lengths": [
+        253.5,
+        598.55
+       ]
+      },
+      {
+       "fibers": [
+        44,
+        45
+       ],
+       "alongside": [
+        85.06,
+        71.79
+       ],
+       "near_total": false,
+       "lengths": [
+        138.59,
+        129.3
+       ]
+      },
+      {
+       "fibers": [
+        47,
+        257
+       ],
+       "alongside": [
+        26.38,
+        33.41
+       ],
+       "near_total": false,
+       "lengths": [
+        240.31,
+        249.36
+       ]
+      },
+      {
+       "fibers": [
+        49,
+        50
+       ],
+       "alongside": [
+        50.08,
+        49.56
+       ],
+       "near_total": false,
+       "lengths": [
+        532.05,
+        546.17
+       ]
+      },
+      {
+       "fibers": [
+        49,
+        808
+       ],
+       "alongside": [
+        37.96,
+        37.71
+       ],
+       "near_total": false,
+       "lengths": [
+        532.05,
+        583.6
+       ]
+      },
+      {
+       "fibers": [
+        49,
+        809
+       ],
+       "alongside": [
+        73.97,
+        70.03
+       ],
+       "near_total": false,
+       "lengths": [
+        532.05,
+        570.7
+       ]
+      },
+      {
+       "fibers": [
+        50,
+        807
+       ],
+       "alongside": [
+        18.44,
+        16.52
+       ],
+       "near_total": false,
+       "lengths": [
+        546.17,
+        328.72
+       ]
+      },
+      {
+       "fibers": [
+        51,
+        771
+       ],
+       "alongside": [
+        188.2,
+        193.03
+       ],
+       "near_total": false,
+       "lengths": [
+        529.51,
+        546.87
+       ]
+      },
+      {
+       "fibers": [
+        52,
+        825
+       ],
+       "alongside": [
+        16.86,
+        17.32
+       ],
+       "near_total": false,
+       "lengths": [
+        615.05,
+        597.41
+       ]
+      },
+      {
+       "fibers": [
+        54,
+        596
+       ],
+       "alongside": [
+        306.66,
+        304.98
+       ],
+       "near_total": false,
+       "lengths": [
+        552.33,
+        553.98
+       ]
+      },
+      {
+       "fibers": [
+        56,
+        608
+       ],
+       "alongside": [
+        196.75,
+        202.92
+       ],
+       "near_total": false,
+       "lengths": [
+        406.43,
+        450.51
+       ]
+      },
+      {
+       "fibers": [
+        59,
+        654
+       ],
+       "alongside": [
+        23.95,
+        24.27
+       ],
+       "near_total": false,
+       "lengths": [
+        586.11,
+        574.41
+       ]
+      },
+      {
+       "fibers": [
+        60,
+        654
+       ],
+       "alongside": [
+        28.79,
+        28.59
+       ],
+       "near_total": false,
+       "lengths": [
+        582.1,
+        574.41
+       ]
+      },
+      {
+       "fibers": [
+        63,
+        64
+       ],
+       "alongside": [
+        293.16,
+        294.81
+       ],
+       "near_total": false,
+       "lengths": [
+        558.49,
+        558.96
+       ]
+      },
+      {
+       "fibers": [
+        63,
+        643
+       ],
+       "alongside": [
+        166.22,
+        165.5
+       ],
+       "near_total": false,
+       "lengths": [
+        558.49,
+        572.96
+       ]
+      },
+      {
+       "fibers": [
+        64,
+        643
+       ],
+       "alongside": [
+        83.12,
+        83.24
+       ],
+       "near_total": false,
+       "lengths": [
+        558.96,
+        572.96
+       ]
+      },
+      {
+       "fibers": [
+        77,
+        78
+       ],
+       "alongside": [
+        65.53,
+        65.51
+       ],
+       "near_total": false,
+       "lengths": [
+        481.01,
+        521.89
+       ]
+      },
+      {
+       "fibers": [
+        83,
+        750
+       ],
+       "alongside": [
+        161.4,
+        162.83
+       ],
+       "near_total": false,
+       "lengths": [
+        573.25,
+        576.02
+       ]
+      },
+      {
+       "fibers": [
+        89,
+        770
+       ],
+       "alongside": [
+        89.92,
+        92.77
+       ],
+       "near_total": false,
+       "lengths": [
+        381.62,
+        564.9
+       ]
+      },
+      {
+       "fibers": [
+        90,
+        774
+       ],
+       "alongside": [
+        124.0,
+        129.44
+       ],
+       "near_total": false,
+       "lengths": [
+        616.83,
+        625.99
+       ]
+      },
+      {
+       "fibers": [
+        92,
+        94
+       ],
+       "alongside": [
+        62.12,
+        61.41
+       ],
+       "near_total": false,
+       "lengths": [
+        563.14,
+        555.88
+       ]
+      },
+      {
+       "fibers": [
+        102,
+        705
+       ],
+       "alongside": [
+        19.12,
+        15.67
+       ],
+       "near_total": false,
+       "lengths": [
+        594.52,
+        473.33
+       ]
+      },
+      {
+       "fibers": [
+        111,
+        663
+       ],
+       "alongside": [
+        15.41,
+        16.5
+       ],
+       "near_total": false,
+       "lengths": [
+        424.41,
+        474.84
+       ]
+      },
+      {
+       "fibers": [
+        114,
+        115
+       ],
+       "alongside": [
+        24.3,
+        22.69
+       ],
+       "near_total": false,
+       "lengths": [
+        600.38,
+        562.8
+       ]
+      },
+      {
+       "fibers": [
+        117,
+        819
+       ],
+       "alongside": [
+        20.41,
+        20.9
+       ],
+       "near_total": false,
+       "lengths": [
+        604.78,
+        603.05
+       ]
+      },
+      {
+       "fibers": [
+        125,
+        126
+       ],
+       "alongside": [
+        106.52,
+        104.45
+       ],
+       "near_total": false,
+       "lengths": [
+        448.46,
+        449.04
+       ]
+      },
+      {
+       "fibers": [
+        127,
+        273
+       ],
+       "alongside": [
+        30.1,
+        31.55
+       ],
+       "near_total": false,
+       "lengths": [
+        668.27,
+        646.13
+       ]
+      },
+      {
+       "fibers": [
+        132,
+        528
+       ],
+       "alongside": [
+        45.8,
+        46.04
+       ],
+       "near_total": false,
+       "lengths": [
+        149.7,
+        402.83
+       ]
+      },
+      {
+       "fibers": [
+        149,
+        507
+       ],
+       "alongside": [
+        36.68,
+        37.09
+       ],
+       "near_total": false,
+       "lengths": [
+        307.36,
+        453.58
+       ]
+      },
+      {
+       "fibers": [
+        160,
+        176
+       ],
+       "alongside": [
+        99.99,
+        101.05
+       ],
+       "near_total": false,
+       "lengths": [
+        409.18,
+        416.07
+       ]
+      },
+      {
+       "fibers": [
+        162,
+        225
+       ],
+       "alongside": [
+        335.8,
+        327.5
+       ],
+       "near_total": true,
+       "lengths": [
+        337.72,
+        327.5
+       ]
+      },
+      {
+       "fibers": [
+        163,
+        238
+       ],
+       "alongside": [
+        21.49,
+        23.7
+       ],
+       "near_total": false,
+       "lengths": [
+        413.15,
+        461.41
+       ]
+      },
+      {
+       "fibers": [
+        174,
+        175
+       ],
+       "alongside": [
+        113.23,
+        111.36
+       ],
+       "near_total": false,
+       "lengths": [
+        157.46,
+        172.95
+       ]
+      },
+      {
+       "fibers": [
+        179,
+        417
+       ],
+       "alongside": [
+        153.41,
+        150.76
+       ],
+       "near_total": false,
+       "lengths": [
+        453.0,
+        445.06
+       ]
+      },
+      {
+       "fibers": [
+        180,
+        528
+       ],
+       "alongside": [
+        24.88,
+        18.33
+       ],
+       "near_total": false,
+       "lengths": [
+        169.97,
+        402.83
+       ]
+      },
+      {
+       "fibers": [
+        182,
+        443
+       ],
+       "alongside": [
+        159.21,
+        153.94
+       ],
+       "near_total": false,
+       "lengths": [
+        499.61,
+        498.7
+       ]
+      },
+      {
+       "fibers": [
+        183,
+        445
+       ],
+       "alongside": [
+        288.6,
+        302.02
+       ],
+       "near_total": true,
+       "lengths": [
+        304.04,
+        743.99
+       ]
+      },
+      {
+       "fibers": [
+        188,
+        189
+       ],
+       "alongside": [
+        104.82,
+        102.99
+       ],
+       "near_total": false,
+       "lengths": [
+        682.43,
+        693.02
+       ]
+      },
+      {
+       "fibers": [
+        189,
+        499
+       ],
+       "alongside": [
+        41.1,
+        41.22
+       ],
+       "near_total": false,
+       "lengths": [
+        693.02,
+        693.89
+       ]
+      },
+      {
+       "fibers": [
+        194,
+        539
+       ],
+       "alongside": [
+        290.87,
+        284.91
+       ],
+       "near_total": false,
+       "lengths": [
+        696.94,
+        668.66
+       ]
+      },
+      {
+       "fibers": [
+        205,
+        299
+       ],
+       "alongside": [
+        20.1,
+        19.9
+       ],
+       "near_total": false,
+       "lengths": [
+        242.7,
+        396.03
+       ]
+      },
+      {
+       "fibers": [
+        213,
+        827
+       ],
+       "alongside": [
+        18.3,
+        18.26
+       ],
+       "near_total": false,
+       "lengths": [
+        518.71,
+        636.48
+       ]
+      },
+      {
+       "fibers": [
+        224,
+        732
+       ],
+       "alongside": [
+        51.59,
+        51.03
+       ],
+       "near_total": false,
+       "lengths": [
+        470.71,
+        451.29
+       ]
+      },
+      {
+       "fibers": [
+        226,
+        766
+       ],
+       "alongside": [
+        17.56,
+        20.45
+       ],
+       "near_total": false,
+       "lengths": [
+        306.5,
+        362.57
+       ]
+      },
+      {
+       "fibers": [
+        228,
+        627
+       ],
+       "alongside": [
+        14.14,
+        18.17
+       ],
+       "near_total": false,
+       "lengths": [
+        575.04,
+        466.1
+       ]
+      },
+      {
+       "fibers": [
+        230,
+        657
+       ],
+       "alongside": [
+        84.9,
+        88.97
+       ],
+       "near_total": false,
+       "lengths": [
+        156.42,
+        383.05
+       ]
+      },
+      {
+       "fibers": [
+        239,
+        509
+       ],
+       "alongside": [
+        22.64,
+        22.82
+       ],
+       "near_total": false,
+       "lengths": [
+        734.86,
+        281.65
+       ]
+      },
+      {
+       "fibers": [
+        263,
+        446
+       ],
+       "alongside": [
+        36.51,
+        36.48
+       ],
+       "near_total": false,
+       "lengths": [
+        103.38,
+        118.86
+       ]
+      },
+      {
+       "fibers": [
+        264,
+        776
+       ],
+       "alongside": [
+        21.0,
+        21.29
+       ],
+       "near_total": false,
+       "lengths": [
+        619.25,
+        556.98
+       ]
+      },
+      {
+       "fibers": [
+        273,
+        592
+       ],
+       "alongside": [
+        87.71,
+        85.47
+       ],
+       "near_total": false,
+       "lengths": [
+        646.13,
+        629.44
+       ]
+      },
+      {
+       "fibers": [
+        379,
+        443
+       ],
+       "alongside": [
+        44.83,
+        46.19
+       ],
+       "near_total": false,
+       "lengths": [
+        472.48,
+        498.7
+       ]
+      },
+      {
+       "fibers": [
+        380,
+        436
+       ],
+       "alongside": [
+        80.82,
+        81.24
+       ],
+       "near_total": false,
+       "lengths": [
+        390.32,
+        398.55
+       ]
+      },
+      {
+       "fibers": [
+        417,
+        419
+       ],
+       "alongside": [
+        20.59,
+        20.22
+       ],
+       "near_total": false,
+       "lengths": [
+        445.06,
+        453.51
+       ]
+      },
+      {
+       "fibers": [
+        464,
+        465
+       ],
+       "alongside": [
+        35.52,
+        32.67
+       ],
+       "near_total": false,
+       "lengths": [
+        219.11,
+        168.18
+       ]
+      },
+      {
+       "fibers": [
+        476,
+        477
+       ],
+       "alongside": [
+        26.93,
+        21.8
+       ],
+       "near_total": false,
+       "lengths": [
+        116.21,
+        116.5
+       ]
+      },
+      {
+       "fibers": [
+        487,
+        488
+       ],
+       "alongside": [
+        99.89,
+        101.52
+       ],
+       "near_total": false,
+       "lengths": [
+        173.18,
+        172.93
+       ]
+      },
+      {
+       "fibers": [
+        540,
+        541
+       ],
+       "alongside": [
+        28.41,
+        31.15
+       ],
+       "near_total": false,
+       "lengths": [
+        691.31,
+        643.6
+       ]
+      },
+      {
+       "fibers": [
+        547,
+        548
+       ],
+       "alongside": [
+        70.13,
+        68.42
+       ],
+       "near_total": false,
+       "lengths": [
+        124.52,
+        113.42
+       ]
+      },
+      {
+       "fibers": [
+        580,
+        581
+       ],
+       "alongside": [
+        28.76,
+        27.41
+       ],
+       "near_total": false,
+       "lengths": [
+        236.41,
+        257.37
+       ]
+      },
+      {
+       "fibers": [
+        589,
+        590
+       ],
+       "alongside": [
+        42.61,
+        43.57
+       ],
+       "near_total": false,
+       "lengths": [
+        515.9,
+        544.52
+       ]
+      },
+      {
+       "fibers": [
+        597,
+        641
+       ],
+       "alongside": [
+        16.67,
+        16.83
+       ],
+       "near_total": false,
+       "lengths": [
+        593.74,
+        555.01
+       ]
+      },
+      {
+       "fibers": [
+        632,
+        814
+       ],
+       "alongside": [
+        36.7,
+        34.34
+       ],
+       "near_total": false,
+       "lengths": [
+        512.09,
+        546.46
+       ]
+      },
+      {
+       "fibers": [
+        659,
+        864
+       ],
+       "alongside": [
+        59.32,
+        58.58
+       ],
+       "near_total": false,
+       "lengths": [
+        547.52,
+        518.12
+       ]
+      },
+      {
+       "fibers": [
+        691,
+        774
+       ],
+       "alongside": [
+        16.35,
+        20.39
+       ],
+       "near_total": false,
+       "lengths": [
+        555.9,
+        625.99
+       ]
+      },
+      {
+       "fibers": [
+        745,
+        816
+       ],
+       "alongside": [
+        29.11,
+        30.39
+       ],
+       "near_total": false,
+       "lengths": [
+        606.78,
+        587.2
+       ]
+      },
+      {
+       "fibers": [
+        771,
+        822
+       ],
+       "alongside": [
+        24.94,
+        22.6
+       ],
+       "near_total": false,
+       "lengths": [
+        546.87,
+        483.78
+       ]
+      },
+      {
+       "fibers": [
+        796,
+        810
+       ],
+       "alongside": [
+        48.89,
+        45.37
+       ],
+       "near_total": false,
+       "lengths": [
+        617.02,
+        609.7
+       ]
+      },
+      {
+       "fibers": [
+        804,
+        805
+       ],
+       "alongside": [
+        62.1,
+        61.61
+       ],
+       "near_total": false,
+       "lengths": [
+        655.05,
+        630.29
+       ]
+      },
+      {
+       "fibers": [
+        808,
+        809
+       ],
+       "alongside": [
+        25.16,
+        20.32
+       ],
+       "near_total": false,
+       "lengths": [
+        583.6,
+        570.7
+       ]
+      },
+      {
+       "fibers": [
+        809,
+        827
+       ],
+       "alongside": [
+        33.88,
+        29.58
+       ],
+       "near_total": false,
+       "lengths": [
+        570.7,
+        636.48
+       ]
+      },
+      {
+       "fibers": [
+        823,
+        826
+       ],
+       "alongside": [
+        21.61,
+        21.28
+       ],
+       "near_total": false,
+       "lengths": [
+        585.72,
+        597.56
+       ]
+      },
+      {
+       "fibers": [
+        827,
+        828
+       ],
+       "alongside": [
+        41.36,
+        41.51
+       ],
+       "near_total": false,
+       "lengths": [
+        636.48,
+        618.62
+       ]
+      },
+      {
+       "fibers": [
+        830,
+        831
+       ],
+       "alongside": [
+        110.43,
+        113.19
+       ],
+       "near_total": false,
+       "lengths": [
+        491.69,
+        501.09
+       ]
+      }
+     ]
+    }
+   },
+   "s5_16997_03497_03997_256": {
+    "fibers": 163,
+    "r3": {
+     "length": 33282.7,
+     "close_pairs": 0,
+     "near_total_pairs": 0,
+     "fibers_with_close_partner": 0,
+     "alongside_length": 0.0,
+     "alongside_share": 0.0,
+     "alongside_length_without_near_total": 0.0,
+     "pairs": []
+    },
+    "r6": {
+     "length": 33282.7,
+     "close_pairs": 2,
+     "near_total_pairs": 0,
+     "fibers_with_close_partner": 4,
+     "alongside_length": 136.9,
+     "alongside_share": 0.00411,
+     "alongside_length_without_near_total": 136.9,
+     "pairs": [
+      {
+       "fibers": [
+        0,
+        10
+       ],
+       "alongside": [
+        54.54,
+        51.11
+       ],
+       "near_total": false,
+       "lengths": [
+        273.55,
+        279.26
+       ]
+      },
+      {
+       "fibers": [
+        4,
+        21
+       ],
+       "alongside": [
+        16.01,
+        15.28
+       ],
+       "near_total": false,
+       "lengths": [
+        276.78,
+        276.66
+       ]
+      }
+     ]
+    }
+   }
+  }
+ }
+}
