@@ -4610,3 +4610,20 @@ Tests cover a short chunk, a changed edge voxel and intact partial edges.
 A second fixture with two 257-by-261 planes, including big-endian input,
 produced byte-identical artifacts on both revisions and verified all 18
 stored chunks. Real-fragment throughput and training failure rates remain open.
+
+## Avoid copying decoded CT planes for the import digest (2026-12-03 UTC)
+
+This pass starts from main `b61531eb` and follows up on
+[prepared fragment memory limits](TRAINING_DATA_IMPORT.md#resource-and-publication-limits).
+After writing and reading back each decoded CT plane, the builder copied
+it to a Python bytes object solely for SHA-256. It now normalizes the
+plane to contiguous little-endian uint16 and hashes a view of that buffer.
+The receipt still uses the same C-order voxel byte sequence, including
+when the input TIFF is big-endian.
+
+On a synthetic 4,096-by-4,096 plane, traced allocations between the end
+of readback and the digest update fell from 33,554,465 bytes to 608 bytes.
+Each run hashed the same 33,554,432 voxel bytes, and all 1,028 output
+files had matching hashes. The updated fragment passed verification.
+These figures cover preparing the hash input. Whole-process peak memory
+and throughput on real fragments remain unmeasured.
