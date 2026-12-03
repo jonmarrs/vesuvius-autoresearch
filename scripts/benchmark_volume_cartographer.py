@@ -128,7 +128,7 @@ def benchmark(
     payload_bytes = math.prod(shape) * wrapper.dtype.itemsize
     if payload_bytes > max_read_bytes:
         raise ValueError(f"benchmark region exceeds max_read_bytes={max_read_bytes}")
-    decoded_chunk_bytes = math.prod(wrapper.chunks) * wrapper.dtype.itemsize
+    decoded_chunk_bytes = wrapper.decoded_chunk_bytes
     if decoded_chunk_bytes > max_decoded_chunk_bytes:
         raise ValueError(
             f"decoded Zarr storage chunk for {wrapper.path} is {decoded_chunk_bytes} bytes "

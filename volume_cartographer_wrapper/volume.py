@@ -14,6 +14,7 @@ reintroducing a dependency on deprecated ``vesuvius-c``.
 
 from __future__ import annotations
 
+from math import prod
 from numbers import Integral
 from pathlib import Path
 from urllib.parse import unquote, urlparse
@@ -140,6 +141,11 @@ class FastLocalVolume:
         self.fill_value = self._zarr.fill_value
         self.sep = zarr_chunk_separator(self._zarr, self.path)
         self.backend = "volume-cartographer-zarr"
+
+    @property
+    def decoded_chunk_bytes(self) -> int:
+        """Return the full decoded chunk size, including padding at array edges."""
+        return prod(self.chunks) * self.dtype.itemsize
 
     def matches_read_metadata(self, array: object) -> bool:
         """Compare the geometry and decoding settings of two open Zarr readers."""

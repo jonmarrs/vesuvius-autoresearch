@@ -3,12 +3,12 @@
 import hashlib
 import io
 import json
+import math
 import os
 import subprocess
 import sys
 from contextlib import contextmanager
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 import torch
@@ -117,6 +117,12 @@ def test_dry_run_is_json_without_model_voxel_reads_or_writes(
     assert json.loads(capsys.readouterr().out) == result
     assert result["tiles_total"] == 6
     assert result["resource_plan"]["accumulator_bytes"] == 13 * 11 * 8
+    selected = zarr.open_array(result["source_array_path"], mode="r")
+    chunk = result["resource_plan"]["decoded_ct_chunk"]
+    assert chunk["shape_zyx"] == list(selected.chunks)
+    assert chunk["dtype"] == "|u1"
+    assert chunk["bytes"] == math.prod(selected.chunks)
+    assert chunk["max_bytes"] == 64 * 1024**2
     assert result["artifact_stem"] == "comparison"
     assert result["outputs"] == {
         "ink_zarr": str(out / "comparison.zarr"),
@@ -163,14 +169,10 @@ def test_dry_run_large_geometry_does_not_allocate_tile_lists(tmp_path, monkeypat
     _set(argv, "--width", 10**10)
     _set(argv, "--height", 10**10)
     argv.extend(["--dry-run", "--max-accumulator-bytes", str(8 * 10**20)])
-
-    class MetadataOnly:
-        shape = (5, 10**11, 10**11)
-
-        def __init__(self, volume_uri, **kwargs):
-            self.vol = SimpleNamespace(path=Path(volume_uri))
-
-    monkeypatch.setattr(production, "FastVesuviusVolume", MetadataOnly)
+    source = Path(argv[argv.index("--uri") + 1])
+    zarr.open_array(
+        str(source), mode="w", shape=(5, 10**11, 10**11), chunks=(2, 8, 8), dtype="u1"
+    )
     monkeypatch.setattr(production, "tile_starts", lambda *a: pytest.fail("tile list"))
     result = production.production_predict()
     assert result["tiles_total"] == (2_499_999_999) ** 2
@@ -208,6 +210,35 @@ def test_input_batch_budget_rejects_over_budget_before_ct_open(
     assert "822083584" in captured.err and "536870912" in captured.err
     assert "--max-batch-input-bytes" in captured.err
     assert captured.out == "" and not out.exists() and not model.batches
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_decoded_ct_chunk_budget_rejects_before_model_or_read(
+    tmp_path, monkeypatch, capsys, dry_run
+):
+    out, argv, _ = production_fixture(tmp_path, monkeypatch)
+    source = tmp_path / "ome.zarr"
+    group = zarr.open_group(str(source), mode="w")
+    # The padded chunk needs 72 MiB even though the entire volume has 4,800 bytes.
+    group.create_dataset("0", shape=(5, 20, 24), chunks=(2, 3072, 6144), dtype=">u2")
+    _set(argv, "--uri", source.as_uri())
+    if dry_run:
+        argv.append("--dry-run")
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("oversized chunk reached CUDA, model construction or voxel reads")
+
+    monkeypatch.setattr(torch.cuda, "is_available", forbidden)
+    monkeypatch.setattr(production, "build_prediction_model", forbidden)
+    monkeypatch.setattr(zarr.Array, "__getitem__", forbidden)
+    with pytest.raises(SystemExit) as exc:
+        production.production_predict()
+    assert exc.value.code == 2
+    captured = capsys.readouterr()
+    assert "75497472" in captured.err
+    assert "--max-decoded-chunk-bytes=67108864" in captured.err
+    assert str(source / "0") in captured.err
+    assert captured.out == "" and not out.exists()
 
 
 def test_artifact_stems_keep_comparisons_separate(tmp_path, monkeypatch):

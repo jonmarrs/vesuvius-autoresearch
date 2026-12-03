@@ -50,6 +50,7 @@ from vesuvius_autoresearch.core.tensor_validation import all_finite
 from vesuvius_autoresearch.core.vesuvius_loader import FastVesuviusVolume
 
 MAX_BATCH_INPUT_BYTES = 512 * 1024**2
+MAX_DECODED_CHUNK_BYTES = 64 * 1024**2
 
 
 def production_predict(argv=None):
@@ -79,6 +80,12 @@ def production_predict(argv=None):
         default=MAX_ACCUMULATOR_BYTES,
         help="byte limit for the two full-region blend buffers (default: 512 MiB)",
     )
+    parser.add_argument(
+        "--max-decoded-chunk-bytes",
+        type=int,
+        default=MAX_DECODED_CHUNK_BYTES,
+        help="byte limit for one full decoded CT storage chunk (default: 64 MiB)",
+    )
     parser.add_argument("--voxel-size-um", type=float, default=7.91)
     parser.add_argument("--out-dir", default="predictions/production")
     parser.add_argument(
@@ -103,6 +110,8 @@ def production_predict(argv=None):
     args = parser.parse_args(argv)
     if args.max_batch_input_bytes < 1:
         parser.error("--max-batch-input-bytes must be positive")
+    if args.max_decoded_chunk_bytes < 1:
+        parser.error("--max-decoded-chunk-bytes must be positive")
     if not 1 <= args.max_checkpoint_bytes < sys.maxsize:
         parser.error(
             "max-checkpoint-bytes must be a positive byte count below the system read limit"
@@ -228,6 +237,21 @@ def production_predict(argv=None):
     ends = (args.z + args.num_layers, args.y + args.height, args.x + args.width)
     if any(end > limit for end, limit in zip(ends, dataset.shape, strict=True)):
         raise ValueError(f"requested region exceeds volume shape {dataset.shape}")
+    decoded_chunk_bytes = dataset.vol.decoded_chunk_bytes
+    if decoded_chunk_bytes > args.max_decoded_chunk_bytes:
+        parser.error(
+            f"decoded CT storage chunk for {dataset.vol.path} requires "
+            f"{decoded_chunk_bytes} bytes, exceeding "
+            f"--max-decoded-chunk-bytes={args.max_decoded_chunk_bytes}. "
+            "Use a source with smaller chunks or explicitly raise the limit "
+            "after checking capacity."
+        )
+    args.resource_plan["decoded_ct_chunk"] = {
+        "shape_zyx": list(dataset.vol.chunks),
+        "dtype": dataset.vol.dtype.str,
+        "bytes": decoded_chunk_bytes,
+        "max_bytes": args.max_decoded_chunk_bytes,
+    }
 
     if args.dry_run:
         result = {
