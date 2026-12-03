@@ -264,6 +264,13 @@ batch is refused before opening the CT reader. Its capacity, channels,
 dtype, byte count and limit are recorded in `resource_plan.batch_input`.
 On CUDA the host buffer and its device copy can coexist.
 
+Production also enforces `--max-tile-input-bytes` (default 512 MiB) for
+one normalized float32 tile before batching. The check uses the opened
+source's depth to include the available ridge context and both channels.
+Both modes check this budget before CUDA setup, model construction or
+voxel reads and record it in `resource_plan.tile_input`. The tile budget
+and the cropped batch budget cover separate buffers.
+
 Both modes also check `--max-decoded-chunk-bytes` after reading the selected
 CT array metadata and before CUDA setup, model construction or voxel reads.
 The default is 64 MiB per decoded storage chunk. Even a small patch or partial

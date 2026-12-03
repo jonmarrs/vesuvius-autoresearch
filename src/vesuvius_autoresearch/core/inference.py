@@ -68,7 +68,15 @@ def read_model_block(volume, z, y, x, num_layers, size):
     return block[..., offset : offset + num_layers, :, :]
 
 
-def plan_regional_tile_input(args, patch_size, num_layers, volume_depth, use_ridges):
+def plan_normalized_tile_input(
+    args,
+    patch_size,
+    num_layers,
+    volume_depth,
+    use_ridges,
+    *,
+    option="--max_tile_input_bytes",
+):
     """Budget the float32 tile retained by the CT loader, including ridge context."""
     max_bytes = positive_integer(args.max_tile_input_bytes, "max_tile_input_bytes")
     context_layers = (
@@ -78,8 +86,8 @@ def plan_regional_tile_input(args, patch_size, num_layers, volume_depth, use_rid
     tile_bytes = channels * context_layers * patch_size**2 * torch.float32.itemsize
     if tile_bytes > max_bytes:
         raise ValueError(
-            f"regional tile input requires {tile_bytes} bytes, exceeding "
-            f"--max_tile_input_bytes={max_bytes}. Use a checkpoint with smaller "
+            f"normalized tile input requires {tile_bytes} bytes, exceeding "
+            f"{option}={max_bytes}. Use a checkpoint with smaller "
             "tile geometry or explicitly raise the limit after checking capacity."
         )
     return {
