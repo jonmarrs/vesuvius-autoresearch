@@ -14,11 +14,11 @@ uv pip install -e .
 ```
 
 ### 2. Launch the Proofreader
-From the repository root, use the local input volume shown below with the tracked example prediction in `reports/`. For a new Night Shift run, set `--volume` and `--predictions` to your local volume and its aligned prediction.
+From the repository root, replace both paths below with your local CT volume and its aligned prediction. The arrays must have identical shapes, and each axis must be at least 64 voxels for the default patch size. The [tracked prediction metadata](pred_10_1000_1000_64x64_ink.zarr/0/.zarray) describes a single slice; it is a reference, not an input for this command.
 ```bash
 uv run scripts/launch_proofreader.py \
-    --volume local_data/PHercParis2Fr143/surface_volume.zarr \
-    --predictions reports/pred_10_1000_1000_64x64_ink.zarr
+    --volume /path/to/ct-volume.zarr \
+    --predictions /path/to/aligned-prediction.zarr
 ```
 
 ### 3. Review Process
