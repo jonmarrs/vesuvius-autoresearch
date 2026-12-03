@@ -20,6 +20,10 @@ SMOKE_CHECK = (
     "uv run python scripts/smoke_test_villa_optimized_inference.py --input best_model.pt "
     '--output "$d/model.pt" --report "$d/report.json" --command-out "$d/command.sh"'
 )
+ARTIFACT_CONTRACT_CHECK = (
+    "uv run python -m pytest -q tests/test_prize_readiness.py "
+    "-k 'validate_prize_artifact or legacy_local_fixture'"
+)
 
 REVIEW_AREAS = {
     "lasagna": {
@@ -32,9 +36,9 @@ REVIEW_AREAS = {
     },
     "volume_cartographer": {
         "risk": "medium",
-        "reason": "VC3D review and dataset changes affect how ink/fiber overlays are inspected.",
+        "reason": "VC3D review and dataset changes affect ink/fiber overlays. Run the local artifact tests with synthetic inputs and the retained legacy fixture.",
         "checks": [
-            "uv run python scripts/validate_prize_artifact.py --metadata predictions/pred_10_1000_1000_64x64_meta.json",
+            ARTIFACT_CONTRACT_CHECK,
             "uv run python scripts/run_post_sprint_villa_handoff.py --preflight-only",
         ],
     },
@@ -57,10 +61,8 @@ REVIEW_AREAS = {
     },
     "prize_docs": {
         "risk": "high",
-        "reason": "Prize criteria changes can invalidate packaging assumptions.",
-        "checks": [
-            "uv run python scripts/validate_prize_artifact.py --metadata predictions/pred_10_1000_1000_64x64_meta.json",
-        ],
+        "reason": "Prize criteria changes warrant reviewing packaging assumptions. Run the local artifact tests and verify current prize rules separately.",
+        "checks": [ARTIFACT_CONTRACT_CHECK],
     },
 }
 
