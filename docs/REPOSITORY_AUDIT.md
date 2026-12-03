@@ -4627,3 +4627,20 @@ Each run hashed the same 33,554,432 voxel bytes, and all 1,028 output
 files had matching hashes. The updated fragment passed verification.
 These figures cover preparing the hash input. Whole-process peak memory
 and throughput on real fragments remain unmeasured.
+
+## Bound production blend accumulators before opening CT (2026-12-03 UTC)
+
+This pass starts from main `55d756bb` and follows up on the
+[regional accumulator budget](VOLUME_INFERENCE.md#regional-output-planning).
+With a sparse local Zarr declaring an 8193-by-8193 plane, production
+reported 4,194,304 planned tiles and an execution reached model
+construction. Its two float32 blend buffers would require 537,001,992
+bytes. The reproduction stopped execution before allocating them.
+
+Production now budgets both full-region buffers at their planned dtype
+and enforces a 512 MiB default in planning and execution. The same fixture
+reports the required bytes and exits 2 before opening the CT reader or
+constructing a model. Raising the limit to the exact required value
+preserves the dry-run tile count. Plans and completed metadata record the
+budget. The cap covers the two buffers. Representative GPU memory, model
+activations and whole-process peaks remain unmeasured.

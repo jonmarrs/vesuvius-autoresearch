@@ -83,7 +83,8 @@ def production_fixture(tmp_path, monkeypatch):
 
 
 def test_production_checkpoint_volume_edges_and_metadata(tmp_path, monkeypatch):
-    out, _, model = production_fixture(tmp_path, monkeypatch)
+    out, argv, model = production_fixture(tmp_path, monkeypatch)
+    argv.extend(["--max-accumulator-bytes", str(13 * 11 * 8)])
     production.production_predict()
     dest = next(out.glob("*.zarr"))
     result = zarr.open(str(dest / "0"), mode="r")[:]
@@ -99,6 +100,10 @@ def test_production_checkpoint_volume_edges_and_metadata(tmp_path, monkeypatch):
     assert metadata["position_xyz"] == [3, 2, 1]
     assert metadata["output_image_path"] is None
     assert metadata["scale_bar_cm"] is False
+    resources = metadata["resource_plan"]
+    assert resources["accumulator_dtype"] == "float32"
+    assert resources["accumulator_arrays"] == 2
+    assert resources["accumulator_bytes"] == resources["max_accumulator_bytes"] == 1144
 
 
 @pytest.mark.parametrize("batch_size, expected_batches", [(4, [4, 2]), (32, [6])])

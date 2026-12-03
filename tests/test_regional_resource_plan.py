@@ -6,6 +6,7 @@ import pytest
 
 from vesuvius_autoresearch.core.regional_resources import (
     MAX_ACCUMULATOR_BYTES,
+    plan_production_accumulators,
     plan_regional_accumulators,
 )
 
@@ -35,3 +36,17 @@ def test_large_shape_uses_integer_arithmetic_without_allocation():
     with pytest.raises(ValueError, match="max_accumulator_bytes"):
         plan_regional_accumulators(10**100, 10**100)
     assert MAX_ACCUMULATOR_BYTES == 512 * 1024**2
+
+
+@pytest.mark.parametrize(("dtype", "element_size"), [("float32", 4), ("float64", 8)])
+def test_production_budgets_two_planes_at_the_planned_dtype(dtype, element_size):
+    budget = 13 * 11 * 2 * element_size
+    settings = {"dtype": dtype, "element_size": element_size}
+    plan = plan_production_accumulators(13, 11, budget, **settings)
+    assert plan["accumulator_dtype"] == dtype
+    assert plan["accumulator_arrays"] == 2
+    assert plan["accumulator_bytes"] == plan["max_accumulator_bytes"] == budget
+    with pytest.raises(
+        ValueError, match=f"production accumulator bytes {budget} exceed"
+    ):
+        plan_production_accumulators(13, 11, budget - 1, **settings)

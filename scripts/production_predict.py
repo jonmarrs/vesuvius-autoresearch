@@ -42,6 +42,10 @@ from vesuvius_autoresearch.core.inference import (
     validate_model_settings,
 )
 from vesuvius_autoresearch.core.regional_memory import RegionalMemoryProfile
+from vesuvius_autoresearch.core.regional_resources import (
+    MAX_ACCUMULATOR_BYTES,
+    plan_production_accumulators,
+)
 from vesuvius_autoresearch.core.tensor_validation import all_finite
 from vesuvius_autoresearch.core.vesuvius_loader import FastVesuviusVolume
 
@@ -61,6 +65,12 @@ def production_predict(argv=None):
         "--stride", type=int, help="defaults to half the checkpoint patch size"
     )
     parser.add_argument("--batch-size", type=int, default=16)
+    parser.add_argument(
+        "--max-accumulator-bytes",
+        type=int,
+        default=MAX_ACCUMULATOR_BYTES,
+        help="byte limit for the two full-region blend buffers (default: 512 MiB)",
+    )
     parser.add_argument("--voxel-size-um", type=float, default=7.91)
     parser.add_argument("--out-dir", default="predictions/production")
     parser.add_argument(
@@ -144,6 +154,17 @@ def production_predict(argv=None):
         )
     if min(args.x, args.y, args.z) < 0:
         parser.error("x, y and z must be non-negative")
+    accumulator_dtype = torch.get_default_dtype()
+    try:
+        args.resource_plan = plan_production_accumulators(
+            args.width,
+            args.height,
+            args.max_accumulator_bytes,
+            dtype=str(accumulator_dtype).removeprefix("torch."),
+            element_size=accumulator_dtype.itemsize,
+        )
+    except ValueError as exc:
+        parser.error(str(exc))
     args.voxel_size_um = float(
         config_dict.get(
             "voxel_size_um", config_dict.get("voxelsize", args.voxel_size_um)
@@ -194,6 +215,7 @@ def production_predict(argv=None):
             "patch_size": size,
             "stride": args.stride,
             "batch_size": args.batch_size,
+            "resource_plan": args.resource_plan,
             "voxel_size_um": args.voxel_size_um,
             "model_config": config_dict,
             "tiles_total": tile_count(args.height, size, args.stride)
@@ -223,7 +245,9 @@ def production_predict(argv=None):
     xs = tile_starts(args.width, size, args.stride)
     tiles_total = len(ys) * len(xs)
     batch_capacity = min(args.batch_size, tiles_total)
-    full_prob = torch.zeros((args.height, args.width), device=device)
+    full_prob = torch.zeros(
+        (args.height, args.width), dtype=accumulator_dtype, device=device
+    )
     full_count = torch.zeros_like(full_prob)
     window = hann2d(size, size, device=device)
     coords = []
