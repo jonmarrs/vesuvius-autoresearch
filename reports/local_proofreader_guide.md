@@ -14,11 +14,11 @@ uv pip install -e .
 ```
 
 ### 2. Launch the Proofreader
-Run the following command, pointing to the volume and the predictions you generated during the Night Shift:
+From the repository root, use the local input volume shown below with the tracked example prediction in `reports/`. For a new Night Shift run, set `--volume` and `--predictions` to your local volume and its aligned prediction.
 ```bash
 uv run scripts/launch_proofreader.py \
     --volume local_data/PHercParis2Fr143/surface_volume.zarr \
-    --predictions predictions/pred_10_1000_1000_64x64_ink.zarr
+    --predictions reports/pred_10_1000_1000_64x64_ink.zarr
 ```
 
 ### 3. Review Process
