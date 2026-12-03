@@ -376,6 +376,35 @@ def test_benchmark_rejects_schema_changes_between_reader_opens(
     assert not output.exists()
 
 
+@pytest.mark.parametrize("invalid", ["{}", "null", "{not JSON"])
+def test_benchmark_reports_unreadable_second_open_without_reading_voxels(
+    tmp_path, monkeypatch, capsys, invalid
+):
+    source = tmp_path / "multiscale.zarr"
+    group = zarr.open_group(str(source), mode="w")
+    group.create_dataset("0", shape=(4, 6, 8), chunks=(2, 3, 4), dtype="u2")
+    selected = source / "0"
+    open_wrapper = bench.FastLocalVolume
+
+    def open_then_corrupt(*args, **kwargs):
+        wrapper = open_wrapper(*args, **kwargs)
+        (selected / ".zarray").write_text(invalid)
+        return wrapper
+
+    def unexpected_read(*args, **kwargs):
+        pytest.fail("a reader decoded voxels despite invalid second-open metadata")
+
+    monkeypatch.setattr(bench, "FastLocalVolume", open_then_corrupt)
+    monkeypatch.setattr(zarr.Array, "__getitem__", unexpected_read)
+    output = tmp_path / "timings.json"
+    assert bench.main(cli_args(source, output)) == 1
+    captured = capsys.readouterr()
+    assert captured.err.startswith(
+        f"Volume-read benchmark failed: cannot open local Zarr volume {selected}:"
+    )
+    assert captured.out == "" and not output.exists()
+
+
 @pytest.mark.parametrize("fill", [float("nan"), float("inf"), -0.0])
 def test_benchmark_accepts_equal_special_fill_values(tmp_path, fill):
     path = tmp_path / "sparse.zarr"

@@ -4512,3 +4512,18 @@ ZYX `(17, 33, 49)` passed with the original TIFF metadata. After adding a
 second `RowsPerStrip` value to the last page, the previous verifier still
 accepted all 262,144 matching voxels. The updated verifier refused the
 file. Representative runtime and process peak RSS remain open.
+
+## Name unreadable metadata on the benchmark's second open (2026-12-03 UTC)
+
+This pass starts from main `2fcad1e1` and follows up on
+[validating both benchmark opens](#validate-both-volume-benchmark-opens-before-timing-reads-2026-12-02-utc).
+If the selected level's metadata became unreadable after the wrapper
+opened it, the direct open could raise a traceback or omit the selected
+path from its diagnostic. Both readers now use the same metadata error
+handling.
+
+With a synthetic OME group, an empty object, a null document and invalid
+JSON now return status 1 with the level-0 path, before either reader
+requests voxels or publishes a timing report. Stable metadata still
+passes the paired read and digest checks. Whole-source integrity and
+representative throughput remain open.
