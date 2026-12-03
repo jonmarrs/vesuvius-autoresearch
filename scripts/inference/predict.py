@@ -44,6 +44,7 @@ from vesuvius_autoresearch.core.inference import (
     multitask_inference_recipe,
     multitask_probabilities,
     normalize_blend,
+    plan_regional_tile_input,
     positive_number,
     prepare_volume_input,
     probability_stats,
@@ -67,6 +68,7 @@ from vesuvius_autoresearch.core.regional_resources import (
     MAX_ACCUMULATOR_BYTES,
     MAX_CHECKPOINT_BYTES,
     MAX_DECODED_CHUNK_BYTES,
+    MAX_TILE_INPUT_BYTES,
     plan_decoded_ct_chunk,
     plan_regional_accumulators,
     validate_checkpoint_capture_limit,
@@ -562,6 +564,7 @@ class PredictionArgs(Tap):
     max_accumulator_bytes: int = MAX_ACCUMULATOR_BYTES  # Blend-plane budget in bytes
     max_checkpoint_bytes: int = MAX_CHECKPOINT_BYTES  # Serialized checkpoint capture limit in bytes
     max_decoded_chunk_bytes: int = MAX_DECODED_CHUNK_BYTES  # Byte limit per decoded CT storage chunk
+    max_tile_input_bytes: int = MAX_TILE_INPUT_BYTES  # Byte limit for one normalized tile with ridge context
     profile_memory: bool = False  # Record process RSS and selected-device PyTorch allocator peaks in metadata
     compute_coherence: bool = (
         False  # Enable automated fiber coherence evaluation (Villa ST)
@@ -711,6 +714,9 @@ def predict():
     validate_region(args, patch_size, num_layers, dataset.shape)
     args.resource_plan["decoded_ct_chunk"] = plan_decoded_ct_chunk(
         dataset.vol, args.max_decoded_chunk_bytes
+    )
+    args.resource_plan["tile_input"] = plan_regional_tile_input(
+        args, patch_size, num_layers, dataset.shape[0], use_ridges
     )
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")

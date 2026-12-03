@@ -278,6 +278,65 @@ def test_oversized_ct_storage_chunk_leaves_prior_outputs_intact(
     assert list(output.iterdir()) == [previous]
 
 
+@pytest.mark.parametrize(
+    ("mode", "use_ridges", "layers", "volume_depth", "required_bytes"),
+    [("single", False, 129, 129, 541065216), ("ensemble", True, 64, 72, 603979776)],
+)
+def test_oversized_tile_is_refused_before_model_build_or_voxel_reads(
+    tmp_path, monkeypatch, mode, use_ridges, layers, volume_depth, required_bytes
+):
+    config = {
+        "patch_size": 1024,
+        "num_layers": layers,
+        "base_feat": 4,
+        "use_ridges": use_ridges,
+    }
+    run, argv, models, source, _ = setup_prediction(
+        tmp_path, monkeypatch, mode, [config]
+    )
+    zarr.open_array(
+        str(source),
+        mode="w",
+        shape=(volume_depth, 1024, 1024),
+        chunks=(2, 8, 8),
+        dtype="u1",
+    )
+    for flag, value in (
+        ("--width", "1024"),
+        ("--height", "1024"),
+        ("--z", "0"),
+        ("--y", "0"),
+        ("--x", "0"),
+    ):
+        argv[argv.index(flag) + 1] = value
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("oversized input reached CUDA or voxel reads")
+
+    monkeypatch.setattr(torch.cuda, "is_available", forbidden)
+    monkeypatch.setattr(zarr.Array, "__getitem__", forbidden)
+    with pytest.raises(
+        ValueError, match=rf"{required_bytes}.*--max_tile_input_bytes=536870912"
+    ):
+        run()
+    assert not models and not (tmp_path / "out").exists()
+
+
+def test_ensemble_rechecks_tile_input_when_a_later_member_enables_ridges(
+    tmp_path, monkeypatch
+):
+    config = {"patch_size": 8, "num_layers": 2, "base_feat": 4}
+    other = config | {"num_layers": 4, "use_ridges": True}
+    run, argv, models, _, _ = setup_prediction(
+        tmp_path, monkeypatch, "ensemble", [config, other]
+    )
+    argv.extend(["--max_tile_input_bytes", "3071"])
+    with pytest.raises(ValueError, match=r"3072.*--max_tile_input_bytes=3071"):
+        run()
+    assert [model.layers for model in models] == [2] and not models[0].inputs
+    assert not (tmp_path / "out").exists()
+
+
 @pytest.mark.parametrize("mode", ["single", "ensemble"])
 def test_explicit_budget_is_recorded_and_allocations_are_float32(
     tmp_path, monkeypatch, mode
@@ -285,6 +344,7 @@ def test_explicit_budget_is_recorded_and_allocations_are_float32(
     run, argv, _, _, _ = setup_prediction(tmp_path, monkeypatch, mode)
     argv.extend(["--max_accumulator_bytes", "1716", "--artifact_stem", "region"])
     argv.extend(["--max_decoded_chunk_bytes", "128"])
+    argv.extend(["--max_tile_input_bytes", "512"])
     previous = torch.get_default_dtype()
     try:
         torch.set_default_dtype(torch.float64)
@@ -300,6 +360,15 @@ def test_explicit_budget_is_recorded_and_allocations_are_float32(
         "dtype": "|u1",
         "bytes": 128,
         "max_bytes": 128,
+    }
+    assert metadata["resource_plan"]["tile_input"] == {
+        "patch_size": 8,
+        "model_layers": 2,
+        "context_layers": 2,
+        "channels": 1,
+        "dtype": "float32",
+        "bytes": 512,
+        "max_bytes": 512,
     }
     for name in ("ink", "fiber"):
         array = np.load(tmp_path / f"out/region_{name}.npy")

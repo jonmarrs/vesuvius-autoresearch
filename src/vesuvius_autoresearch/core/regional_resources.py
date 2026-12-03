@@ -9,6 +9,7 @@ import sys
 MAX_ACCUMULATOR_BYTES = 512 * 1024**2
 MAX_CHECKPOINT_BYTES = 4 * 1024**3
 MAX_DECODED_CHUNK_BYTES = 64 * 1024**2
+MAX_TILE_INPUT_BYTES = 512 * 1024**2
 
 
 def validate_checkpoint_capture_limit(max_bytes, *, option="--max_checkpoint_bytes"):

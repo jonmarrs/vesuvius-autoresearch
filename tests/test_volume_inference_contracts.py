@@ -720,7 +720,7 @@ def test_ensemble_handles_ct_and_ridge_models_with_different_depths(
     runner, argv, models, _, checkpoints = setup_prediction(
         tmp_path, monkeypatch, "ensemble", configs
     )
-    argv.append("--disable_tta")
+    argv.extend(["--disable_tta", "--max_tile_input_bytes", "3072"])
     ridge_requests = []
 
     def track_ridges(ct, *, sigma):
@@ -736,6 +736,15 @@ def test_ensemble_handles_ct_and_ridge_models_with_different_depths(
     assert metadata["ensemble_checkpoints"] == checkpoints
     assert metadata["ensemble_model_configs"] == configs
     assert ridge_requests == [((6, 8, 8), 3.0)] * len(models[0].inputs)
+    assert metadata["resource_plan"]["tile_input"] == {
+        "patch_size": 8,
+        "model_layers": 4,
+        "context_layers": 6,
+        "channels": 2,
+        "dtype": "float32",
+        "bytes": 3072,
+        "max_bytes": 3072,
+    }
 
 
 @pytest.mark.parametrize("mode,depths", [("single", (2,)), ("ensemble", (2, 3))])
