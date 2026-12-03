@@ -85,11 +85,13 @@ Keep sources stable and use the raw repeated samples when assessing variability.
 The report records absolute source/root paths, source/chunk shape, dtype,
 separator, selected region, bytes per read, payload hash, iteration/warmup
 counts, initialization durations, individual read durations and min/median/max.
-Its ratio is:
+The `decode_settings` field records the array's memory order, compressor,
+filters in their declared order, and fill value as seen at open.
+Undefined fill is `null`. Nonfinite settings use the Zarr spellings
+`"NaN"`, `"Infinity"`, and `"-Infinity"` as JSON strings.
 
-~~~text
-direct_over_wrapper_median_ratio = direct read median / wrapper read median
-~~~
+The `direct_over_wrapper_median_ratio` divides the direct read median by the
+wrapper read median.
 
 A value above one means the wrapper was faster for this recorded run. Both
 paths use Python Zarr. This does not measure native C++ Volume Cartographer,
