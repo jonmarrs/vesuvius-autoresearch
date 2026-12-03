@@ -77,6 +77,11 @@
   `.venv`'s editable install at the worktree, and the loop's spawned DataLoader workers would import that code;
   the mypy hook now runs `uv run --no-sync`. Tests import their own checkout's `src/` regardless
   (`pyproject.toml` `pythonpath`, `tests/conftest.py`).
+* `add` links `.venv` only where its Python fits the branch's `requires-python` (2026-12-02). uv replaces an
+  environment whose Python the project excludes, and through the link a syncing `uv run`, `uv sync` or `make`
+  deletes the main checkout's `.venv` and the packages installed there by hand. Main has required 3.11 since #771
+  while that `.venv` was 3.10; once it moves to 3.11, branches from before #771 (`<3.11`) do the same. Where it
+  does not fit, `add` says so and leaves `.venv` out: link a venv that fits, or let `uv sync` build one there.
 * Never run `uv sync` in the main checkout: the `vesuvius` package is installed from `villa/vesuvius`, outside
   `uv.lock`, and an exact sync removes it. (`vesuvius_c` is too, from an ignored leftover of villa's deprecated
   vesuvius-c, villa #1128; nothing here imports it.)
