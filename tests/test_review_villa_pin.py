@@ -1,4 +1,8 @@
 import json
+import shlex
+import subprocess
+import sys
+from pathlib import Path
 
 from scripts.review_villa_pin import build_review
 
@@ -112,10 +116,6 @@ def test_the_checklist_lists_every_area_with_its_checks(tmp_path):
 
 def test_the_smoke_check_gives_the_options_the_smoke_requires():
     """Run bare, the smoke exits 2: it needs new destinations on every run."""
-    import subprocess
-    import sys
-    from pathlib import Path
-
     from scripts.review_villa_pin import SMOKE_CHECK
 
     root = Path(__file__).resolve().parents[1]
@@ -131,3 +131,24 @@ def test_the_smoke_check_gives_the_options_the_smoke_requires():
     options = [option.strip() for option in required.strip().split(",")]
     assert options and all(option.startswith("--") for option in options)
     assert all(f"{option} " in SMOKE_CHECK for option in options)
+
+
+def test_artifact_checks_run_from_a_clean_checkout(tmp_path):
+    affected = {"volume_cartographer": 1, "prize_docs": 1}
+    audit = _write_audit(tmp_path / "audit.json", areas=affected)
+    checks = [
+        area["checks"][0]
+        for area in build_review(audit)["areas"]
+        if area["area"] in affected
+    ]
+    assert len(checks) == 2 and checks[0] == checks[1]
+    command = shlex.split(checks[0])
+    assert command[:3] == ["uv", "run", "python"]
+    result = subprocess.run(
+        [sys.executable, *command[3:]],
+        cwd=Path(__file__).resolve().parents[1],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr + result.stdout

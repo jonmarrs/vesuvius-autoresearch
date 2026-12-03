@@ -4576,3 +4576,19 @@ bytes passed to individual SHA-256 calls fell from 67,118,309 to 8,942.
 Both revisions hashed the same 67,108,864 bytes of decoded voxels and
 returned identical verification reports. This measures work submitted to
 SHA-256. Real-fragment throughput and training failure rates remain open.
+
+## Keep the Villa pin checklist runnable after retiring tracked predictions (2026-12-03 UTC)
+
+This pass starts from main `5334e5bd` and follows up on the
+[Villa pin checklist review](DESIGN_ARCHITECTURE_REVIEW_2026-10-18_VILLA_PIN_REVIEW.md).
+The Volume Cartographer and prize-docs sections still generated a validator
+command for a prediction file removed in PR #759. Both commands failed on a
+clean checkout because the metadata could not be loaded. The retained
+fixture represents an older incomplete artifact, so that case still belongs
+in the verifier's rejection tests.
+
+Both sections now generate the same local artifact tests. They exercise
+valid synthetic metadata and reject the legacy fixture, with coverage for
+paired ink and fiber Zarrs and train/predict mask overlap. Validation of
+actual candidates, current prize eligibility, and compatibility with a new
+Villa revision remain separate checks.
