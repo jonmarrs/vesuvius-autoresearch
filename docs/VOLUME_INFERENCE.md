@@ -209,7 +209,8 @@ uv run python -m scripts.production_predict \
 ```
 
 The JSON document on stdout includes resolved source/checkpoint/output paths,
-checkpoint SHA-256 and byte count, source shape, geometry, tile count and recipe.
+checkpoint SHA-256 and byte count, source shape, geometry, tile count, the
+accumulator budget and the inference recipe.
 Reader diagnostics go to stderr. `PLANNED` means the declared geometry and
 artifact paths passed preflight. The command deserializes the **trusted project
 checkpoint, including tensors, on CPU**, and opens source metadata. It does not
@@ -218,6 +219,15 @@ ridge preprocessing or write prediction artifacts. The corresponding verificatio
 fields are explicitly false. A plan is not a GPU memory estimate or proof that
 inference will succeed. Remove `--dry-run` to execute the command with the same
 options; a later invocation reads and validates its inputs again.
+
+Production plans and runs enforce `--max-accumulator-bytes` before opening
+the CT reader or constructing a model. The default is 512 MiB. The budget
+covers both full-region blend planes at the planned dtype, or
+`width × height × 8` bytes for the default float32. An 8192-by-8192
+float32 region fits exactly. Use a smaller region or explicitly raise
+the limit after checking capacity. The plan and completion metadata record
+the byte count and limit under `resource_plan`. Models, tile batches,
+decoding and export need additional memory.
 
 For a production inference run, add `--profile-memory` to save the same
 memory observation schema in the completion record. The observations span

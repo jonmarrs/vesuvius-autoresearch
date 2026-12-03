@@ -116,6 +116,7 @@ def test_dry_run_is_json_without_model_voxel_reads_or_writes(
     result = production.production_predict()
     assert json.loads(capsys.readouterr().out) == result
     assert result["tiles_total"] == 6
+    assert result["resource_plan"]["accumulator_bytes"] == 13 * 11 * 8
     assert result["artifact_stem"] == "comparison"
     assert result["outputs"] == {
         "ink_zarr": str(out / "comparison.zarr"),
@@ -132,11 +133,36 @@ def test_dry_run_is_json_without_model_voxel_reads_or_writes(
     assert not out.exists()
 
 
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_accumulator_budget_is_checked_before_opening_ct(
+    tmp_path, monkeypatch, capsys, dry_run
+):
+    out, argv, model = production_fixture(tmp_path, monkeypatch)
+    _set(argv, "--width", 8193)
+    _set(argv, "--height", 8193)
+    if dry_run:
+        argv.append("--dry-run")
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("over-budget geometry reached CT open, CUDA or model construction")
+
+    monkeypatch.setattr(production, "FastVesuviusVolume", forbidden)
+    monkeypatch.setattr(production, "build_prediction_model", forbidden)
+    monkeypatch.setattr(torch.cuda, "is_available", forbidden)
+    with pytest.raises(SystemExit) as exc:
+        production.production_predict()
+    assert exc.value.code == 2
+    captured = capsys.readouterr()
+    assert "537001992" in captured.err and "536870912" in captured.err
+    assert "--max-accumulator-bytes" in captured.err
+    assert captured.out == "" and not out.exists() and not model.batches
+
+
 def test_dry_run_large_geometry_does_not_allocate_tile_lists(tmp_path, monkeypatch):
     _, argv, _ = production_fixture(tmp_path, monkeypatch)
     _set(argv, "--width", 10**10)
     _set(argv, "--height", 10**10)
-    argv.append("--dry-run")
+    argv.extend(["--dry-run", "--max-accumulator-bytes", str(8 * 10**20)])
 
     class MetadataOnly:
         shape = (5, 10**11, 10**11)
@@ -148,6 +174,7 @@ def test_dry_run_large_geometry_does_not_allocate_tile_lists(tmp_path, monkeypat
     monkeypatch.setattr(production, "tile_starts", lambda *a: pytest.fail("tile list"))
     result = production.production_predict()
     assert result["tiles_total"] == (2_499_999_999) ** 2
+    assert result["resource_plan"]["accumulator_bytes"] == 8 * 10**20
 
 
 def test_artifact_stems_keep_comparisons_separate(tmp_path, monkeypatch):
