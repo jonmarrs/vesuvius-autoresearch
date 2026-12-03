@@ -4897,3 +4897,22 @@ matched. The regression tests bound traced allocations in the solver and
 both dense filters. The solver test uses a read-only input and checks the
 result against NumPy's symmetric eigensolver. GPU allocator peaks and
 representative whole-process memory remain open.
+
+## Release completed blocks before allocating the next tile (2026-12-03 UTC)
+
+This pass starts from main `68d8a255` and follows up on the
+[filter allocation review](#reuse-ridge-eigensolver-coefficient-buffers-2026-12-03-utc).
+The tiled Gaussian range pass kept the previous smoothed array through its
+interior view. Tiled CPU ridge and vesselness filtering kept the previous
+response until the next filter call returned. Both passes now release
+their completed arrays before the next tile starts. The CuPy range pass
+also drops the interior view before freeing unused pool blocks.
+
+On a synthetic 32-by-160-by-160 float32 volume with 64-voxel blocks and a
+16-voxel halo, the Gaussian range pass fell from 2,165,914 to 1,247,352 peak
+traced bytes. Tiled ridge detection fell from 58,667,463 to 56,701,007 bytes
+and tiled vesselness from 58,662,771 to 56,696,673 bytes. The range and both
+filter outputs had matching SHA-256 hashes. Three regressions check that
+each preceding output is released before a real smoothing or filter
+call. GPU allocator peaks and representative whole-process memory remain
+open.
