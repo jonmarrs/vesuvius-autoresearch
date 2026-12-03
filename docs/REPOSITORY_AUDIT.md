@@ -4497,3 +4497,18 @@ coverage entries to zero. The CLI regression confirms that both modes
 still perform coverage checks and accept the exact limit. Recorded setup
 still captures and verifies encoded source bytes. Representative startup
 time and GUI memory remain open.
+
+## Require a single RowsPerStrip value in proofreader TIFFs (2026-12-03 UTC)
+
+This pass starts from main `80250a0b` and follows up on
+[declared TIFF strip validation](#check-each-declared-strip-in-proofreader-tiff-exports-2026-12-01-utc).
+Tifffile substituted the image length when a `RowsPerStrip` tag contained
+multiple values. The checker now tests the declared tag count before using
+the interpreted strip geometry.
+
+Tests with uint16 and packed Boolean data reject the malformed tag on the
+first or last page before decoding. A cached Scroll 1 64³ crop at local
+ZYX `(17, 33, 49)` passed with the original TIFF metadata. After adding a
+second `RowsPerStrip` value to the last page, the previous verifier still
+accepted all 262,144 matching voxels. The updated verifier refused the
+file. Representative runtime and process peak RSS remain open.
