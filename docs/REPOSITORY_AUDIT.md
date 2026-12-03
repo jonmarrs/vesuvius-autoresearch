@@ -4871,3 +4871,11 @@ zero-trace mask, ridge and vesselness outputs each retained their SHA-256
 digest. Dense ridge detection still peaked at 53,026,127 traced bytes
 because its eigensolver was the larger allocation phase. GPU allocator
 peaks and representative whole-process memory remain open.
+
+The full curated run also exposed three stale ensemble submission tests.
+They intercepted reader construction, so they stopped before exercising
+checkpoint validation after the
+[early CT metadata change](#check-ensemble-ct-metadata-before-building-members-2026-12-03-utc).
+The tests now open valid Zarr metadata and fail on any voxel chunk read.
+They verify that empty weights, mismatched weights and a model without
+task heads raise their expected errors before any voxel reads.
