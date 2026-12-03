@@ -56,20 +56,46 @@ villa_needs_own_worktree() {
 # lockfile. Seen 2026-12-02, once main required 3.11 and that .venv was 3.10;
 # it bites the other way for older branches once the .venv moves to 3.11.
 # Fails, saying why, where the worktree's requires-python excludes the .venv's
-# Python or cannot be read. Standard library only: the .venv may lack packaging.
+# Python or cannot be read. Older interpreters need an installed TOML reader.
 venv_fits() {
     local python="$MAIN/.venv/bin/python"
-    # No interpreter: nothing to check, or to lose.
-    [ -x "$python" ] && [ -f "$WT/pyproject.toml" ] || return 0
-    "$python" - "$WT/pyproject.toml" <<'PY'
+    # An absent or broken shared interpreter is not safe to link.
+    [ -x "$python" ] || {
+        echo "cannot check requires-python: no executable shared interpreter" >&2
+        return 1
+    }
+    [ -f "$WT/pyproject.toml" ] || {
+        echo "cannot check requires-python: missing or non-regular pyproject.toml" >&2
+        return 1
+    }
+    "$python" -I - "$WT/pyproject.toml" <<'PY'
 import re
 import sys
 
-text = open(sys.argv[1], encoding="utf-8").read()
-found = re.search(r"""^requires-python\s*=\s*["']([^"']*)["']""", text, re.M)
-if not found:
+try:
+    import tomllib as toml
+except ImportError:
+    try:
+        import tomli as toml
+    except ImportError:
+        sys.exit("cannot check requires-python: no installed TOML parser")
+
+try:
+    with open(sys.argv[1], "rb") as metadata:
+        project = toml.load(metadata).get("project", {})
+except (OSError, ValueError):
+    sys.exit("cannot check requires-python: could not read valid TOML")
+if not isinstance(project, dict):
+    sys.exit("cannot check requires-python: [project] must be a table")
+if "requires-python" not in project:
     sys.exit(0)
-spec = found.group(1)
+spec = project["requires-python"]
+if not isinstance(spec, str):
+    sys.exit("cannot check requires-python: [project].requires-python must be a string")
+if not spec.strip():
+    sys.exit("cannot check requires-python: [project].requires-python is empty")
+if sys.version_info[3] != "final":
+    sys.exit("cannot check requires-python: shared interpreter is not a final release")
 have = tuple(sys.version_info[:3])
 
 
@@ -80,14 +106,16 @@ def holds(clause):
         raise ValueError
     op, release, star = m.groups()
     want = tuple(int(part) for part in release.split("."))
+    # In a final release, omitted release components are zeros before matching prefixes.
+    prefix = (have + (0,) * len(want))[: len(want)]
     if star:
         if op not in ("==", "!="):
             raise ValueError
-        return (have[: len(want)] == want) == (op == "==")
+        return (prefix == want) == (op == "==")
     if op == "~=":
         if len(want) < 2:
             raise ValueError
-        return holds(">=" + release) and have[: len(want) - 1] == want[:-1]
+        return holds(">=" + release) and prefix[:-1] == want[:-1]
     n = max(len(want), len(have))
     v, w = have + (0,) * (n - len(have)), want + (0,) * (n - len(want))
     return {"==": v == w, "!=": v != w, "<=": v <= w, ">=": v >= w, "<": v < w}.get(
