@@ -14,7 +14,7 @@ uv pip install -e .
 ```
 
 ### 2. Launch the Proofreader
-From the repository root, replace both paths below with your local CT volume and its aligned prediction. The arrays must have identical shapes, and each axis must be at least 64 voxels for the default patch size. The [tracked prediction metadata](pred_10_1000_1000_64x64_ink.zarr/0/.zarray) describes a single slice; it is a reference, not an input for this command.
+From the repository root, replace both paths below with a local 3D CT Zarr and a separate, aligned 3D categorical-label Zarr. Match their shapes and grids, and use inputs with at least 64 voxels on every axis for the default patch. Raw probability maps are not categorical labels. The [tracked prediction metadata](pred_10_1000_1000_64x64_ink.zarr/0/.zarray) describes a single slice; it is a reference, not an input for this command.
 ```bash
 uv run scripts/launch_proofreader.py \
     --volume /path/to/ct-volume.zarr \
