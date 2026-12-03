@@ -8,8 +8,9 @@ import pytest
 from vesuvius_autoresearch.fibers import detection
 
 
-def test_eigensolver_releases_scratch_between_stages():
+def test_eigensolver_reuses_scratch_between_stages():
     matrices = np.random.default_rng(4090).normal(size=(128, 256, 3, 3))
+    matrices.flags.writeable = False
     component_bytes = matrices[..., 0, 0].size * matrices.itemsize
 
     tracemalloc.start()
@@ -19,8 +20,8 @@ def test_eigensolver_releases_scratch_between_stages():
     finally:
         tracemalloc.stop()
 
-    # Allow bookkeeping overhead while catching retention of entire stages.
-    assert peak < 20 * component_bytes
+    # Allow bookkeeping overhead while catching duplicate coefficient arrays.
+    assert peak < 14 * component_bytes
     reference = np.linalg.eigvalsh(matrices, UPLO="U")
     np.testing.assert_allclose(eigenvalues, reference, atol=1e-12, rtol=1e-12)
 

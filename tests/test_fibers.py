@@ -58,6 +58,21 @@ def test_hessian_scaling_preserves_dtype_and_mask(sigma):
     np.testing.assert_array_equal(zero_mask, np.trace(expected, axis1=-2, axis2=-1) == 0)
 
 
+@pytest.mark.parametrize("detect", [detect_ridges, detect_vesselness])
+def test_dense_filter_peak_releases_the_hessian(detect):
+    volume = np.random.default_rng(4090).random((16, 64, 64), dtype=np.float32)
+
+    tracemalloc.start()
+    try:
+        detect(volume)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    # Allow the Hessian and solver scratch, with headroom for array bookkeeping.
+    assert peak < 176 * volume.size
+
+
 def test_vesselness_nonzero_and_finite():
     rng = np.random.default_rng(0)
     vol = rng.random((24, 32, 32)).astype(np.float32)
