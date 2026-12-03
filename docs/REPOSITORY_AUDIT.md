@@ -4781,3 +4781,22 @@ Python allocations.
 The end-to-end fixture preserves row-major origins, both partial edges,
 batch sizes and output pixels. Representative process and GPU peaks
 and throughput remain open.
+
+## Bound normalized regional tile inputs (2026-12-03 UTC)
+
+This pass starts from main `8141703d` and applies the earlier
+[production input budget](#bound-production-input-batches-before-opening-ct-2026-12-03-utc)
+to the regional loader's single-tile buffer. Two synthetic fixtures fit
+the 12 MiB blend budget and used 128-byte storage chunks, yet reached
+model construction with projected float32 tiles of 516 MiB and 576 MiB.
+The ridge case would use 512 MiB for the cropped model input alone.
+
+Both regional commands now enforce a configurable 512 MiB limit before
+building a model for the proposed tile geometry. The check uses the
+loader's clipped context depth and counts both ridge channels. The
+ensemble rechecks when it reads each member, so a larger shared tile
+can be refused before building the member that requests it. The exact-limit
+fixture retains ridge preprocessing in either member order and records the
+tile budget. Production's separate batch budget still covers the cropped
+input buffer. Codec buffers, ridge scratch space, whole-process memory and
+representative GPU peaks remain open.

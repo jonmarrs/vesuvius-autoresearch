@@ -42,6 +42,7 @@ from vesuvius_autoresearch.core.inference import (
     multitask_inference_recipe,
     multitask_probabilities,
     normalize_blend,
+    plan_regional_tile_input,
     positive_number,
     prepare_volume_input,
     probability_stats,
@@ -58,6 +59,7 @@ from vesuvius_autoresearch.core.regional_resources import (
     MAX_ACCUMULATOR_BYTES,
     MAX_CHECKPOINT_BYTES,
     MAX_DECODED_CHUNK_BYTES,
+    MAX_TILE_INPUT_BYTES,
     plan_decoded_ct_chunk,
     plan_regional_accumulators,
     validate_checkpoint_capture_limit,
@@ -86,6 +88,7 @@ class EnsembleArgs(Tap):
     max_accumulator_bytes: int = MAX_ACCUMULATOR_BYTES  # Blend-plane budget in bytes
     max_checkpoint_bytes: int = MAX_CHECKPOINT_BYTES  # Serialized byte limit per member
     max_decoded_chunk_bytes: int = MAX_DECODED_CHUNK_BYTES  # Byte limit per decoded CT storage chunk
+    max_tile_input_bytes: int = MAX_TILE_INPUT_BYTES  # Byte limit for one normalized tile with ridge context
     profile_memory: bool = False  # Record process RSS and selected-device PyTorch allocator peaks in metadata
 
     def configure(self):
@@ -218,6 +221,9 @@ def ensemble_predict():
                 "ridge-enabled ensemble num_layers must match the maximum depth; ridge filtering depends on the full depth context"
             )
         validate_region(args, patch_size, layers, dataset.shape)
+        args.resource_plan["tile_input"] = plan_regional_tile_input(
+            args, patch_size, max_layers, dataset.shape[0], ridge_settings is not None
+        )
         if not models:
             device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         if args.profile_memory and memory_profile is None:

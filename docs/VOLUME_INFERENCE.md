@@ -120,6 +120,15 @@ Use a source with smaller storage chunks or explicitly raise the limit after
 checking capacity. Successful metadata records the ZYX chunk shape, on-disk
 dtype, byte count and limit in `resource_plan.decoded_ct_chunk`.
 
+Both regional commands also check `--max_tile_input_bytes` (default 512 MiB)
+before model construction. This budgets a single normalized float32 tile.
+For a ridge tile it counts both channels and the depth context retained by
+the loader before cropping, clipped to the available source depth.
+The ensemble checks the shared tile geometry as it reads each member's
+configuration. Successful metadata includes the tile shape and byte limit
+in `resource_plan.tile_input`. The budget covers this buffer. CT decoding,
+ridge temporaries and device transfers can require additional memory.
+
 The ensemble opens the selected CT metadata once, using the first
 checkpoint's geometry to plan the outputs. It checks the decoded chunk
 budget and first member's bounds before probing CUDA or constructing a
