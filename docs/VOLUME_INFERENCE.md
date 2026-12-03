@@ -120,12 +120,19 @@ Use a source with smaller storage chunks or explicitly raise the limit after
 checking capacity. Successful metadata records the ZYX chunk shape, on-disk
 dtype, byte count and limit in `resource_plan.decoded_ct_chunk`.
 
+The ensemble opens the selected CT metadata once, using the first
+checkpoint's geometry to plan the outputs. It checks the decoded chunk
+budget and first member's bounds before probing CUDA or constructing a
+model. Each later member must fit the same source before construction.
+The ensemble applies its agreed ridge settings to the opened reader
+before the first voxel read.
+
 Checkpoint capture and deserialization, resident ensemble models, activations,
 normalization temporaries, tile inputs, host copies, exports and CT decoding
-can add to the process peak. Ensemble
-members reside together during tiled prediction. Both commands release their
-models before blend normalization and the raw blend buffers before rendering
-the preview. Both clear the rendered figure's image arrays before staging
+can add to the process peak. Ensemble members reside together during tiled
+prediction. Both commands release their models before blend normalization and
+the raw blend buffers before rendering the preview. Both clear the rendered
+figure's image arrays before staging
 numeric exports. Ensemble and default single-model prediction also release
 the original CT slice at that point. When requested, coherence scores that
 slice and releases it before updating metadata. Shards keep the blend weights

@@ -721,6 +721,13 @@ def test_ensemble_handles_ct_and_ridge_models_with_different_depths(
         tmp_path, monkeypatch, "ensemble", configs
     )
     argv.append("--disable_tta")
+    ridge_requests = []
+
+    def track_ridges(ct, *, sigma):
+        ridge_requests.append((ct.shape, sigma))
+        return np.zeros_like(ct)
+
+    monkeypatch.setattr(vesuvius_loader, "detect_ridges", track_ridges)
     runner()
     assert [m.inputs[0].shape[1:3] for m in models] == [
         (2 if ridges else 1, layers) for layers, ridges in members
@@ -728,6 +735,7 @@ def test_ensemble_handles_ct_and_ridge_models_with_different_depths(
     metadata = json.loads(next((tmp_path / "out").glob("*_meta.json")).read_text())
     assert metadata["ensemble_checkpoints"] == checkpoints
     assert metadata["ensemble_model_configs"] == configs
+    assert ridge_requests == [((6, 8, 8), 3.0)] * len(models[0].inputs)
 
 
 @pytest.mark.parametrize("mode,depths", [("single", (2,)), ("ensemble", (2, 3))])
@@ -785,7 +793,7 @@ def test_regional_prediction_releases_unused_checkpoint_storage(
     runner()
 
     assert at_construction == at_transfer == [True] * len(depths)
-    assert at_volume_open == [[True] * len(depths)]
+    assert at_volume_open == [[True]]
     expected = torch.tensor(1.0).sigmoid().item()
     for task in ("ink", "fiber"):
         probabilities = np.load(tmp_path / "out" / f"region_{task}.npy")
@@ -871,9 +879,9 @@ def test_ensemble_rejects_an_incompatible_member_before_building_it(
         tmp_path, monkeypatch, "ensemble", [config, other]
     )
     monkeypatch.setattr(
-        ensemble,
-        "FastVesuviusVolume",
-        lambda *args, **kwargs: pytest.fail("volume opened"),
+        zarr.Array,
+        "__getitem__",
+        lambda *args, **kwargs: pytest.fail("CT voxels requested"),
     )
     with pytest.raises(ValueError, match=mismatch):
         runner()
@@ -1104,9 +1112,9 @@ def test_ensemble_rejects_different_ridge_depth_context(
     ]
     runner, _, _, _, _ = setup_prediction(tmp_path, monkeypatch, "ensemble", configs)
     monkeypatch.setattr(
-        ensemble,
-        "FastVesuviusVolume",
-        lambda *args, **kwargs: pytest.fail("volume opened"),
+        zarr.Array,
+        "__getitem__",
+        lambda *args, **kwargs: pytest.fail("CT voxels requested"),
     )
     with pytest.raises(ValueError, match="num_layers"):
         runner()

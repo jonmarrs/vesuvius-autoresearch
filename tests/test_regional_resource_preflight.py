@@ -147,7 +147,9 @@ def test_prediction_rechecks_the_planned_ct_before_reading_and_publication(
             ensemble, "build_inference_model", retarget(ensemble.build_inference_model)
         )
         monkeypatch.setattr(
-            ensemble, "FastVesuviusVolume", lambda *a, **k: pytest.fail("volume opened")
+            zarr.Array,
+            "__getitem__",
+            lambda *a, **k: pytest.fail("CT voxels requested"),
         )
     elif stage == "opening":
         monkeypatch.setattr(
@@ -236,13 +238,19 @@ def test_oversized_ct_storage_chunk_leaves_prior_outputs_intact(
         pytest.fail("over-budget CT chunk reached voxel reads")
 
     monkeypatch.setattr(zarr.Array, "__getitem__", unexpected_read)
+    if mode == "ensemble":
+        monkeypatch.setattr(
+            torch.cuda,
+            "is_available",
+            lambda: pytest.fail("CUDA probed before CT preflight"),
+        )
     with pytest.raises(
         ValueError, match="75497472.*--max_decoded_chunk_bytes=67108864"
     ) as exc:
         run()
 
     assert str(source / "0") in str(exc.value)
-    assert not any(model.inputs for model in models)
+    assert not models
     assert previous.read_bytes() == b"previous prediction"
     assert list(output.iterdir()) == [previous]
 
@@ -362,20 +370,25 @@ def _ensemble_run(tmp_path, monkeypatch, depths=(2, 3)):
 
 
 @pytest.mark.parametrize(
-    ("depths", "option", "value"), [((2, 3), "--x", "12"), ((3, 2), "--z", "4")]
+    ("depths", "option", "value", "built_depths"),
+    [
+        ((2, 3), "--x", "12", []),
+        ((3, 2), "--z", "4", []),
+        ((2, 3), "--z", "4", [2]),
+    ],
 )
-def test_the_ensemble_refuses_a_region_past_the_volume_before_inference(
-    tmp_path, monkeypatch, depths, option, value
+def test_the_ensemble_checks_each_members_volume_bounds_before_building_it(
+    tmp_path, monkeypatch, depths, option, value, built_depths
 ):
-    """The volume is 6 x 24 x 24. x 12 with width 13 ends at 25. z 4 holds the last member's 2 layers but not the
-    deepest member's 3, and the bounds are the deepest member's."""
+    """At z 4, two layers fit in the six-slice volume and three do not."""
     run, argv, models, _, _ = _ensemble_run(tmp_path, monkeypatch, depths)
     argv[argv.index(option) + 1] = value
     with pytest.raises(
         ValueError, match=r"requested region exceeds volume shape \(6, 24, 24\)"
     ):
         run()
-    assert len(models) == 2 and not any(model.inputs for model in models)
+    assert [model.layers for model in models] == built_depths
+    assert not any(model.inputs for model in models)
     assert not (tmp_path / "out").exists()
 
 
@@ -396,7 +409,7 @@ def test_the_ensemble_refuses_a_volume_replaced_as_it_is_opened(tmp_path, monkey
         match="CT source selection changed while opening the ensemble volume",
     ):
         run()
-    assert len(models) == 2 and not any(model.inputs for model in models)
+    assert not models
     assert not (tmp_path / "out").exists()
 
 
