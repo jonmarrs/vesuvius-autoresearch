@@ -4559,3 +4559,20 @@ Comparing their sorted Zarr encoding preserves the sign of zero. The fixture
 now returns status 1 and names the source before reading voxels or publishing
 a report. Stable signed zero, NaN and infinity still produce reports.
 Whole-source integrity and representative throughput remain open.
+
+## Hash prepared CT voxels once during fragment verification (2026-12-03 UTC)
+
+This pass starts from main `f916214f` and follows up on
+[prepared fragment integrity](TRAINING_DATA_IMPORT.md#verify-a-prepared-fragment).
+The verifier hashed each encoded CT chunk and discarded that hash before
+adding its voxels to the digest checked against the receipt. It now
+captures and size-checks each expected chunk before hashing the assembled
+voxel planes. Zarr metadata still receives structural checks, and the
+receipt and PNGs still receive individual hashes. All captures retain the
+file-state checks, including the final check after digest verification.
+
+On one synthetic 32-by-1024-by-1024 fragment with 2,048 stored chunks,
+bytes passed to individual SHA-256 calls fell from 67,118,309 to 8,942.
+Both revisions hashed the same 67,108,864 bytes of decoded voxels and
+returned identical verification reports. This measures work submitted to
+SHA-256. Real-fragment throughput and training failure rates remain open.
