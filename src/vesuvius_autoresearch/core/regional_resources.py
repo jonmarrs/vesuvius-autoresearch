@@ -1,11 +1,21 @@
-"""Allocation-free limits for prediction blend arrays and decoded CT chunks.
+"""Resource limits for prediction buffers, decoded CT chunks and checkpoints.
 
 This is not a peak RAM/VRAM estimate: weights, activations, normalization and
 export temporaries, storage decoding and host copies need additional memory.
 """
 
+import sys
+
 MAX_ACCUMULATOR_BYTES = 512 * 1024**2
+MAX_CHECKPOINT_BYTES = 4 * 1024**3
 MAX_DECODED_CHUNK_BYTES = 64 * 1024**2
+
+
+def validate_checkpoint_capture_limit(max_bytes, *, option="--max_checkpoint_bytes"):
+    if type(max_bytes) is not int or not 1 <= max_bytes < sys.maxsize:
+        raise ValueError(
+            f"{option} must be a positive byte count below the system read limit"
+        )
 
 
 def plan_decoded_ct_chunk(volume, max_bytes, *, option="--max_decoded_chunk_bytes"):

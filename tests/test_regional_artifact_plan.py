@@ -102,7 +102,14 @@ def test_prediction_binds_a_retargeted_checkpoint_link_to_loaded_weights(
             assert record["ensemble_checkpoints"] == checkpoints
         else:
             assert record["checkpoint_path"] == str(checkpoint)
-            assert record["checkpoint_sha256"] == hashlib.sha256(original_bytes).hexdigest()
+            assert (
+                record["checkpoint_sha256"]
+                == hashlib.sha256(original_bytes).hexdigest()
+            )
+            assert record["resource_plan"]["checkpoint_capture"] == {
+                "max_bytes": 4 * 1024**3,
+                "sizes_bytes": [len(original_bytes)],
+            }
     assert link.resolve() == replacement
     assert checkpoint.read_bytes() == original_bytes
     assert replacement.read_bytes() == b"a different checkpoint target"
@@ -110,7 +117,7 @@ def test_prediction_binds_a_retargeted_checkpoint_link_to_loaded_weights(
 
 def test_ensemble_records_the_digest_of_each_loaded_snapshot(tmp_path, monkeypatch):
     config = {"patch_size": 8, "num_layers": 2, "base_feat": 4}
-    run, _, models, _, checkpoints = setup_prediction(
+    run, argv, models, _, checkpoints = setup_prediction(
         tmp_path, monkeypatch, "ensemble", [config, config]
     )
     paths = [Path(path) for path in checkpoints]
@@ -125,6 +132,7 @@ def test_ensemble_records_the_digest_of_each_loaded_snapshot(tmp_path, monkeypat
         originals.append(checkpoint)
     digests = [hashlib.sha256(path.read_bytes()).hexdigest() for path in paths]
     sizes = [path.stat().st_size for path in paths]
+    argv.extend(["--max_checkpoint_bytes", str(max(sizes))])
     streams = []
 
     def replace_before_decode(stream, **kwargs):
@@ -144,6 +152,10 @@ def test_ensemble_records_the_digest_of_each_loaded_snapshot(tmp_path, monkeypat
     record = json.loads(next((tmp_path / "out").glob("*_meta.json")).read_text())
     assert record["ensemble_checkpoints"] == checkpoints
     assert record["ensemble_checkpoint_sha256s"] == digests
+    assert record["resource_plan"]["checkpoint_capture"] == {
+        "max_bytes": max(sizes),
+        "sizes_bytes": sizes,
+    }
     assert all(
         digest != hashlib.sha256(path.read_bytes()).hexdigest()
         for path, digest in zip(paths, digests, strict=True)
