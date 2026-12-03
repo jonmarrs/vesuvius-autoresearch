@@ -64,6 +64,8 @@ array, voxel origin and shape, regardless of its storage chunk dimensions.
 Before reading any voxels, the benchmark checks that the two opens agree on
 array shape, chunk geometry, dtype, chunk-key separator, memory order,
 compressor and filters, and fill value.
+The codec comparison uses the opened configurations with sorted keys and
+distinguishes positive and negative zero in numeric settings.
 
 Iterations must be even and between 2 and 1,000, so measured rounds balance
 which path reads first. Warmup is 0..1,000 reads per path, default two. The

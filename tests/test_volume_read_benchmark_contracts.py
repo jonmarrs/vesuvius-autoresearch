@@ -376,6 +376,43 @@ def test_benchmark_rejects_schema_changes_between_reader_opens(
     assert not output.exists()
 
 
+def test_benchmark_distinguishes_signed_zero_in_codec_settings(
+    tmp_path, monkeypatch, capsys
+):
+    from numcodecs import FixedScaleOffset
+
+    path = tmp_path / "sparse.zarr"
+    zarr.open_array(
+        str(path),
+        mode="w",
+        shape=(2, 3, 4),
+        chunks=(2, 3, 4),
+        dtype="f4",
+        fill_value=7,
+        filters=[FixedScaleOffset(offset=0.0, scale=1, dtype="f4")],
+    )
+    open_wrapper = bench.FastLocalVolume
+
+    def open_then_change(*args, **kwargs):
+        wrapper = open_wrapper(*args, **kwargs)
+        metadata = path / ".zarray"
+        parsed = json.loads(metadata.read_bytes())
+        parsed["filters"][0]["offset"] = -0.0
+        metadata.write_text(json.dumps(parsed))
+        return wrapper
+
+    def unexpected_read(*args, **kwargs):
+        pytest.fail("a reader decoded voxels despite mismatched codec settings")
+
+    monkeypatch.setattr(bench, "FastLocalVolume", open_then_change)
+    monkeypatch.setattr(zarr.Array, "__getitem__", unexpected_read)
+    output = tmp_path / "timings.json"
+    assert bench.main(cli_args(path, output)) == 1
+    captured = capsys.readouterr()
+    assert f"benchmark readers opened different array metadata: {path}" in captured.err
+    assert captured.out == "" and not output.exists()
+
+
 @pytest.mark.parametrize("invalid", ["{}", "null", "{not JSON"])
 def test_benchmark_reports_unreadable_second_open_without_reading_voxels(
     tmp_path, monkeypatch, capsys, invalid
@@ -478,7 +515,13 @@ def test_benchmark_accepts_equal_special_fill_values(tmp_path, fill, recorded_fi
         assert np.signbit(settings["fill_value"])
 
 
-def test_benchmark_serializes_nonfinite_codec_settings(tmp_path, capsys):
+@pytest.mark.parametrize(
+    ("offset", "reported_offset"),
+    [(float("inf"), "Infinity"), (float("nan"), "NaN"), (-0.0, -0.0)],
+)
+def test_benchmark_serializes_special_codec_settings(
+    tmp_path, capsys, offset, reported_offset
+):
     from numcodecs import FixedScaleOffset
 
     path = tmp_path / "sparse.zarr"
@@ -489,7 +532,7 @@ def test_benchmark_serializes_nonfinite_codec_settings(tmp_path, capsys):
         chunks=(2, 3, 4),
         dtype="f4",
         compressor=None,
-        filters=[FixedScaleOffset(offset=float("inf"), scale=1, dtype="f4")],
+        filters=[FixedScaleOffset(offset=offset, scale=1, dtype="f4")],
     )
     output = tmp_path / "timings.json"
     assert bench.main(cli_args(path, output)) == 0
@@ -497,7 +540,7 @@ def test_benchmark_serializes_nonfinite_codec_settings(tmp_path, capsys):
     assert captured.err == "" and captured.out == output.read_text()
     settings = json.loads(captured.out)["decode_settings"]
     assert settings["compressor"] is None
-    assert settings["filters"][0]["offset"] == "Infinity"
+    assert json.dumps(settings["filters"][0]["offset"]) == json.dumps(reported_offset)
 
 
 @pytest.mark.parametrize("separator", [".", "/"])

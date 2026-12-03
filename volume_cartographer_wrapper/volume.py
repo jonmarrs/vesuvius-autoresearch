@@ -95,6 +95,15 @@ def validate_zarr_memory_order(array: zarr.Array, path: Path) -> None:
         raise ValueError(f"invalid Zarr memory order for {path}: {order!r}")
 
 
+def zarr_codec_configs(array: zarr.Array):
+    """Return the opened compressor and ordered filter configurations."""
+    compressor = array.compressor
+    return {
+        "compressor": compressor.get_config() if compressor is not None else None,
+        "filters": [codec.get_config() for codec in (array.filters or ())],
+    }
+
+
 class FastLocalVolume:
     """Read local OME-Zarr volumes with the chunk API Autoresearch expects.
 
@@ -134,6 +143,8 @@ class FastLocalVolume:
 
     def matches_read_metadata(self, array: object) -> bool:
         """Compare the geometry and decoding settings of two open Zarr readers."""
+        from zarr.util import json_dumps as zarr_json_dumps
+
         if (
             not isinstance(array, zarr.Array)
             or array.shape != self.shape
@@ -141,8 +152,12 @@ class FastLocalVolume:
             or array.dtype != self.dtype
             or zarr_chunk_separator(array, self.path) != self.sep
             or array.order != self._zarr.order
-            or array.compressor != self._zarr.compressor
-            or (array.filters or ()) != (self._zarr.filters or ())
+        ):
+            return False
+
+        # Zarr's sorted encoding preserves signed zeros that codec equality ignores.
+        if zarr_json_dumps(zarr_codec_configs(array)) != zarr_json_dumps(
+            zarr_codec_configs(self._zarr)
         ):
             return False
 

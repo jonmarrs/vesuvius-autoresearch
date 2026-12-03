@@ -28,6 +28,7 @@ from volume_cartographer_wrapper.volume import (
     local_volume_array_path,
     local_volume_path,
     open_local_volume_zarr,
+    zarr_codec_configs,
 )
 
 MAX_READ_BYTES = 64 * 1024**2
@@ -85,11 +86,9 @@ def _payload_sha256(value: np.ndarray) -> str:
 
 
 def _decode_settings(array):
-    compressor = array.compressor
     settings = {
         "order": array.order,
-        "compressor": compressor.get_config() if compressor is not None else None,
-        "filters": [codec.get_config() for codec in (array.filters or ())],
+        **zarr_codec_configs(array),
         "fill_value": Metadata2.encode_fill_value(array.fill_value, array.dtype),
     }
     # Use Zarr's NumPy scalar encoding and keep nonfinite codec values in JSON
