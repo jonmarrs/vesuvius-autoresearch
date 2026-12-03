@@ -32,13 +32,13 @@ from vesuvius_autoresearch.core.file_capture import capture_stream
 from vesuvius_autoresearch.core.inference import (
     INK_PROBABILITY,
     hann2d,
+    iter_tile_starts,
     normalize_blend,
     prepare_volume_input,
     quantize_probabilities,
     read_model_block,
     ridge_depth_context,
     tile_count,
-    tile_starts,
     validate_model_settings,
 )
 from vesuvius_autoresearch.core.regional_memory import RegionalMemoryProfile
@@ -205,9 +205,8 @@ def production_predict(argv=None):
 
     use_ridges = config_dict.get("use_ridges", False)
     args.inference_recipe["ridge_depth_context"] = ridge_depth_context(use_ridges)
-    tiles_total = tile_count(args.height, size, args.stride) * tile_count(
-        args.width, size, args.stride
-    )
+    tile_rows = tile_count(args.height, size, args.stride)
+    tiles_total = tile_rows * tile_count(args.width, size, args.stride)
     batch_capacity = min(args.batch_size, tiles_total)
     input_channels = 2 if use_ridges else 1
     # The loader normalizes both CT and ridge inputs to float32 before batching.
@@ -291,8 +290,6 @@ def production_predict(argv=None):
     model = model.to(device).eval()
     if memory_profile is not None:
         memory_profile.sample("models_loaded")
-    ys = tile_starts(args.height, size, args.stride)
-    xs = tile_starts(args.width, size, args.stride)
     full_prob = torch.zeros(
         (args.height, args.width), dtype=accumulator_dtype, device=device
     )
@@ -339,8 +336,9 @@ def production_predict(argv=None):
     start = time.time()
     with torch.inference_mode():
         host_batch = None
-        for y in tqdm(ys, desc="Rows"):
-            for x in xs:
+        rows = iter_tile_starts(args.height, size, args.stride)
+        for y in tqdm(rows, total=tile_rows, desc="Rows"):
+            for x in iter_tile_starts(args.width, size, args.stride):
                 block = read_model_block(
                     dataset, args.z, args.y + y, args.x + x, args.num_layers, size
                 )

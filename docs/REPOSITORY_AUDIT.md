@@ -4762,3 +4762,22 @@ Completed regional metadata records the cap and the captured archive sizes
 in loading order. The exact-limit ensemble fixture retains the original
 digests and weights, including the disk-backed member. Deserialized tensor
 memory, resident ensemble models and representative GPU peaks remain open.
+
+## Stream production tile starts (2026-12-03 UTC)
+
+This pass starts from main `589dd71c` and follows up on the earlier
+lazy regional tile planning. Production used a count-only dry run but
+still built both axis lists when executing the plan.
+
+In a synthetic 8-by-2,000,008 region with stride one and 8-pixel patches,
+2,000,001 tile positions fit the blend budget. Tracing from model setup
+to the first blend allocation showed 81,120,528 peak Python bytes on
+the base revision and zero in that interval with the fix. The fixture
+stopped at the blend allocation without reading voxels. Execution now
+generates axis starts on demand, and a separate test checks that taking
+the first three starts of the wide axis stays within 256 KiB of traced
+Python allocations.
+
+The end-to-end fixture preserves row-major origins, both partial edges,
+batch sizes and output pixels. Representative process and GPU peaks
+and throughput remain open.
