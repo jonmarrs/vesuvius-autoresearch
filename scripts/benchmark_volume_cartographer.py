@@ -20,12 +20,12 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from scripts.labeling.label_artifacts import new_output, publish_new_file
-from vesuvius_autoresearch.core.local_zarr import open_local_zarr
 from volume_cartographer_wrapper.volume import (
     FastLocalVolume,
     VolumeCartographerUnavailable,
     local_volume_array_path,
     local_volume_path,
+    open_local_volume_zarr,
 )
 
 MAX_READ_BYTES = 64 * 1024**2
@@ -121,7 +121,7 @@ def benchmark(
             f"and exceeds max_decoded_chunk_bytes={max_decoded_chunk_bytes}"
         )
     direct, direct_open_ns = timed(
-        lambda: open_local_zarr(wrapper.path, require_defined_chunks=True)
+        lambda: open_local_volume_zarr(wrapper.path, require_defined_chunks=True)
     )
     if not wrapper.matches_read_metadata(direct):
         raise ValueError(

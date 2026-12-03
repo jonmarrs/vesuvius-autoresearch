@@ -64,6 +64,20 @@ def local_volume_array_path(path_or_url: str | Path) -> Path:
     return select_local_zarr_array(local_volume_path(path_or_url))
 
 
+def open_local_volume_zarr(path: Path, *, require_defined_chunks: bool = False):
+    """Open the selected volume and name it when Zarr cannot load its metadata."""
+    try:
+        return open_local_zarr(path, require_defined_chunks=require_defined_chunks)
+    except (
+        zarr.errors.MetadataError,
+        AttributeError,
+        KeyError,
+        TypeError,
+        ValueError,
+    ) as exc:
+        raise ValueError(f"cannot open local Zarr volume {path}: {exc}") from exc
+
+
 def zarr_chunk_separator(array: zarr.Array, path: Path) -> str:
     """Check the separator the opened array uses to look up its chunks."""
     # Zarr 2 resolves an omitted separator against the store when it opens.
@@ -101,20 +115,9 @@ class FastLocalVolume:
         del prefer_native  # Kept for compatibility with old call sites.
         self.source_path = local_volume_path(path).resolve()
         self.path = local_volume_array_path(self.source_path)
-        try:
-            self._zarr = open_local_zarr(
-                self.path, require_defined_chunks=require_defined_chunks
-            )
-        except (
-            zarr.errors.MetadataError,
-            AttributeError,
-            KeyError,
-            TypeError,
-            ValueError,
-        ) as exc:
-            raise ValueError(
-                f"cannot open local Zarr volume {self.path}: {exc}"
-            ) from exc
+        self._zarr = open_local_volume_zarr(
+            self.path, require_defined_chunks=require_defined_chunks
+        )
         if not isinstance(self._zarr, zarr.Array):
             raise ValueError(
                 "local volume must be a nonempty 3D Zarr array or group with array '0'"
