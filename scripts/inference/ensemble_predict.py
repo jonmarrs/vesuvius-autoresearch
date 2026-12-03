@@ -56,6 +56,8 @@ from vesuvius_autoresearch.core.prediction_artifacts import prediction_stem
 from vesuvius_autoresearch.core.regional_memory import RegionalMemoryProfile
 from vesuvius_autoresearch.core.regional_resources import (
     MAX_ACCUMULATOR_BYTES,
+    MAX_DECODED_CHUNK_BYTES,
+    plan_decoded_ct_chunk,
     plan_regional_accumulators,
 )
 from vesuvius_autoresearch.core.vesuvius_loader import FastVesuviusVolume
@@ -80,6 +82,7 @@ class EnsembleArgs(Tap):
     part_id: int = 0
     gaussian_blend: bool = True
     max_accumulator_bytes: int = MAX_ACCUMULATOR_BYTES  # Blend-plane budget in bytes
+    max_decoded_chunk_bytes: int = MAX_DECODED_CHUNK_BYTES  # Byte limit per decoded CT storage chunk
     profile_memory: bool = False  # Record process RSS and selected-device PyTorch allocator peaks in metadata
 
     def configure(self):
@@ -241,6 +244,9 @@ def ensemble_predict():
     if dataset.vol.path != artifacts.source_array:
         raise RuntimeError("CT source selection changed while opening the ensemble volume")
     validate_region(args, patch_size, max_layers, dataset.shape)
+    args.resource_plan["decoded_ct_chunk"] = plan_decoded_ct_chunk(
+        dataset.vol, args.max_decoded_chunk_bytes
+    )
     full_ink = torch.zeros(
         (args.height, args.width), device=device, dtype=torch.float32
     )

@@ -65,6 +65,8 @@ from vesuvius_autoresearch.core.prediction_artifacts import (
 from vesuvius_autoresearch.core.regional_memory import RegionalMemoryProfile
 from vesuvius_autoresearch.core.regional_resources import (
     MAX_ACCUMULATOR_BYTES,
+    MAX_DECODED_CHUNK_BYTES,
+    plan_decoded_ct_chunk,
     plan_regional_accumulators,
 )
 from vesuvius_autoresearch.core.vesuvius_loader import FastVesuviusVolume
@@ -556,6 +558,7 @@ class PredictionArgs(Tap):
     disable_tta: bool = False
     skip_active_learning: bool = False  # Skip optional proofreader uncertainty export
     max_accumulator_bytes: int = MAX_ACCUMULATOR_BYTES  # Blend-plane budget in bytes
+    max_decoded_chunk_bytes: int = MAX_DECODED_CHUNK_BYTES  # Byte limit per decoded CT storage chunk
     profile_memory: bool = False  # Record process RSS and selected-device PyTorch allocator peaks in metadata
     compute_coherence: bool = (
         False  # Enable automated fiber coherence evaluation (Villa ST)
@@ -699,6 +702,9 @@ def predict():
         raise RuntimeError("CT source selection changed while opening the regional volume")
     artifacts.validate_source_selection(args.uri)
     validate_region(args, patch_size, num_layers, dataset.shape)
+    args.resource_plan["decoded_ct_chunk"] = plan_decoded_ct_chunk(
+        dataset.vol, args.max_decoded_chunk_bytes
+    )
 
     memory_profile = RegionalMemoryProfile(device) if args.profile_memory else None
     model = build_prediction_model(config_dict, args, use_ridges)
