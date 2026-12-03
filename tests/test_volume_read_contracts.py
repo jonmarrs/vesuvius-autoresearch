@@ -351,7 +351,8 @@ def test_strict_unlabeled_reads_refuse_unimplemented_flattening_before_io(monkey
         loader.VesuviusS3Dataset("unused", strict_reads=True, use_lasagna=True)
 
 
-def test_strict_ridges_allow_a_working_cpu_fallback(tmp_path, monkeypatch):
+@pytest.mark.parametrize("gpu_failure", ["exception", "nonfinite"])
+def test_strict_ridges_allow_a_working_cpu_fallback(tmp_path, monkeypatch, gpu_failure):
     class GpuArray(np.ndarray):
         pass
 
@@ -367,7 +368,9 @@ def test_strict_ridges_allow_a_working_cpu_fallback(tmp_path, monkeypatch):
     def ridges(ct, sigma):
         calls.append(type(ct).__name__)
         if isinstance(ct, GpuArray):
-            raise RuntimeError("fixture GPU solver failure")
+            if gpu_failure == "exception":
+                raise RuntimeError("fixture GPU solver failure")
+            return np.full_like(ct, np.nan)
         return np.full_like(ct, 0.375)
 
     monkeypatch.setattr(loader, "detect_ridges", ridges)
@@ -375,6 +378,57 @@ def test_strict_ridges_allow_a_working_cpu_fallback(tmp_path, monkeypatch):
     assert calls == ["GpuArray", "ndarray"]
     assert torch.all(patch[1] == 0.375)
     assert loader.warning_counts() == {"ridge_gpu_fallback": 1}
+
+
+def test_ridge_validation_checks_scalars_on_strided_arrays(monkeypatch):
+    ct = np.full((3, 4, 8), 0.5, dtype=np.float32)[..., ::2]
+    ridges = np.full((3, 4, 8), 0.375, dtype=np.float32)[..., ::2]
+    maximum = np.finfo(np.float32).max
+    ridges[0, 0, :2] = [-maximum, maximum]
+    ct.setflags(write=False)
+    checked_sizes = []
+    isfinite = np.isfinite
+
+    def track_finiteness(value):
+        checked_sizes.append(np.size(value))
+        return isfinite(value)
+
+    monkeypatch.setattr(np, "isfinite", track_finiteness)
+    monkeypatch.setattr(loader, "detect_ridges", lambda *a, **kw: ridges)
+    result = loader.ridge_channel(ct, 2.0, "fixture", strict=True)
+
+    assert checked_sizes == [1, 1, 1, 1]
+    assert np.shares_memory(result.numpy(), ridges)
+    np.testing.assert_array_equal(result.numpy(), ridges)
+
+
+@pytest.mark.parametrize("bad", [np.nan, np.inf, -np.inf])
+@pytest.mark.parametrize("location", ["input", "result"])
+def test_ridge_validation_preserves_nonfinite_failure_policy(
+    monkeypatch, bad, location
+):
+    ct = np.full((3, 4, 8), 0.5, dtype=np.float32)[..., ::2]
+    ridges = np.full((3, 4, 8), 0.375, dtype=np.float32)[..., ::2]
+    if location == "input":
+        ct[-1, -1, -1] = bad
+        message = "non-finite CT values"
+    else:
+        ridges[-1, -1, -1] = bad
+        message = "ridge detection failed"
+    calls = []
+
+    def detect(*args, **kwargs):
+        calls.append(True)
+        return ridges
+
+    monkeypatch.setattr(loader, "detect_ridges", detect)
+    with pytest.raises(RuntimeError, match=message):
+        loader.ridge_channel(ct, 2.0, "fixture", strict=True)
+    fallback = loader.ridge_channel(ct, 2.0, "fixture")
+    assert calls == ([True, True] if location == "result" else [])
+    assert torch.count_nonzero(fallback).item() == 0
+    assert fallback.shape == ct.shape
+    assert loader.warning_counts() == {"ridge_fallback": 1}
 
 
 def test_strict_policy_survives_pickling_and_legacy_states_remain_permissive(
