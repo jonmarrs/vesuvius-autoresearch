@@ -47,9 +47,13 @@ def main_repo(tmp_path):
     (main / ".gitignore").write_text(
         ".venv\n/local_data\n/checkpoints\n/models\n.claude/\n"
     )
+    (main / "pyproject.toml").write_text('[project]\nname = "fixture-default"\n')
     git(main, "add", ".")
     git(main, "commit", "-q", "-m", "main")
-    (main / ".venv").mkdir()
+    interpreter = main / ".venv" / "bin" / "python"
+    interpreter.parent.mkdir(parents=True)
+    interpreter.write_text('#!/bin/sh\n[ "$1" = "-I" ] && [ "$2" = "-" ] && [ -f "$3" ]\n')
+    interpreter.chmod(0o755)
     (main / "local_data").mkdir()
     (main / "checkpoints").mkdir()
     (main / "models").mkdir()
@@ -78,6 +82,17 @@ def test_add_links_the_environment_and_checks_out_villa_at_the_pin(main_repo):
     assert (wt / "villa" / "README").read_text() == "villa\n"
     assert git(wt, "status", "--porcelain") == ""
     assert git(wt, "branch", "--show-current") == "feature"
+
+
+def test_add_skips_venv_when_shared_interpreter_is_missing(main_repo):
+    (main_repo / ".venv" / "bin" / "python").unlink()
+    result = run(main_repo, "add", "feature", "main")
+    wt = main_repo / ".claude" / "worktrees" / "feature"
+    assert (wt / "pyproject.toml").is_file()
+    assert not (wt / ".venv").exists() and not (wt / ".venv").is_symlink()
+    assert "no executable shared interpreter" in result.stderr
+    for link in ("local_data", "checkpoints", "models"):
+        assert (wt / link).is_symlink()
 
 
 def test_remove_leaves_main_and_its_villa_intact(main_repo):
@@ -429,6 +444,7 @@ def requiring(main, spec):
     (main / ".venv" / "bin").mkdir(parents=True, exist_ok=True)
     python = main / ".venv" / "bin" / "python"
     if not python.is_symlink():
+        python.unlink(missing_ok=True)
         python.symlink_to(sys.executable)
     if spec is None:
         (main / "pyproject.toml").write_text('[project]\nname = "t"\n')
