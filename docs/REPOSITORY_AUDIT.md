@@ -4592,3 +4592,21 @@ valid synthetic metadata and reject the legacy fixture, with coverage for
 paired ink and fiber Zarrs and train/predict mask overlap. Validation of
 actual candidates, current prize eligibility, and compatibility with a new
 Villa revision remain separate checks.
+
+## Require stored CT chunks before publishing a prepared fragment (2026-12-03 UTC)
+
+This pass starts from main `5fab5bc9` and follows up on
+[prepared fragment verification](TRAINING_DATA_IMPORT.md#verify-a-prepared-fragment).
+Removing the final partial chunk from an all-zero 131-by-139 CT plane after
+the write let the builder publish a fragment and receipt. The normal Zarr
+read substituted zero for the missing chunk. The verifier subsequently
+reported missing key `0.1.1`.
+
+The builder now reads each expected uncompressed chunk at its declared
+length and compares its in-bounds voxels with the decoded source plane.
+It shares the verifier's chunk capture checks. On the same fixture, building
+reports the missing key and leaves the output and staged directory absent.
+Tests cover a short chunk, a changed edge voxel and intact partial edges.
+A second fixture with two 257-by-261 planes, including big-endian input,
+produced byte-identical artifacts on both revisions and verified all 18
+stored chunks. Real-fragment throughput and training failure rates remain open.

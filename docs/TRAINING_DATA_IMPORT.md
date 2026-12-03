@@ -70,10 +70,11 @@ Neither changes the training configuration, checkpoint or existing fragment.
 Planning decodes every input and records absolute resolved paths, byte counts,
 SHA256 digests, shape, original Z indices and resource limits. Inspect that JSON
 before building. Building captures and hashes each input again, checks its
-dimensions/type, writes one CT plane at a time and compares every CT plane with
-its readback. A changed input refuses publication. The parsed manifest and its
-recorded hash come from the same capture; manifest changes during building also
-refuse publication.
+dimensions/type, and writes one CT plane at a time. It requires each stored
+chunk, including all-zero chunks, and compares its voxels with the source plane
+before publishing. A changed input refuses publication. The parsed manifest and
+its recorded hash come from the same capture. Changes to the manifest during
+building also refuse publication.
 
 The new directory contains:
 

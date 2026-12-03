@@ -105,6 +105,35 @@ def _storage(shape):
     return chunks, count * math.prod(chunks) * 2
 
 
+def _ct_plane_regions(shape, tile_shape):
+    height, width = shape
+    tile_y, tile_x = tile_shape
+    for cy, y in enumerate(range(0, height, tile_y)):
+        for cx, x in enumerate(range(0, width, tile_x)):
+            yield cy, cx, (slice(y, y + tile_y), slice(x, x + tile_x))
+
+
+def _capture_ct_tile(path, tile_shape):
+    chunk_bytes = math.prod(tile_shape) * 2
+    try:
+        validate_output_file(path, label="prepared fragment")
+        _, raw, state = _capture_stable(path, chunk_bytes)
+    except FileNotFoundError as exc:
+        raise ValueError(f"missing CT chunk: {path}") from exc
+    if len(raw) != chunk_bytes:
+        raise ValueError(f"incomplete CT chunk: {path}")
+    return np.frombuffer(raw, dtype="<u2").reshape(tile_shape), state
+
+
+def _check_written_ct_plane(store, z, values, tile_shape):
+    for cy, cx, region in _ct_plane_regions(values.shape, tile_shape):
+        path = store / f"{z}.{cy}.{cx}"
+        tile, _ = _capture_ct_tile(path, tile_shape)
+        expected = values[region]
+        if not np.array_equal(tile[: expected.shape[0], : expected.shape[1]], expected):
+            raise ValueError(f"CT readback differs at output slice {z}: {path}")
+
+
 def _ct_attrs(plan):
     return {
         "axes": ["z", "y", "x"],
@@ -329,8 +358,9 @@ def build_import(
     states = [(str(manifest_path), manifest_state)]
     digest = hashlib.sha256()
     with publish_new(target) as staged:
+        store = staged / "surface_volume.zarr"
         array = zarr.open(
-            str(staged / "surface_volume.zarr"),
+            str(store),
             mode="w",
             shape=shape,
             chunks=chunks,
@@ -353,8 +383,7 @@ def build_import(
                 z = expected["index"] - plan["source_z_range"][0]
                 values = values.astype("<u2", copy=False)
                 array[z] = values
-                if not np.array_equal(array[z], values):
-                    raise ValueError(f"CT readback differs at output slice {z}")
+                _check_written_ct_plane(store, z, values, chunks[1:])
                 digest.update(values.tobytes(order="C"))
             else:
                 (
@@ -504,22 +533,15 @@ def verify_import(
     del raw
 
     digest = hashlib.sha256()
-    _, tile_y, tile_x = chunks
+    tile_shape = chunks[1:]
     chunk_bytes = math.prod(chunks) * 2
     plane = np.empty((height, width), dtype="<u2")
     for z in range(depth):
-        for cy, y in enumerate(range(0, height, tile_y)):
-            for cx, x in enumerate(range(0, width, tile_x)):
-                chunk = store / f"{z}.{cy}.{cx}"
-                try:
-                    raw = read(chunk, chunk_bytes)
-                except FileNotFoundError as exc:
-                    raise ValueError(f"missing CT chunk: {chunk}") from exc
-                if len(raw) != chunk_bytes:
-                    raise ValueError(f"incomplete CT chunk: {chunk}")
-                tile = np.frombuffer(raw, dtype="<u2").reshape(tile_y, tile_x)
-                target = plane[y : y + tile_y, x : x + tile_x]
-                target[:] = tile[: target.shape[0], : target.shape[1]]
+        for cy, cx, region in _ct_plane_regions(plane.shape, tile_shape):
+            chunk = store / f"{z}.{cy}.{cx}"
+            tile, states[chunk] = _capture_ct_tile(chunk, tile_shape)
+            target = plane[region]
+            target[:] = tile[: target.shape[0], : target.shape[1]]
         digest.update(memoryview(plane).cast("B"))
     actual = digest.hexdigest()
     if actual != receipt["ct_decoded_sha256"]:
