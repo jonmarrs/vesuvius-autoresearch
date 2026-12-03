@@ -75,7 +75,6 @@ def test_main_ends_the_sprint_by_the_same_table(loop):
         "METHOD.md",
         "docs/RESEARCH_PAPER.md",
         "CONTRIBUTING.md",
-        ".github/README_SKELETON.md",
     ],
 )
 def test_the_other_docs_date_the_60_minute_nights(doc):

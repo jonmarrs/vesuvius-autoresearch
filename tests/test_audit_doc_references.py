@@ -89,14 +89,15 @@ def test_it_recognises_a_repository_path():
 
 def test_it_reads_the_documents_a_contributor_reads_first():
     """Until 2026-10-21 it read only reports/ and docs/: the README, CONTRIBUTING and
-    the README skeleton's project layouts were never checked."""
+    the README skeleton's project layouts were never checked. (The skeleton, superseded
+    by the README, was removed on 2026-12-02; the pull-request template stands for .github/.)"""
     docs = mod.documents()
     for name in (
         "README.md",
         "CONTRIBUTING.md",
         "METHOD.md",
         "REPRODUCE.md",
-        ".github/README_SKELETON.md",
+        ".github/PULL_REQUEST_TEMPLATE.md",
     ):
         assert name in docs, name
     assert (
