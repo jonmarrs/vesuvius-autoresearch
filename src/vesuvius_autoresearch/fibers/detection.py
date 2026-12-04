@@ -108,8 +108,12 @@ def normalize(volume, norm_range=None):
 
 
 def hessian(volume, gauss_sigma=2, sigma=6, norm_range=None):
+    return _hessian_with_mask(volume, gauss_sigma, sigma, norm_range)
+
+
+def _hessian_with_mask(volume, gauss_sigma, sigma, norm_range, *, interior=np.s_[:, :, :]):
     joint_hessian = _hessian_matrix(
-        volume, gauss_sigma, sigma, norm_range, interior=np.s_[:, :, :]
+        volume, gauss_sigma, sigma, norm_range, interior=interior
     )
     xp, _ = get_backend(joint_hessian)
     zero_mask = xp.trace(joint_hessian, axis1=3, axis2=4) == 0
@@ -345,21 +349,30 @@ def fiber_direction(J, eigenvalues=None, eps=1e-8):
     return directions, valid
 
 
-def detect_ridges(
-    volume, gamma=1.5, beta1=0.5, beta2=0.5, gauss_sigma=2, sigma=6, norm_range=None
-):
-    _filter_settings(gauss_sigma, sigma, gamma, beta1, beta2)
-    xp, _ = get_backend(volume)
-    joint_hessian, zero_mask = hessian(
-        volume, gauss_sigma, sigma, norm_range=norm_range
+def _filter_eigenvalues(volume, gauss_sigma, sigma, norm_range, *, interior=np.s_[:, :, :]):
+    joint_hessian, zero_mask = _hessian_with_mask(
+        volume, gauss_sigma, sigma, norm_range, interior=interior
     )
+    xp, _ = get_backend(joint_hessian)
     eigvals = compute_eigenvalues_3x3_batch(joint_hessian)
     del joint_hessian
     # Sort in increasing size of the absolute value of the eigenvalues
     idxs = xp.argsort(xp.abs(eigvals), axis=-1)
     eigvals = xp.take_along_axis(eigvals, idxs, axis=-1)
     eigvals[zero_mask, :] = 0
+    return eigvals
 
+
+def detect_ridges(
+    volume, gamma=1.5, beta1=0.5, beta2=0.5, gauss_sigma=2, sigma=6, norm_range=None
+):
+    _filter_settings(gauss_sigma, sigma, gamma, beta1, beta2)
+    eigvals = _filter_eigenvalues(volume, gauss_sigma, sigma, norm_range)
+    return _ridge_response(eigvals, gamma, beta1, beta2)
+
+
+def _ridge_response(eigvals, gamma, beta1, beta2):
+    xp, _ = get_backend(eigvals)
     L1 = xp.abs(eigvals[:, :, :, 0])
     L2 = xp.abs(eigvals[:, :, :, 1])
     L3 = eigvals[:, :, :, 2]
@@ -398,17 +411,12 @@ def detect_vesselness(
     - vesselness: 3D array representing vesselness probability at each voxel.
     """
     _filter_settings(gauss_sigma, sigma, gamma, beta1, beta2)
-    xp, _ = get_backend(volume)
-    joint_hessian, zero_mask = hessian(
-        volume, gauss_sigma, sigma, norm_range=norm_range
-    )
-    eigvals = compute_eigenvalues_3x3_batch(joint_hessian)
-    del joint_hessian
-    # Sort eigenvalues by magnitude (ascending order)
-    idxs = xp.argsort(xp.abs(eigvals), axis=-1)
-    eigvals = xp.take_along_axis(eigvals, idxs, axis=-1)
-    eigvals[zero_mask, :] = 0  # Ignore zero regions
+    eigvals = _filter_eigenvalues(volume, gauss_sigma, sigma, norm_range)
+    return _vesselness_response(eigvals, gamma, beta1, beta2)
 
+
+def _vesselness_response(eigvals, gamma, beta1, beta2):
+    xp, _ = get_backend(eigvals)
     # Extract eigenvalues
     L1 = eigvals[:, :, :, 0]
     L2 = eigvals[:, :, :, 1]
@@ -483,34 +491,34 @@ def _smoothed_global_range(volume, gauss_sigma, block_size, halo):
     return gmin, gmax
 
 
-def _detect_tiled(volume, filter_fn, block_size=128, halo=16, **kwargs):
+def _detect_tiled(
+    volume,
+    response,
+    block_size,
+    halo,
+    *,
+    gamma=1.5,
+    beta1=0.5,
+    beta2=0.5,
+    gauss_sigma=2,
+    sigma=6,
+    norm_range=None,
+):
     """
     Run a volumetric filter in blocks with a halo to fit in GPU memory.
-    Each block is processed with `halo` voxels of context on every side,
-    then cropped back to the interior before write-back. A first pass
-    computes the global normalization range of the smoothed volume so
-    per-block normalization matches the dense path.
+    Smoothing and derivatives use the halo. Hessians, eigenvalues and scores
+    are computed for the interior. A first pass computes the global smoothed
+    range when the caller does not supply one.
     """
     volume = _volume(volume, promote=False)
-    _filter_settings(
-        **{
-            k: kwargs.get(k, default)
-            for k, default in [
-                ("gauss_sigma", 2),
-                ("sigma", 6),
-                ("gamma", 1.5),
-                ("beta1", 0.5),
-                ("beta2", 0.5),
-            ]
-        }
-    )
+    _filter_settings(gauss_sigma, sigma, gamma, beta1, beta2)
     if (
         isinstance(block_size, (bool, np.bool_))
         or not isinstance(block_size, (int, np.integer))
         or block_size <= 0
     ):
         raise ValueError("block_size must be a positive integer")
-    required_halo = int(4 * kwargs.get("gauss_sigma", 2) + 0.5) + 2
+    required_halo = int(4 * gauss_sigma + 0.5) + 2
     if (
         isinstance(halo, (bool, np.bool_))
         or not isinstance(halo, (int, np.integer))
@@ -526,11 +534,8 @@ def _detect_tiled(volume, filter_fn, block_size=128, halo=16, **kwargs):
     # path in ~20% of voxels), enough to reorder seeds at a percentile cut.
     result = None
 
-    gauss_sigma = kwargs.get("gauss_sigma", 2)
-    if kwargs.get("norm_range") is None:
-        kwargs["norm_range"] = _smoothed_global_range(
-            volume, gauss_sigma, block_size, halo
-        )
+    if norm_range is None:
+        norm_range = _smoothed_global_range(volume, gauss_sigma, block_size, halo)
 
     for z in range(0, Z, block_size):
         for y in range(0, Y, block_size):
@@ -540,23 +545,26 @@ def _detect_tiled(volume, filter_fn, block_size=128, halo=16, **kwargs):
                 y0, y1 = _block_bounds(y, Y, block_size, halo, gauss_sigma)
                 x0, x1 = _block_bounds(x, X, block_size, halo, gauss_sigma)
 
-                block = volume[z0:z1, y0:y1, x0:x1]
-                block_res = filter_fn(block, **kwargs)
+                bz, by, bx = z - z0, y - y0, x - x0
+                nz, ny, nx = (
+                    min(block_size, Z - z),
+                    min(block_size, Y - y),
+                    min(block_size, X - x),
+                )
+                eigvals = _filter_eigenvalues(
+                    volume[z0:z1, y0:y1, x0:x1],
+                    gauss_sigma,
+                    sigma,
+                    norm_range,
+                    interior=np.s_[bz : bz + nz, by : by + ny, bx : bx + nx],
+                )
+                block_res = response(eigvals, gamma, beta1, beta2)
+                del eigvals
                 if result is None:
                     result = xp.zeros((Z, Y, X), dtype=block_res.dtype)
 
-                # Crop the halo off and write back the interior
-                bz0 = z - z0
-                bz1 = bz0 + min(block_size, Z - z)
-                by0 = y - y0
-                by1 = by0 + min(block_size, Y - y)
-                bx0 = x - x0
-                bx1 = bx0 + min(block_size, X - x)
-                result[z : z + bz1 - bz0, y : y + by1 - by0, x : x + bx1 - bx0] = (
-                    block_res[bz0:bz1, by0:by1, bx0:bx1]
-                )
-
-                del block, block_res
+                result[z : z + nz, y : y + ny, x : x + nx] = block_res
+                del block_res
                 if HAS_CUPY and isinstance(volume, cp.ndarray):
                     cp.get_default_memory_pool().free_all_blocks()
 
@@ -567,7 +575,7 @@ def detect_ridges_tiled(volume, block_size=128, halo=16, **kwargs):
     """
     Run detect_ridges in blocks to fit in GPU memory.
     """
-    return _detect_tiled(volume, detect_ridges, block_size, halo, **kwargs)
+    return _detect_tiled(volume, _ridge_response, block_size, halo, **kwargs)
 
 
 def fiber_direction_tiled(volume, gauss_sigma=2, sigma=6, block_size=128, halo=16):
@@ -641,4 +649,4 @@ def detect_vesselness_tiled(volume, block_size=128, halo=16, **kwargs):
     """
     Run detect_vesselness in blocks to fit in GPU memory.
     """
-    return _detect_tiled(volume, detect_vesselness, block_size, halo, **kwargs)
+    return _detect_tiled(volume, _vesselness_response, block_size, halo, **kwargs)

@@ -193,8 +193,8 @@ def test_tiled_promotion_preserves_filter_and_direction_outputs(dtype):
     ("tiled", "module", "name"),
     [
         (detect_ridges_tiled, detection.ndimage, "gaussian_filter"),
-        (detect_ridges_tiled, detection, "detect_ridges"),
-        (detect_vesselness_tiled, detection, "detect_vesselness"),
+        (detect_ridges_tiled, detection, "_ridge_response"),
+        (detect_vesselness_tiled, detection, "_vesselness_response"),
     ],
     ids=["smoothing", "ridges", "vesselness"],
 )
@@ -203,12 +203,24 @@ def test_tiled_releases_completed_blocks(monkeypatch, tiled, module, name):
     original = getattr(module, name)
     outputs = []
 
-    def track_output(*args, **kwargs):
+    def assert_previous_released():
         if outputs:
             assert outputs[-1]() is None, f"{name} retained the previous block"
+
+    def track_output(*args, **kwargs):
+        assert_previous_released()
         result = original(*args, **kwargs)
         outputs.append(ref(result))
         return result
+
+    if module is detection:
+        build_hessian = detection._hessian_matrix
+
+        def check_before_next_hessian(*args, **kwargs):
+            assert_previous_released()
+            return build_hessian(*args, **kwargs)
+
+        monkeypatch.setattr(detection, "_hessian_matrix", check_before_next_hessian)
 
     monkeypatch.setattr(module, name, track_output)
     tiled(volume, block_size=8, halo=4, gauss_sigma=0.5)

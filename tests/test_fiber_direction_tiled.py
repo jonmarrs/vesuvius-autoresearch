@@ -46,9 +46,18 @@ def test_tiled_directions_equal_dense_exactly(shape, block):
     assert np.array_equal(d_tiled, d_dense, equal_nan=True)
 
 
-def test_tiled_builds_and_solves_only_interior_hessians(monkeypatch):
+@pytest.mark.parametrize(
+    ("tiled", "solver_name"),
+    [
+        (fiber_direction_tiled, "fiber_direction"),
+        (detect_ridges_tiled, "compute_eigenvalues_3x3_batch"),
+        (detect_vesselness_tiled, "compute_eigenvalues_3x3_batch"),
+    ],
+    ids=["direction", "ridges", "vesselness"],
+)
+def test_tiled_builds_and_solves_only_interior_hessians(monkeypatch, tiled, solver_name):
     volume = _volume((17, 20, 23))
-    solve_direction = detection.fiber_direction
+    solve = getattr(detection, solver_name)
     zeros = np.zeros
     hessian_shapes = []
     solver_shapes = []
@@ -60,11 +69,11 @@ def test_tiled_builds_and_solves_only_interior_hessians(monkeypatch):
 
     def record_solver_shape(matrix):
         solver_shapes.append(matrix.shape[:-2])
-        return solve_direction(matrix)
+        return solve(matrix)
 
     monkeypatch.setattr(np, "zeros", record_hessian_shape)
-    monkeypatch.setattr(detection, "fiber_direction", record_solver_shape)
-    fiber_direction_tiled(volume, gauss_sigma=1, block_size=8, halo=6)
+    monkeypatch.setattr(detection, solver_name, record_solver_shape)
+    tiled(volume, gauss_sigma=1, block_size=8, halo=6)
 
     expected_shapes = sorted(product((8, 8, 1), (8, 8, 4), (8, 8, 7)))
     assert sorted(hessian_shapes) == expected_shapes
