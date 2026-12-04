@@ -148,7 +148,7 @@ def test_tiled_transfer_is_bounded_by_halo_blocks(source, tmp_path, monkeypatch)
                 "--block-size",
                 "8",
                 "--halo",
-                "10",
+                "24",
             )
         )
         == 0

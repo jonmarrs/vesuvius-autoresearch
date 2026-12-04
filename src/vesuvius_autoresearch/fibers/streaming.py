@@ -118,9 +118,9 @@ def filter_into(
 
     Inputs and backing paths must stay stable across both passes. Mapped input
     and output must use identifiable, different files, even for disjoint file
-    regions or copy-on-write maps. ``to_device`` sees only halo blocks;
-    ``to_host`` receives only the core response. CUDA allocation and filter
-    failures propagate without a change of backend.
+    regions or copy-on-write maps. ``to_device`` sees blocks sized for each
+    pass's stencil. ``to_host`` receives the core response. CUDA allocation
+    and filter failures propagate to the caller.
     """
     validate_tiling(block_size, halo)
     if (
@@ -159,7 +159,8 @@ def filter_into(
         if release is not None:
             release()
 
-    for source, interior, destination in blocks(volume.shape, block_size, halo):
+    score_halo = _gaussian_radius(GAUSS_SIGMA) + 2
+    for source, interior, destination in blocks(volume.shape, block_size, score_halo):
         block = to_device(_volume(volume[source]))
         result = _score_filter_block(
             block, response, GAUSS_SIGMA, (low, high), interior=interior
