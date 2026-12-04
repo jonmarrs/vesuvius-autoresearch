@@ -929,21 +929,22 @@ def mission_critical_audit():
     )
 
     print("\n[1/4] Multi-task Integrity Check...", end=" ", flush=True)
-    test_multitask_integrity(model, device)
+    integrity_ok = test_multitask_integrity(model, device)
 
     print("[2/4] Geometric Rotation...", end=" ", flush=True)
-    test_geometric_rotation(model, config, device)
+    rotation_ok = test_geometric_rotation(model, config, device)
 
     print("[3/4] SNR Stress Test...", end=" ", flush=True)
-    test_extreme_snr_stress(model, config, device)
+    snr_ok = test_extreme_snr_stress(model, config, device)
 
     print("[4/4] Layer Isolation...", end=" ", flush=True)
-    test_interlayer_isolation(model, config, device)
+    isolation_ok = test_interlayer_isolation(model, config, device)
 
     print("\nPerformance Benchmark:")
-    test_throughput_benchmark(model, config, device)
+    throughput_ok = test_throughput_benchmark(model, config, device)
     print("\n" + "=" * 60)
+    return all((integrity_ok, rotation_ok, snr_ok, isolation_ok, throughput_ok))
 
 
 if __name__ == "__main__":
-    mission_critical_audit()
+    raise SystemExit(0 if mission_critical_audit() else 1)
