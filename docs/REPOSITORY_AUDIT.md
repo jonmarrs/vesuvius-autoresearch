@@ -4916,3 +4916,22 @@ filter outputs had matching SHA-256 hashes. Three regressions check that
 each preceding output is released before a real smoothing or filter
 call. GPU allocator peaks and representative whole-process memory remain
 open.
+
+## Validate fiber volumes without a full voxel mask (2026-12-04 UTC)
+
+This pass starts from main `0e992dcd` and follows up on the
+[ridge wrapper's allocation review](#avoid-full-tile-masks-during-ridge-validation-2026-12-03-utc).
+The shared detector still allocated one boolean per input voxel during
+validation, including for tiled runs before the first block. It now checks
+floating-point extrema for NaN or infinity. Integer inputs skip the
+finiteness scan and still convert to float32 before filtering.
+
+With preallocated 16-by-1024-by-1024 float32 inputs, traced allocations
+through tiled admission fell from 16,786,655 to 33,928 peak bytes for the
+contiguous input and from 16,810,904 to 66,460 for a negative-stride view.
+The trace stops before smoothing. Regression tests accept the finite
+float32 endpoints with no input copy and still reject NaN, either
+infinity, Boolean arrays and complex arrays. A separate synthetic
+32-by-160-by-160 volume produced matching tiled ridge and vesselness
+output hashes. GPU allocator peaks and representative whole-process
+memory remain open.
