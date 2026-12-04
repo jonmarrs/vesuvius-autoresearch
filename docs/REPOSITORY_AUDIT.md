@@ -5251,3 +5251,19 @@ response and preview when scores contain NaN, either infinity, or a finite
 float64 value that overflows during conversion. The measurement isolates
 output validation. Whole-process memory, GPU allocator peaks and
 representative throughput remain open.
+
+## Release dense fiber input and response after their last use (2026-12-04 UTC)
+
+This pass starts from main `b211ee90` and follows up on
+[fiber buffer lifetimes](#release-completed-blocks-before-allocating-the-next-tile-2026-12-03-utc)
+and the [dense output check](#bound-dense-fiber-output-validation-allocations-2026-12-04-utc).
+The dense CLI kept its backend input through response serialization and
+its host response through preview rendering. It now releases the input
+after filtering and the response after saving and computing any projection.
+
+On a synthetic 128-cubed uint16 source with a stub float32 detector,
+weak references showed 8 MiB of promoted input at serialization and
+16 MiB of input and response at preview entry on main. Both dropped
+to zero in those stages. The saved NPY and rendered PNG matched byte
+for byte. The observation tracks the two arrays. GPU allocator peaks,
+whole-process memory, and representative throughput remain open.

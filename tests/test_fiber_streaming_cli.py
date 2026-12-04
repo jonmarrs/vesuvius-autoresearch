@@ -7,12 +7,13 @@ import stat
 import tracemalloc
 from pathlib import Path
 from types import SimpleNamespace
+from weakref import ref
 
 import numpy as np
 import pytest
 
 from vesuvius_autoresearch.core.file_modes import current_umask
-from vesuvius_autoresearch.fibers import cli, detection, streaming
+from vesuvius_autoresearch.fibers import cli, detection, filter_artifacts, streaming
 
 
 def arguments(source, output, *extra):
@@ -92,6 +93,40 @@ def test_dense_cli_bounds_score_validation_allocations(source, tmp_path, monkeyp
 
     assert peak is not None and peak < scores.size
     np.testing.assert_array_equal(np.load(output), scores)
+
+
+def test_dense_cli_releases_arrays_before_save_and_preview(tmp_path, monkeypatch):
+    source, output, preview = (tmp_path / name for name in ("ct.npy", "result.npy", "preview.png"))
+    np.save(source, np.ones((5, 7, 9), dtype=np.uint16))
+    save = np.save
+    write_preview = filter_artifacts.write_preview
+    arrays = {}
+    observed = []
+
+    def detect(volume):
+        assert volume.dtype == np.float32
+        result = np.full_like(volume, 0.25)
+        arrays["input"] = ref(volume)
+        arrays["response"] = ref(result)
+        return result
+
+    def save_output(*args, **kwargs):
+        observed.append(("save", arrays["input"]() is not None))
+        save(*args, **kwargs)
+
+    def render(path, projection):
+        observed.append(("preview", arrays["response"]() is not None))
+        np.testing.assert_array_equal(projection, np.full((7, 9), 0.25, dtype=np.float32))
+        write_preview(path, projection)
+
+    monkeypatch.setattr(cli, "detect_vesselness", detect)
+    monkeypatch.setattr(np, "save", save_output)
+    monkeypatch.setattr(filter_artifacts, "write_preview", render)
+
+    assert cli.main(arguments(source, output, "--preview", str(preview))) == 0
+    assert observed == [("save", False), ("preview", False)]
+    np.testing.assert_array_equal(np.load(output), np.full((5, 7, 9), 0.25, dtype=np.float32))
+    assert preview.is_file()
 
 
 @pytest.mark.parametrize(

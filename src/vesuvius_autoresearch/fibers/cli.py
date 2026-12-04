@@ -101,6 +101,7 @@ def main(argv=None) -> int:
             arr, backend = _backend(_volume(volume), args.device)
             fn = detect_vesselness if args.filter == "vesselness" else detect_ridges
             out = fn(arr)
+            del arr
             if backend == "gpu":
                 import cupy as cp
 
@@ -115,6 +116,7 @@ def main(argv=None) -> int:
             with temporary.open("wb") as stream:
                 np.save(stream, out, allow_pickle=False)
             projection = out.mean(axis=0) if args.preview else None
+            del out
         if args.preview:
             filter_artifacts.write_preview(preview_temporary, projection)
         filter_artifacts.publish(
