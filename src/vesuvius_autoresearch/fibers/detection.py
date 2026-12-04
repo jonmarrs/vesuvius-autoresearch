@@ -144,7 +144,10 @@ def _hessian_matrix(volume, gauss_sigma, sigma, norm_range, *, interior):
         local_interior.append(slice(start - lo, stop - lo))
 
     volume = xndimage.gaussian_filter(_float_volume(volume[tuple(source)]), sigma=gauss_sigma)
-    volume = normalize(volume, norm_range=norm_range)[tuple(stencil)]
+    if norm_range is None:
+        volume = normalize(volume)[tuple(stencil)]
+    else:
+        volume = normalize(volume[tuple(stencil)], norm_range=norm_range)
     # The eigensolver consumes the upper triangle.
     joint_hessian = xp.zeros(core_shape + (3, 3), dtype=float)
     z, y, x = local_interior
