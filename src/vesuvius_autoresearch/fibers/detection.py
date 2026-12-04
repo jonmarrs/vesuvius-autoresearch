@@ -122,24 +122,31 @@ def _hessian_with_mask(volume, gauss_sigma, sigma, norm_range, *, interior=np.s_
 
 def _hessian_matrix(volume, gauss_sigma, sigma, norm_range, *, interior):
     """Build the Hessian for a contiguous interior with source context."""
-    volume = _volume(volume)
+    volume = _volume(volume, promote=False)
     _filter_settings(gauss_sigma, sigma)
     xp, xndimage = get_backend(volume)
-    # N.B. this only returns the upper triangular matrix to save time
-    volume = xndimage.gaussian_filter(volume, sigma=gauss_sigma)
-    volume = normalize(volume, norm_range=norm_range)
 
-    joint_hessian = xp.zeros(volume[interior].shape + (3, 3), dtype=float)
-    # The block is smoothed. Retain only the two-gradient stencil on each
-    # axis, including the extra one-sided support at a physical face.
+    core_shape = volume[interior].shape
+    # A derived range needs the extrema of the entire smoothed source.
+    # With a known range, only the Gaussian support of the stencil is needed.
+    radius = None if norm_range is None else int(4 * float(gauss_sigma) + 0.5)
+    source = []
     stencil = []
     local_interior = []
     for extent, core in zip(volume.shape, interior, strict=True):
         start, stop, _ = core.indices(extent)
         lo, hi = _block_bounds(start, extent, stop - start, halo=2, gauss_sigma=0)
-        stencil.append(slice(lo, hi))
+        source_lo, source_hi = 0, extent
+        if radius is not None:
+            source_lo, source_hi = max(0, lo - radius), min(extent, hi + radius)
+        source.append(slice(source_lo, source_hi))
+        stencil.append(slice(lo - source_lo, hi - source_lo))
         local_interior.append(slice(start - lo, stop - lo))
-    volume = volume[tuple(stencil)]
+
+    volume = xndimage.gaussian_filter(_float_volume(volume[tuple(source)]), sigma=gauss_sigma)
+    volume = normalize(volume, norm_range=norm_range)[tuple(stencil)]
+    # The eigensolver consumes the upper triangle.
+    joint_hessian = xp.zeros(core_shape + (3, 3), dtype=float)
     z, y, x = local_interior
 
     # Each gradient needs the stencil along its own axis. Keep it on
