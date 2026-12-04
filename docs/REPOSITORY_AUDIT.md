@@ -5267,3 +5267,18 @@ weak references showed 8 MiB of promoted input at serialization and
 to zero in those stages. The saved NPY and rendered PNG matched byte
 for byte. The observation tracks the two arrays. GPU allocator peaks,
 whole-process memory, and representative throughput remain open.
+
+## Release streamed CT tiles before returning scores to host (2026-12-04 UTC)
+
+This pass starts from main `ff59b5ee` and applies the
+[dense CLI lifetime fix](#release-dense-fiber-input-and-response-after-their-last-use-2026-12-04-utc)
+to the streamed score pass. The transferred CT tile is released after
+scoring, before the host receives the score tile.
+
+On a synthetic 76-by-81-by-83 uint16 input with block size 32 and halo 16,
+CPU copies stood in for input and output transfers. For both filters,
+the largest live transferred CT tile at the host callback fell from
+562,432 bytes to zero across 27 tiles. Both output hashes matched main
+and both responses matched their dense float32 references exactly.
+GPU allocator peaks, whole-process memory, and representative throughput
+remain open.
