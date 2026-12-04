@@ -5298,3 +5298,19 @@ zero across eight tiles. The resulting arrays matched main and their
 dense float32 references byte for byte. The observation tracks the
 original score allocation. GPU allocator peaks, whole-process memory,
 and representative throughput remain open.
+
+## Release streamed CT input before Gaussian range reduction (2026-12-04 UTC)
+
+This pass starts from main `c48d7faf` and applies the
+[streamed input lifetime fix](#release-streamed-ct-tiles-before-returning-scores-to-host-2026-12-04-utc)
+to the Gaussian range pass. Once smoothing returns, the pass drops the
+transferred CT tile before selecting the smoothed core and reducing it.
+
+On a synthetic 76-by-81-by-83 uint16 input with block size 64 and halo 16,
+CPU copies modeled input transfers. For both filters, the largest live
+transferred tile at smoothed core selection fell from 1,492,992 bytes to
+zero across eight tiles. The extrema matched dense Gaussian smoothing
+exactly, and both outputs retained their hashes and matched the dense
+float32 references. This measures the transferred input's lifetime.
+GPU allocator peaks, whole-process memory, and representative throughput
+remain open.

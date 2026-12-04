@@ -246,6 +246,28 @@ def test_tiled_transfer_is_bounded_by_halo_blocks(source, tmp_path, monkeypatch)
     np.testing.assert_array_equal(np.load(output), np.zeros(shape, np.float32))
 
 
+def test_streaming_releases_range_input_after_smoothing(monkeypatch):
+    volume = np.random.default_rng(72).integers(0, 4096, (17, 20, 23), dtype=np.uint16)
+    output = np.empty(volume.shape, dtype=np.float32)
+
+    class SmoothedTile:
+        def __init__(self, block, *, sigma):
+            self.source_ref = ref(block)
+            self.values = detection.ndimage.gaussian_filter(block, sigma=sigma)
+
+        def __getitem__(self, interior):
+            assert self.source_ref() is None
+            return self.values[interior]
+
+    ndimage = SimpleNamespace(gaussian_filter=SmoothedTile)
+    monkeypatch.setattr(streaming, "get_backend", lambda _: (np, ndimage))
+    streaming.filter_into(
+        volume, output, filter_name="ridges", block_size=8, halo=10, to_device=np.copy
+    )
+
+    np.testing.assert_array_equal(output, detection.detect_ridges(volume).astype(np.float32))
+
+
 @pytest.mark.parametrize("filter_name", ["ridges", "vesselness"])
 def test_streaming_allocates_hessians_only_for_output_voxels(monkeypatch, filter_name):
     volume = np.random.default_rng(4090).random((17, 20, 23), dtype=np.float32)
