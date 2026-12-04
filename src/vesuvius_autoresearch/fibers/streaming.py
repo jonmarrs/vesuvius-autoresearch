@@ -165,6 +165,7 @@ def filter_into(
         result = _score_filter_block(
             block, response, GAUSS_SIGMA, (low, high), interior=interior
         )
+        del block
         expected_shape = output[destination].shape
         if result.shape != expected_shape or result.dtype.kind != "f":
             raise ValueError(
@@ -178,6 +179,6 @@ def filter_into(
         ):
             raise ValueError("filter output must be finite and match the core block")
         output[destination] = core
-        del core, result, block
+        del core, result
         if release is not None:
             release()

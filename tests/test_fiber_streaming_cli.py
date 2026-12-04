@@ -253,19 +253,33 @@ def test_streaming_allocates_hessians_only_for_output_voxels(monkeypatch, filter
     zeros = np.zeros
     matrix_shapes = []
     transfer_shapes = []
+    input_ref = None
 
     def track_matrix(shape, *args, **kwargs):
         if isinstance(shape, tuple) and len(shape) == 5 and shape[-2:] == (3, 3):
             matrix_shapes.append(shape[:-2])
         return zeros(shape, *args, **kwargs)
 
+    def to_device(block):
+        nonlocal input_ref
+        transferred = block.copy()
+        input_ref = ref(transferred)
+        return transferred
+
     def to_host(response):
+        assert input_ref is not None and input_ref() is None
         transfer_shapes.append(response.shape)
         return np.asarray(response)
 
     monkeypatch.setattr(np, "zeros", track_matrix)
     streaming.filter_into(
-        volume, output, filter_name=filter_name, block_size=8, halo=10, to_host=to_host
+        volume,
+        output,
+        filter_name=filter_name,
+        block_size=8,
+        halo=10,
+        to_device=to_device,
+        to_host=to_host,
     )
 
     expected_shapes = [
