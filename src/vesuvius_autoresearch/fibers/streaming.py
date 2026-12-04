@@ -171,7 +171,11 @@ def filter_into(
                 "filter output must be floating-point and match the core block"
             )
         core = np.asarray(to_host(result), dtype=np.float32)
-        if core.shape != expected_shape or not np.isfinite(core).all():
+        if (
+            core.shape != expected_shape
+            or not math.isfinite(core.min())
+            or not math.isfinite(core.max())
+        ):
             raise ValueError("filter output must be finite and match the core block")
         output[destination] = core
         del core, result, block
