@@ -42,7 +42,7 @@ def test_eigenvectors_match_numpy_up_to_sign():
         np.testing.assert_allclose(cos, np.ones_like(cos), rtol=0, atol=1e-5)
 
 
-def test_eigenvectors_bound_shifted_matrix_scratch():
+def test_eigenvectors_bound_workspace():
     rng = np.random.default_rng(4090)
     upper = np.triu(_sym_batch(65536, rng))[::2]
     upper.flags.writeable = False
@@ -55,8 +55,9 @@ def test_eigenvectors_bound_shifted_matrix_scratch():
     finally:
         tracemalloc.stop()
 
-    # Inputs are already resident. Leave headroom above the cross-product scratch.
-    assert peak < 320 * len(upper)
+    # Inputs are already resident. Leave headroom for the shifted matrix and
+    # cross products, without keeping candidates and their stacks live together.
+    assert peak < 240 * len(upper)
 
 
 def test_eigenvectors_are_unit_and_orthogonal():

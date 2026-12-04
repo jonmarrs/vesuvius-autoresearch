@@ -287,11 +287,15 @@ def _eigenvectors_for_values(J, L, eps):
     n2 = xp.sum(c2 * c2, axis=-1)
 
     norms = xp.stack([n0, n1, n2], axis=-1)
+    del n0, n1, n2
     best = xp.argmax(norms, axis=-1)
     best_norm = xp.max(norms, axis=-1)
+    del norms
 
     cand = xp.stack([c0, c1, c2], axis=-2)  # (..., 3, 3)
+    del c0, c1, c2
     vectors = xp.take_along_axis(cand, best[..., None, None], axis=-2)[..., 0, :]
+    del cand, best
 
     valid = best_norm > eps
     # Normalize only where valid; elsewhere emit an explicit zero vector.
