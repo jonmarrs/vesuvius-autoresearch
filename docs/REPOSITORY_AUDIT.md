@@ -5167,3 +5167,20 @@ hashes, including the dense Hessian, matched before and after. A direct
 CPU comparison matched 576 Hessian crops spanning multiple smoothing
 scales, source dtypes, physical faces and both normalization modes.
 GPU allocator peaks, representative process memory and throughput remain open.
+
+## Bound the tiled range pass to Gaussian support (2026-12-04 UTC)
+
+This pass starts from main `a79183c7` and follows up on the
+[Hessian smoothing review](#bound-hessian-smoothing-when-the-normalization-range-is-known-2026-12-04-utc).
+The first pass in both tiled paths now smooths each output block with
+its Gaussian radius. The scoring pass still reads the requested halo
+and the extra stencil support at physical faces.
+
+On a synthetic 49-by-57-by-65 uint16 volume with block size 16 and halo
+24, the in-memory range pass fell from 1,254,887 to 266,516 peak traced
+bytes, with identical extrema. The streaming range pass transferred
+1,152,900 voxel positions, down from 6,042,210. The score pass transferred
+6,042,210 in each run, and the output SHA-256 matched. The end-to-end
+streaming peak with a CPU copy standing in for transfer fell from
+1,406,044 to 1,384,396 traced bytes. GPU allocator peaks and
+representative real-volume throughput remain open.

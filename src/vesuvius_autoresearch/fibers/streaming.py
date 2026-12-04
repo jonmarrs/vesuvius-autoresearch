@@ -12,6 +12,8 @@ import numpy as np
 
 from .detection import (
     _block_bounds,
+    _gaussian_radius,
+    _gaussian_range_blocks,
     _ridge_response,
     _score_filter_block,
     _vesselness_response,
@@ -67,7 +69,7 @@ def validate_tiling(block_size, halo):
         or block_size <= 0
     ):
         raise ValueError("block_size must be a positive integer")
-    required = int(4 * GAUSS_SIGMA + 0.5) + 2
+    required = _gaussian_radius(GAUSS_SIGMA) + 2
     if (
         isinstance(halo, (bool, np.bool_))
         or not isinstance(halo, (int, np.integer))
@@ -144,7 +146,7 @@ def filter_into(
     response = _ridge_response if filter_name == "ridges" else _vesselness_response
 
     low, high = math.inf, -math.inf
-    for source, interior, _ in blocks(volume.shape, block_size, halo):
+    for source, interior in _gaussian_range_blocks(volume.shape, GAUSS_SIGMA, block_size):
         block = to_device(_volume(volume[source]))
         _, ndimage = get_backend(block)
         smoothed = ndimage.gaussian_filter(block, sigma=GAUSS_SIGMA)

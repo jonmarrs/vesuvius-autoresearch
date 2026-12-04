@@ -117,11 +117,12 @@ automatically. Prints the backend, shape, and wall time.
 
 `--tiled` opens the input NPY read-only through a memory map and writes the
 float32 response into a staged NPY memory map. A first pass measures the global
-Gaussian-smoothed range. A second computes derivatives with the halo and
-scores only the nonoverlapping core blocks. Only halo blocks cross to the
-selected device, and only core results return to the host. GPU allocation/filter
-errors remain errors; execution does not switch to CPU mid-run. The original in-memory
-Python APIs, filter formulas and CLI float32 output are preserved.
+Gaussian-smoothed range using only the Gaussian radius around each output
+block. A second reads the requested halo for derivatives and scores only the
+nonoverlapping core blocks. Only tile-sized windows cross to the selected
+device, and only core results return to the host. GPU allocation and filter
+errors propagate to the caller. Both in-memory and streaming modes use the same
+filter formulas. The CLI writes float32 scores.
 
 Python callers using `streaming.filter_into` must provide separate writable
 output storage. Memory-mapped input and output must have accessible, identifiable
