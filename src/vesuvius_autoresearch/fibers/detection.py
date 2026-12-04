@@ -470,8 +470,9 @@ def _smoothed_global_range(volume, gauss_sigma, block_size, halo):
                 ]
                 gmin = min(gmin, float(interior.min()))
                 gmax = max(gmax, float(interior.max()))
+                # The interior view also keeps the smoothed buffer alive.
+                del interior, smoothed
                 if HAS_CUPY and isinstance(volume, cp.ndarray):
-                    del smoothed
                     cp.get_default_memory_pool().free_all_blocks()
     return gmin, gmax
 
@@ -549,10 +550,8 @@ def _detect_tiled(volume, filter_fn, block_size=128, halo=16, **kwargs):
                     block_res[bz0:bz1, by0:by1, bx0:bx1]
                 )
 
-                # Free memory aggressively inside loop if using CuPy
+                del block, block_res
                 if HAS_CUPY and isinstance(volume, cp.ndarray):
-                    del block
-                    del block_res
                     cp.get_default_memory_pool().free_all_blocks()
 
     return result

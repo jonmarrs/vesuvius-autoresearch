@@ -1,4 +1,5 @@
 import tracemalloc
+from weakref import ref
 
 import numpy as np
 import pytest
@@ -14,6 +15,7 @@ from vesuvius_autoresearch.fibers import (
     detect_ridges_tiled,
     detect_vesselness,
     detect_vesselness_tiled,
+    detection,
     hessian,
 )
 
@@ -107,6 +109,33 @@ def test_tiled_matches_dense_ridges():
     dense = detect_ridges(vol.copy())
     tiled = detect_ridges_tiled(vol.copy(), block_size=32, halo=16)
     np.testing.assert_allclose(dense, tiled, rtol=1e-3, atol=1e-4)
+
+
+@pytest.mark.parametrize(
+    ("tiled", "module", "name"),
+    [
+        (detect_ridges_tiled, detection.ndimage, "gaussian_filter"),
+        (detect_ridges_tiled, detection, "detect_ridges"),
+        (detect_vesselness_tiled, detection, "detect_vesselness"),
+    ],
+    ids=["smoothing", "ridges", "vesselness"],
+)
+def test_tiled_releases_completed_blocks(monkeypatch, tiled, module, name):
+    volume = np.random.default_rng(4090).random((16, 19, 21), dtype=np.float32)
+    original = getattr(module, name)
+    outputs = []
+
+    def track_output(*args, **kwargs):
+        if outputs:
+            assert outputs[-1]() is None, f"{name} retained the previous block"
+        result = original(*args, **kwargs)
+        outputs.append(ref(result))
+        return result
+
+    monkeypatch.setattr(module, name, track_output)
+    tiled(volume, block_size=8, halo=4, gauss_sigma=0.5)
+
+    assert len(outputs) > 1
 
 
 @pytest.mark.skipif(
