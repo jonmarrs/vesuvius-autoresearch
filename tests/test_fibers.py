@@ -211,7 +211,7 @@ def test_tiled_promotion_allocates_only_the_first_halo_block(monkeypatch, dtype)
         pass
 
     def stop_at_smoothing(block, *, sigma):
-        assert block.shape == (16, 80, 80)
+        assert block.shape == (16, 72, 72)
         assert block.dtype == np.float32
         raise ReachedSmoothing
 

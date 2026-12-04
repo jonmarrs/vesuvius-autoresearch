@@ -153,7 +153,11 @@ def test_tiled_transfer_is_bounded_by_halo_blocks(source, tmp_path, monkeypatch)
         )
         == 0
     )
-    assert len(calls) == 2 * 4 * 4 * 5  # range pass, then filter pass
+    tile_count = 4 * 4 * 5
+    assert len(calls) == 2 * tile_count
+    assert calls[0] == (16, 16, 16)
+    assert all(max(block) <= 24 for block in calls[:tile_count])
+    assert calls[tile_count] == (18, 18, 18)
     assert shape not in calls
     np.testing.assert_array_equal(np.load(output), np.zeros(shape, np.float32))
 

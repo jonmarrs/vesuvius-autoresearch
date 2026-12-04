@@ -129,7 +129,7 @@ def _hessian_matrix(volume, gauss_sigma, sigma, norm_range, *, interior):
     core_shape = volume[interior].shape
     # A derived range needs the extrema of the entire smoothed source.
     # With a known range, only the Gaussian support of the stencil is needed.
-    radius = None if norm_range is None else int(4 * float(gauss_sigma) + 0.5)
+    radius = None if norm_range is None else _gaussian_radius(gauss_sigma)
     source = []
     stencil = []
     local_interior = []
@@ -462,6 +462,10 @@ def _vesselness_response(eigvals, gamma, beta1, beta2):
     return vesselness
 
 
+def _gaussian_radius(gauss_sigma):
+    return int(4 * float(gauss_sigma) + 0.5)
+
+
 def _block_bounds(start, extent, block_size, halo, gauss_sigma):
     """Source window including the one-sided Hessian stencil at physical faces.
 
@@ -471,7 +475,7 @@ def _block_bounds(start, extent, block_size, halo, gauss_sigma):
     """
     stop = min(extent, start + block_size)
     lower, upper = max(0, start - halo), min(extent, stop + halo)
-    face_support = int(4 * gauss_sigma + 0.5) + 4
+    face_support = _gaussian_radius(gauss_sigma) + 4
     if start == 0:
         upper = max(upper, min(extent, face_support))
     if stop == extent:
@@ -479,35 +483,38 @@ def _block_bounds(start, extent, block_size, halo, gauss_sigma):
     return lower, upper
 
 
-def _smoothed_global_range(volume, gauss_sigma, block_size, halo):
-    """
-    Min/max of the Gaussian-smoothed volume, computed tile-by-tile.
-    Matches the dense path exactly when halo covers the filter support
-    (truncate * gauss_sigma, i.e. 8 voxels for the default gauss_sigma=2).
-    """
-    xp, xndimage = get_backend(volume)
-    Z, Y, X = volume.shape
-    gmin, gmax = xp.inf, -xp.inf
+def _gaussian_range_blocks(shape, gauss_sigma, block_size):
+    """Yield source and interior slices for the smoothed range pass."""
+    radius = _gaussian_radius(gauss_sigma)
+    Z, Y, X = shape
     for z in range(0, Z, block_size):
         for y in range(0, Y, block_size):
             for x in range(0, X, block_size):
-                z0, z1 = max(0, z - halo), min(Z, z + block_size + halo)
-                y0, y1 = max(0, y - halo), min(Y, y + block_size + halo)
-                x0, x1 = max(0, x - halo), min(X, x + block_size + halo)
-                smoothed = xndimage.gaussian_filter(
-                    _float_volume(volume[z0:z1, y0:y1, x0:x1]), sigma=gauss_sigma
-                )
-                interior = smoothed[
+                z0, z1 = max(0, z - radius), min(Z, z + block_size + radius)
+                y0, y1 = max(0, y - radius), min(Y, y + block_size + radius)
+                x0, x1 = max(0, x - radius), min(X, x + block_size + radius)
+                source = np.s_[z0:z1, y0:y1, x0:x1]
+                interior = np.s_[
                     z - z0 : z - z0 + min(block_size, Z - z),
                     y - y0 : y - y0 + min(block_size, Y - y),
                     x - x0 : x - x0 + min(block_size, X - x),
                 ]
-                gmin = min(gmin, float(interior.min()))
-                gmax = max(gmax, float(interior.max()))
-                # The interior view also keeps the smoothed buffer alive.
-                del interior, smoothed
-                if HAS_CUPY and isinstance(volume, cp.ndarray):
-                    cp.get_default_memory_pool().free_all_blocks()
+                yield source, interior
+
+
+def _smoothed_global_range(volume, gauss_sigma, block_size):
+    """Find the Gaussian-smoothed volume's extrema from its tile interiors."""
+    xp, xndimage = get_backend(volume)
+    gmin, gmax = xp.inf, -xp.inf
+    for source, interior in _gaussian_range_blocks(volume.shape, gauss_sigma, block_size):
+        smoothed = xndimage.gaussian_filter(_float_volume(volume[source]), sigma=gauss_sigma)
+        core = smoothed[interior]
+        gmin = min(gmin, float(core.min()))
+        gmax = max(gmax, float(core.max()))
+        # The core view also keeps the smoothed buffer alive.
+        del core, smoothed
+        if HAS_CUPY and isinstance(volume, cp.ndarray):
+            cp.get_default_memory_pool().free_all_blocks()
     return gmin, gmax
 
 
@@ -555,7 +562,7 @@ def _detect_tiled(
         or block_size <= 0
     ):
         raise ValueError("block_size must be a positive integer")
-    required_halo = int(4 * gauss_sigma + 0.5) + 2
+    required_halo = _gaussian_radius(gauss_sigma) + 2
     if (
         isinstance(halo, (bool, np.bool_))
         or not isinstance(halo, (int, np.integer))
@@ -572,7 +579,7 @@ def _detect_tiled(
     result = None
 
     if norm_range is None:
-        norm_range = _smoothed_global_range(volume, gauss_sigma, block_size, halo)
+        norm_range = _smoothed_global_range(volume, gauss_sigma, block_size)
 
     for z in range(0, Z, block_size):
         for y in range(0, Y, block_size):
@@ -639,7 +646,7 @@ def fiber_direction_tiled(volume, gauss_sigma=2, sigma=6, block_size=128, halo=1
         or block_size <= 0
     ):
         raise ValueError("block_size must be a positive integer")
-    required_halo = int(4 * gauss_sigma + 0.5) + 2
+    required_halo = _gaussian_radius(gauss_sigma) + 2
     if (
         isinstance(halo, (bool, np.bool_))
         or not isinstance(halo, (int, np.integer))
@@ -650,7 +657,7 @@ def fiber_direction_tiled(volume, gauss_sigma=2, sigma=6, block_size=128, halo=1
         )
     xp, _ = get_backend(volume)
     Z, Y, X = volume.shape
-    norm_range = _smoothed_global_range(volume, gauss_sigma, block_size, halo)
+    norm_range = _smoothed_global_range(volume, gauss_sigma, block_size)
     directions = None
     valid = xp.zeros((Z, Y, X), dtype=bool)
     for z in range(0, Z, block_size):
