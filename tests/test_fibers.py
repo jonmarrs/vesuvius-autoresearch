@@ -141,6 +141,24 @@ def test_dense_filter_peak_releases_the_hessian(detect):
     assert peak < 176 * volume.size
 
 
+@pytest.mark.parametrize("response", [detection._ridge_response, detection._vesselness_response])
+def test_filter_response_bounds_scratch(response):
+    eigvals = np.random.default_rng(2026).normal(size=(16, 128, 128, 3))
+    eigvals = np.take_along_axis(eigvals, np.argsort(np.abs(eigvals), axis=-1), axis=-1)
+    eigvals.flags.writeable = False
+
+    tracemalloc.start()
+    try:
+        result = response(eigvals, 1.5, 0.5, 0.5)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    # Allow seven scalar arrays, including the output and reduction scratch.
+    assert peak < 7 * result.nbytes
+    assert np.isfinite(result).all()
+
+
 def test_vesselness_nonzero_and_finite():
     rng = np.random.default_rng(0)
     vol = rng.random((24, 32, 32)).astype(np.float32)

@@ -396,19 +396,23 @@ def detect_ridges(
 
 def _ridge_response(eigvals, gamma, beta1, beta2):
     xp, _ = get_backend(eigvals)
-    L1 = xp.abs(eigvals[:, :, :, 0])
+    S = xp.sqrt(xp.square(eigvals).sum(axis=-1))
+    background_term = 1 - xp.exp(-(0.5 * xp.square(S / gamma)))
+    del S
+
     L2 = xp.abs(eigvals[:, :, :, 1])
     L3 = eigvals[:, :, :, 2]
     L3abs = xp.abs(L3)
-
-    S = xp.sqrt(xp.square(eigvals).sum(axis=-1))
-    background_term = 1 - xp.exp(-(0.5 * xp.square(S / gamma)))
-
     Ra = divide_nonzero(L2, L3abs)
     planar_term = xp.exp(-(0.5 * xp.square(Ra / beta1)))
+    del Ra
 
-    Rb = divide_nonzero(L1, xp.sqrt(xp.multiply(L2, L3abs)))
+    denominator = xp.sqrt(xp.multiply(L2, L3abs))
+    del L2, L3abs
+    Rb = divide_nonzero(xp.abs(eigvals[:, :, :, 0]), denominator)
+    del denominator
     blob_term = xp.exp(-(0.5 * xp.square(Rb / beta2)))
+    del Rb
 
     ridges = background_term * planar_term * blob_term
     ridges[L3 > 0] = 0
@@ -445,15 +449,18 @@ def _vesselness_response(eigvals, gamma, beta1, beta2):
     L2 = eigvals[:, :, :, 1]
     L3 = eigvals[:, :, :, 2]
 
-    # Compute terms for Frangi filter
-    Ra = divide_nonzero(xp.abs(L2), xp.abs(L3))  # Tubularity ratio
-    Rb = divide_nonzero(xp.abs(L1), xp.sqrt(xp.abs(L2 * L3)))  # Blobness ratio
+    # Compute each Frangi term before allocating scratch for the next.
     S = xp.sqrt(xp.square(eigvals).sum(axis=-1))  # Frobenius norm
-
-    # Frangi vesselness components
-    planar_term = 1 - xp.exp(-0.5 * xp.square(Ra / beta1))
-    blob_term = xp.exp(-0.5 * xp.square(Rb / beta2))
     background_term = 1 - xp.exp(-0.5 * xp.square(S / gamma))
+    del S
+
+    Ra = divide_nonzero(xp.abs(L2), xp.abs(L3))  # Tubularity ratio
+    planar_term = 1 - xp.exp(-0.5 * xp.square(Ra / beta1))
+    del Ra
+
+    Rb = divide_nonzero(xp.abs(L1), xp.sqrt(xp.abs(L2 * L3)))  # Blobness ratio
+    blob_term = xp.exp(-0.5 * xp.square(Rb / beta2))
+    del Rb
 
     # Combine terms
     vesselness = background_term * planar_term * blob_term
