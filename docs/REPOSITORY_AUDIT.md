@@ -5184,3 +5184,19 @@ bytes, with identical extrema. The streaming range pass transferred
 streaming peak with a CPU copy standing in for transfer fell from
 1,406,044 to 1,384,396 traced bytes. GPU allocator peaks and
 representative real-volume throughput remain open.
+
+## Bound streamed score transfers to Hessian support (2026-12-04 UTC)
+
+This pass starts from main `e98e5978` and follows up on the
+[range pass review](#bound-the-tiled-range-pass-to-gaussian-support-2026-12-04-utc).
+The streaming score pass now selects the required Gaussian and derivative
+support before transferring the block. It uses the existing physical-face
+extension for singleton output tiles. The requested halo is still validated
+against the same minimum.
+
+On a synthetic 49-by-57-by-65 uint16 volume with block size 16 and halo 24,
+score-pass transfers fell from 6,042,210 to 1,605,092 voxel positions.
+The range pass transferred 1,152,900 in each run. With a CPU copy at the
+device callback, peak traced allocations fell from 1,387,409 to 946,548
+bytes for ridges and from 1,372,607 to 934,350 for vesselness. Both score
+hashes matched. GPU allocator peaks and real-volume throughput remain open.

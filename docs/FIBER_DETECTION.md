@@ -118,8 +118,9 @@ automatically. Prints the backend, shape, and wall time.
 `--tiled` opens the input NPY read-only through a memory map and writes the
 float32 response into a staged NPY memory map. A first pass measures the global
 Gaussian-smoothed range using only the Gaussian radius around each output
-block. A second reads the requested halo for derivatives and scores only the
-nonoverlapping core blocks. Only tile-sized windows cross to the selected
+block. The second reads the Gaussian and derivative support, including the
+one-sided stencil at physical faces, and scores the nonoverlapping core
+blocks. Only tile-sized windows cross to the selected
 device, and only core results return to the host. GPU allocation and filter
 errors propagate to the caller. Both in-memory and streaming modes use the same
 filter formulas. The CLI writes float32 scores.
@@ -135,11 +136,12 @@ check does not synchronize concurrent writers or path replacements. An ordinary
 in-memory copy of a map remains valid output. The CLI already stages its response
 in a separate file.
 
-Choose `--block-size` and `--halo` together: work blocks have at most
-`block_size + 2 * halo` voxels on each axis, clipped to the input. The core
-Hessian and halo derivative temporaries must fit on the device. Device
-allocators and the OS page cache can use additional memory. A preview also
-needs a host Y×X mean projection and image buffers.
+Choose `--block-size` and `--halo` together. The CLI validates `--halo`
+against the minimum support and transfers only the source window each pass
+requires, up to `block_size + 2 * halo` voxels on each axis. The core Hessian
+and halo derivative temporaries must fit on the device. Device allocators
+and the OS page cache can use additional memory. A preview also needs a
+host Y×X mean projection and image buffers.
 
 Keep enough destination space for the complete temporary float32 response
 alongside any previous output. The CLI checks available space and uses POSIX
