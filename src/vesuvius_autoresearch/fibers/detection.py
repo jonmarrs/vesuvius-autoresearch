@@ -130,20 +130,23 @@ def _hessian_matrix(volume, gauss_sigma, sigma, norm_range, *, interior):
     volume = normalize(volume, norm_range=norm_range)
 
     joint_hessian = xp.zeros(volume[interior].shape + (3, 3), dtype=float)
+    z, y, x = interior
 
-    Dz = xp.gradient(volume, axis=0, edge_order=2)
-    joint_hessian[..., 2, 2] = xp.gradient(Dz, axis=0, edge_order=2)[interior]
+    # Each gradient needs the halo along its own axis. Keep the halo on
+    # any axis used by a subsequent gradient and crop the others early.
+    Dz = xp.gradient(volume[:, y, x], axis=0, edge_order=2)
+    joint_hessian[..., 2, 2] = xp.gradient(Dz, axis=0, edge_order=2)[z]
     del Dz
 
-    Dy = xp.gradient(volume, axis=1, edge_order=2)
-    joint_hessian[..., 1, 1] = xp.gradient(Dy, axis=1, edge_order=2)[interior]
-    joint_hessian[..., 1, 2] = xp.gradient(Dy, axis=0, edge_order=2)[interior]
+    Dy = xp.gradient(volume[:, :, x], axis=1, edge_order=2)
+    joint_hessian[..., 1, 1] = xp.gradient(Dy[z], axis=1, edge_order=2)[:, y]
+    joint_hessian[..., 1, 2] = xp.gradient(Dy[:, y], axis=0, edge_order=2)[z]
     del Dy
 
     Dx = xp.gradient(volume, axis=2, edge_order=2)
-    joint_hessian[..., 0, 0] = xp.gradient(Dx, axis=2, edge_order=2)[interior]
-    joint_hessian[..., 0, 1] = xp.gradient(Dx, axis=1, edge_order=2)[interior]
-    joint_hessian[..., 0, 2] = xp.gradient(Dx, axis=0, edge_order=2)[interior]
+    joint_hessian[..., 0, 0] = xp.gradient(Dx[z, y], axis=2, edge_order=2)[..., x]
+    joint_hessian[..., 0, 1] = xp.gradient(Dx[z, :, x], axis=1, edge_order=2)[:, y]
+    joint_hessian[..., 0, 2] = xp.gradient(Dx[:, y, x], axis=0, edge_order=2)[z]
     del Dx
 
     scale = sigma**2

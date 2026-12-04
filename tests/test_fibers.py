@@ -31,6 +31,34 @@ def test_eigensolver_matches_numpy():
     )
 
 
+def test_hessian_derivatives_use_only_needed_halo_axes(monkeypatch):
+    volume = np.random.default_rng(4090).random((9, 11, 13), dtype=np.float32)
+    interior = np.s_[:2, 4:7, -1:]
+    expected = hessian(volume, gauss_sigma=1, sigma=2)[0][interior]
+    gradient = np.gradient
+    calls = []
+
+    def record_gradient(array, *, axis, edge_order):
+        calls.append((axis, array.shape))
+        return gradient(array, axis=axis, edge_order=edge_order)
+
+    monkeypatch.setattr(np, "gradient", record_gradient)
+    actual = detection._hessian_matrix(volume, 1, 2, None, interior=interior)
+
+    np.testing.assert_array_equal(actual, expected, strict=True)
+    assert calls == [
+        (0, (9, 3, 1)),
+        (0, (9, 3, 1)),
+        (1, (9, 11, 1)),
+        (1, (2, 11, 1)),
+        (0, (9, 3, 1)),
+        (2, (9, 11, 13)),
+        (2, (2, 3, 13)),
+        (1, (2, 11, 1)),
+        (0, (9, 3, 1)),
+    ]
+
+
 def test_hessian_scaling_reuses_the_float64_buffer():
     volume = np.random.default_rng(4090).random((8, 64, 64), dtype=np.float32)
 

@@ -5083,3 +5083,24 @@ allocation and host transfer shapes at uneven tile boundaries. Existing
 tests verify dense score parity and preservation of the previous CLI output
 on a late nonfinite tile. GPU allocator peaks, OS page-cache behavior and
 real-volume throughput remain open.
+
+## Trim tiled Hessian derivative scratch along unused axes (2026-12-04 UTC)
+
+This pass starts from main `269cff53` and follows up on the
+[interior Hessian change](#store-hessians-only-for-tiled-direction-outputs-2026-12-04-utc).
+Each derivative keeps its active axis and any axis needed by a later
+derivative at full extent. Slicing the other axes to the output region
+reduces the intermediate arrays while keeping the physical-face stencil.
+
+| Synthetic CPU call | Base peak traced bytes | Revised peak traced bytes |
+| --- | ---: | ---: |
+| 32-cubed Hessian interior of a 64-cubed source block | 7,540,592 | 6,492,079 |
+| Streamed ridges on 31 by 35 by 39 | 487,776 | 403,871 |
+| Streamed vesselness on 31 by 35 by 39 | 469,313 | 386,969 |
+
+Both streaming calls used block size 8 and halo 10. Each output hash
+matched, and the dense Hessian hash also matched. The regression checks
+the gradient input shapes and dense-slice parity at the lower Z and upper X
+faces, including a singleton output axis. Gaussian smoothing and the
+shared first X derivative still span the source block. GPU allocator
+peaks, representative process memory and throughput remain open.
