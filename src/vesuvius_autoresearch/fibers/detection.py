@@ -108,6 +108,16 @@ def normalize(volume, norm_range=None):
 
 
 def hessian(volume, gauss_sigma=2, sigma=6, norm_range=None):
+    joint_hessian = _hessian_matrix(
+        volume, gauss_sigma, sigma, norm_range, interior=np.s_[:, :, :]
+    )
+    xp, _ = get_backend(joint_hessian)
+    zero_mask = xp.trace(joint_hessian, axis1=3, axis2=4) == 0
+    return joint_hessian, zero_mask
+
+
+def _hessian_matrix(volume, gauss_sigma, sigma, norm_range, *, interior):
+    """Compute derivatives with full source context and store the requested region."""
     volume = _volume(volume)
     _filter_settings(gauss_sigma, sigma)
     xp, xndimage = get_backend(volume)
@@ -115,26 +125,21 @@ def hessian(volume, gauss_sigma=2, sigma=6, norm_range=None):
     volume = xndimage.gaussian_filter(volume, sigma=gauss_sigma)
     volume = normalize(volume, norm_range=norm_range)
 
-    joint_hessian = xp.zeros(
-        (volume.shape[0], volume.shape[1], volume.shape[2], 3, 3), dtype=float
-    )
+    joint_hessian = xp.zeros(volume[interior].shape + (3, 3), dtype=float)
 
     Dz = xp.gradient(volume, axis=0, edge_order=2)
-    joint_hessian[:, :, :, 2, 2] = xp.gradient(Dz, axis=0, edge_order=2)
+    joint_hessian[..., 2, 2] = xp.gradient(Dz, axis=0, edge_order=2)[interior]
     del Dz
 
     Dy = xp.gradient(volume, axis=1, edge_order=2)
-    joint_hessian[:, :, :, 1, 1] = xp.gradient(Dy, axis=1, edge_order=2)
-    joint_hessian[:, :, :, 1, 2] = xp.gradient(Dy, axis=0, edge_order=2)
-    # joint_hessian[:, :, :, 2, 1] = joint_hessian[:, :, :, 1, 2]
+    joint_hessian[..., 1, 1] = xp.gradient(Dy, axis=1, edge_order=2)[interior]
+    joint_hessian[..., 1, 2] = xp.gradient(Dy, axis=0, edge_order=2)[interior]
     del Dy
 
     Dx = xp.gradient(volume, axis=2, edge_order=2)
-    joint_hessian[:, :, :, 0, 0] = xp.gradient(Dx, axis=2, edge_order=2)
-    joint_hessian[:, :, :, 0, 1] = xp.gradient(Dx, axis=1, edge_order=2)
-    # joint_hessian[:, :, :, 1, 0] = joint_hessian[:, :, :, 0, 1]
-    joint_hessian[:, :, :, 0, 2] = xp.gradient(Dx, axis=0, edge_order=2)
-    # joint_hessian[:, :, :, 2, 0] = joint_hessian[:, :, :, 0, 2]
+    joint_hessian[..., 0, 0] = xp.gradient(Dx, axis=2, edge_order=2)[interior]
+    joint_hessian[..., 0, 1] = xp.gradient(Dx, axis=1, edge_order=2)[interior]
+    joint_hessian[..., 0, 2] = xp.gradient(Dx, axis=0, edge_order=2)[interior]
     del Dx
 
     scale = sigma**2
@@ -144,10 +149,7 @@ def hessian(volume, gauss_sigma=2, sigma=6, norm_range=None):
     else:
         joint_hessian = xp.multiply(scale, joint_hessian)
 
-    # zero_mask = (Dxx + Dyy + Dzz) == 0
-    zero_mask = xp.trace(joint_hessian, axis1=3, axis2=4) == 0
-
-    return joint_hessian, zero_mask
+    return joint_hessian
 
 
 def compute_eigenvalues_3x3_batch(J):
@@ -212,8 +214,7 @@ def symmetrize_upper(J):
     """
     Mirror the upper triangle of a batched 3x3 into a full symmetric matrix.
 
-    `hessian()` fills only the upper triangle (the lower entries are left at
-    zero, see the commented-out assignments there) because
+    `hessian()` fills only the upper triangle because
     `compute_eigenvalues_3x3_batch` reads only a11/a22/a33/a12/a13/a23. Anything
     that needs real matrix algebra -- eigenvectors, matrix-vector products --
     must mirror it first or it silently operates on a non-symmetric matrix.
@@ -578,7 +579,7 @@ def fiber_direction_tiled(volume, gauss_sigma=2, sigma=6, block_size=128, halo=1
     the Gaussian support plus two derivatives, with extra context for one-sided
     physical-face stencils. Each block uses the global smoothed range for
     normalization. The interior sees the same smoothed values as the dense
-    path. The per-voxel eigensolve runs on the interior Hessian values only.
+    path. Hessian storage and the per-voxel eigensolve cover the interior.
     `tests/test_fiber_direction_tiled.py` checks exact parity with the dense path.
 
     Returns (directions (Z, Y, X, 3) in (z, y, x) order, valid (Z, Y, X)), as `fiber_direction`.
@@ -611,19 +612,20 @@ def fiber_direction_tiled(volume, gauss_sigma=2, sigma=6, block_size=128, halo=1
                 z0, z1 = _block_bounds(z, Z, block_size, halo, gauss_sigma)
                 y0, y1 = _block_bounds(y, Y, block_size, halo, gauss_sigma)
                 x0, x1 = _block_bounds(x, X, block_size, halo, gauss_sigma)
-                J = hessian(
-                    volume[z0:z1, y0:y1, x0:x1],
-                    gauss_sigma=gauss_sigma,
-                    sigma=sigma,
-                    norm_range=norm_range,
-                )[0]
                 bz, by, bx = z - z0, y - y0, x - x0
                 nz, ny, nx = (
                     min(block_size, Z - z),
                     min(block_size, Y - y),
                     min(block_size, X - x),
                 )
-                d, v = fiber_direction(J[bz : bz + nz, by : by + ny, bx : bx + nx])
+                J = _hessian_matrix(
+                    volume[z0:z1, y0:y1, x0:x1],
+                    gauss_sigma,
+                    sigma,
+                    norm_range,
+                    interior=np.s_[bz : bz + nz, by : by + ny, bx : bx + nx],
+                )
+                d, v = fiber_direction(J)
                 del J
                 if directions is None:
                     directions = xp.zeros((Z, Y, X, 3), dtype=d.dtype)

@@ -46,20 +46,29 @@ def test_tiled_directions_equal_dense_exactly(shape, block):
     assert np.array_equal(d_tiled, d_dense, equal_nan=True)
 
 
-def test_tiled_solves_directions_only_for_output_voxels(monkeypatch):
+def test_tiled_builds_and_solves_only_interior_hessians(monkeypatch):
     volume = _volume((17, 20, 23))
     solve_direction = detection.fiber_direction
+    zeros = np.zeros
+    hessian_shapes = []
     solver_shapes = []
 
-    def record_shape(matrix):
+    def record_hessian_shape(shape, *args, **kwargs):
+        if isinstance(shape, tuple) and len(shape) == 5 and shape[-2:] == (3, 3):
+            hessian_shapes.append(shape[:-2])
+        return zeros(shape, *args, **kwargs)
+
+    def record_solver_shape(matrix):
         solver_shapes.append(matrix.shape[:-2])
         return solve_direction(matrix)
 
-    monkeypatch.setattr(detection, "fiber_direction", record_shape)
+    monkeypatch.setattr(np, "zeros", record_hessian_shape)
+    monkeypatch.setattr(detection, "fiber_direction", record_solver_shape)
     fiber_direction_tiled(volume, gauss_sigma=1, block_size=8, halo=6)
 
-    expected_shapes = product((8, 8, 1), (8, 8, 4), (8, 8, 7))
-    assert sorted(solver_shapes) == sorted(expected_shapes)
+    expected_shapes = sorted(product((8, 8, 1), (8, 8, 4), (8, 8, 7)))
+    assert sorted(hessian_shapes) == expected_shapes
+    assert sorted(solver_shapes) == expected_shapes
 
 
 def test_the_trace_paths_vesselness_settings_tile_exactly_too():
