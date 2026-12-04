@@ -36,11 +36,15 @@ def _volume(volume):
     volume = xp.asarray(volume)
     if volume.ndim != 3 or any(s < 3 for s in volume.shape):
         raise ValueError("volume must have shape (Z, Y, X), each axis at least 3")
-    if volume.dtype.kind not in "uif" or not bool(xp.isfinite(volume).all()):
+    kind = volume.dtype.kind
+    # The extrema propagate NaN and expose either infinity without a voxel mask.
+    if kind not in "uif" or (
+        kind == "f" and not bool(xp.isfinite(volume.min()) & xp.isfinite(volume.max()))
+    ):
         raise ValueError("volume must contain finite real CT values")
     # Gaussian filtering preserves input dtype. Integer CT would round away
     # derivatives, and integer tiled outputs would truncate probabilities.
-    if volume.dtype.kind != "f" or volume.dtype.itemsize < 4:
+    if kind != "f" or volume.dtype.itemsize < 4:
         volume = volume.astype(xp.float32)
     return volume
 

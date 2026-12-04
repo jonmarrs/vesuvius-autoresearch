@@ -111,6 +111,42 @@ def test_tiled_matches_dense_ridges():
     np.testing.assert_allclose(dense, tiled, rtol=1e-3, atol=1e-4)
 
 
+@pytest.mark.parametrize("strided", [False, True])
+def test_tiled_validation_avoids_full_volume_mask(monkeypatch, strided):
+    volume = np.zeros((8, 256, 256), dtype=np.float32)
+    if strided:
+        volume = volume[..., ::-1]
+    limits = np.finfo(volume.dtype)
+    volume[0, 0, 0], volume[-1, -1, -1] = limits.min, limits.max
+
+    class ReachedSmoothing(Exception):
+        pass
+
+    def stop_before_smoothing(validated_volume, *args):
+        assert validated_volume is volume
+        raise ReachedSmoothing
+
+    monkeypatch.setattr(detection, "_smoothed_global_range", stop_before_smoothing)
+    tracemalloc.start()
+    try:
+        with pytest.raises(ReachedSmoothing):
+            detect_ridges_tiled(volume)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    assert peak < 128 * 1024
+
+
+@pytest.mark.parametrize("invalid", [np.nan, np.inf, -np.inf, True, 1j])
+def test_tiled_validation_rejects_invalid_ct(invalid):
+    volume = np.zeros((4, 4, 6), dtype=type(invalid))[..., ::2]
+    volume[-1, -1, -1] = invalid
+
+    with pytest.raises(ValueError, match="finite real CT values"):
+        detect_ridges_tiled(volume)
+
+
 @pytest.mark.parametrize(
     ("tiled", "module", "name"),
     [
