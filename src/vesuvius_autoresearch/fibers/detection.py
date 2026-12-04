@@ -578,8 +578,8 @@ def fiber_direction_tiled(volume, gauss_sigma=2, sigma=6, block_size=128, halo=1
     the Gaussian support plus two derivatives, with extra context for one-sided
     physical-face stencils. Each block uses the global smoothed range for
     normalization. The interior sees the same smoothed values as the dense
-    path, and the eigen-solve is per voxel. `tests/test_fiber_direction_tiled.py`
-    checks exact parity with the dense path.
+    path. The per-voxel eigensolve runs on the interior Hessian values only.
+    `tests/test_fiber_direction_tiled.py` checks exact parity with the dense path.
 
     Returns (directions (Z, Y, X, 3) in (z, y, x) order, valid (Z, Y, X)), as `fiber_direction`.
     """
@@ -611,28 +611,25 @@ def fiber_direction_tiled(volume, gauss_sigma=2, sigma=6, block_size=128, halo=1
                 z0, z1 = _block_bounds(z, Z, block_size, halo, gauss_sigma)
                 y0, y1 = _block_bounds(y, Y, block_size, halo, gauss_sigma)
                 x0, x1 = _block_bounds(x, X, block_size, halo, gauss_sigma)
-                J, _ = hessian(
+                J = hessian(
                     volume[z0:z1, y0:y1, x0:x1],
                     gauss_sigma=gauss_sigma,
                     sigma=sigma,
                     norm_range=norm_range,
-                )
-                d, v = fiber_direction(J)
-                if directions is None:
-                    directions = xp.zeros((Z, Y, X, 3), dtype=d.dtype)
+                )[0]
                 bz, by, bx = z - z0, y - y0, x - x0
                 nz, ny, nx = (
                     min(block_size, Z - z),
                     min(block_size, Y - y),
                     min(block_size, X - x),
                 )
-                directions[z : z + nz, y : y + ny, x : x + nx] = d[
-                    bz : bz + nz, by : by + ny, bx : bx + nx
-                ]
-                valid[z : z + nz, y : y + ny, x : x + nx] = v[
-                    bz : bz + nz, by : by + ny, bx : bx + nx
-                ]
-                del J, d, v
+                d, v = fiber_direction(J[bz : bz + nz, by : by + ny, bx : bx + nx])
+                del J
+                if directions is None:
+                    directions = xp.zeros((Z, Y, X, 3), dtype=d.dtype)
+                directions[z : z + nz, y : y + ny, x : x + nx] = d
+                valid[z : z + nz, y : y + ny, x : x + nx] = v
+                del d, v
                 if HAS_CUPY and isinstance(volume, cp.ndarray):
                     cp.get_default_memory_pool().free_all_blocks()
     return directions, valid

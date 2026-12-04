@@ -5007,3 +5007,23 @@ stacking and drops each stack after its last reduction or gather.
 Vector and validity-mask hashes matched for each call. The allocation
 regression uses a strided, read-only Hessian. GPU allocator peaks,
 representative whole-process memory and throughput remain open.
+
+## Solve fiber directions only inside each tile (2026-12-04 UTC)
+
+This pass starts from main `64a0e2f4` and follows up on the
+[eigenvector allocation review](#release-eigenvector-candidates-after-selection-2026-12-04-utc).
+Tiled direction used to solve the eigenproblem for every halo voxel before
+discarding those outputs. It now passes an interior Hessian view to the
+solver. Smoothing and Hessian construction still use the complete halo to
+cover Gaussian support and the derivative stencils at physical faces.
+
+| Synthetic float32 CT shape | Base peak traced bytes | Revised peak traced bytes |
+| --- | ---: | ---: |
+| 24 by 96 by 96 | 18,969,870 | 14,195,488 |
+| 49 by 80 by 67 | 26,385,479 | 18,587,717 |
+
+Both CPU calls used block size 32 and halo 6. Direction and validity-mask
+hashes matched on each volume. The regression checks the actual shapes
+passed to the solver, including clipped tiles and a singleton face.
+GPU allocator peaks, representative whole-process memory and throughput
+remain open.
