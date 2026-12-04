@@ -14,11 +14,11 @@ uv pip install -e .
 ```
 
 ### 2. Launch the Proofreader
-Run the following command, pointing to the volume and the predictions you generated during the Night Shift:
+From the repository root, replace both paths below with a local 3D CT Zarr and a separate, aligned 3D categorical-label Zarr. Match their shapes and grids, and use inputs with at least 64 voxels on every axis for the default patch. Raw probability maps are not categorical labels. The [tracked prediction metadata](pred_10_1000_1000_64x64_ink.zarr/0/.zarray) describes a single slice; it is a reference, not an input for this command.
 ```bash
 uv run scripts/launch_proofreader.py \
-    --volume local_data/PHercParis2Fr143/surface_volume.zarr \
-    --predictions predictions/pred_10_1000_1000_64x64_ink.zarr
+    --volume /path/to/ct-volume.zarr \
+    --predictions /path/to/aligned-prediction.zarr
 ```
 
 ### 3. Review Process
