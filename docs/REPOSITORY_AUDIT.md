@@ -4989,3 +4989,21 @@ fell from 26,180,943 to 22,739,053 bytes. Vector and validity-mask hashes
 matched. The regression confirms one workspace construction on a batch
 with all three selected indices, a magnitude tie and a degenerate matrix.
 Representative GPU memory and throughput remain open.
+
+## Release eigenvector candidates after selection (2026-12-04 UTC)
+
+This pass starts from main `2963df86` and follows up on the
+[selected-direction allocation review](#solve-only-the-selected-direction-at-each-voxel-2026-12-04-utc).
+The shared solver held individual cross products and their squared norms
+while selecting from stacked copies. It now releases those arrays after
+stacking and drops each stack after its last reduction or gather.
+
+| Operation on a synthetic 24-by-96-by-96 CT volume | Base peak traced bytes | Revised peak traced bytes |
+| --- | ---: | ---: |
+| Indexed eigenvector with a resident Hessian and spectrum | 63,935,208 | 46,009,184 |
+| Dense direction with a resident Hessian and spectrum | 65,704,344 | 47,779,056 |
+| Tiled direction with block size 32 and halo 6 | 22,738,765 | 18,965,471 |
+
+Vector and validity-mask hashes matched for each call. The allocation
+regression uses a strided, read-only Hessian. GPU allocator peaks,
+representative whole-process memory and throughput remain open.
