@@ -90,7 +90,7 @@ requested halo is larger.
 At a physical volume face, two composed one-sided derivatives reach three
 smoothed voxels inward. Source windows include that context even when the core
 has only one voxel. This preserves the accepted minimum halo and the
-`block_size + 2 * halo` bound on each source axis. The
+`block_size + 2 * halo` bound on each transferred axis. The
 [October 30 review](DESIGN_ARCHITECTURE_REVIEW_2026-10-30_OWNER_MERGES_292_295.md)
 identified the former singleton-tail mismatch; CPU regressions now compare both
 filters, orientation fields and streamed CLI output directly with dense results.
