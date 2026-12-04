@@ -121,7 +121,7 @@ def _hessian_with_mask(volume, gauss_sigma, sigma, norm_range, *, interior=np.s_
 
 
 def _hessian_matrix(volume, gauss_sigma, sigma, norm_range, *, interior):
-    """Compute derivatives with full source context and store the requested region."""
+    """Build the Hessian for a contiguous interior with source context."""
     volume = _volume(volume)
     _filter_settings(gauss_sigma, sigma)
     xp, xndimage = get_backend(volume)
@@ -130,9 +130,19 @@ def _hessian_matrix(volume, gauss_sigma, sigma, norm_range, *, interior):
     volume = normalize(volume, norm_range=norm_range)
 
     joint_hessian = xp.zeros(volume[interior].shape + (3, 3), dtype=float)
-    z, y, x = interior
+    # The block is smoothed. Retain only the two-gradient stencil on each
+    # axis, including the extra one-sided support at a physical face.
+    stencil = []
+    local_interior = []
+    for extent, core in zip(volume.shape, interior, strict=True):
+        start, stop, _ = core.indices(extent)
+        lo, hi = _block_bounds(start, extent, stop - start, halo=2, gauss_sigma=0)
+        stencil.append(slice(lo, hi))
+        local_interior.append(slice(start - lo, stop - lo))
+    volume = volume[tuple(stencil)]
+    z, y, x = local_interior
 
-    # Each gradient needs the halo along its own axis. Keep the halo on
+    # Each gradient needs the stencil along its own axis. Keep it on
     # any axis used by a subsequent gradient and crop the others early.
     Dz = xp.gradient(volume[:, y, x], axis=0, edge_order=2)
     joint_hessian[..., 2, 2] = xp.gradient(Dz, axis=0, edge_order=2)[z]
@@ -143,16 +153,10 @@ def _hessian_matrix(volume, gauss_sigma, sigma, norm_range, *, interior):
     joint_hessian[..., 1, 2] = xp.gradient(Dy[:, y], axis=0, edge_order=2)[z]
     del Dy
 
-    # Smoothing is complete. Keep only the source interval needed by the
-    # two X derivatives, including one-sided support at a physical face.
-    x_extent = volume.shape[2]
-    x_start, x_stop, _ = x.indices(x_extent)
-    x_lo, x_hi = _block_bounds(x_start, x_extent, x_stop - x_start, halo=2, gauss_sigma=0)
-    x_core = slice(x_start - x_lo, x_stop - x_lo)
-    Dx = xp.gradient(volume[..., x_lo:x_hi], axis=2, edge_order=2)
-    joint_hessian[..., 0, 0] = xp.gradient(Dx[z, y], axis=2, edge_order=2)[..., x_core]
-    joint_hessian[..., 0, 1] = xp.gradient(Dx[z, :, x_core], axis=1, edge_order=2)[:, y]
-    joint_hessian[..., 0, 2] = xp.gradient(Dx[:, y, x_core], axis=0, edge_order=2)[z]
+    Dx = xp.gradient(volume, axis=2, edge_order=2)
+    joint_hessian[..., 0, 0] = xp.gradient(Dx[z, y], axis=2, edge_order=2)[..., x]
+    joint_hessian[..., 0, 1] = xp.gradient(Dx[z, :, x], axis=1, edge_order=2)[:, y]
+    joint_hessian[..., 0, 2] = xp.gradient(Dx[:, y, x], axis=0, edge_order=2)[z]
     del Dx
 
     scale = sigma**2

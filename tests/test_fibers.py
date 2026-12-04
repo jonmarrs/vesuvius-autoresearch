@@ -52,15 +52,15 @@ def test_hessian_derivatives_use_only_needed_halo_axes(monkeypatch, x_crop, x_st
 
     np.testing.assert_array_equal(actual, expected, strict=True)
     assert calls == [
-        (0, (9, 3, 1)),
-        (0, (9, 3, 1)),
-        (1, (9, 11, 1)),
-        (1, (2, 11, 1)),
-        (0, (9, 3, 1)),
-        (2, (9, 11, x_stencil_width)),
+        (0, (4, 3, 1)),
+        (0, (4, 3, 1)),
+        (1, (4, 7, 1)),
+        (1, (2, 7, 1)),
+        (0, (4, 3, 1)),
+        (2, (4, 7, x_stencil_width)),
         (2, (2, 3, x_stencil_width)),
-        (1, (2, 11, 1)),
-        (0, (9, 3, 1)),
+        (1, (2, 7, 1)),
+        (0, (4, 3, 1)),
     ]
 
 

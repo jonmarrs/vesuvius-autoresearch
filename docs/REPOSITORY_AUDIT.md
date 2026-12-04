@@ -5125,3 +5125,24 @@ cross-check compared every contiguous X interval across source widths
 checks both physical faces and an interior singleton. Gaussian
 smoothing still spans the source block. GPU allocator peaks,
 representative process memory and throughput remain open.
+
+## Bound all Hessian derivatives to the smoothed stencil (2026-12-04 UTC)
+
+This pass starts from main `55377440` and extends the
+[X stencil bound](#bound-x-derivative-scratch-to-its-hessian-stencil-2026-12-04-utc)
+to Y and Z. The builder takes a view of the smoothed and normalized
+block covering the two-gradient stencil and remaps the output slices
+into that view. All axes reuse the same physical-face bounds.
+
+| Synthetic CPU call | Base peak traced bytes | Revised peak traced bytes |
+| --- | ---: | ---: |
+| 32-cubed Hessian interior of a 64-cubed source block | 5,115,975 | 4,025,343 |
+| Streamed ridges on 31 by 35 by 39 | 295,157 | 201,256 |
+| Streamed vesselness on 31 by 35 by 39 | 276,283 | 183,305 |
+
+Both streaming calls used block size 8 and halo 10. The three measured
+output hashes and the dense Hessian hash matched. A direct CPU comparison
+of 11,460 contiguous 3D crops, including physical faces and short axes,
+matched the corresponding dense Hessian bytes. Gaussian smoothing and
+normalization still use the source block. GPU allocator peaks,
+representative process memory and throughput remain open.
