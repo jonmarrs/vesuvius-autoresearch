@@ -5146,3 +5146,24 @@ of 11,460 contiguous 3D crops, including physical faces and short axes,
 matched the corresponding dense Hessian bytes. Gaussian smoothing and
 normalization still use the source block. GPU allocator peaks,
 representative process memory and throughput remain open.
+
+## Bound Hessian smoothing when the normalization range is known (2026-12-04 UTC)
+
+This pass starts from main `12678afa` and follows up on the
+[smoothed stencil review](#bound-all-hessian-derivatives-to-the-smoothed-stencil-2026-12-04-utc).
+When normalization extrema are supplied, the Hessian builder smooths
+only the source interval covering the Gaussian support of the derivative
+stencil. Implicit normalization still smooths the full source to measure
+its extrema. The tiled range pass still uses the caller's tile geometry.
+
+| Synthetic CPU call | Base peak traced bytes | Revised peak traced bytes |
+| --- | ---: | ---: |
+| 32-cubed Hessian interior of an 80-cubed source block | 5,025,023 | 3,539,775 |
+| Streamed ridges on 49 by 57 by 65 | 1,080,146 | 783,309 |
+| Streamed vesselness on 49 by 57 by 65 | 1,066,681 | 769,587 |
+
+The streaming calls used block size 16 and halo 24. All four output
+hashes, including the dense Hessian, matched before and after. A direct
+CPU comparison matched 576 Hessian crops spanning multiple smoothing
+scales, source dtypes, physical faces and both normalization modes.
+GPU allocator peaks, representative process memory and throughput remain open.

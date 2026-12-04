@@ -64,6 +64,29 @@ def test_hessian_derivatives_use_only_needed_halo_axes(monkeypatch, x_crop, x_st
     ]
 
 
+@pytest.mark.parametrize(
+    ("norm_range", "source_shape"),
+    [(None, (31, 33, 35)), ((0, 1), (8, 15, 8))],
+    ids=["derived-range", "known-range"],
+)
+def test_hessian_bounds_smoothing_when_range_is_known(monkeypatch, norm_range, source_shape):
+    volume = np.random.default_rng(4090).random((31, 33, 35), dtype=np.float32)[..., ::-1]
+    interior = np.s_[:1, 14:17, -1:]
+    expected = hessian(volume, gauss_sigma=1, sigma=2, norm_range=norm_range)[0][interior]
+    gaussian_filter = detection.ndimage.gaussian_filter
+    shapes = []
+
+    def record_shape(block, *, sigma):
+        shapes.append(block.shape)
+        return gaussian_filter(block, sigma=sigma)
+
+    monkeypatch.setattr(detection.ndimage, "gaussian_filter", record_shape)
+    actual = detection._hessian_matrix(volume, 1, 2, norm_range, interior=interior)
+
+    np.testing.assert_array_equal(actual, expected, strict=True)
+    assert shapes == [source_shape]
+
+
 def test_hessian_scaling_reuses_the_float64_buffer():
     volume = np.random.default_rng(4090).random((8, 64, 64), dtype=np.float32)
 
