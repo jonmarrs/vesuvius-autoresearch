@@ -7,6 +7,8 @@ validity mask must be False rather than the code emitting an arbitrary unit
 vector, because a tracer would follow such a vector straight off a fiber.
 """
 
+import tracemalloc
+
 import numpy as np
 import pytest
 
@@ -37,6 +39,23 @@ def test_eigenvectors_match_numpy_up_to_sign():
         # Eigenvectors are defined up to sign; compare |cos| to 1.
         cos = np.abs(np.sum(ours * ref, axis=-1))
         np.testing.assert_allclose(cos, np.ones_like(cos), rtol=0, atol=1e-5)
+
+
+def test_eigenvectors_bound_shifted_matrix_scratch():
+    rng = np.random.default_rng(4090)
+    upper = np.triu(_sym_batch(65536, rng))[::2]
+    upper.flags.writeable = False
+    eigenvalues = compute_eigenvalues_3x3_batch(upper)
+
+    tracemalloc.start()
+    try:
+        compute_eigenvectors_3x3_batch(upper, eigenvalues, 1)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    # Inputs are already resident. Leave headroom above the cross-product scratch.
+    assert peak < 320 * len(upper)
 
 
 def test_eigenvectors_are_unit_and_orthogonal():
