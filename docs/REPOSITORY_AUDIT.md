@@ -5200,3 +5200,22 @@ The range pass transferred 1,152,900 in each run. With a CPU copy at the
 device callback, peak traced allocations fell from 1,387,409 to 946,548
 bytes for ridges and from 1,372,607 to 934,350 for vesselness. Both score
 hashes matched. GPU allocator peaks and real-volume throughput remain open.
+
+## Normalize only the Hessian stencil when the range is known (2026-12-04 UTC)
+
+This pass starts from main `b633b6ce` and follows up on the
+[smoothed stencil review](#bound-all-hessian-derivatives-to-the-smoothed-stencil-2026-12-04-utc).
+[PR #822](https://github.com/jonmarrs/vesuvius-autoresearch/pull/822)
+already bounded the source views passed to the in-memory Hessian builder.
+The builder still normalized the entire smoothed block before slicing it.
+With a supplied range, it now normalizes the derivative stencil in place.
+Implicit normalization still derives its extrema from the whole smoothed
+source.
+
+On a synthetic 49-by-57-by-65 float32 volume with block size 16 and halo 24,
+each of the three in-memory paths and streamed ridge detection normalized
+340,929 voxel positions across 80 tiles, down from 1,605,092. All four output
+hashes matched. The regression checks the normalization and smoothing
+shapes at singleton physical faces, with both supplied and derived ranges.
+These counts describe normalization work. GPU allocator peaks and
+representative real-volume throughput remain open.

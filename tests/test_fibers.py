@@ -65,26 +65,36 @@ def test_hessian_derivatives_use_only_needed_halo_axes(monkeypatch, x_crop, x_st
 
 
 @pytest.mark.parametrize(
-    ("norm_range", "source_shape"),
-    [(None, (31, 33, 35)), ((0, 1), (8, 15, 8))],
+    ("norm_range", "smoothing_shape", "normalization_shape"),
+    [(None, (31, 33, 35), (31, 33, 35)), ((0, 1), (8, 15, 8), (4, 7, 4))],
     ids=["derived-range", "known-range"],
 )
-def test_hessian_bounds_smoothing_when_range_is_known(monkeypatch, norm_range, source_shape):
+def test_hessian_bounds_smoothing_and_normalization(
+    monkeypatch, norm_range, smoothing_shape, normalization_shape
+):
     volume = np.random.default_rng(4090).random((31, 33, 35), dtype=np.float32)[..., ::-1]
     interior = np.s_[:1, 14:17, -1:]
     expected = hessian(volume, gauss_sigma=1, sigma=2, norm_range=norm_range)[0][interior]
     gaussian_filter = detection.ndimage.gaussian_filter
-    shapes = []
+    normalize = detection.normalize
+    smoothing_shapes = []
+    normalization_shapes = []
 
-    def record_shape(block, *, sigma):
-        shapes.append(block.shape)
+    def record_smoothing(block, *, sigma):
+        smoothing_shapes.append(block.shape)
         return gaussian_filter(block, sigma=sigma)
 
-    monkeypatch.setattr(detection.ndimage, "gaussian_filter", record_shape)
+    def record_normalization(block, norm_range=None):
+        normalization_shapes.append(block.shape)
+        return normalize(block, norm_range=norm_range)
+
+    monkeypatch.setattr(detection.ndimage, "gaussian_filter", record_smoothing)
+    monkeypatch.setattr(detection, "normalize", record_normalization)
     actual = detection._hessian_matrix(volume, 1, 2, norm_range, interior=interior)
 
     np.testing.assert_array_equal(actual, expected, strict=True)
-    assert shapes == [source_shape]
+    assert smoothing_shapes == [smoothing_shape]
+    assert normalization_shapes == [normalization_shape]
 
 
 def test_hessian_scaling_reuses_the_float64_buffer():
