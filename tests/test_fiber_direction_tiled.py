@@ -55,12 +55,18 @@ def test_tiled_directions_equal_dense_exactly(shape, block):
     ],
     ids=["direction", "ridges", "vesselness"],
 )
-def test_tiled_builds_and_solves_only_interior_hessians(monkeypatch, tiled, solver_name):
+def test_tiled_limits_source_and_hessian_shapes(monkeypatch, tiled, solver_name):
     volume = _volume((17, 20, 23))
+    build = detection._hessian_matrix
     solve = getattr(detection, solver_name)
     zeros = np.zeros
+    source_shapes = []
     hessian_shapes = []
     solver_shapes = []
+
+    def record_source_shape(source, *args, **kwargs):
+        source_shapes.append(source.shape)
+        return build(source, *args, **kwargs)
 
     def record_hessian_shape(shape, *args, **kwargs):
         if isinstance(shape, tuple) and len(shape) == 5 and shape[-2:] == (3, 3):
@@ -72,9 +78,13 @@ def test_tiled_builds_and_solves_only_interior_hessians(monkeypatch, tiled, solv
         return solve(matrix)
 
     monkeypatch.setattr(np, "zeros", record_hessian_shape)
+    monkeypatch.setattr(detection, "_hessian_matrix", record_source_shape)
     monkeypatch.setattr(detection, solver_name, record_solver_shape)
-    tiled(volume, gauss_sigma=1, block_size=8, halo=6)
+    tiled(volume, gauss_sigma=1, block_size=8, halo=24)
 
+    # Four Gaussian voxels and two derivative voxels, plus the one-sided
+    # extension on the singleton Z tail.
+    assert source_shapes == list(product((14, 15, 8), (14, 18, 10), (14, 20, 13)))
     expected_shapes = sorted(product((8, 8, 1), (8, 8, 4), (8, 8, 7)))
     assert sorted(hessian_shapes) == expected_shapes
     assert sorted(solver_shapes) == expected_shapes
