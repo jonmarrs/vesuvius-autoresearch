@@ -1,7 +1,7 @@
 """Two-pass CLI filtering with host-backed input/output and bounded transfers.
 
-The existing in-memory APIs and filter math remain in detection.py. This path
-uses their Gaussian normalization and filters on one halo block at a time.
+The streaming and in-memory paths share the filter math in detection.py.
+The streaming path transfers one halo block at a time and scores its core.
 """
 
 import math
@@ -12,9 +12,10 @@ import numpy as np
 
 from .detection import (
     _block_bounds,
+    _ridge_response,
+    _score_filter_block,
+    _vesselness_response,
     _volume,
-    detect_ridges,
-    detect_vesselness,
     get_backend,
 )
 
@@ -140,7 +141,7 @@ def filter_into(
     if filter_name not in {"ridges", "vesselness"}:
         raise ValueError("unknown fiber filter")
     _validate_backing_files(volume, output)
-    filter_fn = detect_ridges if filter_name == "ridges" else detect_vesselness
+    response = _ridge_response if filter_name == "ridges" else _vesselness_response
 
     low, high = math.inf, -math.inf
     for source, interior, _ in blocks(volume.shape, block_size, halo):
@@ -158,13 +159,16 @@ def filter_into(
 
     for source, interior, destination in blocks(volume.shape, block_size, halo):
         block = to_device(_volume(volume[source]))
-        result = filter_fn(block, gauss_sigma=GAUSS_SIGMA, norm_range=(low, high))
-        if result.shape != block.shape or result.dtype.kind != "f":
+        result = _score_filter_block(
+            block, response, GAUSS_SIGMA, (low, high), interior=interior
+        )
+        expected_shape = output[destination].shape
+        if result.shape != expected_shape or result.dtype.kind != "f":
             raise ValueError(
-                "filter output must be floating-point and match the halo block"
+                "filter output must be floating-point and match the core block"
             )
-        core = np.asarray(to_host(result[interior]), dtype=np.float32)
-        if core.shape != output[destination].shape or not np.isfinite(core).all():
+        core = np.asarray(to_host(result), dtype=np.float32)
+        if core.shape != expected_shape or not np.isfinite(core).all():
             raise ValueError("filter output must be finite and match the core block")
         output[destination] = core
         del core, result, block

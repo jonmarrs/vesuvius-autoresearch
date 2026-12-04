@@ -491,6 +491,23 @@ def _smoothed_global_range(volume, gauss_sigma, block_size, halo):
     return gmin, gmax
 
 
+def _score_filter_block(
+    volume,
+    response,
+    gauss_sigma,
+    norm_range,
+    *,
+    interior,
+    sigma=6,
+    gamma=1.5,
+    beta1=0.5,
+    beta2=0.5,
+):
+    """Score the requested interior using derivatives from the full source block."""
+    eigvals = _filter_eigenvalues(volume, gauss_sigma, sigma, norm_range, interior=interior)
+    return response(eigvals, gamma, beta1, beta2)
+
+
 def _detect_tiled(
     volume,
     response,
@@ -551,15 +568,17 @@ def _detect_tiled(
                     min(block_size, Y - y),
                     min(block_size, X - x),
                 )
-                eigvals = _filter_eigenvalues(
+                block_res = _score_filter_block(
                     volume[z0:z1, y0:y1, x0:x1],
+                    response,
                     gauss_sigma,
-                    sigma,
                     norm_range,
                     interior=np.s_[bz : bz + nz, by : by + ny, bx : bx + nx],
+                    sigma=sigma,
+                    gamma=gamma,
+                    beta1=beta1,
+                    beta2=beta2,
                 )
-                block_res = response(eigvals, gamma, beta1, beta2)
-                del eigvals
                 if result is None:
                     result = xp.zeros((Z, Y, X), dtype=block_res.dtype)
 

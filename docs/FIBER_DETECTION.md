@@ -117,10 +117,10 @@ automatically. Prints the backend, shape, and wall time.
 
 `--tiled` opens the input NPY read-only through a memory map and writes the
 float32 response into a staged NPY memory map. A first pass measures the global
-Gaussian-smoothed range; a second applies the same ridge/vesselness filter and
-writes nonoverlapping core blocks. Only halo blocks cross to the selected
-device, and only core results return to the host. GPU allocation/filter errors
-remain errors; execution does not switch to CPU mid-run. The original in-memory
+Gaussian-smoothed range. A second computes derivatives with the halo and
+scores only the nonoverlapping core blocks. Only halo blocks cross to the
+selected device, and only core results return to the host. GPU allocation/filter
+errors remain errors; execution does not switch to CPU mid-run. The original in-memory
 Python APIs, filter formulas and CLI float32 output are preserved.
 
 Python callers using `streaming.filter_into` must provide separate writable
@@ -135,10 +135,10 @@ in-memory copy of a map remains valid output. The CLI already stages its respons
 in a separate file.
 
 Choose `--block-size` and `--halo` together: work blocks have at most
-`block_size + 2 * halo` voxels on each axis, clipped to the input. Their Hessian
-and other temporaries must still fit on the device. This is not a hard memory
-cap; device allocators and the OS page cache have their own behavior. A preview
-also needs a host Y×X mean projection and image buffers.
+`block_size + 2 * halo` voxels on each axis, clipped to the input. The core
+Hessian and halo derivative temporaries must fit on the device. Device
+allocators and the OS page cache can use additional memory. A preview also
+needs a host Y×X mean projection and image buffers.
 
 Keep enough destination space for the complete temporary float32 response
 alongside any previous output. The CLI checks available space and uses POSIX

@@ -158,6 +158,36 @@ def test_tiled_transfer_is_bounded_by_halo_blocks(source, tmp_path, monkeypatch)
     np.testing.assert_array_equal(np.load(output), np.zeros(shape, np.float32))
 
 
+@pytest.mark.parametrize("filter_name", ["ridges", "vesselness"])
+def test_streaming_allocates_hessians_only_for_output_voxels(monkeypatch, filter_name):
+    volume = np.random.default_rng(4090).random((17, 20, 23), dtype=np.float32)
+    output = np.empty_like(volume)
+    zeros = np.zeros
+    matrix_shapes = []
+    transfer_shapes = []
+
+    def track_matrix(shape, *args, **kwargs):
+        if isinstance(shape, tuple) and len(shape) == 5 and shape[-2:] == (3, 3):
+            matrix_shapes.append(shape[:-2])
+        return zeros(shape, *args, **kwargs)
+
+    def to_host(response):
+        transfer_shapes.append(response.shape)
+        return np.asarray(response)
+
+    monkeypatch.setattr(np, "zeros", track_matrix)
+    streaming.filter_into(
+        volume, output, filter_name=filter_name, block_size=8, halo=10, to_host=to_host
+    )
+
+    expected_shapes = [
+        output[destination].shape
+        for _, _, destination in streaming.blocks(volume.shape, 8, 10)
+    ]
+    assert matrix_shapes == expected_shapes
+    assert transfer_shapes == expected_shapes
+
+
 @pytest.mark.parametrize(
     "shape", [(17, 16, 18), (16, 17, 18), (16, 18, 17), (17, 17, 17)]
 )
@@ -241,16 +271,16 @@ def test_nonfinite_late_block_never_replaces_previous_output(
         volume[-1, -1, -1] = np.nan
     else:  # every earlier block filters cleanly; the last one does not
         count = sum(1 for _ in streaming.blocks(volume.shape, 8, 16))
-        calls, real = [], streaming.detect_vesselness
+        calls, real = [], streaming._vesselness_response
 
-        def late_nan(block, **kwargs):
+        def late_nan(*args):
             calls.append(None)
-            result = real(block, **kwargs)
+            result = real(*args)
             if len(calls) == count:
                 result[...] = np.nan
             return result
 
-        monkeypatch.setattr(streaming, "detect_vesselness", late_nan)
+        monkeypatch.setattr(streaming, "_vesselness_response", late_nan)
     np.save(source, volume)
     output = tmp_path / "out.npy"
     output.write_bytes(b"previous complete array")

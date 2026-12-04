@@ -5066,3 +5066,20 @@ calls with an explicit normalization range and a negative-stride input
 also retained their hashes. The regression checks Hessian and eigensolver
 shapes at clipped tiles and singleton faces. GPU allocator peaks,
 representative whole-process memory and throughput remain open.
+
+## Score only output voxels in streaming fiber filters (2026-12-04 UTC)
+
+This pass starts from main `567fc914` and extends the
+[interior scoring change](#score-ridge-and-vesselness-only-inside-each-tile-2026-12-04-utc)
+to the streamed NPY path. The second pass shares the in-memory tiled
+scorer. It uses the halo for derivatives and computes the Hessian and
+response only for the output block.
+
+On a synthetic 49-by-80-by-67 float32 NPY with block size 32 and halo 10,
+peak traced allocations fell from 16,726,711 to 5,587,880 bytes for ridges
+and from 16,721,511 to 5,584,137 bytes for vesselness. Both output NPY
+hashes matched before and after the change. The regression checks matrix
+allocation and host transfer shapes at uneven tile boundaries. Existing
+tests verify dense score parity and preservation of the previous CLI output
+on a late nonfinite tile. GPU allocator peaks, OS page-cache behavior and
+real-volume throughput remain open.
