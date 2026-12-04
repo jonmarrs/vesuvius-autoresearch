@@ -4954,3 +4954,21 @@ the first smoothing call and compare ridge, vesselness and direction
 outputs with a prepromoted source, including signed integers and strided
 input. GPU allocator peaks, conversion throughput on representative
 volumes and whole-process memory remain open.
+
+## Reuse the symmetric Hessian copy for eigenvectors (2026-12-04 UTC)
+
+This pass starts from main `84c2a1d8` and follows up on the
+[eigensolver allocation review](#reuse-ridge-eigensolver-coefficient-buffers-2026-12-03-utc).
+The direction solver copied its symmetric Hessian workspace again before
+subtracting the selected eigenvalue. It now applies the shift in the
+first copy and releases that matrix and its row views after computing
+the cross products.
+
+For a synthetic 24-by-96-by-96 volume, one eigenvector solve with the
+Hessian and eigenvalues already resident fell from 95,786,656 to
+63,935,328 peak traced bytes. Dense direction with those same inputs
+fell from 108,616,216 to 76,764,584 bytes. Tiled direction with 32-voxel
+blocks and halo 6 fell from 32,872,719 to 26,180,885 bytes. Vector and
+validity-mask hashes matched in each case. The regression uses a strided
+read-only Hessian. GPU allocator peaks and representative whole-process
+memory remain open.

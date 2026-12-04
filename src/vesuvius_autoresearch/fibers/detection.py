@@ -262,11 +262,10 @@ def compute_eigenvectors_3x3_batch(J, eigenvalues, index, eps=1e-8):
         the kind of value a tracer would follow off a fiber.
     """
     xp, _ = get_backend(J)
-    A = symmetrize_upper(J)
+    M = symmetrize_upper(J)
     L = eigenvalues[..., index]
 
-    # A - L*I
-    M = xp.copy(A)
+    # Form A - L*I in the writable symmetric copy.
     M[..., 0, 0] -= L
     M[..., 1, 1] -= L
     M[..., 2, 2] -= L
@@ -278,6 +277,7 @@ def compute_eigenvectors_3x3_batch(J, eigenvalues, index, eps=1e-8):
     c0 = xp.cross(r0, r1)
     c1 = xp.cross(r0, r2)
     c2 = xp.cross(r1, r2)
+    del r0, r1, r2, M
 
     n0 = xp.sum(c0 * c0, axis=-1)
     n1 = xp.sum(c1 * c1, axis=-1)
