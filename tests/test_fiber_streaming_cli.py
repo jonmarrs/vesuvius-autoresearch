@@ -66,6 +66,54 @@ def test_exact_output_name_does_not_get_a_hidden_numpy_suffix(source, tmp_path):
     )
 
 
+def test_dense_cli_bounds_score_validation_allocations(source, tmp_path, monkeypatch):
+    scores = np.full((32, 64, 128), 0.25, dtype=np.float32)
+    np.save(source, np.ones_like(scores))
+    output = tmp_path / "response.npy"
+    save = np.save
+    peak = None
+
+    def detect(_):
+        tracemalloc.start()
+        return scores
+
+    def save_output(*args, **kwargs):
+        nonlocal peak
+        _, peak = tracemalloc.get_traced_memory()
+        tracemalloc.stop()
+        save(*args, **kwargs)
+
+    monkeypatch.setattr(cli, "detect_vesselness", detect)
+    monkeypatch.setattr(np, "save", save_output)
+    try:
+        assert cli.main(arguments(source, output)) == 0
+    finally:
+        tracemalloc.stop()
+
+    assert peak is not None and peak < scores.size
+    np.testing.assert_array_equal(np.load(output), scores)
+
+
+@pytest.mark.parametrize(
+    "bad_value",
+    [np.nan, np.inf, -np.inf, np.finfo(np.float64).max],
+    ids=["nan", "posinf", "neginf", "float32-overflow"],
+)
+def test_dense_cli_refuses_nonfinite_float32_scores(source, tmp_path, monkeypatch, bad_value):
+    scores = np.zeros(np.load(source).shape, dtype=np.float64)
+    scores.flat[-1] = bad_value
+    output, preview = tmp_path / "response.npy", tmp_path / "preview.png"
+    output.write_bytes(b"previous response")
+    preview.write_bytes(b"previous preview")
+    monkeypatch.setattr(cli, "detect_vesselness", lambda _: scores)
+
+    with np.errstate(over="ignore"), pytest.raises(ValueError, match="filter output must be finite"):
+        cli.main(arguments(source, output, "--preview", str(preview)))
+
+    assert output.read_bytes() == b"previous response"
+    assert preview.read_bytes() == b"previous preview"
+
+
 def test_failed_numpy_serialization_preserves_previous_output(
     source, tmp_path, monkeypatch
 ):

@@ -5235,3 +5235,19 @@ to isolate output validation and copying. CLI regressions place a NaN,
 positive infinity or negative infinity in a late score tile and check
 that the previous response survives the failed run. Representative
 throughput, whole-process memory and GPU allocator peaks remain open.
+
+## Bound dense fiber output validation allocations (2026-12-04 UTC)
+
+This pass starts from main `8e97ee7d` and applies the
+[streamed output check](#bound-streamed-fiber-output-validation-allocations-2026-12-04-utc)
+to the dense CLI. Its finiteness check allocated a Boolean array the size
+of the response volume. The dense CLI now checks scalar extrema after the
+response is converted to float32 and before saving the staged NPY.
+
+With a preallocated 128-cubed float32 response, traced peak allocations
+from filter return to serialization fell from 2,106,423 to 33,652 bytes.
+The two runs wrote identical NPY bytes. Regressions preserve the previous
+response and preview when scores contain NaN, either infinity, or a finite
+float64 value that overflows during conversion. The measurement isolates
+output validation. Whole-process memory, GPU allocator peaks and
+representative throughput remain open.
