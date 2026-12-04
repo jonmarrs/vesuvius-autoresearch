@@ -5027,3 +5027,24 @@ hashes matched on each volume. The regression checks the actual shapes
 passed to the solver, including clipped tiles and a singleton face.
 GPU allocator peaks, representative whole-process memory and throughput
 remain open.
+
+## Store Hessians only for tiled direction outputs (2026-12-04 UTC)
+
+This pass starts from main `d0e93503` and follows up on the
+[interior eigensolve](#solve-fiber-directions-only-inside-each-tile-2026-12-04-utc).
+The direction path still allocated a 3-by-3 Hessian for every halo voxel.
+It now computes each derivative over the full source block and copies
+only its interior into the matrix. The public dense Hessian call returns
+the full matrix and its zero-trace mask.
+
+| Synthetic float32 CT shape | Base peak traced bytes | Revised peak traced bytes |
+| --- | ---: | ---: |
+| 24 by 96 by 96 | 14,195,722 | 12,621,987 |
+| 49 by 80 by 67 | 18,587,427 | 16,010,542 |
+
+Both CPU calls used block size 32 and halo 6. Direction and validity-mask
+hashes matched on both volumes, and the dense Hessian and zero-trace mask
+hash matched on the larger volume. The regression checks both the matrix
+allocation and solver input at each tile, including a singleton face.
+Derivative scratch still spans the halo block. GPU allocator peaks,
+representative whole-process memory and throughput remain open.
