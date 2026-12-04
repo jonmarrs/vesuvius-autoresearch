@@ -261,9 +261,12 @@ def compute_eigenvectors_3x3_batch(J, eigenvalues, index, eps=1e-8):
         silent-zero and NaN bugs before, and an arbitrary "direction" is exactly
         the kind of value a tracer would follow off a fiber.
     """
+    return _eigenvectors_for_values(J, eigenvalues[..., index], eps)
+
+
+def _eigenvectors_for_values(J, L, eps):
     xp, _ = get_backend(J)
     M = symmetrize_upper(J)
-    L = eigenvalues[..., index]
 
     # Form A - L*I in the writable symmetric copy.
     M[..., 0, 0] -= L
@@ -326,21 +329,10 @@ def fiber_direction(J, eigenvalues=None, eps=1e-8):
     if eigenvalues is None:
         eigenvalues = compute_eigenvalues_3x3_batch(J)
     idx = xp.argmin(xp.abs(eigenvalues), axis=-1)
+    selected = xp.take_along_axis(eigenvalues, idx[..., None], axis=-1)[..., 0]
+    del eigenvalues, idx
+    directions, valid = _eigenvectors_for_values(J, selected, eps)
 
-    # Gather per-voxel: solve for each of the three indices, then select. The
-    # volumes here are tiled to at most block_size^3, so three passes is a
-    # reasonable trade for keeping the closed form simple and branch-free.
-    vecs = []
-    valids = []
-    for k in range(3):
-        v, ok = compute_eigenvectors_3x3_batch(J, eigenvalues, k, eps=eps)
-        vecs.append(v)
-        valids.append(ok)
-    vecs = xp.stack(vecs, axis=-2)  # (..., 3, 3)
-    valids = xp.stack(valids, axis=-1)  # (..., 3)
-
-    directions = xp.take_along_axis(vecs, idx[..., None, None], axis=-2)[..., 0, :]
-    valid = xp.take_along_axis(valids, idx[..., None], axis=-1)[..., 0]
     # (x, y, z) from hessian()'s matrix convention -> (z, y, x) to match volume
     # indexing. See the note in this function's docstring; getting this wrong
     # makes a tracer walk along the wrong axis while still looking plausible.
@@ -576,14 +568,14 @@ def detect_ridges_tiled(volume, block_size=128, halo=16, **kwargs):
 def fiber_direction_tiled(volume, gauss_sigma=2, sigma=6, block_size=128, halo=16):
     """`fiber_direction(hessian(volume, gauss_sigma, sigma)[0])`, computed in blocks.
 
-    The dense path holds a 9-component float64 Hessian and three eigenvector passes for the
-    whole volume: about 30 GB at 512^3, which the OOM killer stopped three times on
-    2026-10-05. Here only one block is live at a time. It is exact, by the same argument as
-    `_detect_tiled`: each block carries `halo` voxels of context, at least the Gaussian support
-    plus two derivatives (with extra source context for one-sided physical-face
-    stencils), and is normalized against the global smoothed range. Every interior
-    voxel therefore sees exactly the dense path's smoothed values, and the eigen-solve is per
-    voxel. `tests/test_fiber_direction_tiled.py` checks equality with the dense path.
+    The original dense path used about 30 GB at 512^3, which the OOM killer
+    stopped three times on 2026-10-05. Here only one block is live at a time.
+    As in `_detect_tiled`, each block carries `halo` voxels of context, at least
+    the Gaussian support plus two derivatives, with extra context for one-sided
+    physical-face stencils. Each block uses the global smoothed range for
+    normalization. The interior sees the same smoothed values as the dense
+    path, and the eigen-solve is per voxel. `tests/test_fiber_direction_tiled.py`
+    checks exact parity with the dense path.
 
     Returns (directions (Z, Y, X, 3) in (z, y, x) order, valid (Z, Y, X)), as `fiber_direction`.
     """

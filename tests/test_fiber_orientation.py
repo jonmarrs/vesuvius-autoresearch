@@ -15,6 +15,7 @@ import pytest
 from vesuvius_autoresearch.fibers import (
     compute_eigenvalues_3x3_batch,
     compute_eigenvectors_3x3_batch,
+    detection,
     fiber_direction,
     hessian,
     symmetrize_upper,
@@ -160,6 +161,28 @@ def test_fiber_direction_returns_zyx_order():
     )
     chosen = np.take_along_axis(raw, idx[..., None, None], axis=-2)[..., 0, :]
     np.testing.assert_allclose(dirs[sel], chosen[sel][:, ::-1], atol=1e-12)
+
+
+def test_fiber_direction_solves_once_for_mixed_eigenvalue_indices(monkeypatch):
+    diagonal = np.array([[1, 2, 3], [-4, -1, 3], [-5, -2, -1], [-2, 2, 3], [1, 1, 1]])
+    hessians = diagonal[..., None] * np.eye(3)
+    original = detection.symmetrize_upper
+    calls = 0
+
+    def count_workspace(J):
+        nonlocal calls
+        calls += 1
+        return original(J)
+
+    monkeypatch.setattr(detection, "symmetrize_upper", count_workspace)
+    directions, valid = fiber_direction(hessians)
+
+    assert calls == 1
+    np.testing.assert_array_equal(valid, [True, True, True, True, False])
+    np.testing.assert_array_equal(
+        np.abs(directions),
+        [[0, 0, 1], [0, 1, 0], [1, 0, 0], [0, 0, 1], [0, 0, 0]],
+    )
 
 
 def test_fiber_direction_recovers_a_synthetic_tube_axis():

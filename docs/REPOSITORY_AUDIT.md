@@ -4972,3 +4972,20 @@ blocks and halo 6 fell from 32,872,719 to 26,180,885 bytes. Vector and
 validity-mask hashes matched in each case. The regression uses a strided
 read-only Hessian. GPU allocator peaks and representative whole-process
 memory remain open.
+
+## Solve only the selected direction at each voxel (2026-12-04 UTC)
+
+This pass starts from main `2f4ffdd2` and follows up on the
+[eigenvector workspace review](#reuse-the-symmetric-hessian-copy-for-eigenvectors-2026-12-04-utc).
+Direction extraction previously computed three eigenvector fields and
+gathered one vector per voxel. It now gathers the smallest-magnitude
+eigenvalue at each voxel first and runs the same cross-product solver once.
+The indexed eigenvector API also uses that solver.
+
+On the same synthetic 24-by-96-by-96 volume, a dense direction call with
+the Hessian and eigenvalues already resident fell from 76,764,584 to
+65,704,400 peak traced bytes. Tiled direction at block size 32 with halo 6
+fell from 26,180,943 to 22,739,053 bytes. Vector and validity-mask hashes
+matched. The regression confirms one workspace construction on a batch
+with all three selected indices, a magnitude tie and a degenerate matrix.
+Representative GPU memory and throughput remain open.
