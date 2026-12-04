@@ -150,12 +150,13 @@ def filter_into(
         block = to_device(_volume(volume[source]))
         _, ndimage = get_backend(block)
         smoothed = ndimage.gaussian_filter(block, sigma=GAUSS_SIGMA)
+        del block
         core = smoothed[interior]
         block_low, block_high = float(core.min()), float(core.max())
         if not math.isfinite(block_low) or not math.isfinite(block_high):
             raise ValueError("smoothing produced nonfinite extrema")
         low, high = min(low, block_low), max(high, block_high)
-        del core, smoothed, block
+        del core, smoothed
         if release is not None:
             release()
 
