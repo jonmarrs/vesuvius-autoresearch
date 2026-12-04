@@ -85,6 +85,8 @@ Filter scales must be finite and positive (`gauss_sigma` may be zero). A tiled
 run requires a positive integer block size and a halo covering the Gaussian
 support plus two derivative voxels: `int(4 * gauss_sigma + 0.5) + 2`, ten voxels
 at the default smoothing scale. A smaller halo is rejected before filtering.
+The tiled filters use only the context their stencils require, even when the
+requested halo is larger.
 At a physical volume face, two composed one-sided derivatives reach three
 smoothed voxels inward. Source windows include that context even when the core
 has only one voxel. This preserves the accepted minimum halo and the

@@ -550,9 +550,9 @@ def _detect_tiled(
 ):
     """
     Run a volumetric filter in blocks with a halo to fit in GPU memory.
-    Smoothing and derivatives use the halo. Hessians, eigenvalues and scores
-    are computed for the interior. A first pass computes the global smoothed
-    range when the caller does not supply one.
+    Source blocks include the Gaussian and derivative support. Hessians,
+    eigenvalues and scores are computed for the interior. A first pass computes
+    the global smoothed range when the caller does not supply one.
     """
     volume = _volume(volume, promote=False)
     _filter_settings(gauss_sigma, sigma, gamma, beta1, beta2)
@@ -584,10 +584,9 @@ def _detect_tiled(
     for z in range(0, Z, block_size):
         for y in range(0, Y, block_size):
             for x in range(0, X, block_size):
-                # Block coordinates with halo
-                z0, z1 = _block_bounds(z, Z, block_size, halo, gauss_sigma)
-                y0, y1 = _block_bounds(y, Y, block_size, halo, gauss_sigma)
-                x0, x1 = _block_bounds(x, X, block_size, halo, gauss_sigma)
+                z0, z1 = _block_bounds(z, Z, block_size, required_halo, gauss_sigma)
+                y0, y1 = _block_bounds(y, Y, block_size, required_halo, gauss_sigma)
+                x0, x1 = _block_bounds(x, X, block_size, required_halo, gauss_sigma)
 
                 bz, by, bx = z - z0, y - y0, x - x0
                 nz, ny, nx = (
@@ -629,11 +628,11 @@ def fiber_direction_tiled(volume, gauss_sigma=2, sigma=6, block_size=128, halo=1
 
     The original dense path used about 30 GB at 512^3, which the OOM killer
     stopped three times on 2026-10-05. Here only one block is live at a time.
-    As in `_detect_tiled`, each block carries `halo` voxels of context, at least
-    the Gaussian support plus two derivatives, with extra context for one-sided
-    physical-face stencils. Each block uses the global smoothed range for
-    normalization. The interior sees the same smoothed values as the dense
-    path. Hessian storage and the per-voxel eigensolve cover the interior.
+    As in `_detect_tiled`, each block carries the Gaussian and derivative support,
+    including extra context for one-sided physical-face stencils. Each block
+    uses the global smoothed range for normalization. The interior sees the
+    same smoothed values as the dense path. Hessian storage and the per-voxel
+    eigensolve cover the interior.
     `tests/test_fiber_direction_tiled.py` checks exact parity with the dense path.
 
     Returns (directions (Z, Y, X, 3) in (z, y, x) order, valid (Z, Y, X)), as `fiber_direction`.
@@ -663,9 +662,9 @@ def fiber_direction_tiled(volume, gauss_sigma=2, sigma=6, block_size=128, halo=1
     for z in range(0, Z, block_size):
         for y in range(0, Y, block_size):
             for x in range(0, X, block_size):
-                z0, z1 = _block_bounds(z, Z, block_size, halo, gauss_sigma)
-                y0, y1 = _block_bounds(y, Y, block_size, halo, gauss_sigma)
-                x0, x1 = _block_bounds(x, X, block_size, halo, gauss_sigma)
+                z0, z1 = _block_bounds(z, Z, block_size, required_halo, gauss_sigma)
+                y0, y1 = _block_bounds(y, Y, block_size, required_halo, gauss_sigma)
+                x0, x1 = _block_bounds(x, X, block_size, required_halo, gauss_sigma)
                 bz, by, bx = z - z0, y - y0, x - x0
                 nz, ny, nx = (
                     min(block_size, Z - z),
