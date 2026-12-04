@@ -7,9 +7,12 @@ ScrollGT cubes can only be traced in blocks (the dense path needs ~30 GB), and t
 
 from __future__ import annotations
 
+from itertools import product
+
 import numpy as np
 import pytest
 
+from vesuvius_autoresearch.fibers import detection
 from vesuvius_autoresearch.fibers.detection import (
     detect_ridges,
     detect_ridges_tiled,
@@ -41,6 +44,22 @@ def test_tiled_directions_equal_dense_exactly(shape, block):
     assert d_tiled.shape == d_dense.shape and d_tiled.dtype == d_dense.dtype
     assert np.array_equal(ok_tiled, ok_dense)
     assert np.array_equal(d_tiled, d_dense, equal_nan=True)
+
+
+def test_tiled_solves_directions_only_for_output_voxels(monkeypatch):
+    volume = _volume((17, 20, 23))
+    solve_direction = detection.fiber_direction
+    solver_shapes = []
+
+    def record_shape(matrix):
+        solver_shapes.append(matrix.shape[:-2])
+        return solve_direction(matrix)
+
+    monkeypatch.setattr(detection, "fiber_direction", record_shape)
+    fiber_direction_tiled(volume, gauss_sigma=1, block_size=8, halo=6)
+
+    expected_shapes = product((8, 8, 1), (8, 8, 4), (8, 8, 7))
+    assert sorted(solver_shapes) == sorted(expected_shapes)
 
 
 def test_the_trace_paths_vesselness_settings_tile_exactly_too():
