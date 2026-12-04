@@ -143,10 +143,16 @@ def _hessian_matrix(volume, gauss_sigma, sigma, norm_range, *, interior):
     joint_hessian[..., 1, 2] = xp.gradient(Dy[:, y], axis=0, edge_order=2)[z]
     del Dy
 
-    Dx = xp.gradient(volume, axis=2, edge_order=2)
-    joint_hessian[..., 0, 0] = xp.gradient(Dx[z, y], axis=2, edge_order=2)[..., x]
-    joint_hessian[..., 0, 1] = xp.gradient(Dx[z, :, x], axis=1, edge_order=2)[:, y]
-    joint_hessian[..., 0, 2] = xp.gradient(Dx[:, y, x], axis=0, edge_order=2)[z]
+    # Smoothing is complete. Keep only the source interval needed by the
+    # two X derivatives, including one-sided support at a physical face.
+    x_extent = volume.shape[2]
+    x_start, x_stop, _ = x.indices(x_extent)
+    x_lo, x_hi = _block_bounds(x_start, x_extent, x_stop - x_start, halo=2, gauss_sigma=0)
+    x_core = slice(x_start - x_lo, x_stop - x_lo)
+    Dx = xp.gradient(volume[..., x_lo:x_hi], axis=2, edge_order=2)
+    joint_hessian[..., 0, 0] = xp.gradient(Dx[z, y], axis=2, edge_order=2)[..., x_core]
+    joint_hessian[..., 0, 1] = xp.gradient(Dx[z, :, x_core], axis=1, edge_order=2)[:, y]
+    joint_hessian[..., 0, 2] = xp.gradient(Dx[:, y, x_core], axis=0, edge_order=2)[z]
     del Dx
 
     scale = sigma**2
