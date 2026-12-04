@@ -5048,3 +5048,21 @@ hash matched on the larger volume. The regression checks both the matrix
 allocation and solver input at each tile, including a singleton face.
 Derivative scratch still spans the halo block. GPU allocator peaks,
 representative whole-process memory and throughput remain open.
+
+## Score ridge and vesselness only inside each tile (2026-12-04 UTC)
+
+This pass starts from main `136cad89` and applies the
+[interior Hessian change](#store-hessians-only-for-tiled-direction-outputs-2026-12-04-utc)
+to the in-memory tiled ridge and vesselness filters. Both previously built
+Hessians and scored every halo voxel before cropping the response. They now
+use the halo for smoothing and derivatives, and compute Hessians,
+eigenvalues and scores only for output voxels.
+
+On a synthetic 49-by-80-by-67 float32 CT volume with block size 32 and halo
+6, traced peak allocations for ridge detection fell from 13,764,275 to
+7,680,615 bytes. Vesselness fell from 13,762,135 to 7,678,623 bytes.
+Dense and tiled score hashes matched before and after the change. Tiled
+calls with an explicit normalization range and a negative-stride input
+also retained their hashes. The regression checks Hessian and eigensolver
+shapes at clipped tiles and singleton faces. GPU allocator peaks,
+representative whole-process memory and throughput remain open.
