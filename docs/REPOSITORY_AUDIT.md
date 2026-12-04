@@ -5282,3 +5282,19 @@ the largest live transferred CT tile at the host callback fell from
 and both responses matched their dense float32 references exactly.
 GPU allocator peaks, whole-process memory, and representative throughput
 remain open.
+
+## Release streamed backend scores before host conversion (2026-12-04 UTC)
+
+This pass starts from main `63e7fea4` and follows up on the
+[streamed input lifetime fix](#release-streamed-ct-tiles-before-returning-scores-to-host-2026-12-04-utc).
+The scorer now releases its backend response reference after the host
+callback and before converting the returned array to float32. A callback
+that returns the response itself keeps it alive through conversion.
+
+On a synthetic 76-by-81-by-83 uint16 input with block size 64 and halo 16,
+the transfer callbacks copied arrays on CPU. For both filters, the
+largest live original score tile at host conversion fell from 2 MiB to
+zero across eight tiles. The resulting arrays matched main and their
+dense float32 references byte for byte. The observation tracks the
+original score allocation. GPU allocator peaks, whole-process memory,
+and representative throughput remain open.

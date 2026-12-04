@@ -266,10 +266,19 @@ def test_streaming_allocates_hessians_only_for_output_voxels(monkeypatch, filter
         input_ref = ref(transferred)
         return transferred
 
+    class HostCopy:
+        def __init__(self, response):
+            self.response_ref = ref(response)
+            self.values = response.copy()
+
+        def __array__(self, dtype=None, copy=None):
+            assert self.response_ref() is None
+            return np.asarray(self.values, dtype=dtype, copy=copy)
+
     def to_host(response):
         assert input_ref is not None and input_ref() is None
         transfer_shapes.append(response.shape)
-        return np.asarray(response)
+        return HostCopy(response)
 
     monkeypatch.setattr(np, "zeros", track_matrix)
     streaming.filter_into(
