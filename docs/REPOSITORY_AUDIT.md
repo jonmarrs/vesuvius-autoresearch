@@ -5104,3 +5104,24 @@ the gradient input shapes and dense-slice parity at the lower Z and upper X
 faces, including a singleton output axis. Gaussian smoothing and the
 shared first X derivative still span the source block. GPU allocator
 peaks, representative process memory and throughput remain open.
+
+## Bound X derivative scratch to its Hessian stencil (2026-12-04 UTC)
+
+This pass starts from main `5d6d5b8b` and follows up on the
+[derivative allocation review](#trim-tiled-hessian-derivative-scratch-along-unused-axes-2026-12-04-utc).
+The shared first X derivative now reads only the smoothed X interval
+needed by its consumers. The existing physical-face bound preserves
+the two-gradient stencil, including singleton output tiles.
+
+| Synthetic CPU call | Base peak traced bytes | Revised peak traced bytes |
+| --- | ---: | ---: |
+| 32-cubed Hessian interior of a 64-cubed source block | 6,492,026 | 5,115,867 |
+| Streamed ridges on 31 by 35 by 39 | 404,719 | 295,480 |
+| Streamed vesselness on 31 by 35 by 39 | 389,869 | 281,332 |
+
+The dense Hessian and all three measured output hashes matched. A CPU
+cross-check compared every contiguous X interval across source widths
+3 through 13, with 902 byte-identical Hessian crops. The regression
+checks both physical faces and an interior singleton. Gaussian
+smoothing still spans the source block. GPU allocator peaks,
+representative process memory and throughput remain open.

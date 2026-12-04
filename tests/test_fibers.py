@@ -31,9 +31,14 @@ def test_eigensolver_matches_numpy():
     )
 
 
-def test_hessian_derivatives_use_only_needed_halo_axes(monkeypatch):
+@pytest.mark.parametrize(
+    ("x_crop", "x_stencil_width"),
+    [(np.s_[:1], 4), (np.s_[5:6], 5), (np.s_[-1:], 4)],
+    ids=["lower-face", "interior", "upper-face"],
+)
+def test_hessian_derivatives_use_only_needed_halo_axes(monkeypatch, x_crop, x_stencil_width):
     volume = np.random.default_rng(4090).random((9, 11, 13), dtype=np.float32)
-    interior = np.s_[:2, 4:7, -1:]
+    interior = (np.s_[:2], np.s_[4:7], x_crop)
     expected = hessian(volume, gauss_sigma=1, sigma=2)[0][interior]
     gradient = np.gradient
     calls = []
@@ -52,8 +57,8 @@ def test_hessian_derivatives_use_only_needed_halo_axes(monkeypatch):
         (1, (9, 11, 1)),
         (1, (2, 11, 1)),
         (0, (9, 3, 1)),
-        (2, (9, 11, 13)),
-        (2, (2, 3, 13)),
+        (2, (9, 11, x_stencil_width)),
+        (2, (2, 3, x_stencil_width)),
         (1, (2, 11, 1)),
         (0, (9, 3, 1)),
     ]
