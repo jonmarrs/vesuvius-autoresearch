@@ -5219,3 +5219,19 @@ hashes matched. The regression checks the normalization and smoothing
 shapes at singleton physical faces, with both supplied and derived ranges.
 These counts describe normalization work. GPU allocator peaks and
 representative real-volume throughput remain open.
+
+## Bound streamed fiber output validation allocations (2026-12-04 UTC)
+
+This pass starts from main `26ce8709` and follows up on
+[fiber input validation](#validate-fiber-volumes-without-a-full-voxel-mask-2026-12-04-utc).
+The streamed scorer allocated a Boolean mask for every returned output
+tile. It now checks scalar extrema after converting the host response to
+float32 and before writing the tile.
+
+With a preallocated 128-cubed float32 score tile, peak traced allocations
+from the host callback through the output write fell from 2,106,375 to
+33,652 bytes. Both runs wrote the same SHA-256. The fixture stubs scoring
+to isolate output validation and copying. CLI regressions place a NaN,
+positive infinity or negative infinity in a late score tile and check
+that the previous response survives the failed run. Representative
+throughput, whole-process memory and GPU allocator peaks remain open.

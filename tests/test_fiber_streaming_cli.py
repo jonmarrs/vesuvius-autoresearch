@@ -4,6 +4,7 @@ import errno
 import io
 import os
 import stat
+import tracemalloc
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -192,6 +193,27 @@ def test_streaming_allocates_hessians_only_for_output_voxels(monkeypatch, filter
     assert transfer_shapes == expected_shapes
 
 
+def test_streaming_bounds_host_score_validation_allocations(monkeypatch):
+    volume = np.ones((32, 64, 128), dtype=np.float32)
+    output = np.empty_like(volume)
+    scores = np.full_like(volume, 0.25)
+    monkeypatch.setattr(streaming, "_score_filter_block", lambda *args, **kwargs: scores)
+
+    def to_host(response):
+        # Isolate the allocations after the score tile has arrived.
+        tracemalloc.start()
+        return response
+
+    try:
+        streaming.filter_into(volume, output, filter_name="ridges", to_host=to_host)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    assert peak < scores.size  # A voxel-sized Boolean mask exceeds this bound.
+    np.testing.assert_array_equal(output, scores)
+
+
 @pytest.mark.parametrize(
     "shape", [(17, 16, 18), (16, 17, 18), (16, 18, 17), (17, 17, 17)]
 )
@@ -266,25 +288,34 @@ def test_invalid_halo_fails_before_backend_allocation(source, tmp_path, monkeypa
         cli.main(arguments(source, tmp_path / "out.npy", "--tiled", "--halo", "1"))
 
 
-@pytest.mark.parametrize("where", ["input", "filter response"])
+@pytest.mark.parametrize(
+    ("where", "bad_value"),
+    [
+        ("input", np.nan),
+        ("filter response", np.nan),
+        ("filter response", np.inf),
+        ("filter response", -np.inf),
+    ],
+    ids=["input-nan", "response-nan", "response-posinf", "response-neginf"],
+)
 def test_nonfinite_late_block_never_replaces_previous_output(
-    source, tmp_path, monkeypatch, where
+    source, tmp_path, monkeypatch, where, bad_value
 ):
     volume = np.random.default_rng(5).random((31, 33, 35)).astype(np.float32)
     if where == "input":  # refused by the input check, before any block
-        volume[-1, -1, -1] = np.nan
+        volume[-1, -1, -1] = bad_value
     else:  # every earlier block filters cleanly; the last one does not
         count = sum(1 for _ in streaming.blocks(volume.shape, 8, 16))
         calls, real = [], streaming._vesselness_response
 
-        def late_nan(*args):
+        def late_nonfinite(*args):
             calls.append(None)
             result = real(*args)
             if len(calls) == count:
-                result[...] = np.nan
+                result.flat[-1] = bad_value
             return result
 
-        monkeypatch.setattr(streaming, "_vesselness_response", late_nan)
+        monkeypatch.setattr(streaming, "_vesselness_response", late_nonfinite)
     np.save(source, volume)
     output = tmp_path / "out.npy"
     output.write_bytes(b"previous complete array")
