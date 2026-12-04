@@ -7,6 +7,7 @@ Usage:
 """
 
 import argparse
+import math
 import sys
 import time
 
@@ -105,7 +106,11 @@ def main(argv=None) -> int:
 
                 out = cp.asnumpy(out)
             out = np.asarray(out, dtype=np.float32)
-            if out.shape != shape or not np.isfinite(out).all():
+            if (
+                out.shape != shape
+                or not math.isfinite(out.min())
+                or not math.isfinite(out.max())
+            ):
                 raise ValueError("filter output must be finite and match the CT volume")
             with temporary.open("wb") as stream:
                 np.save(stream, out, allow_pickle=False)
