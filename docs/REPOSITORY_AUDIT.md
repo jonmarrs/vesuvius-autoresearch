@@ -5283,6 +5283,27 @@ and both responses matched their dense float32 references exactly.
 GPU allocator peaks, whole-process memory, and representative throughput
 remain open.
 
+## Release fiber response scratch after each term (2026-12-04 UTC)
+
+This pass starts from main `448af2a1` and follows up on the
+[eigensolver allocation review](#release-ridge-eigensolver-scratch-between-stages-2026-12-03-utc).
+Ridge and vesselness scoring held norms, ratios, and absolute eigenvalue
+arrays through later response terms. Both responses now calculate each
+term and release its scratch before moving to the next.
+
+| Response stage for 16 by 128 by 128 voxels | Base peak traced bytes | Revised peak traced bytes |
+| --- | ---: | ---: |
+| Ridges | 21,302,885 | 12,584,680 |
+| Vesselness | 15,010,192 | 12,583,928 |
+
+The response test starts with read-only float64 eigenvalues already
+allocated. Both response hashes and both streamed filter hashes matched.
+The streamed calls peaked at about 7.8 MiB in both revisions. A separate
+CPU sweep matched 36 response arrays byte for byte, including reversed
+strides, signed zeros, and multiple scales and filter settings. GPU
+allocator peaks, whole-process memory, and representative throughput
+remain open.
+
 ## Release streamed backend scores before host conversion (2026-12-04 UTC)
 
 This pass starts from main `63e7fea4` and follows up on the
