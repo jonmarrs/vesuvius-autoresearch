@@ -4935,3 +4935,22 @@ infinity, Boolean arrays and complex arrays. A separate synthetic
 32-by-160-by-160 volume produced matching tiled ridge and vesselness
 output hashes. GPU allocator peaks and representative whole-process
 memory remain open.
+
+## Promote CT inputs one halo block at a time (2026-12-04 UTC)
+
+This pass starts from main `44d60194` and follows up on
+[tiled input validation](#validate-fiber-volumes-without-a-full-voxel-mask-2026-12-04-utc).
+The in-memory tiled filters validated and converted the whole CT volume
+to float32 before reading its first block. They now validate the source
+and promote each halo block when computing the Gaussian range and
+Hessian. The original source and final output still span the volume.
+Overlapping halo voxels can be converted more than once.
+
+On a synthetic 64-by-256-by-256 uint16 volume, peak traced allocations
+through the first Gaussian call fell from 16,780,048 to 1,257,256 bytes.
+The full tiled ridge and vesselness calls each saved about 16 MiB, with
+matching output SHA-256 hashes. Tests cover both uint16 and float16 at
+the first smoothing call and compare ridge, vesselness and direction
+outputs with a prepromoted source, including signed integers and strided
+input. GPU allocator peaks, conversion throughput on representative
+volumes and whole-process memory remain open.

@@ -31,7 +31,8 @@ def get_backend(volume):
     return np, ndimage
 
 
-def _volume(volume):
+def _volume(volume, *, promote=True):
+    """Validate CT input and optionally prepare its dtype for filtering."""
     xp, _ = get_backend(volume)
     volume = xp.asarray(volume)
     if volume.ndim != 3 or any(s < 3 for s in volume.shape):
@@ -42,10 +43,14 @@ def _volume(volume):
         kind == "f" and not bool(xp.isfinite(volume.min()) & xp.isfinite(volume.max()))
     ):
         raise ValueError("volume must contain finite real CT values")
+    return _float_volume(volume) if promote else volume
+
+
+def _float_volume(volume):
     # Gaussian filtering preserves input dtype. Integer CT would round away
-    # derivatives, and integer tiled outputs would truncate probabilities.
-    if kind != "f" or volume.dtype.itemsize < 4:
-        volume = volume.astype(xp.float32)
+    # derivatives, and SciPy does not support float16 smoothing.
+    if volume.dtype.kind != "f" or volume.dtype.itemsize < 4:
+        return volume.astype(np.float32)
     return volume
 
 
@@ -465,7 +470,7 @@ def _smoothed_global_range(volume, gauss_sigma, block_size, halo):
                 y0, y1 = max(0, y - halo), min(Y, y + block_size + halo)
                 x0, x1 = max(0, x - halo), min(X, x + block_size + halo)
                 smoothed = xndimage.gaussian_filter(
-                    volume[z0:z1, y0:y1, x0:x1], sigma=gauss_sigma
+                    _float_volume(volume[z0:z1, y0:y1, x0:x1]), sigma=gauss_sigma
                 )
                 interior = smoothed[
                     z - z0 : z - z0 + min(block_size, Z - z),
@@ -489,7 +494,7 @@ def _detect_tiled(volume, filter_fn, block_size=128, halo=16, **kwargs):
     computes the global normalization range of the smoothed volume so
     per-block normalization matches the dense path.
     """
-    volume = _volume(volume)
+    volume = _volume(volume, promote=False)
     _filter_settings(
         **{
             k: kwargs.get(k, default)
@@ -582,7 +587,7 @@ def fiber_direction_tiled(volume, gauss_sigma=2, sigma=6, block_size=128, halo=1
 
     Returns (directions (Z, Y, X, 3) in (z, y, x) order, valid (Z, Y, X)), as `fiber_direction`.
     """
-    volume = _volume(volume)
+    volume = _volume(volume, promote=False)
     _filter_settings(gauss_sigma, sigma)
     if (
         isinstance(block_size, (bool, np.bool_))

@@ -147,6 +147,48 @@ def test_tiled_validation_rejects_invalid_ct(invalid):
         detect_ridges_tiled(volume)
 
 
+@pytest.mark.parametrize("dtype", [np.uint16, np.float16])
+def test_tiled_promotion_allocates_only_the_first_halo_block(monkeypatch, dtype):
+    volume = np.zeros((16, 512, 512), dtype=dtype)
+
+    class ReachedSmoothing(Exception):
+        pass
+
+    def stop_at_smoothing(block, *, sigma):
+        assert block.shape == (16, 80, 80)
+        assert block.dtype == np.float32
+        raise ReachedSmoothing
+
+    monkeypatch.setattr(detection.ndimage, "gaussian_filter", stop_at_smoothing)
+    tracemalloc.start()
+    try:
+        with pytest.raises(ReachedSmoothing):
+            detect_ridges_tiled(volume, block_size=64, halo=16)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    assert peak < 1024**2
+
+
+@pytest.mark.parametrize("dtype", [np.uint16, np.int16, np.float16])
+def test_tiled_promotion_preserves_filter_and_direction_outputs(dtype):
+    rng = np.random.default_rng(4090)
+    low = 0 if dtype == np.uint16 else -512
+    volume = rng.integers(low, low + 1024, size=(9, 11, 13)).astype(dtype)[..., ::-1]
+    float_volume = volume.astype(np.float32)
+    settings = {"block_size": 5, "halo": 6, "gauss_sigma": 1}
+
+    for operation in (detect_ridges_tiled, detect_vesselness_tiled):
+        np.testing.assert_array_equal(
+            operation(volume, **settings), operation(float_volume, **settings), strict=True
+        )
+    directions, valid = detection.fiber_direction_tiled(volume, **settings)
+    expected, expected_valid = detection.fiber_direction_tiled(float_volume, **settings)
+    np.testing.assert_array_equal(directions, expected, strict=True)
+    np.testing.assert_array_equal(valid, expected_valid, strict=True)
+
+
 @pytest.mark.parametrize(
     ("tiled", "module", "name"),
     [
