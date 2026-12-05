@@ -113,8 +113,8 @@ def _fingerprint_inventory(root, budget):
 def _entries_match(entries, expected):
     # Complete validation even after a mismatch. The count detects removals.
     count, matches = 0, True
-    for count, (path, info) in enumerate(entries, start=1):
-        if expected.get(path) != _state(info):
+    for count, (name, info) in enumerate(entries, start=1):
+        if expected.get(name) != _state(info):
             matches = False
     return matches and count == len(expected)
 
@@ -720,6 +720,7 @@ def _approved_exports(progress, edge):
 
 
 def _export_entries(root, approved, budget):
+    """Validate export entries and yield their session-relative names and stat results."""
     count, encoded_bytes = 0, 0
     for directory, key in (
         ("imagesTr", "image_filename"),
@@ -736,24 +737,23 @@ def _export_entries(root, approved, budget):
         if not stat.S_ISDIR(info.st_mode):
             raise ValueError(f"proofreader export directory must not be linked: {path}")
         count += 1
-        yield path, info
+        yield directory, info
         with os.scandir(path) as entries:
             for entry in entries:
                 if entry.name not in names:
                     raise ValueError(f"unlisted proofreader export: {entry.path}")
                 names.remove(entry.name)
-                item = Path(entry.path)
                 info = entry.stat(follow_symlinks=False)
-                validate_output_file(item, info, label="proofreader export")
+                validate_output_file(entry.path, info, label="proofreader export")
                 encoded_bytes += info.st_size
                 if info.st_size > budget["max_file_bytes"]:
                     raise ValueError(
-                        f"proofreader export exceeds max_file_bytes: {item}"
+                        f"proofreader export exceeds max_file_bytes: {entry.path}"
                     )
                 if encoded_bytes > budget["max_source_bytes"]:
                     raise ValueError("proofreader exports exceed max_source_bytes")
                 count += 1
-                yield item, info
+                yield f"{directory}/{entry.name}", info
         if names:
             raise ValueError(f"missing approved TIFF in {path}: {min(names)}")
     if count > budget["max_entries"]:
@@ -1060,7 +1060,7 @@ def _verify_exports(
     if approved and 2 * len(approved) + 2 > budget["max_entries"]:
         raise ValueError("proofreader exports exceed max_entries")
     before = {
-        path: _state(info) for path, info in _export_entries(root, approved, budget)
+        name: _state(info) for name, info in _export_entries(root, approved, budget)
     }
     limit = budget["max_file_bytes"]
     if approved and max(edge**3, math.prod(ct.chunks)) * ct.dtype.itemsize > limit:
