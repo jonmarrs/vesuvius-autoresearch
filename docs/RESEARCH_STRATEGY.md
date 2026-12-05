@@ -524,6 +524,16 @@ Windings 1,000 to 1,500 voxels from the centre follow the sheets at least as wel
 voxels they do not. As registered, a band read of PHerc. 0191 or 0257 on the estimated axis may be registered with
 the windings within 1,000 voxels of it marked unreliable in advance. It waits for disk, which the owner decides.
 
+**PHerc. 0257's band, fitted on the estimated axis, fits on the sheets, and the images wait for the owner (December
+5).** With room freed by the owner, the recipe's fit of z 10250 to 11750 on `vc_gen_umbilicus`'s estimate is
+`ON_SHEETS` by finding 112's table (median excess 0.093, 0.8667 of windings positive)
+([report](../reports/first_letters_0257_studio_band.md), finding 142). Nothing measures the axis, and the score cannot
+see a winding step between sheets. The 104 windings with positive excess were read by Studio with no failure, in 8 h
+38 min. The 38 read windings within 1,000 voxels of the estimated axis are marked unreliable on both pages, as
+registered; against the registered prediction, the raw windings there follow the sheets no worse than those farther
+out (median excess 0.0986 against 0.0873). At the band's middle slice the papyrus ends near w100 to w105. No automatic
+verdict was registered: the images stay on this machine and the owner reads them, now six eligible bands.
+
 **Kill criterion.** If three scrolls show nothing by the end of February 2027 with the positive control
 reproduced, stop, publish the nulls and meshes, and reassess.
 
