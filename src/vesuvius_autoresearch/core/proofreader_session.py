@@ -67,6 +67,7 @@ def _check_source_file(path, info, budget):
 
 
 def _source_entries(root, budget):
+    """Yield source-relative names and stat results from a bounded walk."""
     pending_dirs, count, size = [os.fspath(root)], 1, 0
     while pending_dirs:
         directory = Path(pending_dirs.pop())
@@ -75,7 +76,9 @@ def _source_entries(root, budget):
             raise ValueError(
                 f"proofreader source must be a nonsymlink directory: {directory}"
             )
-        yield directory, info
+        relative = directory.relative_to(root).as_posix()
+        yield relative, info
+        prefix = "" if relative == "." else relative + "/"
         with os.scandir(directory) as entries:
             for entry in entries:
                 count += 1
@@ -84,19 +87,17 @@ def _source_entries(root, budget):
                 if entry.is_dir(follow_symlinks=False):
                     pending_dirs.append(entry.path)
                     continue
-                path = Path(entry.path)
                 info = entry.stat(follow_symlinks=False)
-                _check_source_file(path, info, budget)
+                _check_source_file(entry.path, info, budget)
                 size += info.st_size
                 if size > budget["max_source_bytes"]:
                     raise ValueError("proofreader source exceeds max_source_bytes")
-                yield path, info
+                yield prefix + entry.name, info
 
 
 def _fingerprint_inventory(root, budget):
     states, files, size, largest_file_size = {}, [], 0, 0
-    for path, info in _source_entries(root, budget):
-        relative = path.relative_to(root).as_posix()
+    for relative, info in _source_entries(root, budget):
         states[relative] = _state(info)
         if not stat.S_ISDIR(info.st_mode):
             files.append(relative)
@@ -120,11 +121,7 @@ def _entries_match(entries, expected):
 
 
 def _inventory_matches(root, budget, expected):
-    entries = (
-        (path.relative_to(root).as_posix(), info)
-        for path, info in _source_entries(root, budget)
-    )
-    return _entries_match(entries, expected)
+    return _entries_match(_source_entries(root, budget), expected)
 
 
 def fingerprint_source(path, budget):
@@ -933,8 +930,7 @@ def _open_edited_labels(path, shape, budget):
             f"decoded edited-label Zarr chunk exceeds max_file_bytes: {path}"
         )
     states = {
-        entry.relative_to(path).as_posix(): _state(entry_info)
-        for entry, entry_info in _source_entries(path, budget)
+        name: _state(entry_info) for name, entry_info in _source_entries(path, budget)
     }
     # Bind the opened metadata to the inventory used for the final recheck.
     if states.get(".") != _state(info) or states.get(".zarray") != _state(
