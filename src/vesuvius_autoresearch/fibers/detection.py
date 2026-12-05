@@ -73,12 +73,14 @@ def _filter_settings(gauss_sigma, sigma, gamma=1.5, beta1=0.5, beta2=0.5):
             )
 
 
-def divide_nonzero(array1, array2, eps=1e-10):
-    """
-    Divides two arrays. Returns zero when dividing by zero.
+def divide_nonzero(array1, array2, eps=1e-10, *, copy_denominator=True):
+    """Divide arrays after replacing exact zero denominators with eps.
+
+    Pass copy_denominator=False only for a writable denominator whose values
+    are no longer needed.
     """
     xp, _ = get_backend(array1)
-    denominator = xp.copy(array2)
+    denominator = xp.copy(array2) if copy_denominator else array2
     denominator[denominator == 0] = eps
     return xp.divide(array1, denominator)
 
@@ -434,13 +436,14 @@ def _ridge_response(eigvals, gamma, beta1, beta2):
     L2 = xp.abs(eigvals[:, :, :, 1])
     L3 = eigvals[:, :, :, 2]
     L3abs = xp.abs(L3)
+    # Keep the original magnitudes for the blobness denominator below.
     Ra = divide_nonzero(L2, L3abs)
     planar_term = xp.exp(-(0.5 * xp.square(Ra / beta1)))
     del Ra
 
     denominator = xp.sqrt(xp.multiply(L2, L3abs))
     del L2, L3abs
-    Rb = divide_nonzero(xp.abs(eigvals[:, :, :, 0]), denominator)
+    Rb = divide_nonzero(xp.abs(eigvals[:, :, :, 0]), denominator, copy_denominator=False)
     del denominator
     blob_term = xp.exp(-(0.5 * xp.square(Rb / beta2)))
     del Rb
@@ -485,11 +488,13 @@ def _vesselness_response(eigvals, gamma, beta1, beta2):
     background_term = 1 - xp.exp(-0.5 * xp.square(S / gamma))
     del S
 
-    Ra = divide_nonzero(xp.abs(L2), xp.abs(L3))  # Tubularity ratio
+    # Tubularity ratio
+    Ra = divide_nonzero(xp.abs(L2), xp.abs(L3), copy_denominator=False)
     planar_term = 1 - xp.exp(-0.5 * xp.square(Ra / beta1))
     del Ra
 
-    Rb = divide_nonzero(xp.abs(L1), xp.sqrt(xp.abs(L2 * L3)))  # Blobness ratio
+    # Blobness ratio
+    Rb = divide_nonzero(xp.abs(L1), xp.sqrt(xp.abs(L2 * L3)), copy_denominator=False)
     blob_term = xp.exp(-0.5 * xp.square(Rb / beta2))
     del Rb
 
