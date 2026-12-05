@@ -200,7 +200,7 @@ def compute_eigenvalues_3x3_batch(J):
     scale = xp.maximum(
         scale, xp.maximum(xp.maximum(xp.abs(a12), xp.abs(a13)), xp.abs(a23))
     )
-    safe_scale = xp.where(scale > 0, scale, xp.ones_like(scale))
+    safe_scale = xp.where(scale > 0, scale, scale.dtype.type(1))
     # Release per-voxel temporaries so the allocator can reuse their storage.
     del scale
     d1, d2, d3 = a11 / safe_scale, a22 / safe_scale, a33 / safe_scale
@@ -211,7 +211,7 @@ def compute_eigenvalues_3x3_batch(J):
     d2 -= mean
     d3 -= mean
     p = xp.sqrt((d1 * d1 + d2 * d2 + d3 * d3 + 2 * (o1 * o1 + o2 * o2 + o3 * o3)) / 6.0)
-    safe_p = xp.where(p > 0, p, xp.ones_like(p))
+    safe_p = xp.where(p > 0, p, p.dtype.type(1))
     d1 /= safe_p
     d2 /= safe_p
     d3 /= safe_p

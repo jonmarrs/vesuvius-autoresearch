@@ -22,8 +22,8 @@ def test_eigensolver_reuses_scratch_between_stages():
     finally:
         tracemalloc.stop()
 
-    # Allow bookkeeping overhead while catching another full component array.
-    assert peak < 11.5 * component_bytes
+    # The scaled coefficient buffers fit without full arrays of fallback ones.
+    assert peak < 11.2 * component_bytes
     reference = np.linalg.eigvalsh(matrices, UPLO="U")
     np.testing.assert_allclose(eigenvalues, reference, atol=1e-12, rtol=1e-12)
     diagonal = matrices[1::2].diagonal(axis1=-2, axis2=-1)
