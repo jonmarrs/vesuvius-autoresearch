@@ -5449,3 +5449,21 @@ still determines the complete solver's peak. Indexed, dense, and tiled
 output hashes also matched in a separate synthetic CT comparison. GPU
 allocator peaks, whole-process memory, and representative throughput
 remain open.
+
+## Share relative names in proofreader fingerprint inventories (2026-12-05 UTC)
+
+This pass starts from main `450d16d1` and follows up on the
+[relative-path inventory review](#retain-relative-paths-for-proofreader-source-fingerprints-2026-12-02-utc).
+The saved inventory and the ordered hashing list now share relative
+filename strings. On POSIX, the sort key compares path components in
+the same order as the prior Path sort. Other platforms use native Path
+ordering. The hashing list is released before the source recheck.
+
+For a synthetic tree containing 20,004 files, including nested chunk
+keys, prefix collisions, an empty file, and a non-ASCII filename,
+fingerprinting peaked at 9,803,305 traced Python bytes on main and
+7,926,436 bytes after the change. Both receipts recorded 640,024 encoded
+bytes and tree SHA-256
+`913ed26df0dea0734101d10a497986a55b0e208da63e8fa112914634d2d0b8d4`.
+Representative source throughput, process RSS, and native Windows
+execution remain open.
