@@ -5534,3 +5534,21 @@ fell from 2,201,115 to 1,485,674 bytes. Retained traced bytes fell from
 2,067,500 to 1,352,260. The fixture measured directory scans with small
 file payloads. The inventory and filename sets still scale with approval
 count. Representative runtime, process RSS, and GUI behavior remain open.
+
+## Compare proofreader approval records one at a time (2026-12-05 UTC)
+
+This pass starts from main `a7975587` and follows up on the
+[approval log consistency check](#approved-proofreader-export-verification-2026-11-17-utc)
+and [export inventory allocations](#store-relative-names-in-proofreader-export-inventories-2026-12-05-utc).
+The verifier encoded both complete approval lists to compare them. It now
+checks the count and compares one record at a time in log order. Sorted
+JSON keys preserve the existing distinctions between Booleans, integer
+values, and floating-point values.
+
+On a synthetic progress document with 3,500 approvals and 1,766,822
+encoded bytes, traced allocations for reconstruction and validation
+peaked at 6,568,860 bytes on main and 1,810,868 bytes after the change.
+The derived records matched, and both revisions rejected a changed
+percentage type in the final record. This measurement starts with parsed
+progress data. That data and the derived records still scale with approval
+count. Representative runtime, process RSS, and GUI behavior remain open.

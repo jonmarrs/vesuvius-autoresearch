@@ -1755,8 +1755,26 @@ def test_labels_at_0_and_255_are_in_range(tmp_path):
             "differs from progress log",
         ),
         (lambda p: p["approved_patches"].pop(), "differs from progress log"),
+        (lambda p: p["approved_patches"].reverse(), "differs from progress log"),
+        (
+            lambda p: p["approved_patches"][0].update(volume_index=False),
+            "differs from progress log",
+        ),
+        (
+            lambda p: p["approved_patches"][0].update(percentage=50),
+            "differs from progress log",
+        ),
     ],
-    ids=["duplicate", "count", "count_not_int", "listed_field", "listed_missing"],
+    ids=[
+        "duplicate",
+        "count",
+        "count_not_int",
+        "listed_field",
+        "listed_missing",
+        "listed_order",
+        "boolean_instead_of_integer",
+        "integer_instead_of_float",
+    ],
 )
 def test_the_approved_list_must_be_the_one_the_log_implies(tmp_path, edit, message):
     ct = _ct()
@@ -1764,6 +1782,17 @@ def test_the_approved_list_must_be_the_one_the_log_implies(tmp_path, edit, messa
     edit(progress)
     with pytest.raises(ValueError, match=message):
         _verify(tmp_path, progress, ct)
+
+
+def test_approval_comparison_encodes_one_patch_record_at_a_time(tmp_path, monkeypatch):
+    progress = _exports(tmp_path, _ct())
+
+    def encode(record, **kwargs):
+        assert isinstance(record, dict)
+        return json.dumps(record, **kwargs)
+
+    monkeypatch.setattr(sessions, "json", SimpleNamespace(dumps=encode))
+    assert sessions._approved_exports(progress, EDGE) == progress["approved_patches"]
 
 
 def test_an_approval_logged_without_a_date_is_listed_with_an_empty_one(tmp_path):
