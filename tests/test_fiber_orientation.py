@@ -64,21 +64,26 @@ def test_eigenvector_normalization_bounds_workspace(monkeypatch):
     hessians = np.broadcast_to(np.diag([1.0, 2.0, 3.0]), (32768, 3, 3)).copy()
     hessians[0] = np.eye(3)
     eigenvalues = compute_eigenvalues_3x3_batch(hessians)
-    where = np.where
+    select_candidate = detection._select_cross_candidate
+    selections = 0
 
-    def trace_normalization(*args, **kwargs):
-        tracemalloc.start()
-        return where(*args, **kwargs)
+    def trace_normalization(vectors, best_norm, candidate, xp):
+        nonlocal selections
+        select_candidate(vectors, best_norm, candidate, xp)
+        selections += 1
+        if selections == 2:
+            tracemalloc.start()
 
-    monkeypatch.setattr(np, "where", trace_normalization)
+    monkeypatch.setattr(detection, "_select_cross_candidate", trace_normalization)
     try:
         vectors, valid = compute_eigenvectors_3x3_batch(hessians, eigenvalues, 1)
         _, peak = tracemalloc.get_traced_memory()
     finally:
         tracemalloc.stop()
 
-    # Measure from the start of normalization after candidate selection.
-    assert peak < 24 * len(hessians)
+    assert selections == 2
+    # Allow the masks and iterator scratch after candidate selection.
+    assert peak < 8 * len(hessians)
     assert not valid[0] and valid[1:].all()
     np.testing.assert_array_equal(vectors[0], [0, 0, 0])
     np.testing.assert_array_equal(vectors[1:], np.broadcast_to([0, 1, 0], vectors[1:].shape))
