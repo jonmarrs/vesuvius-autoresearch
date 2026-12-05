@@ -71,15 +71,19 @@ def capture_stream(path, limit):
     digest = hashlib.sha256()
     with ExitStack() as cleanup:
         with _open_bounded_file(path, limit) as (resolved, stream, remaining):
-            backing = (
-                TemporaryFile() if remaining - 1 > _CAPTURE_MEMORY_LIMIT else BytesIO()
-            )
-            snapshot = cleanup.enter_context(backing)
-            for block in _read_blocks(stream, remaining):
-                snapshot.write(block)
-                digest.update(block)
-                del block  # Drop the view before yielding the snapshot.
-        size = snapshot.tell()
+            if remaining - 1 <= _CAPTURE_MEMORY_LIMIT:
+                data = stream.read(remaining)
+                size = len(data)
+                digest.update(data)
+                snapshot = cleanup.enter_context(BytesIO(data))
+                del data
+            else:
+                snapshot = cleanup.enter_context(TemporaryFile())
+                for block in _read_blocks(stream, remaining):
+                    snapshot.write(block)
+                    digest.update(block)
+                    del block  # Drop the view before yielding the snapshot.
+                size = snapshot.tell()
         snapshot.seek(0)
         yield resolved, snapshot, digest.hexdigest(), size
 

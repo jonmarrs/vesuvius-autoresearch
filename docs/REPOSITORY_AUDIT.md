@@ -5484,3 +5484,20 @@ one buffer. A 50-file tree with 64-byte files went from 50 requests
 totaling 3,250 bytes to one 65-byte request. Both receipt records and
 tree digests matched in each comparison. These counts track buffer
 requests. Representative throughput and process RSS remain open.
+
+## Build small file snapshots from one bounded read (2026-12-05 UTC)
+
+This pass starts from main `cc27a9b4` and follows up on the
+[TIFF snapshot memory review](#bound-proofreader-tiff-snapshot-memory-2026-11-30-utc).
+In-memory snapshots previously copied each block from a read buffer
+into a growing BytesIO. They now initialize BytesIO from one bounded
+read and hash the same bytes. Captures above 8 MiB still write blocks
+to a temporary file. Both paths check the opened source before
+yielding a seekable snapshot.
+
+At the 8 MiB cutoff, capture peaked at 9,446,211 traced Python bytes
+on main and 8,397,121 bytes after the change. One byte over the cutoff
+still used temporary-file backing and peaked at about 1.06 MB in both
+runs. The empty, near-cutoff, and 64 MiB-plus-tail fixtures matched
+the original byte counts and SHA-256 digests. Representative source
+throughput, process RSS, and GUI behavior remain open.
