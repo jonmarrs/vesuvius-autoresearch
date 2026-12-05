@@ -219,11 +219,11 @@ def compute_eigenvalues_3x3_batch(J):
     o2 /= safe_p
     o3 /= safe_p
     del safe_p
-    determinant = (
-        d1 * (d2 * d3 - o3 * o3)
-        - o1 * (o1 * d3 - o2 * o3)
-        + o2 * (o1 * o3 - o2 * d2)
-    )
+    # No later cofactor needs d1, so its buffer can hold the determinant.
+    determinant = d1
+    determinant *= d2 * d3 - o3 * o3
+    determinant -= o1 * (o1 * d3 - o2 * o3)
+    determinant += o2 * (o1 * o3 - o2 * d2)
     del d1, d2, d3, o1, o2, o3
     phi = xp.arccos(xp.clip(determinant / 2.0, -1.0, 1.0)) / 3.0
     del determinant
@@ -233,8 +233,10 @@ def compute_eigenvalues_3x3_batch(J):
     del mean, p, phi
     values = xp.stack([smallest, middle, largest], axis=-1) * safe_scale[..., None]
     del smallest, middle, largest, safe_scale
-    exact = xp.stack([a11, a22, a33], axis=-1)
-    return xp.sort(xp.where(diagonal[..., None], exact, values), axis=-1)
+    # Restore exact diagonal entries directly in the calculated spectrum.
+    for index, entry in enumerate((a11, a22, a33)):
+        xp.copyto(values[..., index], entry, where=diagonal)
+    return xp.sort(values, axis=-1)
 
 
 def symmetrize_upper(J):
