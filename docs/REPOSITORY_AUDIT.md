@@ -5501,3 +5501,20 @@ still used temporary-file backing and peaked at about 1.06 MB in both
 runs. The empty, near-cutoff, and 64 MiB-plus-tail fixtures matched
 the original byte counts and SHA-256 digests. Representative source
 throughput, process RSS, and GUI behavior remain open.
+
+## Reuse proofreader crop comparison masks (2026-12-05 UTC)
+
+This pass starts from main `3492469c` and follows up on the
+[bounded crop comparison review](#bound-proofreader-crop-comparison-allocations-2026-11-30-utc).
+The comparison now reuses a Boolean mask across blocks and storage
+chunk intersections within one crop. It grows only when a later
+intersection needs more space and stays within the existing voxel cap.
+
+On a synthetic 256³ crop with 64³ storage chunks, the comparison went
+from 64 mask allocations totaling 16,777,216 bytes to one 262,144-byte
+mask. A mismatch in the last voxel still failed after the same 64
+reads. The unaligned 128³ fixture made the same 125 reads and reduced
+cumulative mask allocations from 2,097,152 to 107,095 bytes. These
+counts cover the comparison masks. The test checks reuse on both TIFF
+verification paths, with mixed dtypes and a late label mismatch.
+Representative runtime, process RSS, and GUI behavior remain open.

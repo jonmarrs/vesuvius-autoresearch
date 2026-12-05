@@ -935,8 +935,8 @@ def _open_edited_labels(path, shape, budget):
     return array, states
 
 
-def _crop_arrays_equal(left, right):
-    """Compare numeric crops without allocating a full-crop boolean array."""
+def _crop_arrays_equal(left, right, scratch):
+    """Compare numeric regions in bounded blocks using caller-owned scratch."""
     import numpy as np
 
     if left.shape != right.shape:
@@ -947,7 +947,10 @@ def _crop_arrays_equal(left, right):
         op_flags=[["readonly"], ["readonly"]],
         buffersize=_CROP_COMPARE_BLOCK_VOXELS,
     ) as blocks:
-        return all(np.array_equal(a, b) for a, b in blocks)
+        for a, b in blocks:
+            if not np.equal(a, b, out=scratch[:a.size]).all():
+                return False
+    return True
 
 
 def _crop_axis_chunk_starts(origin, size, chunk):
@@ -967,6 +970,8 @@ def _crop_chunk_origins(coords, shape, chunks):
 
 def _zarr_crop_matches(volume, crop, coords, read, *, match_dtype):
     """Compare each storage-chunk intersection with its TIFF region."""
+    import numpy as np
+
     if any(
         origin < 0 or origin + size > extent
         for origin, size, extent in zip(coords, crop.shape, volume.shape, strict=True)
@@ -977,6 +982,7 @@ def _zarr_crop_matches(volume, crop, coords, read, *, match_dtype):
         origin + size for origin, size in zip(coords, crop.shape, strict=True)
     )
     dtype = crop.dtype.newbyteorder("=")
+    scratch = None
     for chunk_origin in _crop_chunk_origins(coords, crop.shape, volume.chunks):
         source_slices = tuple(
             slice(max(origin, start), min(stop, start + chunk))
@@ -991,7 +997,11 @@ def _zarr_crop_matches(volume, crop, coords, read, *, match_dtype):
             slice(axis.start - origin, axis.stop - origin)
             for axis, origin in zip(source_slices, coords, strict=True)
         )
-        if not _crop_arrays_equal(crop[crop_slices], source):
+        expected = crop[crop_slices]
+        capacity = min(expected.size, _CROP_COMPARE_BLOCK_VOXELS)
+        if scratch is None or scratch.size < capacity:
+            scratch = np.empty(capacity, dtype=bool)
+        if not _crop_arrays_equal(expected, source, scratch):
             return False
         del source
     return True
