@@ -5335,3 +5335,20 @@ CPU sweep matched 36 response arrays byte for byte, including reversed
 strides, signed zeros, and multiple scales and filter settings. GPU
 allocator peaks, whole-process memory, and representative throughput
 remain open.
+
+## Avoid subprocesses in the seed-heading GPU job scan (2026-12-04 UTC)
+
+This pass starts from main `e8f0e691`. The worker-lease regression stopped
+before its worker wrote a PID file in the
+[PR #830 curated run](https://github.com/jonmarrs/vesuvius-autoresearch/pull/830).
+On this checkout, `/proc` held more than 6,000 zombie process entries and
+the isolated test took 9.71 seconds against a ten-second readiness deadline.
+The launcher's guard started `tr` and `grep` for every process. It now reads
+NUL-delimited arguments with Bash built-ins and checks the same job pattern.
+
+For 2,000 synthetic process entries, the empty scan fell from 2.993 to
+0.064 seconds. With a matching job in the last entry, both scans exited
+3 and the scan fell from 3.334 to 0.069 seconds. The isolated worker-lease
+test then passed in 0.51 seconds. Fixtures cover empty and vanished
+process entries, every guarded command form, and an unrelated command.
+The scientific rerun and live GPU coexistence remain outside this check.

@@ -3,6 +3,7 @@
 import fcntl
 import json
 import os
+import shlex
 import shutil
 import signal
 import subprocess
@@ -320,6 +321,44 @@ def test_malformed_resume_history_refuses_before_any_trace(chain):
     result = launch()
     assert result.returncode == 3 and "cannot inspect" in result.stdout
     assert not (work / "calls").exists()
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        ("python", "-m", "vesuvius.neural_tracing.tracers.fibers.tracing.volume"),
+        ("python", "neural_tracer_heading_arm.py"),
+        ("python", "-m", "bench_cli", "trace"),
+        ("python", "-m", "bench_cli", "score"),
+        ("python", "-m", "bench_cli", "floors"),
+        ("python", "f1_noise_probe.py"),
+        ("python", "-m", "bench_cli", "inspect"),
+    ],
+    ids=["volume", "heading-arm", "trace", "score", "floors", "noise-probe", "unrelated"],
+)
+def test_gpu_job_guard_reads_process_arguments(chain, tmp_path, monkeypatch, command):
+    work, launch = chain
+    proc = tmp_path / "fixture proc"
+    for pid in (101, 102, 103):
+        (proc / str(pid)).mkdir(parents=True)
+    (proc / "101/cmdline").touch()
+    # PID 102 represents a process that exited before its cmdline could be read.
+    (proc / "103/cmdline").write_bytes(("\0".join(command) + "\0").encode())
+    scanner = "/proc/[0-9]*"
+    script = LAUNCHER.read_text()
+    assert scanner in script
+    launcher = tmp_path / "launcher.sh"
+    launcher.write_text(script.replace(scanner, f"{shlex.quote(str(proc))}/[0-9]*", 1))
+    monkeypatch.setattr(sys.modules[__name__], "LAUNCHER", launcher)
+
+    result = launch()
+    if command[-1] == "inspect":
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert len((work / "calls").read_text().splitlines()) == 4
+    else:
+        assert result.returncode == 3, result.stdout + result.stderr
+        assert "another GPU job is running" in result.stdout
+        assert not (work / "calls").exists()
 
 
 def test_worker_retains_lease_if_launcher_is_killed(chain):
