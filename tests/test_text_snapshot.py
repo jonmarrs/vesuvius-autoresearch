@@ -5,6 +5,7 @@ import os
 import stat
 import subprocess
 import sys
+import tracemalloc
 from io import BytesIO
 from pathlib import Path
 
@@ -48,6 +49,28 @@ def test_streaming_capture_reuses_its_buffer_for_bounded_short_reads(
     assert all(buffer is buffers[0] for buffer in buffers)
     if scratch is not None:
         assert buffers[0] is scratch
+
+
+def test_in_memory_snapshot_bounds_allocations(tmp_path):
+    path = tmp_path / "encoded.bin"
+    raw = b"a" * ((8 << 20) - 17) + b"z" * 17
+    path.write_bytes(raw)
+    digest = hashlib.sha256(raw).hexdigest()
+
+    tracemalloc.start()
+    try:
+        with capture_stream(path, len(raw)) as (resolved, snapshot, captured, size):
+            _, peak = tracemalloc.get_traced_memory()
+            tracemalloc.stop()
+            assert isinstance(snapshot, BytesIO)
+            assert snapshot.tell() == 0
+            assert snapshot.read() == raw
+    finally:
+        tracemalloc.stop()
+
+    assert (resolved, captured, size) == (path.resolve(), digest, len(raw))
+    assert snapshot.closed
+    assert peak < len(raw) + (1 << 19)
 
 
 @pytest.mark.parametrize("limit", [-2, 0, True, 1.5, "128"])
