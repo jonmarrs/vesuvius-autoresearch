@@ -5757,3 +5757,19 @@ vesselness response peaked at 8,455,712 traced bytes, down from
 and streamed outputs of both filters matched byte for byte.
 Native GPU execution, GPU allocator peaks, representative throughput,
 and process RSS remain open.
+
+## Accumulate ridge terms before computing blobness (2026-12-05 UTC)
+
+This pass starts from main `c474a453` and applies the
+[vesselness buffer lifetime change](#accumulate-vesselness-terms-before-computing-blobness-2026-12-05-utc)
+to ridge scoring. The response now combines the background and
+planarity terms before computing blobness. Each ratio computes its own
+magnitudes from the signed spectrum, which releases the planarity
+magnitudes before the next term.
+
+On a read-only float64 spectrum at 16 by 128 by 128 voxels, the ridge
+response peaked at 8,455,296 traced bytes, down from 10,487,805. All 36
+direct response comparisons and the dense, tiled, and streamed outputs
+of both filters matched byte for byte. Both responses now pass the
+same tighter allocation bound. Native GPU execution, GPU allocator
+peaks, representative throughput, and process RSS remain open.
