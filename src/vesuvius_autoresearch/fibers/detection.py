@@ -343,7 +343,9 @@ def _eigenvectors_for_values(J, L, eps):
     valid = best_norm > eps
     # Normalize only where valid; elsewhere emit an explicit zero vector.
     denom = xp.sqrt(xp.where(valid, best_norm, best_norm.dtype.type(1)))
-    vectors = vectors / denom[..., None]
+    # The gather owns its storage. Integral candidates still need a floating result.
+    out = vectors if vectors.dtype == denom.dtype else None
+    vectors = xp.divide(vectors, denom[..., None], out=out)
     xp.copyto(vectors, vectors.dtype.type(0), where=~valid[..., None])
     return vectors, valid
 

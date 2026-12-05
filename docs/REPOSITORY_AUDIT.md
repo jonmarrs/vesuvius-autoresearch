@@ -5604,3 +5604,19 @@ states and the receipt digest matched, and both revisions detected a
 changed nested file. The queue still scales with the number of pending
 directories. Representative source throughput, process RSS, and native
 Windows behavior remain open.
+
+## Normalize gathered fiber directions in place (2026-12-05 UTC)
+
+This pass starts from main `2f01f4dc` and follows up on the
+[fiber normalization allocation review](#bound-scratch-when-normalizing-fiber-eigenvectors-2026-12-05-utc).
+The eigenvector gather owns its result, so normalization now writes into
+that buffer when the divisor has the same dtype. Integer inputs that
+need a floating result keep the promoted division.
+
+On a synthetic 16-by-128-by-128 float64 Hessian batch, the traced peak
+after gathering directions fell from 8,913,812 to 4,456,832 bytes. The
+complete solve still peaked at 31,525,584 bytes during candidate work.
+The indexed, dense, and tiled directions and validity masks matched
+byte for byte. The CPU replay included scalar, empty, strided,
+Fortran-order, and integer inputs. GPU allocator peaks, whole-process
+memory, and representative throughput remain open.

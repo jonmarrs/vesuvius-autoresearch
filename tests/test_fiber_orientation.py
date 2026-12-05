@@ -79,10 +79,21 @@ def test_eigenvector_normalization_bounds_workspace(monkeypatch):
         tracemalloc.stop()
 
     # Measure the normalization and masking after the candidate gather.
-    assert peak < 64 * len(hessians)
+    assert peak < 24 * len(hessians)
     assert not valid[0] and valid[1:].all()
     np.testing.assert_array_equal(vectors[0], [0, 0, 0])
     np.testing.assert_array_equal(vectors[1:], np.broadcast_to([0, 1, 0], vectors[1:].shape))
+
+
+def test_integer_eigenvector_normalization_preserves_float_promotion():
+    hessian = np.diag([1, 3, 4]).astype(np.int16)
+    eigenvalues = np.array([1, 3, 4], dtype=np.int16)
+
+    vector, valid = compute_eigenvectors_3x3_batch(hessian, eigenvalues, 1)
+
+    assert valid
+    assert vector.dtype == np.float64
+    np.testing.assert_array_equal(vector, [0, 1, 0])
 
 
 def test_eigenvectors_are_unit_and_orthogonal():
