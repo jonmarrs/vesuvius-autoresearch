@@ -5467,3 +5467,20 @@ bytes and tree SHA-256
 `913ed26df0dea0734101d10a497986a55b0e208da63e8fa112914634d2d0b8d4`.
 Representative source throughput, process RSS, and native Windows
 execution remain open.
+
+## Reuse one read buffer across proofreader source files (2026-12-05 UTC)
+
+This pass starts from main `af55b5d3` and follows up on the
+[file-capture buffer review](#reuse-the-bounded-file-capture-buffer-2026-12-02-utc).
+The fingerprint now allocates one read buffer for the tree. It sizes the
+buffer from the largest inventoried file plus one byte, capped at 1 MiB.
+Each read still honors the opened file's size plus one byte. The
+fingerprint releases the buffer before its source inventory recheck.
+
+On a synthetic 35-file tree with 32 multi-block files, an empty file,
+and short tails, requested read-buffer payload storage fell from
+33,554,579 cumulative bytes across 35 buffers to 1,048,576 bytes in
+one buffer. A 50-file tree with 64-byte files went from 50 requests
+totaling 3,250 bytes to one 65-byte request. Both receipt records and
+tree digests matched in each comparison. These counts track buffer
+requests. Representative throughput and process RSS remain open.

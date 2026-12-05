@@ -19,7 +19,7 @@ import tifffile
 import zarr
 
 from scripts import check_proofreader_session as check, launch_proofreader as launcher
-from vesuvius_autoresearch.core import proofreader_session as sessions
+from vesuvius_autoresearch.core import file_capture, proofreader_session as sessions
 
 PROOFREADER = launcher.ROOT / "villa/segmentation/vc_proofreader/main.py"
 
@@ -715,12 +715,24 @@ def test_source_fingerprint_streams_files_and_keeps_the_receipt_format(
         "capture_bytes",
         lambda *args: pytest.fail("source fingerprint buffered a whole file"),
     )
+    buffers = []
+    read_blocks = file_capture._read_blocks
+
+    def record_buffers(*args, **kwargs):
+        for block in read_blocks(*args, **kwargs):
+            buffers.append(block.obj)
+            yield block
+
+    monkeypatch.setattr(file_capture, "_read_blocks", record_buffers)
     assert sessions.fingerprint_source(root, sessions.DEFAULT_LIMITS) == {
         "path": str(root.resolve()),
         "file_count": len(files),
         "encoded_bytes": sum(map(len, files.values())),
         "tree_sha256": expected.hexdigest(),
     }
+    assert len(buffers) > 1
+    assert all(buffer is buffers[0] for buffer in buffers)
+    assert len(buffers[0]) == 1 << 20
 
 
 def test_source_fingerprint_rechecks_without_retaining_duplicate_states(
@@ -763,7 +775,7 @@ def test_source_fingerprint_shares_inventory_names(tmp_path):
     (tmp_path / "chunks" / "0").write_bytes(b"a")
     (tmp_path / "chunks.0").write_bytes(b"b")
 
-    files, states, size = sessions._fingerprint_inventory(
+    files, states, size, largest_file = sessions._fingerprint_inventory(
         tmp_path, sessions.DEFAULT_LIMITS
     )
 
@@ -771,6 +783,7 @@ def test_source_fingerprint_shares_inventory_names(tmp_path):
     names = {name: name for name in states}
     assert all(name is names[name] for name in files)
     assert size == 2
+    assert largest_file == 1
 
 
 def test_source_recheck_validates_files_as_directory_entries_are_read(
@@ -829,8 +842,8 @@ def test_source_walk_constructs_subdirectory_paths_when_visited(tmp_path, monkey
 def test_source_change_during_capture_refuses_publication(inputs, monkeypatch):
     original = sessions.capture_sha256_and_size
 
-    def capture(path, limit):
-        result = original(path, limit)
+    def capture(path, limit, *, scratch=None):
+        result = original(path, limit, scratch=scratch)
         if Path(path) == inputs[0] / ".zarray":
             (inputs[0] / "new").write_text("mutation")
         return result
@@ -846,8 +859,8 @@ def test_recorded_launch_rejects_ct_changed_during_label_capture(
     ct, labels, output = inputs
     original = sessions.capture_sha256_and_size
 
-    def capture(path, limit):
-        result = original(path, limit)
+    def capture(path, limit, *, scratch=None):
+        result = original(path, limit, scratch=scratch)
         if Path(path) == labels / ".zarray":
             zarr.open(str(ct), mode="r+")[0, 0, 0] = 19
         return result

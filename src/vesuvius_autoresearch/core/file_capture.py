@@ -9,6 +9,7 @@ from pathlib import Path
 from tempfile import TemporaryFile
 
 MAX_VALIDATION_IMAGE_BYTES = 512 * 1024**2
+CAPTURE_BLOCK_BYTES = 1 << 20
 _CAPTURE_MEMORY_LIMIT = 8 * 1024**2
 
 
@@ -50,9 +51,12 @@ def capture_bytes(path, limit):
     return path, data
 
 
-def _read_blocks(stream, remaining):
+def _read_blocks(stream, remaining, *, scratch: bytearray | None = None):
     """Yield borrowed views. Consume each block before advancing the iterator."""
-    buffer = memoryview(bytearray(min(1 << 20, remaining)))
+    block_size = min(CAPTURE_BLOCK_BYTES, remaining)
+    if not scratch:
+        scratch = bytearray(block_size)
+    buffer = memoryview(scratch)[:block_size]
     while remaining:
         size = stream.readinto(buffer[:remaining])
         if not size:
@@ -80,11 +84,13 @@ def capture_stream(path, limit):
         yield resolved, snapshot, digest.hexdigest(), size
 
 
-def capture_sha256_and_size(path, limit) -> tuple[str, int]:
-    """Return the SHA-256 and byte count from the same bounded read."""
+def capture_sha256_and_size(
+    path, limit, *, scratch: bytearray | None = None
+) -> tuple[str, int]:
+    """Hash a bounded read, optionally reusing a caller-owned bytearray."""
     digest = hashlib.sha256()
     with _open_bounded_file(path, limit) as (_, stream, remaining):
-        for block in _read_blocks(stream, remaining):
+        for block in _read_blocks(stream, remaining, scratch=scratch):
             digest.update(block)
         size = stream.tell()
     return digest.hexdigest(), size
