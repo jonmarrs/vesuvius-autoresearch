@@ -5568,3 +5568,21 @@ regression checks reuse of the parsed list and the priority of duplicate
 approval errors. The parsed data and duplicate-coordinate set still
 scale with approval count. Representative runtime, process RSS, and
 interactive GUI behavior remain open.
+
+## Yield relative names directly from proofreader source walks (2026-12-05 UTC)
+
+This pass starts from main `45eb5bea` and follows up on the
+[relative-path fingerprint inventory](#retain-relative-paths-for-proofreader-source-fingerprints-2026-12-02-utc).
+The inventory walks constructed a Path for every file, then converted it
+to a relative inventory key. The shared walk now builds the directory
+prefix once and yields names from directory entries. File validation
+still uses the original entry path and stat result.
+
+In a synthetic tree with 20,004 files and 101 directories, a recheck
+constructed 101 Path objects, down from 20,105. Incremental traced
+allocations peaked at 12,600 bytes, down from 835,193. Median recheck
+time across nine alternating warm runs was 53.1 ms, down from 153.7 ms.
+The inventory states and receipt hash matched, and both revisions
+detected a changed nested file. The saved inventory and pending directory
+paths still scale with tree size. Representative source throughput,
+process RSS, and native Windows behavior remain open.

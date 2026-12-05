@@ -803,13 +803,13 @@ def test_source_recheck_validates_files_as_directory_entries_are_read(
             def tracked_entries():
                 for entry in entries:
                     yield entry
-                    assert Path(entry.path) in validated
+                    assert entry.path in validated
 
             yield tracked_entries()
 
     def track_validation(path, *args, **kwargs):
         validate(path, *args, **kwargs)
-        validated.add(path)
+        validated.add(os.fspath(path))
 
     monkeypatch.setattr(os, "scandir", track_scan)
     monkeypatch.setattr(sessions, "validate_output_file", track_validation)
@@ -817,24 +817,31 @@ def test_source_recheck_validates_files_as_directory_entries_are_read(
     assert len(validated) == 8
 
 
-def test_source_walk_constructs_subdirectory_paths_when_visited(tmp_path, monkeypatch):
-    children = {str(tmp_path / str(index)) for index in range(8)}
+def test_source_walk_yields_relative_names_and_builds_paths_only_for_directories(
+    tmp_path, monkeypatch
+):
+    children = {str(index) for index in range(8)}
     for child in children:
-        Path(child).mkdir()
+        (tmp_path / child).mkdir()
+        (tmp_path / child / "0").write_bytes(b"voxels")
     visited = []
 
     def track_path(value):
-        if value in children:
-            visited.append(value)
+        visited.append(value)
         return Path(value)
 
     monkeypatch.setattr(sessions, "Path", track_path)
     entries = sessions._source_entries(tmp_path, sessions.DEFAULT_LIMITS)
     try:
-        assert next(entries)[0] == tmp_path
+        assert next(entries)[0] == "."
         first_directory, _ = next(entries)
-        assert visited == [str(first_directory)]
-        assert {str(path) for path, _ in entries} == children - {str(first_directory)}
+        assert next(entries)[0] == f"{first_directory}/0"
+        assert visited == [str(tmp_path), str(tmp_path / first_directory)]
+        remaining = children - {first_directory}
+        assert {name for name, _ in entries} == remaining | {
+            f"{child}/0" for child in remaining
+        }
+        assert set(visited[1:]) == {str(tmp_path / child) for child in children}
     finally:
         entries.close()
 
