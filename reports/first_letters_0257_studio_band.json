@@ -1,0 +1,2431 @@
+{
+ "finding": 142,
+ "registration": "docs/preregistration/2026-11-30_first_letters_0257_band_read.md",
+ "registration_commit": "de8988be",
+ "arm": "fulldense",
+ "quality_arm": "full",
+ "windings": 104,
+ "steps": {
+  "snap": {
+   "exit": 0,
+   "seconds": 1445
+  },
+  "orient": {
+   "exit": 0,
+   "seconds": 4
+  },
+  "summarise": {
+   "exit": 0,
+   "seconds": 292
+  },
+  "flatten": {
+   "attempted": 104,
+   "exited_zero": 104,
+   "failed": [],
+   "seconds_total": 5512,
+   "seconds_median": 41,
+   "seconds_max": 92
+  },
+  "render": {
+   "attempted": 104,
+   "exited_zero": 104,
+   "failed": [],
+   "seconds_total": 8418,
+   "seconds_median": 79,
+   "seconds_max": 178
+  },
+  "studio": {
+   "attempted": 104,
+   "exited_zero": 104,
+   "failed": [],
+   "seconds_total": 9700,
+   "seconds_median": 97,
+   "seconds_max": 148
+  }
+ },
+ "render_orientation": {
+  "flip": 0,
+  "keep": [
+   "w010",
+   "w012",
+   "w014",
+   "w015",
+   "w016",
+   "w017",
+   "w018",
+   "w019",
+   "w020",
+   "w022",
+   "w023",
+   "w024",
+   "w025",
+   "w026",
+   "w027",
+   "w028",
+   "w031",
+   "w032",
+   "w033",
+   "w034",
+   "w035",
+   "w036",
+   "w037",
+   "w038",
+   "w039",
+   "w040",
+   "w041",
+   "w043",
+   "w044",
+   "w045",
+   "w047",
+   "w048",
+   "w049",
+   "w050",
+   "w051",
+   "w052",
+   "w053",
+   "w054",
+   "w055",
+   "w056",
+   "w057",
+   "w058",
+   "w059",
+   "w060",
+   "w061",
+   "w062",
+   "w063",
+   "w064",
+   "w065",
+   "w066",
+   "w067",
+   "w068",
+   "w069",
+   "w070",
+   "w071",
+   "w072",
+   "w073",
+   "w074",
+   "w075",
+   "w076",
+   "w077",
+   "w078",
+   "w079",
+   "w080",
+   "w081",
+   "w082",
+   "w083",
+   "w084",
+   "w085",
+   "w086",
+   "w087",
+   "w088",
+   "w089",
+   "w090",
+   "w091",
+   "w092",
+   "w093",
+   "w094",
+   "w095",
+   "w096",
+   "w097",
+   "w098",
+   "w099",
+   "w100",
+   "w101",
+   "w102",
+   "w103",
+   "w105",
+   "w109",
+   "w110",
+   "w112",
+   "w113",
+   "w114",
+   "w115",
+   "w116",
+   "w117",
+   "w118",
+   "w119",
+   "w120",
+   "w121",
+   "w122",
+   "w123",
+   "w125",
+   "w127"
+  ],
+  "share_of_normals_pointing_inward": {
+   "median": 0.0066,
+   "min": 0.0004,
+   "max": 0.0677
+  }
+ },
+ "read": 104,
+ "reading_orientation": {
+  "unturned": 0,
+  "mirrored only": 0,
+  "upside down only": 0,
+  "both": 104
+ },
+ "ink_share": {
+  "median": 0.0756,
+  "min": 0.0055,
+  "max": 0.2713
+ },
+ "largest_tile_ink_share": {
+  "median": 0.38,
+  "min": 0.0559,
+  "max": 0.8193
+ },
+ "tiles_scored": 6875,
+ "windings_with_no_tile_scored": [],
+ "rendered_pixels": 1299266725,
+ "render_canvas_megapixels": {
+  "median": 24.9056,
+  "min": 3.6784,
+  "max": 40.4712
+ },
+ "bytes_on_disk": {
+  "renders": 31067420027,
+  "studio_maps": 10210678912
+ },
+ "inspection_order_first_ten": [
+  "w097",
+  "w072",
+  "w034",
+  "w032",
+  "w033",
+  "w043",
+  "w061",
+  "w031",
+  "w101",
+  "w081"
+ ],
+ "stacked": {
+  "line": 0.3,
+  "pairs": {
+   "w014-w015": 0.2229,
+   "w015-w016": 0.1615,
+   "w016-w017": 0.192,
+   "w017-w018": 0.2279,
+   "w018-w019": 0.2909,
+   "w019-w020": 0.2727,
+   "w022-w023": 0.128,
+   "w023-w024": 0.0819,
+   "w024-w025": 0.0698,
+   "w025-w026": 0.1387,
+   "w026-w027": 0.1909,
+   "w027-w028": 0.1744,
+   "w031-w032": 0.3552,
+   "w032-w033": 0.2301,
+   "w033-w034": 0.1302,
+   "w034-w035": 0.1675,
+   "w035-w036": 0.1835,
+   "w036-w037": 0.1858,
+   "w037-w038": 0.1445,
+   "w038-w039": 0.1618,
+   "w039-w040": 0.0833,
+   "w040-w041": 0.1715,
+   "w043-w044": 0.3615,
+   "w044-w045": 0.1475,
+   "w047-w048": 0.2109,
+   "w048-w049": 0.2469,
+   "w049-w050": 0.1852,
+   "w050-w051": 0.1518,
+   "w051-w052": 0.1263,
+   "w052-w053": 0.2159,
+   "w053-w054": 0.2064,
+   "w054-w055": 0.228,
+   "w055-w056": 0.1845,
+   "w056-w057": 0.1919,
+   "w057-w058": 0.1111,
+   "w058-w059": 0.1243,
+   "w059-w060": 0.1793,
+   "w060-w061": 0.1551,
+   "w061-w062": 0.2341,
+   "w062-w063": 0.1965,
+   "w063-w064": 0.1425,
+   "w064-w065": 0.1578,
+   "w065-w066": 0.1477,
+   "w066-w067": 0.1631,
+   "w067-w068": 0.1045,
+   "w068-w069": 0.1041,
+   "w069-w070": 0.171,
+   "w070-w071": 0.2271,
+   "w071-w072": 0.1428,
+   "w072-w073": 0.1515,
+   "w073-w074": 0.1094,
+   "w074-w075": 0.1833,
+   "w075-w076": 0.1581,
+   "w076-w077": 0.1985,
+   "w077-w078": 0.1967,
+   "w078-w079": 0.1785,
+   "w079-w080": 0.152,
+   "w080-w081": 0.1493,
+   "w081-w082": 0.1396,
+   "w082-w083": 0.1168,
+   "w083-w084": 0.1684,
+   "w084-w085": 0.1064,
+   "w085-w086": 0.1228,
+   "w086-w087": 0.1513,
+   "w087-w088": 0.0913,
+   "w088-w089": 0.0934,
+   "w089-w090": 0.1305,
+   "w090-w091": 0.236,
+   "w091-w092": 0.173,
+   "w092-w093": 0.137,
+   "w093-w094": 0.1661,
+   "w094-w095": 0.1936,
+   "w095-w096": 0.2354,
+   "w096-w097": 0.151,
+   "w097-w098": 0.1632,
+   "w098-w099": 0.1267,
+   "w099-w100": 0.1224,
+   "w100-w101": 0.1401,
+   "w101-w102": 0.2192,
+   "w102-w103": 0.26,
+   "w109-w110": 0.274,
+   "w112-w113": 0.1936,
+   "w113-w114": 0.1944,
+   "w114-w115": 0.1852,
+   "w115-w116": 0.1682,
+   "w116-w117": 0.1644,
+   "w117-w118": 0.1561,
+   "w118-w119": 0.1452,
+   "w119-w120": 0.1439,
+   "w120-w121": 0.1373,
+   "w121-w122": 0.1494,
+   "w122-w123": 0.1572
+  },
+  "stacked": [
+   "w031-w032",
+   "w043-w044"
+  ]
+ },
+ "geometry": {
+  "windings": 104,
+  "inward_against_axis": {
+   "median": 0.0066,
+   "min": 0.0004,
+   "max": 0.0677
+  },
+  "inward_against_band_centre_median": 0.0069,
+  "snapped_inward_against_axis_median": 0.0055,
+  "trusted_median": 0.7674,
+  "other_side_median": 0.0027,
+  "predicted_sheet_within_2_median": {
+   "snapped": 0.8186,
+   "final": 0.7717
+  },
+  "predicted_sheet_on_sheet_median": {
+   "snapped": 0.6941,
+   "final": 0.6325
+  },
+  "final_within_2_by_radius_tercile_median": [
+   0.8275,
+   0.8276,
+   0.6888
+  ],
+  "on_snapped_triangles_median": 0.9998,
+  "rendered_against_the_axis_rule": []
+ },
+ "gpu_peak_mib_all_processes": null,
+ "gpu_samples": null,
+ "chain": {
+  "steps": {
+   "densify": {
+    "exit": 0,
+    "seconds": 15
+   },
+   "fetch_tracks": {
+    "exit": 0,
+    "seconds": 420
+   },
+   "fetch_volumes": {
+    "exit": 0,
+    "seconds": 1621
+   },
+   "fit_full": {
+    "exit": 0,
+    "seconds": 10270
+   },
+   "fit_smoke": {
+    "exit": 0,
+    "seconds": 218
+   },
+   "make_dataset": {
+    "exit": 0,
+    "seconds": 0
+   },
+   "quality": {
+    "exit": 0,
+    "seconds": 353
+   },
+   "read": {
+    "exit": 0,
+    "seconds": 17434
+   },
+   "sdt": {
+    "exit": 0,
+    "seconds": 727
+   },
+   "select": {
+    "exit": 0,
+    "seconds": 4
+   }
+  },
+  "seconds": 31062,
+  "bytes_on_disk": {
+   "inputs": 8138826806,
+   "tracks": 14640987287
+  }
+ },
+ "fit": {
+  "steps": {
+   "setup/distance_field": {
+    "exit": 0,
+    "seconds": 727
+   },
+   "smoke/fit": {
+    "exit": 0,
+    "seconds": 218,
+    "steps": 300,
+    "gpu_peak_mib_all_processes": 9577
+   },
+   "full/fit": {
+    "exit": 0,
+    "seconds": 10270,
+    "steps": 30000,
+    "gpu_peak_mib_all_processes": 10119
+   }
+  },
+  "smoke": {
+   "windings": 120,
+   "windings_scored": 120,
+   "excess_median": 0.0003,
+   "excess_p10": -0.008,
+   "excess_p90": 0.0106,
+   "share_of_windings_with_positive_excess": 0.5167,
+   "on_sheet_median": 0.2353
+  },
+  "full": {
+   "windings": 120,
+   "windings_scored": 120,
+   "excess_median": 0.093,
+   "excess_p10": -0.0025,
+   "excess_p90": 0.1953,
+   "share_of_windings_with_positive_excess": 0.8667,
+   "on_sheet_median": 0.31
+  },
+  "p1": true,
+  "p2": true,
+  "verdict": "ON_SHEETS",
+  "full_by_index": [
+   {
+    "first": 10,
+    "last": 49,
+    "windings": 40,
+    "excess_median": 0.0862,
+    "positive": 0.825,
+    "at_least_p1_median": 26,
+    "on_sheet_median": 0.3089,
+    "nodes_scored_median": 8859
+   },
+   {
+    "first": 50,
+    "last": 89,
+    "windings": 40,
+    "excess_median": 0.1271,
+    "positive": 1.0,
+    "at_least_p1_median": 35,
+    "on_sheet_median": 0.3655,
+    "nodes_scored_median": 20726
+   },
+   {
+    "first": 90,
+    "last": 129,
+    "windings": 40,
+    "excess_median": 0.0164,
+    "positive": 0.775,
+    "at_least_p1_median": 14,
+    "on_sheet_median": 0.1065,
+    "nodes_scored_median": 29220
+   }
+  ]
+ },
+ "by_winding": {
+  "w010": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0677,
+   "excess": 0.0893,
+   "geometry": {
+    "trusted": 0.5812,
+    "other_side": 0.0288,
+    "inward_against_axis": 0.0677,
+    "final_within_2": 0.6168
+   },
+   "read": true,
+   "render_canvas_megapixels": 3.6784,
+   "ink_share": 0.0281,
+   "largest_tile_ink_share": 0.0825,
+   "tiles_scored": 8,
+   "rendered_pixels": 1909095,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w012": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0631,
+   "excess": 0.025,
+   "geometry": {
+    "trusted": 0.6106,
+    "other_side": 0.0281,
+    "inward_against_axis": 0.0631,
+    "final_within_2": 0.645
+   },
+   "read": true,
+   "render_canvas_megapixels": 5.45,
+   "ink_share": 0.051,
+   "largest_tile_ink_share": 0.1681,
+   "tiles_scored": 11,
+   "rendered_pixels": 2390093,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w014": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0511,
+   "excess": 0.0701,
+   "geometry": {
+    "trusted": 0.6606,
+    "other_side": 0.0212,
+    "inward_against_axis": 0.0511,
+    "final_within_2": 0.6825
+   },
+   "read": true,
+   "render_canvas_megapixels": 5.75,
+   "ink_share": 0.1006,
+   "largest_tile_ink_share": 0.3343,
+   "tiles_scored": 11,
+   "rendered_pixels": 2742872,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w015": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0419,
+   "excess": 0.1673,
+   "geometry": {
+    "trusted": 0.6925,
+    "other_side": 0.0132,
+    "inward_against_axis": 0.0419,
+    "final_within_2": 0.7081
+   },
+   "read": true,
+   "render_canvas_megapixels": 6.15,
+   "ink_share": 0.0867,
+   "largest_tile_ink_share": 0.2154,
+   "tiles_scored": 14,
+   "rendered_pixels": 2965166,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w016": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0334,
+   "excess": 0.1943,
+   "geometry": {
+    "trusted": 0.7233,
+    "other_side": 0.015,
+    "inward_against_axis": 0.0334,
+    "final_within_2": 0.7375
+   },
+   "read": true,
+   "render_canvas_megapixels": 6.5016,
+   "ink_share": 0.1041,
+   "largest_tile_ink_share": 0.24,
+   "tiles_scored": 16,
+   "rendered_pixels": 3241372,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w017": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.023,
+   "excess": 0.1926,
+   "geometry": {
+    "trusted": 0.7201,
+    "other_side": 0.0114,
+    "inward_against_axis": 0.023,
+    "final_within_2": 0.7321
+   },
+   "read": true,
+   "render_canvas_megapixels": 6.7584,
+   "ink_share": 0.1206,
+   "largest_tile_ink_share": 0.415,
+   "tiles_scored": 17,
+   "rendered_pixels": 3496750,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w018": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.026,
+   "excess": 0.0098,
+   "geometry": {
+    "trusted": 0.6941,
+    "other_side": 0.0093,
+    "inward_against_axis": 0.026,
+    "final_within_2": 0.7052
+   },
+   "read": true,
+   "render_canvas_megapixels": 7.124,
+   "ink_share": 0.0799,
+   "largest_tile_ink_share": 0.2697,
+   "tiles_scored": 18,
+   "rendered_pixels": 3850076,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w019": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0197,
+   "excess": 0.0767,
+   "geometry": {
+    "trusted": 0.7457,
+    "other_side": 0.0078,
+    "inward_against_axis": 0.0197,
+    "final_within_2": 0.7531
+   },
+   "read": true,
+   "render_canvas_megapixels": 7.2756,
+   "ink_share": 0.1133,
+   "largest_tile_ink_share": 0.4571,
+   "tiles_scored": 21,
+   "rendered_pixels": 4013339,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w020": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0361,
+   "excess": 0.0816,
+   "geometry": {
+    "trusted": 0.7145,
+    "other_side": 0.0169,
+    "inward_against_axis": 0.0361,
+    "final_within_2": 0.7322
+   },
+   "read": true,
+   "render_canvas_megapixels": 7.9124,
+   "ink_share": 0.1361,
+   "largest_tile_ink_share": 0.3435,
+   "tiles_scored": 21,
+   "rendered_pixels": 4320476,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w022": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0215,
+   "excess": 0.2512,
+   "geometry": {
+    "trusted": 0.7683,
+    "other_side": 0.0111,
+    "inward_against_axis": 0.0215,
+    "final_within_2": 0.777
+   },
+   "read": true,
+   "render_canvas_megapixels": 8.372,
+   "ink_share": 0.1673,
+   "largest_tile_ink_share": 0.3537,
+   "tiles_scored": 23,
+   "rendered_pixels": 4722667,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w023": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0184,
+   "excess": 0.2898,
+   "geometry": {
+    "trusted": 0.8146,
+    "other_side": 0.0124,
+    "inward_against_axis": 0.0184,
+    "final_within_2": 0.826
+   },
+   "read": true,
+   "render_canvas_megapixels": 8.8556,
+   "ink_share": 0.2002,
+   "largest_tile_ink_share": 0.3977,
+   "tiles_scored": 21,
+   "rendered_pixels": 4908182,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w024": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0233,
+   "excess": 0.185,
+   "geometry": {
+    "trusted": 0.7991,
+    "other_side": 0.0143,
+    "inward_against_axis": 0.0233,
+    "final_within_2": 0.8113
+   },
+   "read": true,
+   "render_canvas_megapixels": 9.3456,
+   "ink_share": 0.1375,
+   "largest_tile_ink_share": 0.3906,
+   "tiles_scored": 26,
+   "rendered_pixels": 5242869,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w025": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0221,
+   "excess": 0.1904,
+   "geometry": {
+    "trusted": 0.7966,
+    "other_side": 0.013,
+    "inward_against_axis": 0.0221,
+    "final_within_2": 0.8078
+   },
+   "read": true,
+   "render_canvas_megapixels": 10.152,
+   "ink_share": 0.1329,
+   "largest_tile_ink_share": 0.4186,
+   "tiles_scored": 29,
+   "rendered_pixels": 5642565,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w026": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.022,
+   "excess": 0.0087,
+   "geometry": {
+    "trusted": 0.7608,
+    "other_side": 0.0126,
+    "inward_against_axis": 0.022,
+    "final_within_2": 0.7711
+   },
+   "read": true,
+   "render_canvas_megapixels": 10.7956,
+   "ink_share": 0.0999,
+   "largest_tile_ink_share": 0.2568,
+   "tiles_scored": 32,
+   "rendered_pixels": 5970363,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w027": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.019,
+   "excess": 0.0986,
+   "geometry": {
+    "trusted": 0.7785,
+    "other_side": 0.0125,
+    "inward_against_axis": 0.019,
+    "final_within_2": 0.7914
+   },
+   "read": true,
+   "render_canvas_megapixels": 11.1792,
+   "ink_share": 0.1028,
+   "largest_tile_ink_share": 0.367,
+   "tiles_scored": 31,
+   "rendered_pixels": 6216121,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w028": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0174,
+   "excess": 0.1817,
+   "geometry": {
+    "trusted": 0.8072,
+    "other_side": 0.0111,
+    "inward_against_axis": 0.0174,
+    "final_within_2": 0.8174
+   },
+   "read": true,
+   "render_canvas_megapixels": 11.6472,
+   "ink_share": 0.16,
+   "largest_tile_ink_share": 0.3779,
+   "tiles_scored": 33,
+   "rendered_pixels": 6509684,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w031": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0212,
+   "excess": 0.0558,
+   "geometry": {
+    "trusted": 0.804,
+    "other_side": 0.0127,
+    "inward_against_axis": 0.0212,
+    "final_within_2": 0.8158
+   },
+   "read": true,
+   "render_canvas_megapixels": 12.33,
+   "ink_share": 0.2433,
+   "largest_tile_ink_share": 0.6105,
+   "tiles_scored": 35,
+   "rendered_pixels": 7130669,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w032": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0171,
+   "excess": 0.022,
+   "geometry": {
+    "trusted": 0.8055,
+    "other_side": 0.01,
+    "inward_against_axis": 0.0171,
+    "final_within_2": 0.8144
+   },
+   "read": true,
+   "render_canvas_megapixels": 12.7136,
+   "ink_share": 0.2468,
+   "largest_tile_ink_share": 0.6541,
+   "tiles_scored": 39,
+   "rendered_pixels": 7313340,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w033": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0142,
+   "excess": 0.1048,
+   "geometry": {
+    "trusted": 0.8213,
+    "other_side": 0.0091,
+    "inward_against_axis": 0.0142,
+    "final_within_2": 0.8289
+   },
+   "read": true,
+   "render_canvas_megapixels": 13.2068,
+   "ink_share": 0.2713,
+   "largest_tile_ink_share": 0.6299,
+   "tiles_scored": 40,
+   "rendered_pixels": 7538696,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w034": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0168,
+   "excess": 0.0832,
+   "geometry": {
+    "trusted": 0.7974,
+    "other_side": 0.0098,
+    "inward_against_axis": 0.0168,
+    "final_within_2": 0.8069
+   },
+   "read": true,
+   "render_canvas_megapixels": 13.9104,
+   "ink_share": 0.1571,
+   "largest_tile_ink_share": 0.6801,
+   "tiles_scored": 42,
+   "rendered_pixels": 7884439,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w035": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0165,
+   "excess": 0.0724,
+   "geometry": {
+    "trusted": 0.8043,
+    "other_side": 0.0108,
+    "inward_against_axis": 0.0165,
+    "final_within_2": 0.8158
+   },
+   "read": true,
+   "render_canvas_megapixels": 14.5116,
+   "ink_share": 0.1379,
+   "largest_tile_ink_share": 0.4148,
+   "tiles_scored": 42,
+   "rendered_pixels": 8146063,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w036": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0166,
+   "excess": 0.0915,
+   "geometry": {
+    "trusted": 0.8087,
+    "other_side": 0.0115,
+    "inward_against_axis": 0.0166,
+    "final_within_2": 0.82
+   },
+   "read": true,
+   "render_canvas_megapixels": 14.7896,
+   "ink_share": 0.1207,
+   "largest_tile_ink_share": 0.4838,
+   "tiles_scored": 41,
+   "rendered_pixels": 8354878,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w037": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0166,
+   "excess": 0.1662,
+   "geometry": {
+    "trusted": 0.8197,
+    "other_side": 0.0108,
+    "inward_against_axis": 0.0166,
+    "final_within_2": 0.8303
+   },
+   "read": true,
+   "render_canvas_megapixels": 15.1788,
+   "ink_share": 0.1196,
+   "largest_tile_ink_share": 0.4805,
+   "tiles_scored": 42,
+   "rendered_pixels": 8558774,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w038": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0155,
+   "excess": 0.1182,
+   "geometry": {
+    "trusted": 0.8049,
+    "other_side": 0.0096,
+    "inward_against_axis": 0.0155,
+    "final_within_2": 0.8152
+   },
+   "read": true,
+   "render_canvas_megapixels": 15.6792,
+   "ink_share": 0.1543,
+   "largest_tile_ink_share": 0.365,
+   "tiles_scored": 41,
+   "rendered_pixels": 8755877,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w039": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.015,
+   "excess": 0.1196,
+   "geometry": {
+    "trusted": 0.8157,
+    "other_side": 0.0089,
+    "inward_against_axis": 0.015,
+    "final_within_2": 0.8242
+   },
+   "read": true,
+   "render_canvas_megapixels": 16.1796,
+   "ink_share": 0.1782,
+   "largest_tile_ink_share": 0.5608,
+   "tiles_scored": 44,
+   "rendered_pixels": 8964683,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w040": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0115,
+   "excess": 0.1886,
+   "geometry": {
+    "trusted": 0.8366,
+    "other_side": 0.0062,
+    "inward_against_axis": 0.0115,
+    "final_within_2": 0.8411
+   },
+   "read": true,
+   "render_canvas_megapixels": 16.7912,
+   "ink_share": 0.116,
+   "largest_tile_ink_share": 0.3514,
+   "tiles_scored": 42,
+   "rendered_pixels": 9162979,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w041": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.008,
+   "excess": 0.0717,
+   "geometry": {
+    "trusted": 0.8255,
+    "other_side": 0.0042,
+    "inward_against_axis": 0.008,
+    "final_within_2": 0.8296
+   },
+   "read": true,
+   "render_canvas_megapixels": 17.1804,
+   "ink_share": 0.131,
+   "largest_tile_ink_share": 0.532,
+   "tiles_scored": 44,
+   "rendered_pixels": 9415378,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w043": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0095,
+   "excess": 0.2177,
+   "geometry": {
+    "trusted": 0.8299,
+    "other_side": 0.0054,
+    "inward_against_axis": 0.0095,
+    "final_within_2": 0.8351
+   },
+   "read": true,
+   "render_canvas_megapixels": 18.312,
+   "ink_share": 0.1623,
+   "largest_tile_ink_share": 0.6162,
+   "tiles_scored": 47,
+   "rendered_pixels": 9914083,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w044": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.009,
+   "excess": 0.0652,
+   "geometry": {
+    "trusted": 0.8072,
+    "other_side": 0.0045,
+    "inward_against_axis": 0.009,
+    "final_within_2": 0.812
+   },
+   "read": true,
+   "render_canvas_megapixels": 18.872,
+   "ink_share": 0.1549,
+   "largest_tile_ink_share": 0.5285,
+   "tiles_scored": 54,
+   "rendered_pixels": 10265186,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w045": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0082,
+   "excess": 0.2341,
+   "geometry": {
+    "trusted": 0.8401,
+    "other_side": 0.0043,
+    "inward_against_axis": 0.0082,
+    "final_within_2": 0.8431
+   },
+   "read": true,
+   "render_canvas_megapixels": 19.152,
+   "ink_share": 0.1785,
+   "largest_tile_ink_share": 0.5348,
+   "tiles_scored": 49,
+   "rendered_pixels": 10367568,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w047": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0079,
+   "excess": 0.16,
+   "geometry": {
+    "trusted": 0.7961,
+    "other_side": 0.0038,
+    "inward_against_axis": 0.0079,
+    "final_within_2": 0.7992
+   },
+   "read": true,
+   "render_canvas_megapixels": 20.0784,
+   "ink_share": 0.118,
+   "largest_tile_ink_share": 0.4621,
+   "tiles_scored": 57,
+   "rendered_pixels": 11003690,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w048": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0071,
+   "excess": 0.0519,
+   "geometry": {
+    "trusted": 0.7745,
+    "other_side": 0.0035,
+    "inward_against_axis": 0.0071,
+    "final_within_2": 0.7784
+   },
+   "read": true,
+   "render_canvas_megapixels": 20.4168,
+   "ink_share": 0.0922,
+   "largest_tile_ink_share": 0.4164,
+   "tiles_scored": 54,
+   "rendered_pixels": 11253691,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w049": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0036,
+   "excess": 0.1347,
+   "geometry": {
+    "trusted": 0.7901,
+    "other_side": 0.0018,
+    "inward_against_axis": 0.0036,
+    "final_within_2": 0.7916
+   },
+   "read": true,
+   "render_canvas_megapixels": 20.776,
+   "ink_share": 0.1135,
+   "largest_tile_ink_share": 0.4334,
+   "tiles_scored": 57,
+   "rendered_pixels": 11337788,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w050": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0037,
+   "excess": 0.0818,
+   "geometry": {
+    "trusted": 0.8039,
+    "other_side": 0.0016,
+    "inward_against_axis": 0.0037,
+    "final_within_2": 0.8055
+   },
+   "read": true,
+   "render_canvas_megapixels": 20.7388,
+   "ink_share": 0.1049,
+   "largest_tile_ink_share": 0.5136,
+   "tiles_scored": 57,
+   "rendered_pixels": 11391191,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w051": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0021,
+   "excess": 0.1859,
+   "geometry": {
+    "trusted": 0.8193,
+    "other_side": 0.0012,
+    "inward_against_axis": 0.0021,
+    "final_within_2": 0.82
+   },
+   "read": true,
+   "render_canvas_megapixels": 20.6448,
+   "ink_share": 0.1018,
+   "largest_tile_ink_share": 0.5097,
+   "tiles_scored": 57,
+   "rendered_pixels": 11472486,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w052": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0028,
+   "excess": 0.1216,
+   "geometry": {
+    "trusted": 0.7906,
+    "other_side": 0.0015,
+    "inward_against_axis": 0.0028,
+    "final_within_2": 0.7909
+   },
+   "read": true,
+   "render_canvas_megapixels": 20.976,
+   "ink_share": 0.069,
+   "largest_tile_ink_share": 0.2698,
+   "tiles_scored": 59,
+   "rendered_pixels": 11692388,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w053": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0046,
+   "excess": 0.0771,
+   "geometry": {
+    "trusted": 0.7776,
+    "other_side": 0.0027,
+    "inward_against_axis": 0.0046,
+    "final_within_2": 0.7808
+   },
+   "read": true,
+   "render_canvas_megapixels": 21.3624,
+   "ink_share": 0.0709,
+   "largest_tile_ink_share": 0.3517,
+   "tiles_scored": 59,
+   "rendered_pixels": 11939572,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w054": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0038,
+   "excess": 0.0674,
+   "geometry": {
+    "trusted": 0.7899,
+    "other_side": 0.0024,
+    "inward_against_axis": 0.0038,
+    "final_within_2": 0.7938
+   },
+   "read": true,
+   "render_canvas_megapixels": 21.5912,
+   "ink_share": 0.079,
+   "largest_tile_ink_share": 0.5427,
+   "tiles_scored": 66,
+   "rendered_pixels": 12190156,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w055": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0036,
+   "excess": 0.2056,
+   "geometry": {
+    "trusted": 0.823,
+    "other_side": 0.0019,
+    "inward_against_axis": 0.0036,
+    "final_within_2": 0.8255
+   },
+   "read": true,
+   "render_canvas_megapixels": 21.8652,
+   "ink_share": 0.1462,
+   "largest_tile_ink_share": 0.5025,
+   "tiles_scored": 61,
+   "rendered_pixels": 12354769,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w056": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.002,
+   "excess": 0.1115,
+   "geometry": {
+    "trusted": 0.8148,
+    "other_side": 0.0009,
+    "inward_against_axis": 0.002,
+    "final_within_2": 0.8163
+   },
+   "read": true,
+   "render_canvas_megapixels": 22.2488,
+   "ink_share": 0.1215,
+   "largest_tile_ink_share": 0.3355,
+   "tiles_scored": 63,
+   "rendered_pixels": 12536755,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w057": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0035,
+   "excess": 0.1716,
+   "geometry": {
+    "trusted": 0.8261,
+    "other_side": 0.0016,
+    "inward_against_axis": 0.0035,
+    "final_within_2": 0.8281
+   },
+   "read": true,
+   "render_canvas_megapixels": 22.5776,
+   "ink_share": 0.0869,
+   "largest_tile_ink_share": 0.2918,
+   "tiles_scored": 65,
+   "rendered_pixels": 12780358,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w058": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0022,
+   "excess": 0.2047,
+   "geometry": {
+    "trusted": 0.8276,
+    "other_side": 0.001,
+    "inward_against_axis": 0.0022,
+    "final_within_2": 0.8287
+   },
+   "read": true,
+   "render_canvas_megapixels": 22.9064,
+   "ink_share": 0.0866,
+   "largest_tile_ink_share": 0.2947,
+   "tiles_scored": 68,
+   "rendered_pixels": 12957471,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w059": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0015,
+   "excess": 0.167,
+   "geometry": {
+    "trusted": 0.8125,
+    "other_side": 0.0007,
+    "inward_against_axis": 0.0015,
+    "final_within_2": 0.8128
+   },
+   "read": true,
+   "render_canvas_megapixels": 23.2288,
+   "ink_share": 0.0952,
+   "largest_tile_ink_share": 0.46,
+   "tiles_scored": 74,
+   "rendered_pixels": 13093583,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w060": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0017,
+   "excess": 0.1385,
+   "geometry": {
+    "trusted": 0.7975,
+    "other_side": 0.0009,
+    "inward_against_axis": 0.0017,
+    "final_within_2": 0.7994
+   },
+   "read": true,
+   "render_canvas_megapixels": 23.392,
+   "ink_share": 0.0709,
+   "largest_tile_ink_share": 0.3107,
+   "tiles_scored": 67,
+   "rendered_pixels": 13296784,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w061": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0012,
+   "excess": 0.0731,
+   "geometry": {
+    "trusted": 0.7772,
+    "other_side": 0.0005,
+    "inward_against_axis": 0.0012,
+    "final_within_2": 0.7788
+   },
+   "read": true,
+   "render_canvas_megapixels": 23.652,
+   "ink_share": 0.0901,
+   "largest_tile_ink_share": 0.6115,
+   "tiles_scored": 72,
+   "rendered_pixels": 13476975,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w062": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.001,
+   "excess": 0.2349,
+   "geometry": {
+    "trusted": 0.8101,
+    "other_side": 0.0007,
+    "inward_against_axis": 0.001,
+    "final_within_2": 0.8112
+   },
+   "read": true,
+   "render_canvas_megapixels": 23.6376,
+   "ink_share": 0.1023,
+   "largest_tile_ink_share": 0.4041,
+   "tiles_scored": 74,
+   "rendered_pixels": 13430970,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w063": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0007,
+   "excess": 0.1028,
+   "geometry": {
+    "trusted": 0.8096,
+    "other_side": 0.0004,
+    "inward_against_axis": 0.0007,
+    "final_within_2": 0.81
+   },
+   "read": true,
+   "render_canvas_megapixels": 23.674,
+   "ink_share": 0.1159,
+   "largest_tile_ink_share": 0.5043,
+   "tiles_scored": 75,
+   "rendered_pixels": 13572179,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w064": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0008,
+   "excess": 0.1995,
+   "geometry": {
+    "trusted": 0.8296,
+    "other_side": 0.0004,
+    "inward_against_axis": 0.0008,
+    "final_within_2": 0.8302
+   },
+   "read": true,
+   "render_canvas_megapixels": 23.8868,
+   "ink_share": 0.1272,
+   "largest_tile_ink_share": 0.4083,
+   "tiles_scored": 78,
+   "rendered_pixels": 13654961,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w065": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0004,
+   "excess": 0.1253,
+   "geometry": {
+    "trusted": 0.8039,
+    "other_side": 0.0002,
+    "inward_against_axis": 0.0004,
+    "final_within_2": 0.8041
+   },
+   "read": true,
+   "render_canvas_megapixels": 24.2592,
+   "ink_share": 0.0868,
+   "largest_tile_ink_share": 0.382,
+   "tiles_scored": 83,
+   "rendered_pixels": 13956773,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w066": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0007,
+   "excess": 0.0633,
+   "geometry": {
+    "trusted": 0.7994,
+    "other_side": 0.0004,
+    "inward_against_axis": 0.0007,
+    "final_within_2": 0.7999
+   },
+   "read": true,
+   "render_canvas_megapixels": 24.2352,
+   "ink_share": 0.0756,
+   "largest_tile_ink_share": 0.3391,
+   "tiles_scored": 79,
+   "rendered_pixels": 14076962,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w067": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0008,
+   "excess": 0.1427,
+   "geometry": {
+    "trusted": 0.8216,
+    "other_side": 0.0006,
+    "inward_against_axis": 0.0008,
+    "final_within_2": 0.8217
+   },
+   "read": true,
+   "render_canvas_megapixels": 24.552,
+   "ink_share": 0.0643,
+   "largest_tile_ink_share": 0.2514,
+   "tiles_scored": 83,
+   "rendered_pixels": 14170994,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w068": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0006,
+   "excess": 0.1266,
+   "geometry": {
+    "trusted": 0.8129,
+    "other_side": 0.0002,
+    "inward_against_axis": 0.0006,
+    "final_within_2": 0.8124
+   },
+   "read": true,
+   "render_canvas_megapixels": 24.8688,
+   "ink_share": 0.0646,
+   "largest_tile_ink_share": 0.2965,
+   "tiles_scored": 82,
+   "rendered_pixels": 14398980,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w069": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0006,
+   "excess": 0.1889,
+   "geometry": {
+    "trusted": 0.8178,
+    "other_side": 0.0003,
+    "inward_against_axis": 0.0006,
+    "final_within_2": 0.8172
+   },
+   "read": true,
+   "render_canvas_megapixels": 24.9424,
+   "ink_share": 0.0739,
+   "largest_tile_ink_share": 0.3315,
+   "tiles_scored": 82,
+   "rendered_pixels": 14522739,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w070": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0022,
+   "excess": 0.0257,
+   "geometry": {
+    "trusted": 0.7937,
+    "other_side": 0.0009,
+    "inward_against_axis": 0.0022,
+    "final_within_2": 0.7945
+   },
+   "read": true,
+   "render_canvas_megapixels": 25.2044,
+   "ink_share": 0.0625,
+   "largest_tile_ink_share": 0.3296,
+   "tiles_scored": 88,
+   "rendered_pixels": 14746979,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w071": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0033,
+   "excess": 0.1952,
+   "geometry": {
+    "trusted": 0.8181,
+    "other_side": 0.0009,
+    "inward_against_axis": 0.0033,
+    "final_within_2": 0.8184
+   },
+   "read": true,
+   "render_canvas_megapixels": 25.324,
+   "ink_share": 0.0931,
+   "largest_tile_ink_share": 0.4879,
+   "tiles_scored": 88,
+   "rendered_pixels": 14800681,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w072": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0032,
+   "excess": 0.1276,
+   "geometry": {
+    "trusted": 0.793,
+    "other_side": 0.0012,
+    "inward_against_axis": 0.0032,
+    "final_within_2": 0.7946
+   },
+   "read": true,
+   "render_canvas_megapixels": 25.532,
+   "ink_share": 0.1299,
+   "largest_tile_ink_share": 0.7651,
+   "tiles_scored": 92,
+   "rendered_pixels": 14967667,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w073": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0025,
+   "excess": 0.1442,
+   "geometry": {
+    "trusted": 0.8059,
+    "other_side": 0.0013,
+    "inward_against_axis": 0.0025,
+    "final_within_2": 0.8066
+   },
+   "read": true,
+   "render_canvas_megapixels": 25.74,
+   "ink_share": 0.1054,
+   "largest_tile_ink_share": 0.4506,
+   "tiles_scored": 89,
+   "rendered_pixels": 15080457,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w074": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0025,
+   "excess": 0.1909,
+   "geometry": {
+    "trusted": 0.8075,
+    "other_side": 0.0014,
+    "inward_against_axis": 0.0025,
+    "final_within_2": 0.8089
+   },
+   "read": true,
+   "render_canvas_megapixels": 25.9032,
+   "ink_share": 0.0817,
+   "largest_tile_ink_share": 0.4446,
+   "tiles_scored": 93,
+   "rendered_pixels": 15258049,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w075": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.003,
+   "excess": 0.1132,
+   "geometry": {
+    "trusted": 0.7826,
+    "other_side": 0.0016,
+    "inward_against_axis": 0.003,
+    "final_within_2": 0.7849
+   },
+   "read": true,
+   "render_canvas_megapixels": 26.1096,
+   "ink_share": 0.0662,
+   "largest_tile_ink_share": 0.3443,
+   "tiles_scored": 93,
+   "rendered_pixels": 15432374,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w076": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0028,
+   "excess": 0.1115,
+   "geometry": {
+    "trusted": 0.7623,
+    "other_side": 0.0013,
+    "inward_against_axis": 0.0028,
+    "final_within_2": 0.7653
+   },
+   "read": true,
+   "render_canvas_megapixels": 26.3676,
+   "ink_share": 0.0424,
+   "largest_tile_ink_share": 0.3687,
+   "tiles_scored": 88,
+   "rendered_pixels": 15625159,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w077": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0038,
+   "excess": 0.0643,
+   "geometry": {
+    "trusted": 0.7649,
+    "other_side": 0.0023,
+    "inward_against_axis": 0.0038,
+    "final_within_2": 0.7679
+   },
+   "read": true,
+   "render_canvas_megapixels": 26.574,
+   "ink_share": 0.0567,
+   "largest_tile_ink_share": 0.5527,
+   "tiles_scored": 91,
+   "rendered_pixels": 15810869,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w078": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0033,
+   "excess": 0.0299,
+   "geometry": {
+    "trusted": 0.7629,
+    "other_side": 0.0016,
+    "inward_against_axis": 0.0033,
+    "final_within_2": 0.7654
+   },
+   "read": true,
+   "render_canvas_megapixels": 26.8836,
+   "ink_share": 0.0563,
+   "largest_tile_ink_share": 0.4821,
+   "tiles_scored": 93,
+   "rendered_pixels": 15988380,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w079": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0036,
+   "excess": 0.1797,
+   "geometry": {
+    "trusted": 0.7816,
+    "other_side": 0.0016,
+    "inward_against_axis": 0.0036,
+    "final_within_2": 0.7842
+   },
+   "read": true,
+   "render_canvas_megapixels": 27.1932,
+   "ink_share": 0.0709,
+   "largest_tile_ink_share": 0.4082,
+   "tiles_scored": 96,
+   "rendered_pixels": 16238981,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w080": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0038,
+   "excess": 0.0787,
+   "geometry": {
+    "trusted": 0.7666,
+    "other_side": 0.0016,
+    "inward_against_axis": 0.0038,
+    "final_within_2": 0.7688
+   },
+   "read": true,
+   "render_canvas_megapixels": 27.5544,
+   "ink_share": 0.0702,
+   "largest_tile_ink_share": 0.4218,
+   "tiles_scored": 96,
+   "rendered_pixels": 16581778,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w081": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0032,
+   "excess": 0.2705,
+   "geometry": {
+    "trusted": 0.797,
+    "other_side": 0.0009,
+    "inward_against_axis": 0.0032,
+    "final_within_2": 0.7981
+   },
+   "read": true,
+   "render_canvas_megapixels": 28.0704,
+   "ink_share": 0.1357,
+   "largest_tile_ink_share": 0.5985,
+   "tiles_scored": 100,
+   "rendered_pixels": 16731374,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w082": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0053,
+   "excess": 0.0979,
+   "geometry": {
+    "trusted": 0.7474,
+    "other_side": 0.0015,
+    "inward_against_axis": 0.0053,
+    "final_within_2": 0.7487
+   },
+   "read": true,
+   "render_canvas_megapixels": 28.808,
+   "ink_share": 0.0707,
+   "largest_tile_ink_share": 0.5068,
+   "tiles_scored": 101,
+   "rendered_pixels": 17270770,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w083": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0043,
+   "excess": 0.1109,
+   "geometry": {
+    "trusted": 0.7558,
+    "other_side": 0.0016,
+    "inward_against_axis": 0.0043,
+    "final_within_2": 0.7571
+   },
+   "read": true,
+   "render_canvas_megapixels": 29.12,
+   "ink_share": 0.0549,
+   "largest_tile_ink_share": 0.3018,
+   "tiles_scored": 101,
+   "rendered_pixels": 17445021,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w084": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.004,
+   "excess": 0.1318,
+   "geometry": {
+    "trusted": 0.7534,
+    "other_side": 0.0011,
+    "inward_against_axis": 0.004,
+    "final_within_2": 0.7557
+   },
+   "read": true,
+   "render_canvas_megapixels": 29.8156,
+   "ink_share": 0.0666,
+   "largest_tile_ink_share": 0.3829,
+   "tiles_scored": 102,
+   "rendered_pixels": 17729144,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w085": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0039,
+   "excess": 0.1511,
+   "geometry": {
+    "trusted": 0.7537,
+    "other_side": 0.0017,
+    "inward_against_axis": 0.0039,
+    "final_within_2": 0.7562
+   },
+   "read": true,
+   "render_canvas_megapixels": 29.952,
+   "ink_share": 0.0714,
+   "largest_tile_ink_share": 0.3762,
+   "tiles_scored": 104,
+   "rendered_pixels": 17904644,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w086": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0044,
+   "excess": 0.1395,
+   "geometry": {
+    "trusted": 0.7501,
+    "other_side": 0.0014,
+    "inward_against_axis": 0.0044,
+    "final_within_2": 0.7521
+   },
+   "read": true,
+   "render_canvas_megapixels": 30.16,
+   "ink_share": 0.0747,
+   "largest_tile_ink_share": 0.4083,
+   "tiles_scored": 109,
+   "rendered_pixels": 18154227,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w087": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0052,
+   "excess": 0.11,
+   "geometry": {
+    "trusted": 0.7489,
+    "other_side": 0.002,
+    "inward_against_axis": 0.0052,
+    "final_within_2": 0.7518
+   },
+   "read": true,
+   "render_canvas_megapixels": 30.524,
+   "ink_share": 0.0578,
+   "largest_tile_ink_share": 0.3245,
+   "tiles_scored": 103,
+   "rendered_pixels": 18341035,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w088": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.006,
+   "excess": 0.2073,
+   "geometry": {
+    "trusted": 0.7692,
+    "other_side": 0.0026,
+    "inward_against_axis": 0.006,
+    "final_within_2": 0.7723
+   },
+   "read": true,
+   "render_canvas_megapixels": 30.94,
+   "ink_share": 0.0715,
+   "largest_tile_ink_share": 0.5573,
+   "tiles_scored": 102,
+   "rendered_pixels": 18490827,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w089": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0061,
+   "excess": 0.1181,
+   "geometry": {
+    "trusted": 0.7549,
+    "other_side": 0.0019,
+    "inward_against_axis": 0.0061,
+    "final_within_2": 0.757
+   },
+   "read": true,
+   "render_canvas_megapixels": 31.2,
+   "ink_share": 0.0756,
+   "largest_tile_ink_share": 0.5583,
+   "tiles_scored": 104,
+   "rendered_pixels": 18711966,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w090": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0054,
+   "excess": 0.1957,
+   "geometry": {
+    "trusted": 0.7613,
+    "other_side": 0.0017,
+    "inward_against_axis": 0.0054,
+    "final_within_2": 0.7634
+   },
+   "read": true,
+   "render_canvas_megapixels": 31.408,
+   "ink_share": 0.0647,
+   "largest_tile_ink_share": 0.4893,
+   "tiles_scored": 104,
+   "rendered_pixels": 18809525,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w091": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0047,
+   "excess": 0.0752,
+   "geometry": {
+    "trusted": 0.743,
+    "other_side": 0.0015,
+    "inward_against_axis": 0.0047,
+    "final_within_2": 0.745
+   },
+   "read": true,
+   "render_canvas_megapixels": 31.876,
+   "ink_share": 0.0677,
+   "largest_tile_ink_share": 0.3228,
+   "tiles_scored": 115,
+   "rendered_pixels": 19172574,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w092": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0038,
+   "excess": 0.1118,
+   "geometry": {
+    "trusted": 0.7118,
+    "other_side": 0.0011,
+    "inward_against_axis": 0.0038,
+    "final_within_2": 0.7131
+   },
+   "read": true,
+   "render_canvas_megapixels": 32.5404,
+   "ink_share": 0.0454,
+   "largest_tile_ink_share": 0.5163,
+   "tiles_scored": 115,
+   "rendered_pixels": 19464776,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w093": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0045,
+   "excess": 0.0944,
+   "geometry": {
+    "trusted": 0.7086,
+    "other_side": 0.0019,
+    "inward_against_axis": 0.0045,
+    "final_within_2": 0.7106
+   },
+   "read": true,
+   "render_canvas_megapixels": 32.552,
+   "ink_share": 0.033,
+   "largest_tile_ink_share": 0.1792,
+   "tiles_scored": 111,
+   "rendered_pixels": 19504347,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w094": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0047,
+   "excess": 0.0873,
+   "geometry": {
+    "trusted": 0.7099,
+    "other_side": 0.0023,
+    "inward_against_axis": 0.0047,
+    "final_within_2": 0.7124
+   },
+   "read": true,
+   "render_canvas_megapixels": 33.274,
+   "ink_share": 0.0491,
+   "largest_tile_ink_share": 0.5622,
+   "tiles_scored": 109,
+   "rendered_pixels": 19813740,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w095": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0068,
+   "excess": 0.2299,
+   "geometry": {
+    "trusted": 0.7361,
+    "other_side": 0.003,
+    "inward_against_axis": 0.0068,
+    "final_within_2": 0.7387
+   },
+   "read": true,
+   "render_canvas_megapixels": 34.2144,
+   "ink_share": 0.044,
+   "largest_tile_ink_share": 0.2456,
+   "tiles_scored": 99,
+   "rendered_pixels": 20130939,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w096": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0066,
+   "excess": 0.1523,
+   "geometry": {
+    "trusted": 0.7208,
+    "other_side": 0.0026,
+    "inward_against_axis": 0.0066,
+    "final_within_2": 0.7233
+   },
+   "read": true,
+   "render_canvas_megapixels": 35.0588,
+   "ink_share": 0.0549,
+   "largest_tile_ink_share": 0.3484,
+   "tiles_scored": 102,
+   "rendered_pixels": 20442277,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w097": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0072,
+   "excess": 0.14,
+   "geometry": {
+    "trusted": 0.6894,
+    "other_side": 0.0032,
+    "inward_against_axis": 0.0072,
+    "final_within_2": 0.6928
+   },
+   "read": true,
+   "render_canvas_megapixels": 35.8036,
+   "ink_share": 0.0948,
+   "largest_tile_ink_share": 0.8193,
+   "tiles_scored": 95,
+   "rendered_pixels": 20245527,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w098": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0068,
+   "excess": 0.1058,
+   "geometry": {
+    "trusted": 0.6531,
+    "other_side": 0.0034,
+    "inward_against_axis": 0.0068,
+    "final_within_2": 0.6576
+   },
+   "read": true,
+   "render_canvas_megapixels": 35.7984,
+   "ink_share": 0.0873,
+   "largest_tile_ink_share": 0.475,
+   "tiles_scored": 91,
+   "rendered_pixels": 19425799,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w099": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0064,
+   "excess": 0.1292,
+   "geometry": {
+    "trusted": 0.6188,
+    "other_side": 0.0036,
+    "inward_against_axis": 0.0064,
+    "final_within_2": 0.6235
+   },
+   "read": true,
+   "render_canvas_megapixels": 36.2736,
+   "ink_share": 0.0627,
+   "largest_tile_ink_share": 0.4886,
+   "tiles_scored": 91,
+   "rendered_pixels": 18849142,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w100": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0074,
+   "excess": 0.1233,
+   "geometry": {
+    "trusted": 0.5987,
+    "other_side": 0.0047,
+    "inward_against_axis": 0.0074,
+    "final_within_2": 0.6053
+   },
+   "read": true,
+   "render_canvas_megapixels": 36.5752,
+   "ink_share": 0.0567,
+   "largest_tile_ink_share": 0.3148,
+   "tiles_scored": 92,
+   "rendered_pixels": 18657356,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w101": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0074,
+   "excess": 0.0699,
+   "geometry": {
+    "trusted": 0.5863,
+    "other_side": 0.0045,
+    "inward_against_axis": 0.0074,
+    "final_within_2": 0.5935
+   },
+   "read": true,
+   "render_canvas_megapixels": 36.8896,
+   "ink_share": 0.0531,
+   "largest_tile_ink_share": 0.6015,
+   "tiles_scored": 91,
+   "rendered_pixels": 18542556,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w102": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0049,
+   "excess": 0.0754,
+   "geometry": {
+    "trusted": 0.5643,
+    "other_side": 0.0032,
+    "inward_against_axis": 0.0049,
+    "final_within_2": 0.5714
+   },
+   "read": true,
+   "render_canvas_megapixels": 36.712,
+   "ink_share": 0.031,
+   "largest_tile_ink_share": 0.4031,
+   "tiles_scored": 86,
+   "rendered_pixels": 18205562,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w103": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0058,
+   "excess": 0.0213,
+   "geometry": {
+    "trusted": 0.5146,
+    "other_side": 0.0032,
+    "inward_against_axis": 0.0058,
+    "final_within_2": 0.5231
+   },
+   "read": true,
+   "render_canvas_megapixels": 37.18,
+   "ink_share": 0.0273,
+   "largest_tile_ink_share": 0.3148,
+   "tiles_scored": 101,
+   "rendered_pixels": 18059629,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w105": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0055,
+   "excess": 0.0136,
+   "geometry": {
+    "trusted": 0.4004,
+    "other_side": 0.0022,
+    "inward_against_axis": 0.0055,
+    "final_within_2": 0.4132
+   },
+   "read": true,
+   "render_canvas_megapixels": 37.3584,
+   "ink_share": 0.018,
+   "largest_tile_ink_share": 0.3173,
+   "tiles_scored": 103,
+   "rendered_pixels": 17764909,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w109": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0068,
+   "excess": 0.1191,
+   "geometry": {
+    "trusted": 0.4218,
+    "other_side": 0.003,
+    "inward_against_axis": 0.0068,
+    "final_within_2": 0.4549
+   },
+   "read": true,
+   "render_canvas_megapixels": 36.6408,
+   "ink_share": 0.0145,
+   "largest_tile_ink_share": 0.1103,
+   "tiles_scored": 85,
+   "rendered_pixels": 16702062,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w110": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0065,
+   "excess": 0.0224,
+   "geometry": {
+    "trusted": 0.4051,
+    "other_side": 0.0024,
+    "inward_against_axis": 0.0065,
+    "final_within_2": 0.4395
+   },
+   "read": true,
+   "render_canvas_megapixels": 36.9936,
+   "ink_share": 0.0102,
+   "largest_tile_ink_share": 0.1023,
+   "tiles_scored": 82,
+   "rendered_pixels": 16588560,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w112": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0067,
+   "excess": 0.0005,
+   "geometry": {
+    "trusted": 0.321,
+    "other_side": 0.0024,
+    "inward_against_axis": 0.0067,
+    "final_within_2": 0.3511
+   },
+   "read": true,
+   "render_canvas_megapixels": 36.85,
+   "ink_share": 0.0094,
+   "largest_tile_ink_share": 0.1055,
+   "tiles_scored": 67,
+   "rendered_pixels": 14831993,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w113": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0072,
+   "excess": 0.0019,
+   "geometry": {
+    "trusted": 0.3018,
+    "other_side": 0.0029,
+    "inward_against_axis": 0.0072,
+    "final_within_2": 0.3335
+   },
+   "read": true,
+   "render_canvas_megapixels": 36.704,
+   "ink_share": 0.009,
+   "largest_tile_ink_share": 0.1589,
+   "tiles_scored": 64,
+   "rendered_pixels": 13934729,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w114": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0076,
+   "excess": 0.0084,
+   "geometry": {
+    "trusted": 0.2941,
+    "other_side": 0.0026,
+    "inward_against_axis": 0.0076,
+    "final_within_2": 0.3263
+   },
+   "read": true,
+   "render_canvas_megapixels": 36.5556,
+   "ink_share": 0.009,
+   "largest_tile_ink_share": 0.102,
+   "tiles_scored": 63,
+   "rendered_pixels": 13220433,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w115": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0092,
+   "excess": 0.0006,
+   "geometry": {
+    "trusted": 0.2818,
+    "other_side": 0.0037,
+    "inward_against_axis": 0.0092,
+    "final_within_2": 0.3154
+   },
+   "read": true,
+   "render_canvas_megapixels": 36.7032,
+   "ink_share": 0.0085,
+   "largest_tile_ink_share": 0.12,
+   "tiles_scored": 56,
+   "rendered_pixels": 12596221,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w116": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.011,
+   "excess": 0.0019,
+   "geometry": {
+    "trusted": 0.273,
+    "other_side": 0.0055,
+    "inward_against_axis": 0.011,
+    "final_within_2": 0.3107
+   },
+   "read": true,
+   "render_canvas_megapixels": 36.9,
+   "ink_share": 0.0092,
+   "largest_tile_ink_share": 0.1309,
+   "tiles_scored": 57,
+   "rendered_pixels": 12003073,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w117": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.012,
+   "excess": 0.0145,
+   "geometry": {
+    "trusted": 0.2674,
+    "other_side": 0.0064,
+    "inward_against_axis": 0.012,
+    "final_within_2": 0.3092
+   },
+   "read": true,
+   "render_canvas_megapixels": 37.0476,
+   "ink_share": 0.0146,
+   "largest_tile_ink_share": 0.1683,
+   "tiles_scored": 56,
+   "rendered_pixels": 11688819,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w118": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0126,
+   "excess": 0.0046,
+   "geometry": {
+    "trusted": 0.2644,
+    "other_side": 0.0067,
+    "inward_against_axis": 0.0126,
+    "final_within_2": 0.3102
+   },
+   "read": true,
+   "render_canvas_megapixels": 37.4412,
+   "ink_share": 0.0136,
+   "largest_tile_ink_share": 0.2236,
+   "tiles_scored": 54,
+   "rendered_pixels": 11573932,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w119": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0144,
+   "excess": 0.0061,
+   "geometry": {
+    "trusted": 0.2581,
+    "other_side": 0.0076,
+    "inward_against_axis": 0.0144,
+    "final_within_2": 0.3086
+   },
+   "read": true,
+   "render_canvas_megapixels": 38.1424,
+   "ink_share": 0.0124,
+   "largest_tile_ink_share": 0.2131,
+   "tiles_scored": 55,
+   "rendered_pixels": 11496738,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w120": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0125,
+   "excess": 0.0232,
+   "geometry": {
+    "trusted": 0.2513,
+    "other_side": 0.0052,
+    "inward_against_axis": 0.0125,
+    "final_within_2": 0.3032
+   },
+   "read": true,
+   "render_canvas_megapixels": 38.6384,
+   "ink_share": 0.0077,
+   "largest_tile_ink_share": 0.1017,
+   "tiles_scored": 61,
+   "rendered_pixels": 11539676,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w121": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0162,
+   "excess": 0.0077,
+   "geometry": {
+    "trusted": 0.2715,
+    "other_side": 0.0059,
+    "inward_against_axis": 0.0162,
+    "final_within_2": 0.3313
+   },
+   "read": true,
+   "render_canvas_megapixels": 40.2192,
+   "ink_share": 0.0067,
+   "largest_tile_ink_share": 0.076,
+   "tiles_scored": 60,
+   "rendered_pixels": 11925032,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w122": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0148,
+   "excess": 0.0223,
+   "geometry": {
+    "trusted": 0.2888,
+    "other_side": 0.0047,
+    "inward_against_axis": 0.0148,
+    "final_within_2": 0.3566
+   },
+   "read": true,
+   "render_canvas_megapixels": 40.4712,
+   "ink_share": 0.0083,
+   "largest_tile_ink_share": 0.0725,
+   "tiles_scored": 57,
+   "rendered_pixels": 11706933,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w123": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0141,
+   "excess": 0.1172,
+   "geometry": {
+    "trusted": 0.2768,
+    "other_side": 0.0032,
+    "inward_against_axis": 0.0141,
+    "final_within_2": 0.3489
+   },
+   "read": true,
+   "render_canvas_megapixels": 39.184,
+   "ink_share": 0.0238,
+   "largest_tile_ink_share": 0.1813,
+   "tiles_scored": 48,
+   "rendered_pixels": 10602272,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w125": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0079,
+   "excess": 0.0013,
+   "geometry": {
+    "trusted": 0.2078,
+    "other_side": 0.0017,
+    "inward_against_axis": 0.0079,
+    "final_within_2": 0.269
+   },
+   "read": true,
+   "render_canvas_megapixels": 38.7472,
+   "ink_share": 0.0067,
+   "largest_tile_ink_share": 0.1176,
+   "tiles_scored": 35,
+   "rendered_pixels": 8809398,
+   "flip_lr": true,
+   "flip_ud": true
+  },
+  "w127": {
+   "render": "keep",
+   "share_of_normals_pointing_inward": 0.0077,
+   "excess": 0.0183,
+   "geometry": {
+    "trusted": 0.1624,
+    "other_side": 0.0012,
+    "inward_against_axis": 0.0077,
+    "final_within_2": 0.2172
+   },
+   "read": true,
+   "render_canvas_megapixels": 38.6716,
+   "ink_share": 0.0055,
+   "largest_tile_ink_share": 0.0559,
+   "tiles_scored": 31,
+   "rendered_pixels": 7171296,
+   "flip_lr": true,
+   "flip_ud": true
+  }
+ }
+}

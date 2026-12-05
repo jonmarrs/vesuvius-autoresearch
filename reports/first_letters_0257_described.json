@@ -1,0 +1,1043 @@
+{
+ "finding": 142,
+ "described": "after the read, geometry only: predicted-sheet runs beyond fitted raw windings at the band's middle slice, the fit's windings by the sign of their excess, the raw windings' excess by the registered 1,000-voxel mark, the snap's own report of its three passes, predicted-sheet coverage at the middle slice (sheet_coverage.py), the look-first page's first ten windows, and the memory pressure sampled beside the run",
+ "script": "repro/first_letters/eligible_band/outer_sheets.py",
+ "arm": "full (raw fitted windings)",
+ "z_working": 11000.0,
+ "axis_xy_working": [
+  3928.4,
+  3679.8
+ ],
+ "sheet_share_of_data": 0.1897,
+ "outermost_sheet_radius_working_median": 1834.0,
+ "outermost_data_radius_working_median": 2149.0,
+ "windings": {
+  "w050": {
+   "angles": 57,
+   "radius_working_median": 711.8,
+   "sheet_runs_beyond_median": 51.0,
+   "sheet_runs_beyond_p10_p90": [
+    32.6,
+    56.0
+   ],
+   "outermost_sheet_minus_winding_radius_working_median": 1092.5
+  },
+  "w090": {
+   "angles": 64,
+   "radius_working_median": 1327.5,
+   "sheet_runs_beyond_median": 12.0,
+   "sheet_runs_beyond_p10_p90": [
+    1.0,
+    19.0
+   ],
+   "outermost_sheet_minus_winding_radius_working_median": 311.3
+  },
+  "w100": {
+   "angles": 55,
+   "radius_working_median": 1873.0,
+   "sheet_runs_beyond_median": 3.0,
+   "sheet_runs_beyond_p10_p90": [
+    0.0,
+    25.0
+   ],
+   "outermost_sheet_minus_winding_radius_working_median": 124.3
+  },
+  "w105": {
+   "angles": 73,
+   "radius_working_median": 1492.5,
+   "sheet_runs_beyond_median": 0.0,
+   "sheet_runs_beyond_p10_p90": [
+    0.0,
+    12.799999999999997
+   ],
+   "outermost_sheet_minus_winding_radius_working_median": -16.2
+  },
+  "w110": {
+   "angles": 55,
+   "radius_working_median": 1546.7,
+   "sheet_runs_beyond_median": 0.0,
+   "sheet_runs_beyond_p10_p90": [
+    0.0,
+    10.600000000000001
+   ],
+   "outermost_sheet_minus_winding_radius_working_median": -179.4
+  },
+  "w115": {
+   "angles": 87,
+   "radius_working_median": 1673.4,
+   "sheet_runs_beyond_median": 0.0,
+   "sheet_runs_beyond_p10_p90": [
+    0.0,
+    10.400000000000006
+   ],
+   "outermost_sheet_minus_winding_radius_working_median": -158.4
+  },
+  "w120": {
+   "angles": 110,
+   "radius_working_median": 1709.0,
+   "sheet_runs_beyond_median": 0.0,
+   "sheet_runs_beyond_p10_p90": [
+    0.0,
+    5.1000000000000085
+   ],
+   "outermost_sheet_minus_winding_radius_working_median": -281.4
+  },
+  "w125": {
+   "angles": 129,
+   "radius_working_median": 1771.3,
+   "sheet_runs_beyond_median": 0.0,
+   "sheet_runs_beyond_p10_p90": [
+    0.0,
+    1.0
+   ],
+   "outermost_sheet_minus_winding_radius_working_median": -339.0
+  },
+  "w129": {
+   "angles": 145,
+   "radius_working_median": 1838.4,
+   "sheet_runs_beyond_median": 0.0,
+   "sheet_runs_beyond_p10_p90": [
+    0.0,
+    0.0
+   ],
+   "outermost_sheet_minus_winding_radius_working_median": -376.4
+  }
+ },
+ "fit_windings_by_excess_sign": {
+  "source": "work/quality_full.json (band_fit_quality.py): displaced = the share on the sheet with the nodes moved 6 voxels each way along the winding's normal, averaged",
+  "displace_voxels": 6.0,
+  "positive": {
+   "windings": 104,
+   "on_sheet_median": 0.3211,
+   "displaced_median": 0.2078,
+   "excess_median": 0.1112,
+   "abs_distance_median_voxels_median": 3.0
+  },
+  "not_positive": {
+   "windings": 16,
+   "on_sheet_median": 0.1021,
+   "displaced_median": 0.1079,
+   "excess_median": -0.0065,
+   "abs_distance_median_voxels_median": 17.0
+  },
+  "not_positive_windings": [
+   "w011",
+   "w013",
+   "w021",
+   "w029",
+   "w030",
+   "w042",
+   "w046",
+   "w104",
+   "w106",
+   "w107",
+   "w108",
+   "w111",
+   "w124",
+   "w126",
+   "w128",
+   "w129"
+  ]
+ },
+ "raw_windings_by_axis_distance": {
+  "source": "band_index.py axis_distance (registered commit) on each raw fitted winding the quality step scored; excess from work/quality_full.json",
+  "threshold_voxels": 1000.0,
+  "near": {
+   "windings": 51,
+   "excess_median": 0.0986,
+   "positive_share": 0.8627,
+   "first": "w010",
+   "last": "w060"
+  },
+  "far": {
+   "windings": 69,
+   "excess_median": 0.0873,
+   "positive_share": 0.8696,
+   "first": "w061",
+   "last": "w129"
+  },
+  "near_excess_median_below_far": false,
+  "windings": {
+   "w010": {
+    "distance_voxels": 116.3,
+    "near": true,
+    "excess": 0.0893,
+    "read": true
+   },
+   "w011": {
+    "distance_voxels": 134.9,
+    "near": true,
+    "excess": -0.0358,
+    "read": false
+   },
+   "w012": {
+    "distance_voxels": 151.1,
+    "near": true,
+    "excess": 0.025,
+    "read": true
+   },
+   "w013": {
+    "distance_voxels": 167.1,
+    "near": true,
+    "excess": -0.0079,
+    "read": false
+   },
+   "w014": {
+    "distance_voxels": 183.3,
+    "near": true,
+    "excess": 0.0701,
+    "read": true
+   },
+   "w015": {
+    "distance_voxels": 201.6,
+    "near": true,
+    "excess": 0.1673,
+    "read": true
+   },
+   "w016": {
+    "distance_voxels": 220.8,
+    "near": true,
+    "excess": 0.1943,
+    "read": true
+   },
+   "w017": {
+    "distance_voxels": 239.5,
+    "near": true,
+    "excess": 0.1926,
+    "read": true
+   },
+   "w018": {
+    "distance_voxels": 256.1,
+    "near": true,
+    "excess": 0.0098,
+    "read": true
+   },
+   "w019": {
+    "distance_voxels": 272.4,
+    "near": true,
+    "excess": 0.0767,
+    "read": true
+   },
+   "w020": {
+    "distance_voxels": 289.1,
+    "near": true,
+    "excess": 0.0816,
+    "read": true
+   },
+   "w021": {
+    "distance_voxels": 306.2,
+    "near": true,
+    "excess": -0.0068,
+    "read": false
+   },
+   "w022": {
+    "distance_voxels": 322.5,
+    "near": true,
+    "excess": 0.2512,
+    "read": true
+   },
+   "w023": {
+    "distance_voxels": 340.1,
+    "near": true,
+    "excess": 0.2898,
+    "read": true
+   },
+   "w024": {
+    "distance_voxels": 357.3,
+    "near": true,
+    "excess": 0.185,
+    "read": true
+   },
+   "w025": {
+    "distance_voxels": 375.5,
+    "near": true,
+    "excess": 0.1904,
+    "read": true
+   },
+   "w026": {
+    "distance_voxels": 390.2,
+    "near": true,
+    "excess": 0.0087,
+    "read": true
+   },
+   "w027": {
+    "distance_voxels": 407.1,
+    "near": true,
+    "excess": 0.0986,
+    "read": true
+   },
+   "w028": {
+    "distance_voxels": 429.5,
+    "near": true,
+    "excess": 0.1817,
+    "read": true
+   },
+   "w029": {
+    "distance_voxels": 446.2,
+    "near": true,
+    "excess": -0.004,
+    "read": false
+   },
+   "w030": {
+    "distance_voxels": 461.5,
+    "near": true,
+    "excess": -0.0385,
+    "read": false
+   },
+   "w031": {
+    "distance_voxels": 477.7,
+    "near": true,
+    "excess": 0.0558,
+    "read": true
+   },
+   "w032": {
+    "distance_voxels": 493.6,
+    "near": true,
+    "excess": 0.022,
+    "read": true
+   },
+   "w033": {
+    "distance_voxels": 511.0,
+    "near": true,
+    "excess": 0.1048,
+    "read": true
+   },
+   "w034": {
+    "distance_voxels": 527.9,
+    "near": true,
+    "excess": 0.0832,
+    "read": true
+   },
+   "w035": {
+    "distance_voxels": 546.4,
+    "near": true,
+    "excess": 0.0724,
+    "read": true
+   },
+   "w036": {
+    "distance_voxels": 563.6,
+    "near": true,
+    "excess": 0.0915,
+    "read": true
+   },
+   "w037": {
+    "distance_voxels": 579.3,
+    "near": true,
+    "excess": 0.1662,
+    "read": true
+   },
+   "w038": {
+    "distance_voxels": 594.4,
+    "near": true,
+    "excess": 0.1182,
+    "read": true
+   },
+   "w039": {
+    "distance_voxels": 611.6,
+    "near": true,
+    "excess": 0.1196,
+    "read": true
+   },
+   "w040": {
+    "distance_voxels": 628.8,
+    "near": true,
+    "excess": 0.1886,
+    "read": true
+   },
+   "w041": {
+    "distance_voxels": 644.1,
+    "near": true,
+    "excess": 0.0717,
+    "read": true
+   },
+   "w042": {
+    "distance_voxels": 658.1,
+    "near": true,
+    "excess": -0.0286,
+    "read": false
+   },
+   "w043": {
+    "distance_voxels": 674.1,
+    "near": true,
+    "excess": 0.2177,
+    "read": true
+   },
+   "w044": {
+    "distance_voxels": 691.0,
+    "near": true,
+    "excess": 0.0652,
+    "read": true
+   },
+   "w045": {
+    "distance_voxels": 709.5,
+    "near": true,
+    "excess": 0.2341,
+    "read": true
+   },
+   "w046": {
+    "distance_voxels": 726.8,
+    "near": true,
+    "excess": -0.0286,
+    "read": false
+   },
+   "w047": {
+    "distance_voxels": 743.4,
+    "near": true,
+    "excess": 0.16,
+    "read": true
+   },
+   "w048": {
+    "distance_voxels": 761.5,
+    "near": true,
+    "excess": 0.0519,
+    "read": true
+   },
+   "w049": {
+    "distance_voxels": 778.0,
+    "near": true,
+    "excess": 0.1347,
+    "read": true
+   },
+   "w050": {
+    "distance_voxels": 795.8,
+    "near": true,
+    "excess": 0.0818,
+    "read": true
+   },
+   "w051": {
+    "distance_voxels": 819.3,
+    "near": true,
+    "excess": 0.1859,
+    "read": true
+   },
+   "w052": {
+    "distance_voxels": 839.1,
+    "near": true,
+    "excess": 0.1216,
+    "read": true
+   },
+   "w053": {
+    "distance_voxels": 856.3,
+    "near": true,
+    "excess": 0.0771,
+    "read": true
+   },
+   "w054": {
+    "distance_voxels": 873.1,
+    "near": true,
+    "excess": 0.0674,
+    "read": true
+   },
+   "w055": {
+    "distance_voxels": 894.7,
+    "near": true,
+    "excess": 0.2056,
+    "read": true
+   },
+   "w056": {
+    "distance_voxels": 914.5,
+    "near": true,
+    "excess": 0.1115,
+    "read": true
+   },
+   "w057": {
+    "distance_voxels": 932.5,
+    "near": true,
+    "excess": 0.1716,
+    "read": true
+   },
+   "w058": {
+    "distance_voxels": 949.2,
+    "near": true,
+    "excess": 0.2047,
+    "read": true
+   },
+   "w059": {
+    "distance_voxels": 966.1,
+    "near": true,
+    "excess": 0.167,
+    "read": true
+   },
+   "w060": {
+    "distance_voxels": 985.7,
+    "near": true,
+    "excess": 0.1385,
+    "read": true
+   },
+   "w061": {
+    "distance_voxels": 1003.7,
+    "near": false,
+    "excess": 0.0731,
+    "read": true
+   },
+   "w062": {
+    "distance_voxels": 1020.9,
+    "near": false,
+    "excess": 0.2349,
+    "read": true
+   },
+   "w063": {
+    "distance_voxels": 1039.1,
+    "near": false,
+    "excess": 0.1028,
+    "read": true
+   },
+   "w064": {
+    "distance_voxels": 1054.5,
+    "near": false,
+    "excess": 0.1995,
+    "read": true
+   },
+   "w065": {
+    "distance_voxels": 1071.3,
+    "near": false,
+    "excess": 0.1253,
+    "read": true
+   },
+   "w066": {
+    "distance_voxels": 1093.8,
+    "near": false,
+    "excess": 0.0633,
+    "read": true
+   },
+   "w067": {
+    "distance_voxels": 1114.4,
+    "near": false,
+    "excess": 0.1427,
+    "read": true
+   },
+   "w068": {
+    "distance_voxels": 1136.7,
+    "near": false,
+    "excess": 0.1266,
+    "read": true
+   },
+   "w069": {
+    "distance_voxels": 1158.5,
+    "near": false,
+    "excess": 0.1889,
+    "read": true
+   },
+   "w070": {
+    "distance_voxels": 1175.5,
+    "near": false,
+    "excess": 0.0257,
+    "read": true
+   },
+   "w071": {
+    "distance_voxels": 1191.9,
+    "near": false,
+    "excess": 0.1952,
+    "read": true
+   },
+   "w072": {
+    "distance_voxels": 1208.6,
+    "near": false,
+    "excess": 0.1276,
+    "read": true
+   },
+   "w073": {
+    "distance_voxels": 1226.1,
+    "near": false,
+    "excess": 0.1442,
+    "read": true
+   },
+   "w074": {
+    "distance_voxels": 1248.2,
+    "near": false,
+    "excess": 0.1909,
+    "read": true
+   },
+   "w075": {
+    "distance_voxels": 1265.6,
+    "near": false,
+    "excess": 0.1132,
+    "read": true
+   },
+   "w076": {
+    "distance_voxels": 1282.6,
+    "near": false,
+    "excess": 0.1115,
+    "read": true
+   },
+   "w077": {
+    "distance_voxels": 1298.2,
+    "near": false,
+    "excess": 0.0643,
+    "read": true
+   },
+   "w078": {
+    "distance_voxels": 1312.2,
+    "near": false,
+    "excess": 0.0299,
+    "read": true
+   },
+   "w079": {
+    "distance_voxels": 1328.6,
+    "near": false,
+    "excess": 0.1797,
+    "read": true
+   },
+   "w080": {
+    "distance_voxels": 1346.4,
+    "near": false,
+    "excess": 0.0787,
+    "read": true
+   },
+   "w081": {
+    "distance_voxels": 1361.9,
+    "near": false,
+    "excess": 0.2705,
+    "read": true
+   },
+   "w082": {
+    "distance_voxels": 1381.4,
+    "near": false,
+    "excess": 0.0979,
+    "read": true
+   },
+   "w083": {
+    "distance_voxels": 1399.5,
+    "near": false,
+    "excess": 0.1109,
+    "read": true
+   },
+   "w084": {
+    "distance_voxels": 1417.6,
+    "near": false,
+    "excess": 0.1318,
+    "read": true
+   },
+   "w085": {
+    "distance_voxels": 1436.0,
+    "near": false,
+    "excess": 0.1511,
+    "read": true
+   },
+   "w086": {
+    "distance_voxels": 1456.1,
+    "near": false,
+    "excess": 0.1395,
+    "read": true
+   },
+   "w087": {
+    "distance_voxels": 1475.4,
+    "near": false,
+    "excess": 0.11,
+    "read": true
+   },
+   "w088": {
+    "distance_voxels": 1495.0,
+    "near": false,
+    "excess": 0.2073,
+    "read": true
+   },
+   "w089": {
+    "distance_voxels": 1516.0,
+    "near": false,
+    "excess": 0.1181,
+    "read": true
+   },
+   "w090": {
+    "distance_voxels": 1532.5,
+    "near": false,
+    "excess": 0.1957,
+    "read": true
+   },
+   "w091": {
+    "distance_voxels": 1549.1,
+    "near": false,
+    "excess": 0.0752,
+    "read": true
+   },
+   "w092": {
+    "distance_voxels": 1564.4,
+    "near": false,
+    "excess": 0.1118,
+    "read": true
+   },
+   "w093": {
+    "distance_voxels": 1583.0,
+    "near": false,
+    "excess": 0.0944,
+    "read": true
+   },
+   "w094": {
+    "distance_voxels": 1600.2,
+    "near": false,
+    "excess": 0.0873,
+    "read": true
+   },
+   "w095": {
+    "distance_voxels": 1616.6,
+    "near": false,
+    "excess": 0.2299,
+    "read": true
+   },
+   "w096": {
+    "distance_voxels": 1633.3,
+    "near": false,
+    "excess": 0.1523,
+    "read": true
+   },
+   "w097": {
+    "distance_voxels": 1655.6,
+    "near": false,
+    "excess": 0.14,
+    "read": true
+   },
+   "w098": {
+    "distance_voxels": 1675.3,
+    "near": false,
+    "excess": 0.1058,
+    "read": true
+   },
+   "w099": {
+    "distance_voxels": 1693.1,
+    "near": false,
+    "excess": 0.1292,
+    "read": true
+   },
+   "w100": {
+    "distance_voxels": 1714.6,
+    "near": false,
+    "excess": 0.1233,
+    "read": true
+   },
+   "w101": {
+    "distance_voxels": 1734.5,
+    "near": false,
+    "excess": 0.0699,
+    "read": true
+   },
+   "w102": {
+    "distance_voxels": 1749.0,
+    "near": false,
+    "excess": 0.0754,
+    "read": true
+   },
+   "w103": {
+    "distance_voxels": 1761.3,
+    "near": false,
+    "excess": 0.0213,
+    "read": true
+   },
+   "w104": {
+    "distance_voxels": 1774.4,
+    "near": false,
+    "excess": -0.0067,
+    "read": false
+   },
+   "w105": {
+    "distance_voxels": 1788.2,
+    "near": false,
+    "excess": 0.0136,
+    "read": true
+   },
+   "w106": {
+    "distance_voxels": 1801.8,
+    "near": false,
+    "excess": -0.005,
+    "read": false
+   },
+   "w107": {
+    "distance_voxels": 1815.2,
+    "near": false,
+    "excess": -0.0063,
+    "read": false
+   },
+   "w108": {
+    "distance_voxels": 1829.0,
+    "near": false,
+    "excess": -0.0182,
+    "read": false
+   },
+   "w109": {
+    "distance_voxels": 1843.8,
+    "near": false,
+    "excess": 0.1191,
+    "read": true
+   },
+   "w110": {
+    "distance_voxels": 1857.8,
+    "near": false,
+    "excess": 0.0224,
+    "read": true
+   },
+   "w111": {
+    "distance_voxels": 1870.1,
+    "near": false,
+    "excess": -0.0003,
+    "read": false
+   },
+   "w112": {
+    "distance_voxels": 1880.6,
+    "near": false,
+    "excess": 0.0005,
+    "read": true
+   },
+   "w113": {
+    "distance_voxels": 1890.4,
+    "near": false,
+    "excess": 0.0019,
+    "read": true
+   },
+   "w114": {
+    "distance_voxels": 1900.5,
+    "near": false,
+    "excess": 0.0084,
+    "read": true
+   },
+   "w115": {
+    "distance_voxels": 1910.5,
+    "near": false,
+    "excess": 0.0006,
+    "read": true
+   },
+   "w116": {
+    "distance_voxels": 1920.5,
+    "near": false,
+    "excess": 0.0019,
+    "read": true
+   },
+   "w117": {
+    "distance_voxels": 1930.5,
+    "near": false,
+    "excess": 0.0145,
+    "read": true
+   },
+   "w118": {
+    "distance_voxels": 1940.3,
+    "near": false,
+    "excess": 0.0046,
+    "read": true
+   },
+   "w119": {
+    "distance_voxels": 1951.1,
+    "near": false,
+    "excess": 0.0061,
+    "read": true
+   },
+   "w120": {
+    "distance_voxels": 1962.2,
+    "near": false,
+    "excess": 0.0232,
+    "read": true
+   },
+   "w121": {
+    "distance_voxels": 1973.9,
+    "near": false,
+    "excess": 0.0077,
+    "read": true
+   },
+   "w122": {
+    "distance_voxels": 1985.1,
+    "near": false,
+    "excess": 0.0223,
+    "read": true
+   },
+   "w123": {
+    "distance_voxels": 1997.0,
+    "near": false,
+    "excess": 0.1172,
+    "read": true
+   },
+   "w124": {
+    "distance_voxels": 2010.0,
+    "near": false,
+    "excess": -0.0009,
+    "read": false
+   },
+   "w125": {
+    "distance_voxels": 2022.0,
+    "near": false,
+    "excess": 0.0013,
+    "read": true
+   },
+   "w126": {
+    "distance_voxels": 2033.7,
+    "near": false,
+    "excess": -0.0002,
+    "read": false
+   },
+   "w127": {
+    "distance_voxels": 2045.9,
+    "near": false,
+    "excess": 0.0183,
+    "read": true
+   },
+   "w128": {
+    "distance_voxels": 2058.7,
+    "near": false,
+    "excess": -0.0023,
+    "read": false
+   },
+   "w129": {
+    "distance_voxels": 2070.7,
+    "near": false,
+    "excess": -0.005,
+    "read": false
+   }
+  }
+ },
+ "snap_passes": {
+  "source": "snap_report.tsv of each pass (snap_meshes.py; each row measured before that pass moves the nodes)",
+  "before_pass_1": {
+   "windings": 104,
+   "already_on_median": 0.319,
+   "median_abs_off_median": 2.085,
+   "rejected_median": 0.161
+  },
+  "before_pass_2": {
+   "windings": 104,
+   "already_on_median": 0.596,
+   "median_abs_off_median": 0.51,
+   "rejected_median": 0.122
+  },
+  "before_pass_3": {
+   "windings": 104,
+   "already_on_median": 0.665,
+   "median_abs_off_median": 0.25,
+   "rejected_median": 0.112
+  }
+ },
+ "sheet_coverage": {
+  "script": "repro/first_letters/eligible_band/sheet_coverage.py",
+  "z_working": 11000.0,
+  "degrees_with_range": 360,
+  "range_from": "raw_all",
+  "sets": {
+   "raw_all": {
+    "windings": 120,
+    "runs_counted": 25921,
+    "covered_share": 0.3335,
+    "covered_by_two_or_more_share": 0.0363,
+    "covered_share_by_third_of_range": [
+     0.2153,
+     0.3762,
+     0.4602
+    ]
+   },
+   "raw_read": {
+    "windings": 104,
+    "runs_counted": 25921,
+    "covered_share": 0.3209,
+    "covered_by_two_or_more_share": 0.0324,
+    "covered_share_by_third_of_range": [
+     0.1955,
+     0.3744,
+     0.4396
+    ]
+   },
+   "raw_dropped": {
+    "windings": 16,
+    "runs_counted": 25921,
+    "covered_share": 0.0183,
+    "covered_by_two_or_more_share": 0.0018,
+    "covered_share_by_third_of_range": [
+     0.0225,
+     0.0023,
+     0.0421
+    ]
+   },
+   "final_read": {
+    "windings": 104,
+    "runs_counted": 25921,
+    "covered_share": 0.5531,
+    "covered_by_two_or_more_share": 0.1326,
+    "covered_share_by_third_of_range": [
+     0.3954,
+     0.6349,
+     0.674
+    ]
+   }
+  }
+ },
+ "look_first": {
+  "source": "work/studio_fulldense/summary/look_first.json (look_first.py, glyph network's order)",
+  "windows": 620,
+  "first": [
+   {
+    "rank": 1,
+    "winding": "w063",
+    "x0": 6300,
+    "glyph": 14.523,
+    "near_axis": false
+   },
+   {
+    "rank": 2,
+    "winding": "w063",
+    "x0": 5200,
+    "glyph": 14.516,
+    "near_axis": false
+   },
+   {
+    "rank": 3,
+    "winding": "w058",
+    "x0": 5760,
+    "glyph": 14.078,
+    "near_axis": false
+   },
+   {
+    "rank": 4,
+    "winding": "w049",
+    "x0": 4820,
+    "glyph": 14.039,
+    "near_axis": true
+   },
+   {
+    "rank": 5,
+    "winding": "w077",
+    "x0": 3900,
+    "glyph": 13.875,
+    "near_axis": false
+   },
+   {
+    "rank": 6,
+    "winding": "w077",
+    "x0": 2600,
+    "glyph": 13.766,
+    "near_axis": false
+   },
+   {
+    "rank": 7,
+    "winding": "w068",
+    "x0": 6500,
+    "glyph": 13.688,
+    "near_axis": false
+   },
+   {
+    "rank": 8,
+    "winding": "w068",
+    "x0": 6820,
+    "glyph": 13.672,
+    "near_axis": false
+   },
+   {
+    "rank": 9,
+    "winding": "w097",
+    "x0": 10860,
+    "glyph": 13.609,
+    "near_axis": false
+   },
+   {
+    "rank": 10,
+    "winding": "w080",
+    "x0": 8080,
+    "glyph": 13.539,
+    "near_axis": false
+   }
+  ]
+ },
+ "memory_pressure": {
+  "source": "logs/run_memory.tsv (memsample.sh, every 2 s; user@1000.service memory.pressure some avg10)",
+  "samples": 15411,
+  "samples_over_50": 4,
+  "first_over": "23:51:40",
+  "last_over": "23:51:46",
+  "user_psi10_max": 57.73,
+  "at": "23:51:42",
+  "unit_anon_mib_at_max": 4694,
+  "avail_mib_at_max": 24121
+ }
+}
