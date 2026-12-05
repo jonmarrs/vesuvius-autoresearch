@@ -55,9 +55,9 @@ def test_eigenvectors_bound_workspace():
     finally:
         tracemalloc.stop()
 
-    # Inputs are already resident. Leave headroom for the shifted matrix and
-    # cross products, without keeping candidates and their stacks live together.
-    assert peak < 240 * len(upper)
+    # Inputs are already resident. Allow the shifted matrix, three cross
+    # products, and scratch for one component without copying input rows.
+    assert peak < 176 * len(upper)
 
 
 def test_eigenvectors_are_unit_and_orthogonal():
