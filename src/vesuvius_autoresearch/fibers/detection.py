@@ -433,21 +433,23 @@ def _ridge_response(eigvals, gamma, beta1, beta2):
     background_term = 1 - xp.exp(-(0.5 * xp.square(S / gamma)))
     del S
 
-    L2 = xp.abs(eigvals[:, :, :, 1])
+    L2 = eigvals[:, :, :, 1]
     L3 = eigvals[:, :, :, 2]
-    Ra = divide_nonzero(L2, xp.abs(L3), copy_denominator=False)
+    Ra = divide_nonzero(xp.abs(L2), xp.abs(L3), copy_denominator=False)
     planar_term = xp.exp(-(0.5 * xp.square(Ra / beta1)))
     del Ra
+    ridges = background_term * planar_term
+    del background_term, planar_term
 
     # Use fresh magnitudes after the planarity division replaced zeros.
-    denominator = xp.sqrt(xp.multiply(L2, xp.abs(L3)))
-    del L2
+    denominator = xp.sqrt(xp.multiply(xp.abs(L2), xp.abs(L3)))
     Rb = divide_nonzero(xp.abs(eigvals[:, :, :, 0]), denominator, copy_denominator=False)
     del denominator
     blob_term = xp.exp(-(0.5 * xp.square(Rb / beta2)))
     del Rb
 
-    ridges = background_term * planar_term * blob_term
+    ridges = ridges * blob_term
+    del blob_term
     ridges[L3 > 0] = 0
 
     return ridges
