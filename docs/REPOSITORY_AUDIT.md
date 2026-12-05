@@ -5707,3 +5707,21 @@ both revisions. All 78 indexed comparisons and the dense and tiled
 direction results matched byte for byte, including validity masks.
 Native GPU execution, GPU allocator peaks, representative throughput,
 and process RSS remain open.
+
+## Reuse owned fiber response denominators (2026-12-05 UTC)
+
+This pass starts from main `ae8a0bf0` and follows up on the
+[fiber response scratch review](#release-fiber-response-scratch-after-each-term-2026-12-04-utc).
+Both vesselness ratios and the ridge blobness ratio passed disposable
+denominators to a helper that copied them before replacing zero entries.
+Those three calls now reuse their denominator arrays. Ridge planarity
+still copies the magnitude array needed by the next term.
+
+For read-only float64 eigenvalues at 16 by 128 by 128 voxels, the
+vesselness response peaked at 10,486,832 traced bytes, down from
+12,584,128. The ridge response stayed near 12.58 MB. All 36 response
+comparisons and the dense, tiled, and streamed outputs for both
+filters matched byte for byte. The standalone division helper also
+preserved its read-only input and matched the previous output.
+Native GPU execution, GPU allocator peaks, representative throughput,
+and process RSS remain open.
