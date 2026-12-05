@@ -31,6 +31,33 @@ def test_eigensolver_matches_numpy():
     )
 
 
+def test_eigensolver_scales_the_stacked_spectrum_without_a_second_copy(monkeypatch):
+    matrix = np.array([[2.0, 1.0, 0.0], [1.0, 2.0, 0.0], [0.0, 0.0, 5.0]])
+    hessians = np.broadcast_to(matrix, (32768, 3, 3)).copy()
+    hessians[0] = np.diag([4.0, -1.0, 0.0])
+    hessians.flags.writeable = False
+    stack = np.stack
+
+    def trace_spectrum(*args, **kwargs):
+        result = stack(*args, **kwargs)
+        tracemalloc.start()
+        return result
+
+    monkeypatch.setattr(np, "stack", trace_spectrum)
+    try:
+        eigenvalues = compute_eigenvalues_3x3_batch(hessians)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    # The original stack is already resident. Allow the sorted output and overhead.
+    assert peak < 4 * len(hessians) * eigenvalues.itemsize
+    np.testing.assert_array_equal(eigenvalues[0], [-1.0, 0.0, 4.0])
+    np.testing.assert_allclose(
+        eigenvalues[1:], np.broadcast_to([1.0, 3.0, 5.0], eigenvalues[1:].shape)
+    )
+
+
 @pytest.mark.parametrize(
     ("x_crop", "x_stencil_width"),
     [(np.s_[:1], 4), (np.s_[5:6], 5), (np.s_[-1:], 4)],
