@@ -115,6 +115,12 @@ on CPU when CuPy or CUDA is unavailable. `--device cpu` avoids probing CUDA;
 usable GPU are reported as failures. Output and preview directories are created
 automatically. Prints the backend, shape, and wall time.
 
+Add `--profile-resources` to write a JSON line to stderr after publication.
+`elapsed_seconds` covers loading the mapped input through publishing the
+response and any preview. `process_lifetime_peak_rss_bytes` is the operating
+system's host-memory high-water mark, including startup, or `null` on
+unsupported platforms. The diagnostic is available in dense and tiled modes.
+
 ### Streaming large NPY volumes
 
 `--tiled` opens the input NPY read-only through a memory map and writes the
