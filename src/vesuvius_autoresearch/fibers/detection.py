@@ -231,8 +231,13 @@ def compute_eigenvalues_3x3_batch(J):
     smallest = mean + 2.0 * p * xp.cos(phi + 2.0 * math.pi / 3.0)
     middle = 3.0 * mean - largest - smallest
     del mean, p, phi
-    values = xp.stack([smallest, middle, largest], axis=-1) * safe_scale[..., None]
-    del smallest, middle, largest, safe_scale
+    values = xp.stack([smallest, middle, largest], axis=-1)
+    del smallest, middle, largest
+    scale = safe_scale[..., None]
+    # Rescale the stacked spectrum in place when multiplication keeps its dtype.
+    out = values if xp.result_type(values, scale) == values.dtype else None
+    values = xp.multiply(values, scale, out=out)
+    del scale, safe_scale
     # Restore exact diagonal entries directly in the calculated spectrum.
     for index, entry in enumerate((a11, a22, a33)):
         xp.copyto(values[..., index], entry, where=diagonal)

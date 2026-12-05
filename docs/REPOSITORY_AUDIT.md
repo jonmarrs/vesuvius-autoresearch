@@ -5620,3 +5620,21 @@ The indexed, dense, and tiled directions and validity masks matched
 byte for byte. The CPU replay included scalar, empty, strided,
 Fortran-order, and integer inputs. GPU allocator peaks, whole-process
 memory, and representative throughput remain open.
+
+## Reuse the fiber eigensolver spectrum buffer during scaling (2026-12-05 UTC)
+
+This pass starts from main `1e20c5c8` and follows up on the
+[eigensolver spectrum allocation review](#reuse-eigensolver-storage-for-the-determinant-and-spectrum-2026-12-05-utc).
+The solver stacked its three eigenvalues and allocated another spectrum
+to restore the input scale. It now releases the three components after
+stacking and rescales the stack in place when the result has the same
+dtype.
+
+For a synthetic 16-by-128-by-128 Hessian batch, incremental traced
+allocations after stacking peaked at 6,294,240 bytes, down from
+12,585,792. The earlier stages still determine the complete solve peak
+of 23,333,376 bytes. The spectrum and both dense and tiled ridge and
+vesselness results matched byte for byte. A 28-case CPU sweep checked
+dtype, shape, signed zeros, and values across scalar, empty, strided,
+and Fortran-order inputs. Native GPU execution and representative
+throughput and process memory remain open.
