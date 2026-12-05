@@ -12,7 +12,7 @@ set -uo pipefail
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 OUT="${OUT:?an output directory}"
 PIN="${PIN:?the directory of pinned stitch.py files}"
-GATE="${GATE:?the gate's pinned stitch.py}"
+GATE="${GATE:?the pinned stitch.py of the gate}"
 GEN=/home/jon/openclaw-workspace/Neo-VM/spiral_out/afv_gen
 PY=$GEN/venv/bin/python
 PR=$GEN/pr1934/vesuvius/src
