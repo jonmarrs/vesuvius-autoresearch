@@ -5374,3 +5374,19 @@ matrices. A separate CPU sweep covered 24 combinations of dtype and
 layout, including signed zeros and empty batches. These measurements
 cover traced CPU allocations on synthetic inputs. GPU allocator peaks,
 whole-process memory, and representative throughput remain open.
+
+## Use scalar fallbacks for the fiber eigensolver divisors (2026-12-05 UTC)
+
+This pass starts from main `6e36c72c` and follows up on the
+[eigensolver scratch review](#reuse-eigensolver-storage-for-the-determinant-and-spectrum-2026-12-05-utc).
+Both safe divisors now select a scalar one with the matching dtype
+instead of allocating an array of ones with the shape of the batch.
+
+For a 16-by-128-by-128 float64 Hessian batch, each fallback previously
+allocated 2,097,152 bytes. Both fallbacks are now 8-byte scalars. The
+solver's overall traced peak fell from 23,597,824 to 23,333,072 bytes,
+with the highest allocation now during determinant calculation. The
+spectrum and dense and tiled ridge and vesselness scores matched byte
+for byte. A 24-case CPU sweep also preserved shape, dtype, values, and
+signed zeros. GPU allocator peaks, whole-process memory, and
+representative throughput remain open.
