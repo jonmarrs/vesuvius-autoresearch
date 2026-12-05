@@ -5431,3 +5431,21 @@ comparison covered scalar, strided, empty, and Fortran-order inputs with
 NaNs below the diagonal. The regression also checks that mixed per-voxel
 eigenvalue indices are passed to one solve. GPU allocator peaks,
 whole-process memory, and representative throughput remain open.
+
+## Bound scratch when normalizing fiber eigenvectors (2026-12-05 UTC)
+
+This pass starts from main `f97e87d5` and follows up on the
+[direction candidate allocation review](#write-fiber-direction-candidates-into-one-buffer-2026-12-05-utc).
+After gathering the best candidate, the solver allocated arrays of ones
+and zeros for invalid directions, then built a second vector array.
+Normalization now uses a dtype-matched scalar fallback and writes zeros
+directly into the invalid rows of the normalized result.
+
+On a synthetic 16-by-128-by-128 Hessian batch with valid and degenerate
+directions, traced allocations after candidate gathering peaked at
+21,243,824 bytes on main and 8,913,556 bytes after the change. The vectors
+and validity masks matched byte for byte. The earlier candidate work
+still determines the complete solver's peak. Indexed, dense, and tiled
+output hashes also matched in a separate synthetic CT comparison. GPU
+allocator peaks, whole-process memory, and representative throughput
+remain open.
