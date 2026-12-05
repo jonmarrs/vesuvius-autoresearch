@@ -55,9 +55,9 @@ def test_eigenvectors_bound_workspace():
     finally:
         tracemalloc.stop()
 
-    # Inputs are already resident. Allow the candidate buffer and two norms
-    # with reduction scratch, a selection mask, and allocation overhead.
-    assert peak < 118 * len(upper)
+    # Inputs are already resident. Allow the selected vectors, one scratch
+    # candidate, shifted coefficients, and reduction scratch.
+    assert peak < 109 * len(upper)
 
 
 def test_eigenvector_normalization_bounds_workspace(monkeypatch):
