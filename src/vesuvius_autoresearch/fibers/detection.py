@@ -241,7 +241,11 @@ def compute_eigenvalues_3x3_batch(J):
     # Restore exact diagonal entries directly in the calculated spectrum.
     for index, entry in enumerate((a11, a22, a33)):
         xp.copyto(values[..., index], entry, where=diagonal)
-    return xp.sort(values, axis=-1)
+    # CuPy's in-place sort requires C-contiguous storage.
+    if not values.flags.c_contiguous:
+        return xp.sort(values, axis=-1)
+    values.sort(axis=-1)
+    return values
 
 
 def symmetrize_upper(J):
