@@ -312,6 +312,13 @@ def _cross_hessian_rows(left, right, cross, product, xp):
         component -= product
 
 
+def _select_cross_candidate(vectors, best_norm, candidate, xp):
+    norm = xp.sum(candidate * candidate, axis=-1)
+    # Keep the first candidate on ties. Maximum propagates NaN to the validity check.
+    xp.copyto(vectors, candidate, where=(norm > best_norm)[..., None])
+    xp.maximum(best_norm, norm, out=best_norm)
+
+
 def _eigenvectors_for_values(J, L, eps):
     xp, _ = get_backend(J)
     J = xp.asarray(J)
@@ -319,37 +326,30 @@ def _eigenvectors_for_values(J, L, eps):
         raise ValueError("Hessian rows must have three components")
 
     # Only the diagonal changes in A - L*I. Reuse the upper-triangle views.
-    diagonal = xp.diagonal(J, axis1=-2, axis2=-1).copy()
-    diagonal -= L[..., None]
-    r0 = (diagonal[..., 0], J[..., 0, 1], J[..., 0, 2])
-    r1 = (r0[1], diagonal[..., 1], J[..., 1, 2])
-    r2 = (r0[2], r1[2], diagonal[..., 2])
+    d0, d1, d2 = (J[..., idx, idx].copy() for idx in range(3))
+    d0 -= L
+    d1 -= L
+    d2 -= L
+    r0 = (d0, J[..., 0, 1], J[..., 0, 2])
+    r1 = (r0[1], d1, J[..., 1, 2])
+    r2 = (r0[2], r1[2], d2)
+    del d0, d1, d2
 
-    candidates = xp.empty(J.shape[:-2] + (3, 3), dtype=J.dtype)
-    c0 = candidates[..., 0, :]
-    c1 = candidates[..., 1, :]
-    c2 = candidates[..., 2, :]
+    vectors = xp.empty(J.shape[:-2] + (3,), dtype=J.dtype)
     product = xp.empty(J.shape[:-2], dtype=J.dtype)
-    _cross_hessian_rows(r0, r1, c0, product, xp)
-    _cross_hessian_rows(r0, r2, c1, product, xp)
-    _cross_hessian_rows(r1, r2, c2, product, xp)
-    del r0, r1, r2, diagonal, product
+    _cross_hessian_rows(r0, r1, vectors, product, xp)
+    best_norm = xp.asarray(xp.sum(vectors * vectors, axis=-1))
 
-    best_norm = xp.asarray(xp.sum(c0 * c0, axis=-1))
-    n1 = xp.sum(c1 * c1, axis=-1)
-    # Keep the first candidate on ties. Maximum propagates NaN to the validity check.
-    use_second = n1 > best_norm
-    xp.maximum(best_norm, n1, out=best_norm)
-    del n1
-    n2 = xp.sum(c2 * c2, axis=-1)
-    use_third = n2 > best_norm
-    xp.maximum(best_norm, n2, out=best_norm)
-    del n2
+    candidate = xp.empty_like(vectors)
+    _cross_hessian_rows(r0, r2, candidate, product, xp)
+    del r0, product
+    _select_cross_candidate(vectors, best_norm, candidate, xp)
 
-    vectors = c0.copy()
-    xp.copyto(vectors, c1, where=use_second[..., None])
-    xp.copyto(vectors, c2, where=use_third[..., None])
-    del candidates, c0, c1, c2, use_second, use_third
+    product = xp.empty(J.shape[:-2], dtype=J.dtype)
+    _cross_hessian_rows(r1, r2, candidate, product, xp)
+    del r1, r2, product
+    _select_cross_candidate(vectors, best_norm, candidate, xp)
+    del candidate
 
     valid = best_norm > eps
     # Normalize only where valid; elsewhere emit an explicit zero vector.

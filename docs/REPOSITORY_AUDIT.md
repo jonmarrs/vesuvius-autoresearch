@@ -5673,3 +5673,20 @@ direction results matched byte for byte, including their validity
 masks. The candidate vectors still occupy a full buffer. Native GPU
 execution, GPU allocator peaks, representative throughput, and whole-
 process memory remain open.
+
+## Reuse one scratch vector for fiber direction candidates (2026-12-05 UTC)
+
+This pass starts from main `bb1f6c90` and follows up on the
+[candidate norm selection review](#select-fiber-directions-without-stacking-candidate-norms-2026-12-05-utc).
+The solver kept all three cross products until selection. It now
+keeps the best vector and computes each remaining cross product into
+one scratch vector. Separate shifted diagonal components let it release
+the first row's shifted value before comparing the last two candidates.
+
+On the synthetic 16-by-128-by-128 float64 Hessian batch, the complete
+indexed solve peaked at 27,331,608 traced bytes, down from 29,690,856.
+Median warm CPU time across eleven alternating runs fell from 61.38 ms
+to 40.73 ms. All 78 indexed comparisons and the dense and tiled
+direction results matched byte for byte, including validity masks.
+Native GPU execution, GPU allocator peaks, representative throughput,
+and process RSS remain open.
