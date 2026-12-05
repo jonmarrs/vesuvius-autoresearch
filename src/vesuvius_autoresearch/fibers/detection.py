@@ -491,14 +491,16 @@ def _vesselness_response(eigvals, gamma, beta1, beta2):
     Ra = divide_nonzero(xp.abs(L2), xp.abs(L3), copy_denominator=False)
     planar_term = 1 - xp.exp(-0.5 * xp.square(Ra / beta1))
     del Ra
+    vesselness = background_term * planar_term
+    del background_term, planar_term
 
     # Blobness ratio
     Rb = divide_nonzero(xp.abs(L1), xp.sqrt(xp.abs(L2 * L3)), copy_denominator=False)
     blob_term = xp.exp(-0.5 * xp.square(Rb / beta2))
     del Rb
 
-    # Combine terms
-    vesselness = background_term * planar_term * blob_term
+    vesselness = vesselness * blob_term
+    del blob_term
 
     # Suppress areas where L2 or L3 are positive (non-tubular regions)
     vesselness[L2 > 0] = 0

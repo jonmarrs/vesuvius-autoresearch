@@ -5742,3 +5742,18 @@ streamed outputs matched byte for byte. The existing allocation test
 now applies the same bound to both response functions. Native GPU
 execution, GPU allocator peaks, representative throughput, and
 process RSS remain open.
+
+## Accumulate vesselness terms before computing blobness (2026-12-05 UTC)
+
+This pass starts from main `cb47d5b4` and follows up on the
+[response scratch review](#release-fiber-response-scratch-after-each-term-2026-12-04-utc).
+Vesselness now combines the background and planarity terms before
+allocating blobness scratch. The final multiplication keeps the same
+order and dtype promotion.
+
+On a read-only float64 spectrum at 16 by 128 by 128 voxels, the
+vesselness response peaked at 8,455,712 traced bytes, down from
+10,486,832. All 36 direct response comparisons and the dense, tiled,
+and streamed outputs of both filters matched byte for byte.
+Native GPU execution, GPU allocator peaks, representative throughput,
+and process RSS remain open.
