@@ -14,7 +14,12 @@ import stat
 from pathlib import Path
 from tempfile import TemporaryFile
 
-from .file_capture import capture_bytes, capture_sha256_and_size, capture_stream
+from .file_capture import (
+    CAPTURE_BLOCK_BYTES,
+    capture_bytes,
+    capture_sha256_and_size,
+    capture_stream,
+)
 from .new_artifacts import publish_new_file
 from .prediction_artifacts import validate_output_file
 
@@ -89,19 +94,20 @@ def _source_entries(root, budget):
 
 
 def _fingerprint_inventory(root, budget):
-    states, files, size = {}, [], 0
+    states, files, size, largest_file_size = {}, [], 0, 0
     for path, info in _source_entries(root, budget):
         relative = path.relative_to(root).as_posix()
         states[relative] = _state(info)
         if not stat.S_ISDIR(info.st_mode):
             files.append(relative)
             size += info.st_size
+            largest_file_size = max(largest_file_size, info.st_size)
     # Preserve Path component order. NUL sorts before every filename character.
     if os.name == "posix":
         files.sort(key=lambda name: name.replace("/", "\0"))
     else:
         files.sort(key=Path)
-    return files, states, size
+    return files, states, size, largest_file_size
 
 
 def _entries_match(entries, expected):
@@ -132,16 +138,17 @@ def _fingerprint_source(path, budget):
     if not stat.S_ISDIR(root.lstat().st_mode):
         raise ValueError("proofreader source must be a nonsymlink directory")
     root = root.resolve()
-    files, before, size = _fingerprint_inventory(root, budget)
+    files, before, size, largest_file_size = _fingerprint_inventory(root, budget)
     digest = hashlib.sha256()
+    scratch = bytearray(min(CAPTURE_BLOCK_BYTES, largest_file_size + 1))
     for relative in files:
         file_digest, file_size = capture_sha256_and_size(
-            root / relative, budget["max_file_bytes"]
+            root / relative, budget["max_file_bytes"], scratch=scratch
         )
         entry = [relative, file_size, file_digest]
         digest.update(json.dumps(entry, ensure_ascii=True).encode() + b"\n")
     file_count = len(files)
-    del files
+    del files, scratch
     if not _inventory_matches(root, budget, before):
         raise ValueError("proofreader source changed while fingerprinting")
     return (

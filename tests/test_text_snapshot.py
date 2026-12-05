@@ -22,8 +22,15 @@ def capture_stream_to_completion(path, limit):
         pass
 
 
-def test_streaming_capture_reuses_its_buffer_for_bounded_short_reads():
+@pytest.mark.parametrize(
+    ("scratch_size", "expected_sizes"),
+    [(None, [11, 8, 5, 2]), (5, [5, 5, 5, 2]), (40, [11, 8, 5, 2])],
+)
+def test_streaming_capture_reuses_its_buffer_for_bounded_short_reads(
+    scratch_size, expected_sizes
+):
     buffers, sizes = [], []
+    scratch = None if scratch_size is None else bytearray(scratch_size)
 
     class ShortReads(BytesIO):
         def readinto(self, target):
@@ -33,12 +40,14 @@ def test_streaming_capture_reuses_its_buffer_for_bounded_short_reads():
 
     with ShortReads(b"abcdefghijklmnopq") as stream:
         payload = b"".join(
-            bytes(block) for block in file_capture._read_blocks(stream, 11)
+            bytes(block) for block in file_capture._read_blocks(stream, 11, scratch=scratch)
         )
         assert stream.tell() == 11
     assert payload == b"abcdefghijk"
-    assert sizes == [11, 8, 5, 2]
+    assert sizes == expected_sizes
     assert all(buffer is buffers[0] for buffer in buffers)
+    if scratch is not None:
+        assert buffers[0] is scratch
 
 
 @pytest.mark.parametrize("limit", [-2, 0, True, 1.5, "128"])
