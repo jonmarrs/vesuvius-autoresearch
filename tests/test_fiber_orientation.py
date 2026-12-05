@@ -55,9 +55,9 @@ def test_eigenvectors_bound_workspace():
     finally:
         tracemalloc.stop()
 
-    # Inputs are already resident. Allow the shifted matrix, three cross
-    # products, and scratch for one component without copying input rows.
-    assert peak < 176 * len(upper)
+    # Inputs are already resident. Allow one candidate buffer and the norms,
+    # with headroom for shifting just the three diagonal entries.
+    assert peak < 136 * len(upper)
 
 
 def test_eigenvectors_are_unit_and_orthogonal():
@@ -167,18 +167,18 @@ def test_fiber_direction_returns_zyx_order():
 def test_fiber_direction_solves_once_for_mixed_eigenvalue_indices(monkeypatch):
     diagonal = np.array([[1, 2, 3], [-4, -1, 3], [-5, -2, -1], [-2, 2, 3], [1, 1, 1]])
     hessians = diagonal[..., None] * np.eye(3)
-    original = detection.symmetrize_upper
-    calls = 0
+    original = detection._eigenvectors_for_values
+    calls = []
 
-    def count_workspace(J):
-        nonlocal calls
-        calls += 1
-        return original(J)
+    def record_solve(J, values, eps):
+        calls.append(values.copy())
+        return original(J, values, eps)
 
-    monkeypatch.setattr(detection, "symmetrize_upper", count_workspace)
+    monkeypatch.setattr(detection, "_eigenvectors_for_values", record_solve)
     directions, valid = fiber_direction(hessians)
 
-    assert calls == 1
+    assert len(calls) == 1
+    np.testing.assert_array_equal(calls[0], [1, -1, -1, -2, 1])
     np.testing.assert_array_equal(valid, [True, True, True, True, False])
     np.testing.assert_array_equal(
         np.abs(directions),

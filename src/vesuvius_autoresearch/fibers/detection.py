@@ -244,9 +244,9 @@ def symmetrize_upper(J):
     Mirror the upper triangle of a batched 3x3 into a full symmetric matrix.
 
     `hessian()` fills only the upper triangle because
-    `compute_eigenvalues_3x3_batch` reads only a11/a22/a33/a12/a13/a23. Anything
-    that needs real matrix algebra -- eigenvectors, matrix-vector products --
-    must mirror it first or it silently operates on a non-symmetric matrix.
+    the eigensolvers read only the diagonal and upper triangle. Callers using
+    general matrix operations must mirror it first or they operate on a
+    non-symmetric matrix.
     """
     xp, _ = get_backend(J)
     A = xp.copy(J)
@@ -294,41 +294,42 @@ def compute_eigenvectors_3x3_batch(J, eigenvalues, index, eps=1e-8):
     return _eigenvectors_for_values(J, eigenvalues[..., index], eps)
 
 
-def _cross_hessian_rows(left, right, xp):
-    # Both row views come from the same Hessian, so they already share a dtype.
-    cross = xp.empty(left.shape, dtype=left.dtype)
-    product = xp.empty(left.shape[:-1], dtype=left.dtype)
+def _cross_hessian_rows(left, right, cross, product, xp):
+    """Write a cross product from two tuples of Hessian components."""
     for axis, (j, k) in enumerate(((1, 2), (2, 0), (0, 1))):
         component = cross[..., axis]
-        xp.multiply(left[..., j], right[..., k], out=component)
-        xp.multiply(left[..., k], right[..., j], out=product)
+        xp.multiply(left[j], right[k], out=component)
+        xp.multiply(left[k], right[j], out=product)
         component -= product
-    return cross
 
 
 def _eigenvectors_for_values(J, L, eps):
     xp, _ = get_backend(J)
-    M = symmetrize_upper(J)
-    if M.shape[-1] != 3:
+    J = xp.asarray(J)
+    if J.shape[-1] != 3:
         raise ValueError("Hessian rows must have three components")
 
-    # Form A - L*I in the writable symmetric copy.
-    M[..., 0, 0] -= L
-    M[..., 1, 1] -= L
-    M[..., 2, 2] -= L
+    # Only the diagonal changes in A - L*I. Reuse the upper-triangle views.
+    diagonal = xp.diagonal(J, axis1=-2, axis2=-1).copy()
+    diagonal -= L[..., None]
+    r0 = (diagonal[..., 0], J[..., 0, 1], J[..., 0, 2])
+    r1 = (r0[1], diagonal[..., 1], J[..., 1, 2])
+    r2 = (r0[2], r1[2], diagonal[..., 2])
 
-    r0 = M[..., 0, :]
-    r1 = M[..., 1, :]
-    r2 = M[..., 2, :]
-
-    c0 = _cross_hessian_rows(r0, r1, xp)
-    c1 = _cross_hessian_rows(r0, r2, xp)
-    c2 = _cross_hessian_rows(r1, r2, xp)
-    del r0, r1, r2, M
+    candidates = xp.empty(J.shape[:-2] + (3, 3), dtype=J.dtype)
+    c0 = candidates[..., 0, :]
+    c1 = candidates[..., 1, :]
+    c2 = candidates[..., 2, :]
+    product = xp.empty(J.shape[:-2], dtype=J.dtype)
+    _cross_hessian_rows(r0, r1, c0, product, xp)
+    _cross_hessian_rows(r0, r2, c1, product, xp)
+    _cross_hessian_rows(r1, r2, c2, product, xp)
+    del r0, r1, r2, diagonal, product
 
     n0 = xp.sum(c0 * c0, axis=-1)
     n1 = xp.sum(c1 * c1, axis=-1)
     n2 = xp.sum(c2 * c2, axis=-1)
+    del c0, c1, c2
 
     norms = xp.stack([n0, n1, n2], axis=-1)
     del n0, n1, n2
@@ -336,10 +337,8 @@ def _eigenvectors_for_values(J, L, eps):
     best_norm = xp.max(norms, axis=-1)
     del norms
 
-    cand = xp.stack([c0, c1, c2], axis=-2)  # (..., 3, 3)
-    del c0, c1, c2
-    vectors = xp.take_along_axis(cand, best[..., None, None], axis=-2)[..., 0, :]
-    del cand, best
+    vectors = xp.take_along_axis(candidates, best[..., None, None], axis=-2)[..., 0, :]
+    del candidates, best
 
     valid = best_norm > eps
     # Normalize only where valid; elsewhere emit an explicit zero vector.

@@ -5410,3 +5410,24 @@ Vectors and validity masks matched byte for byte, including 48 indexed
 comparisons across scalar, strided, empty, and Fortran-order inputs.
 GPU allocator peaks, whole-process memory, and representative throughput
 remain open.
+
+## Write fiber direction candidates into one buffer (2026-12-05 UTC)
+
+This pass starts from main `f228316c` and follows up on the
+[cross-product allocation review](#avoid-copying-hessian-rows-for-fiber-cross-products-2026-12-05-utc).
+The solver copies only the diagonal for the eigenvalue shift and reads
+the other Hessian entries through their upper-triangle views. It writes
+the three cross products into their final candidate buffer with a single
+reusable product array.
+
+| Operation on a synthetic 24-by-96-by-96 CT volume | Base peak traced bytes | Revised peak traced bytes |
+| --- | ---: | ---: |
+| Indexed eigenvector with resident inputs | 35,391,760 | 26,609,616 |
+| Dense direction with resident inputs | 37,161,368 | 28,379,304 |
+| Tiled direction with block size 32 and halo 6 | 11,436,956 | 10,588,458 |
+
+Vectors and validity masks matched byte for byte. A separate 48-case
+comparison covered scalar, strided, empty, and Fortran-order inputs with
+NaNs below the diagonal. The regression also checks that mixed per-voxel
+eigenvalue indices are passed to one solve. GPU allocator peaks,
+whole-process memory, and representative throughput remain open.
