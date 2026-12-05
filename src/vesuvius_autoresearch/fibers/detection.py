@@ -352,12 +352,15 @@ def _eigenvectors_for_values(J, L, eps):
     del candidate
 
     valid = best_norm > eps
-    # Normalize only where valid; elsewhere emit an explicit zero vector.
-    denom = xp.sqrt(xp.where(valid, best_norm, best_norm.dtype.type(1)))
+    invalid = ~valid
+    # Use a safe denominator for directions that will be zeroed.
+    xp.copyto(best_norm, best_norm.dtype.type(1), where=invalid)
+    norm_out = best_norm if best_norm.dtype.kind in "fc" else None
+    denom = xp.sqrt(best_norm, out=norm_out)
     # The selected vectors own their storage. Integral candidates need a floating result.
     out = vectors if vectors.dtype == denom.dtype else None
     vectors = xp.divide(vectors, denom[..., None], out=out)
-    xp.copyto(vectors, vectors.dtype.type(0), where=~valid[..., None])
+    xp.copyto(vectors, vectors.dtype.type(0), where=invalid[..., None])
     return vectors, valid
 
 

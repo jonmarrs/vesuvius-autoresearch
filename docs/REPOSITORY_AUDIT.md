@@ -5690,3 +5690,20 @@ to 40.73 ms. All 78 indexed comparisons and the dense and tiled
 direction results matched byte for byte, including validity masks.
 Native GPU execution, GPU allocator peaks, representative throughput,
 and process RSS remain open.
+
+## Reuse the selected norm during fiber normalization (2026-12-05 UTC)
+
+This pass starts from main `c986f9e5` and follows up on the
+[normalization workspace review](#bound-scratch-when-normalizing-fiber-eigenvectors-2026-12-05-utc).
+The solver allocated a replacement for invalid squared norms and then
+a square-root result. It now fills invalid entries in the owned norm
+buffer and takes the square root in place for floating and complex
+norms. Integral norms still produce a floating result.
+
+On a synthetic 16-by-128-by-128 float64 Hessian batch, incremental
+allocations after candidate selection peaked at 591,304 traced bytes,
+down from 4,456,760. The complete solve peaked at 27,331,608 bytes on
+both revisions. All 78 indexed comparisons and the dense and tiled
+direction results matched byte for byte, including validity masks.
+Native GPU execution, GPU allocator peaks, representative throughput,
+and process RSS remain open.
