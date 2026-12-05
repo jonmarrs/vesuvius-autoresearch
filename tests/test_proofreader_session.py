@@ -1784,7 +1784,9 @@ def test_the_approved_list_must_be_the_one_the_log_implies(tmp_path, edit, messa
         _verify(tmp_path, progress, ct)
 
 
-def test_approval_comparison_encodes_one_patch_record_at_a_time(tmp_path, monkeypatch):
+def test_approval_comparison_encodes_one_record_at_a_time_and_reuses_the_list(
+    tmp_path, monkeypatch
+):
     progress = _exports(tmp_path, _ct())
 
     def encode(record, **kwargs):
@@ -1792,7 +1794,17 @@ def test_approval_comparison_encodes_one_patch_record_at_a_time(tmp_path, monkey
         return json.dumps(record, **kwargs)
 
     monkeypatch.setattr(sessions, "json", SimpleNamespace(dumps=encode))
-    assert sessions._approved_exports(progress, EDGE) == progress["approved_patches"]
+    assert sessions._approved_exports(progress, EDGE) is progress["approved_patches"]
+
+
+def test_duplicate_approval_is_reported_after_a_record_mismatch(tmp_path):
+    ct = _ct()
+    progress = _exports(tmp_path, ct)
+    progress["approved_patches"][0]["percentage"] = 0.0
+    progress["progress_log"].append(progress["progress_log"][0].copy())
+
+    with pytest.raises(ValueError, match="duplicate approval"):
+        _verify(tmp_path, progress, ct)
 
 
 def test_an_approval_logged_without_a_date_is_listed_with_an_empty_one(tmp_path):

@@ -5552,3 +5552,19 @@ The derived records matched, and both revisions rejected a changed
 percentage type in the final record. This measurement starts with parsed
 progress data. That data and the derived records still scale with approval
 count. Representative runtime, process RSS, and GUI behavior remain open.
+
+## Reuse validated proofreader approval records (2026-12-05 UTC)
+
+This pass starts from main `fa69c3ff` and follows up on the
+[per-record approval check](#compare-proofreader-approval-records-one-at-a-time-2026-12-05-utc).
+Verification releases its duplicate-coordinate set after checking the
+count. It derives one expected record at a time and uses the original
+parsed records for the export checks once they all match.
+
+For the same 3,500-approval fixture, peak traced allocations after parsing
+fell from 1,811,114 to 355,336 bytes. The validated records matched in
+both versions, and both rejected a mismatch in the final record. A
+regression checks reuse of the parsed list and the priority of duplicate
+approval errors. The parsed data and duplicate-coordinate set still
+scale with approval count. Representative runtime, process RSS, and
+interactive GUI behavior remain open.

@@ -685,45 +685,47 @@ def _progress_summary(
 
 
 def _approved_exports(progress, edge):
-    """Reconstruct the pinned writer's export list from validated log entries."""
-    approved, seen = [], set()
-    for entry in progress["progress_log"]:
+    """Validate the pinned writer's export list against the progress log."""
+    log = progress["progress_log"]
+    seen = set()
+    for entry in log:
         if entry["status"] != "approved":
             continue
-        z, y, x = entry["coords"]
-        coords = (z, y, x)
+        coords = tuple(entry["coords"])
         if coords in seen:
             raise ValueError(f"duplicate approval for {coords} shares one TIFF pair")
         seen.add(coords)
-        stem = f"z{z}_y{y}_x{x}"
-        approved.append(
-            {
-                "volume_index": 0,
-                "coords": entry["coords"],
-                "percentage": entry["percentage"],
-                "index": entry["index"],
-                "date_processed": entry.get("date_processed", ""),
-                "image_filename": f"{stem}_0000.tif",
-                "label_filename": f"{stem}.tif",
-                "patch_size": edge,
-            }
-        )
+    count = len(seen)
+    del seen
+
     total = progress["metadata"].get("total_approved")
     listed = progress.get("approved_patches")
     if (
         type(total) is not int
-        or total != len(approved)
+        or total != count
         or not isinstance(listed, list)
-        or len(listed) != len(approved)
+        or len(listed) != count
     ):
         raise ValueError("approved patch list/count differs from progress log")
-    # Preserve JSON distinctions such as false vs. 0 and integers vs. floats.
-    if any(
-        json.dumps(actual, sort_keys=True) != json.dumps(expected, sort_keys=True)
-        for actual, expected in zip(listed, approved, strict=True)
-    ):
-        raise ValueError("approved patch list/count differs from progress log")
-    return approved
+
+    approved_log = (entry for entry in log if entry["status"] == "approved")
+    for actual, entry in zip(listed, approved_log, strict=True):
+        z, y, x = entry["coords"]
+        stem = f"z{z}_y{y}_x{x}"
+        expected = {
+            "volume_index": 0,
+            "coords": entry["coords"],
+            "percentage": entry["percentage"],
+            "index": entry["index"],
+            "date_processed": entry.get("date_processed", ""),
+            "image_filename": f"{stem}_0000.tif",
+            "label_filename": f"{stem}.tif",
+            "patch_size": edge,
+        }
+        # Preserve JSON distinctions such as false vs. 0 and integers vs. floats.
+        if json.dumps(actual, sort_keys=True) != json.dumps(expected, sort_keys=True):
+            raise ValueError("approved patch list/count differs from progress log")
+    return listed
 
 
 def _export_entries(root, approved, budget):
