@@ -2228,27 +2228,33 @@ def test_approved_crops_are_released_before_the_next_tiff_decode(
 
 
 def test_approved_image_and_label_comparisons_use_bounded_blocks(tmp_path, monkeypatch):
-    ct = _CT(np.arange(16**3, dtype=">u2").reshape((16,) * 3))
+    chunk_shape = (4, 4, 4)
+    ct = _CT(np.arange(16**3, dtype=">u2").reshape((16,) * 3), chunks=chunk_shape)
     coords = ((0, 0, 0),)
     progress = _exports(
         tmp_path, ct, coords=coords, label=np.ones((EDGE,) * 3, dtype=np.int16)
     )
-    edited = _edited_store(tmp_path, ct, crops=coords)
-    block_limit = 100
+    edited = _edited_store(tmp_path, ct, crops=coords, chunk_shape=chunk_shape)
+    block_limit = 32
     monkeypatch.setattr(
         sessions, "_CROP_COMPARE_BLOCK_VOXELS", block_limit, raising=False
     )
-    array_equal = np.array_equal
-    sizes = []
+    equal = np.equal
+    sizes, buffers = [], []
 
     def track_comparison(left, right, *args, **kwargs):
-        sizes.append(left.size)
-        assert left.size <= block_limit, "compared an entire crop at once"
-        return array_equal(left, right, *args, **kwargs)
+        out = kwargs.get("out")
+        if out is not None:
+            sizes.append(left.size)
+            assert left.size <= block_limit
+            buffers.append(out.base)
+        return equal(left, right, *args, **kwargs)
 
-    monkeypatch.setattr(np, "array_equal", track_comparison)
+    monkeypatch.setattr(np, "equal", track_comparison)
     assert _verify_edited(tmp_path, progress, ct, edited)["pairs_verified"] == 1
     assert sum(sizes) == 2 * EDGE**3
+    assert len({id(buffer) for buffer in buffers}) == 2
+    assert all(buffer is not None and buffer.size == block_limit for buffer in buffers)
 
     zarr.open_array(str(edited), mode="r+")[EDGE - 1, EDGE - 1, EDGE - 1] = 2
     with pytest.raises(
