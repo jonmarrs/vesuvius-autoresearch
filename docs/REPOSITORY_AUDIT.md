@@ -5352,3 +5352,25 @@ For 2,000 synthetic process entries, the empty scan fell from 2.993 to
 test then passed in 0.51 seconds. Fixtures cover empty and vanished
 process entries, every guarded command form, and an unrelated command.
 The scientific rerun and live GPU coexistence remain outside this check.
+
+## Reuse eigensolver storage for the determinant and spectrum (2026-12-05 UTC)
+
+This pass starts from main `208dd10f` and follows up on the
+[ridge coefficient allocation review](#reuse-ridge-eigensolver-coefficient-buffers-2026-12-03-utc).
+The closed-form solver now accumulates the determinant in the first
+diagonal coefficient's buffer and restores exact diagonal values in the
+calculated spectrum before sorting. The source Hessian remains read-only
+in the regression.
+
+| Operation for 16 by 128 by 128 voxels | Base peak traced bytes | Revised peak traced bytes |
+| --- | ---: | ---: |
+| Eigenvalues from a resident Hessian | 25,434,974 | 23,596,656 |
+| Dense ridge detection | 44,572,324 | 42,733,673 |
+| Dense vesselness detection | 44,569,129 | 42,733,625 |
+
+The measured spectra and both dense and tiled responses matched byte for
+byte. The mixed spectrum fixture includes diagonal and nondiagonal
+matrices. A separate CPU sweep covered 24 combinations of dtype and
+layout, including signed zeros and empty batches. These measurements
+cover traced CPU allocations on synthetic inputs. GPU allocator peaks,
+whole-process memory, and representative throughput remain open.

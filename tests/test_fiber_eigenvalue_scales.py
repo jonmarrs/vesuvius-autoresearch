@@ -10,6 +10,8 @@ from vesuvius_autoresearch.fibers import detection
 
 def test_eigensolver_reuses_scratch_between_stages():
     matrices = np.random.default_rng(4090).normal(size=(128, 256, 3, 3))
+    matrices[::2] *= np.eye(3)
+    matrices = matrices[::-1]
     matrices.flags.writeable = False
     component_bytes = matrices[..., 0, 0].size * matrices.itemsize
 
@@ -20,10 +22,12 @@ def test_eigensolver_reuses_scratch_between_stages():
     finally:
         tracemalloc.stop()
 
-    # Allow bookkeeping overhead while catching duplicate coefficient arrays.
-    assert peak < 14 * component_bytes
+    # Allow bookkeeping overhead while catching another full component array.
+    assert peak < 11.5 * component_bytes
     reference = np.linalg.eigvalsh(matrices, UPLO="U")
     np.testing.assert_allclose(eigenvalues, reference, atol=1e-12, rtol=1e-12)
+    diagonal = matrices[1::2].diagonal(axis1=-2, axis2=-1)
+    np.testing.assert_array_equal(eigenvalues[1::2], np.sort(diagonal, axis=-1))
 
 
 @pytest.mark.parametrize("dtype", [np.float32, np.float64])
