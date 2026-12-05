@@ -68,15 +68,16 @@ def _check_source_file(path, info, budget):
 
 def _source_entries(root, budget):
     """Yield source-relative names and stat results from a bounded walk."""
-    pending_dirs, count, size = [os.fspath(root)], 1, 0
+    root = Path(root)
+    pending_dirs, count, size = ["."], 1, 0
     while pending_dirs:
-        directory = Path(pending_dirs.pop())
+        relative = pending_dirs.pop()
+        directory = root / relative
         info = directory.lstat()
         if not stat.S_ISDIR(info.st_mode):
             raise ValueError(
                 f"proofreader source must be a nonsymlink directory: {directory}"
             )
-        relative = directory.relative_to(root).as_posix()
         yield relative, info
         prefix = "" if relative == "." else relative + "/"
         with os.scandir(directory) as entries:
@@ -84,15 +85,16 @@ def _source_entries(root, budget):
                 count += 1
                 if count > budget["max_entries"]:
                     raise ValueError("proofreader source exceeds max_entries")
+                name = prefix + entry.name
                 if entry.is_dir(follow_symlinks=False):
-                    pending_dirs.append(entry.path)
+                    pending_dirs.append(name)
                     continue
                 info = entry.stat(follow_symlinks=False)
                 _check_source_file(entry.path, info, budget)
                 size += info.st_size
                 if size > budget["max_source_bytes"]:
                     raise ValueError("proofreader source exceeds max_source_bytes")
-                yield prefix + entry.name, info
+                yield name, info
 
 
 def _fingerprint_inventory(root, budget):

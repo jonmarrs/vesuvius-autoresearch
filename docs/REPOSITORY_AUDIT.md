@@ -5586,3 +5586,21 @@ The inventory states and receipt hash matched, and both revisions
 detected a changed nested file. The saved inventory and pending directory
 paths still scale with tree size. Representative source throughput,
 process RSS, and native Windows behavior remain open.
+
+## Queue relative directories in proofreader source walks (2026-12-05 UTC)
+
+This pass starts from main `1873bbb6` and follows up on the
+[queued-directory allocation review](#defer-path-construction-for-queued-proofreader-directories-2026-12-02-utc).
+The walk kept the full source root in every queued directory string.
+It now queues source-relative directory names and joins each name to the
+root when visiting it. The visit still checks the directory before
+scanning it and yields the same inventory key.
+
+On a synthetic tree with 12,000 sibling directories and one four-byte
+file in each, the incremental traced peak during recheck fell from
+1,276,538 to 747,984 bytes. Median warm recheck time across nine
+alternating runs fell from 182.4 ms to 132.8 ms. All 24,001 inventory
+states and the receipt digest matched, and both revisions detected a
+changed nested file. The queue still scales with the number of pending
+directories. Representative source throughput, process RSS, and native
+Windows behavior remain open.
