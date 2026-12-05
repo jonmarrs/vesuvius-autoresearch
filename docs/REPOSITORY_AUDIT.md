@@ -5638,3 +5638,20 @@ vesselness results matched byte for byte. A 28-case CPU sweep checked
 dtype, shape, signed zeros, and values across scalar, empty, strided,
 and Fortran-order inputs. Native GPU execution and representative
 throughput and process memory remain open.
+
+## Sort contiguous fiber spectra in place (2026-12-05 UTC)
+
+This pass starts from main `c4c15852` and follows up on the
+[spectrum scaling allocation review](#reuse-the-fiber-eigensolver-spectrum-buffer-during-scaling-2026-12-05-utc).
+The eigensolver sorted the scaled spectrum into a new array. It now
+sorts its C-contiguous spectrum in place after restoring the exact
+diagonal values. Other layouts still use the backend's sorted copy.
+
+On the synthetic 16-by-128-by-128 Hessian batch, incremental traced
+allocations after stacking fell from 6,294,240 to 66,752 bytes. The
+complete solve still peaked at 23,333,376 bytes. The spectra and four
+dense and tiled filter outputs matched byte for byte, and the 28-case
+CPU replay preserved dtype, shape, signed zeros, and values. The tests
+check the allocation bounds for both C-order and Fortran-order inputs.
+Native GPU execution, GPU allocator peaks, representative throughput,
+and process RSS remain open.

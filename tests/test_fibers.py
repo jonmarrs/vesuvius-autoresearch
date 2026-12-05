@@ -31,10 +31,11 @@ def test_eigensolver_matches_numpy():
     )
 
 
-def test_eigensolver_scales_the_stacked_spectrum_without_a_second_copy(monkeypatch):
+@pytest.mark.parametrize(("order", "scratch_arrays"), [("C", 1), ("F", 4)])
+def test_eigensolver_reuses_the_stacked_spectrum(monkeypatch, order, scratch_arrays):
     matrix = np.array([[2.0, 1.0, 0.0], [1.0, 2.0, 0.0], [0.0, 0.0, 5.0]])
-    hessians = np.broadcast_to(matrix, (32768, 3, 3)).copy()
-    hessians[0] = np.diag([4.0, -1.0, 0.0])
+    hessians = np.broadcast_to(matrix, (128, 256, 3, 3)).copy(order=order)
+    hessians[0, 0] = np.diag([4.0, -1.0, 0.0])
     hessians.flags.writeable = False
     stack = np.stack
 
@@ -50,8 +51,9 @@ def test_eigensolver_scales_the_stacked_spectrum_without_a_second_copy(monkeypat
     finally:
         tracemalloc.stop()
 
-    # The original stack is already resident. Allow the sorted output and overhead.
-    assert peak < 4 * len(hessians) * eigenvalues.itemsize
+    # The stack is already resident. Only the strided case needs a sorted copy.
+    assert peak < scratch_arrays * (eigenvalues.nbytes // 3)
+    eigenvalues = eigenvalues.reshape(-1, 3)
     np.testing.assert_array_equal(eigenvalues[0], [-1.0, 0.0, 4.0])
     np.testing.assert_allclose(
         eigenvalues[1:], np.broadcast_to([1.0, 3.0, 5.0], eigenvalues[1:].shape)
