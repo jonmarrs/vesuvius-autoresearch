@@ -5655,3 +5655,21 @@ CPU replay preserved dtype, shape, signed zeros, and values. The tests
 check the allocation bounds for both C-order and Fortran-order inputs.
 Native GPU execution, GPU allocator peaks, representative throughput,
 and process RSS remain open.
+
+## Select fiber directions without stacking candidate norms (2026-12-05 UTC)
+
+This pass starts from main `ec1c1237` and follows up on the
+[candidate workspace review](#normalize-gathered-fiber-directions-in-place-2026-12-05-utc).
+The solver stacked three norm arrays and used an integer index array
+to gather the winning vectors. It now compares the same norms in
+pairs and copies the winning vectors with Boolean masks. Ties keep the
+earliest candidate, and a NaN norm still invalidates the direction.
+
+For a synthetic 16-by-128-by-128 float64 Hessian batch, the complete
+indexed solve peaked at 29,690,576 traced bytes, down from 31,525,608.
+Median warm CPU time over eleven alternating runs fell from 73.77 ms
+to 59.35 ms. All 78 indexed comparisons and the dense and tiled
+direction results matched byte for byte, including their validity
+masks. The candidate vectors still occupy a full buffer. Native GPU
+execution, GPU allocator peaks, representative throughput, and whole-
+process memory remain open.
