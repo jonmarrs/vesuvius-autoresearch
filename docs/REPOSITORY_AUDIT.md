@@ -5725,3 +5725,20 @@ filters matched byte for byte. The standalone division helper also
 preserved its read-only input and matched the previous output.
 Native GPU execution, GPU allocator peaks, representative throughput,
 and process RSS remain open.
+
+## Release ridge ratio scratch between response terms (2026-12-05 UTC)
+
+This pass starts from main `8b48b2ed` and follows up on the
+[denominator workspace review](#reuse-owned-fiber-response-denominators-2026-12-05-utc).
+Ridge planarity now consumes a temporary magnitude array and releases
+it before computing the response term. Blobness reads the magnitudes
+again from the signed spectrum so exact zeros are available for its
+denominator.
+
+For a read-only float64 spectrum at 16 by 128 by 128 voxels, the
+ridge response peaked at 10,486,640 traced bytes, down from 12,585,101.
+All 36 direct response comparisons and both filters' dense, tiled, and
+streamed outputs matched byte for byte. The existing allocation test
+now applies the same bound to both response functions. Native GPU
+execution, GPU allocator peaks, representative throughput, and
+process RSS remain open.

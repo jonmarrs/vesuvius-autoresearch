@@ -435,14 +435,13 @@ def _ridge_response(eigvals, gamma, beta1, beta2):
 
     L2 = xp.abs(eigvals[:, :, :, 1])
     L3 = eigvals[:, :, :, 2]
-    L3abs = xp.abs(L3)
-    # Keep the original magnitudes for the blobness denominator below.
-    Ra = divide_nonzero(L2, L3abs)
+    Ra = divide_nonzero(L2, xp.abs(L3), copy_denominator=False)
     planar_term = xp.exp(-(0.5 * xp.square(Ra / beta1)))
     del Ra
 
-    denominator = xp.sqrt(xp.multiply(L2, L3abs))
-    del L2, L3abs
+    # Use fresh magnitudes after the planarity division replaced zeros.
+    denominator = xp.sqrt(xp.multiply(L2, xp.abs(L3)))
+    del L2
     Rb = divide_nonzero(xp.abs(eigvals[:, :, :, 0]), denominator, copy_denominator=False)
     del denominator
     blob_term = xp.exp(-(0.5 * xp.square(Rb / beta2)))
