@@ -1,0 +1,183 @@
+"""Finding 140's addendum 9: the overlap statistics, the labels from the hand traces, and the registered choice."""
+
+import importlib.util
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+_spec = importlib.util.spec_from_file_location(
+    "afv_generator_join_identity", ROOT / "scripts/afv_generator_join_identity.py"
+)
+assert _spec and _spec.loader
+ji = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(ji)
+REG = " ".join(
+    (ROOT / "docs/preregistration/2026-11-27_afv_generator_seam_repair.md")
+    .read_text()
+    .split()
+)
+OVERLAP = Path(
+    "/home/jon/openclaw-workspace/Neo-VM/spiral_out/afv_gen/pr1934_2434/vesuvius/src/vesuvius/afv_spline_generator/extend/overlap.py"
+)
+
+
+def _overlap_module():
+    spec = importlib.util.spec_from_file_location("overlap_1934", OVERLAP)
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_the_registered_lines_are_the_scripts():
+    assert "Addendum 9 (2026-12-05" in REG
+    for text in (
+        "every 1 voxel",
+        "first and the last 4 voxels",
+        "within 2 voxels",
+        "0.5 voxels nearer",
+        "48 voxels",
+        "at least 8 samples and 60%",
+        "at most 1% of Scroll 3's `same` trim joins",
+        "multiple of 0.05 voxels, at least 0.25",
+        "at least 1.25 times its bound",
+        "max 1.92, drift 2.35 and crossing 1.03",
+    ):
+        assert text in REG, text
+    assert (ji.STEP, ji.END, ji.GT_RADIUS, ji.GT_MARGIN, ji.SIDE) == (
+        1.0,
+        4.0,
+        2.0,
+        0.5,
+        48.0,
+    )
+    assert (ji.SIDE_MIN, ji.SIDE_SHARE, ji.BUDGET, ji.GRID, ji.FLOOR, ji.MARGIN) == (
+        8,
+        0.6,
+        0.01,
+        0.05,
+        0.25,
+        1.25,
+    )
+    assert ji.REPLAY == {"max": 1.92, "drift": 2.35, "crossing": 1.03}
+
+
+def test_the_bound_is_the_smallest_grid_value_the_budget_allows():
+    # 200 values: two above 0.5 is 1%, allowed; three above 0.45 is 1.5%, not.
+    values = [0.1] * 197 + [0.47, 0.6, 0.7]
+    assert ji.bound(values) == 0.5
+    assert ji.bound([0.0] * 100) == ji.FLOOR
+    assert ji.bound([]) == ji.FLOOR
+    assert ji.bound([1.0] * 100) == 1.0
+
+
+def test_the_chosen_statistic_separates_the_replay_by_the_widest_ratio():
+    same = [{"max": 0.3, "drift": 0.2, "crossing": 0.0} for _ in range(99)] + [
+        {"max": 1.3, "drift": 1.2, "crossing": 0.4}
+    ]
+    gate = ji.choose(same)
+    by = gate["by_statistic"]
+    assert (
+        by["max"]["bound"] == 0.3
+        and by["drift"]["bound"] == 0.25
+        and by["crossing"]["bound"] == 0.25
+    )
+    assert all(by[s]["separates"] for s in ji.STATISTICS)
+    assert (
+        gate["chosen"] == "drift"
+    )  # 2.35 / 0.25 = 9.4 beats 1.92 / 0.3 and 1.03 / 0.25
+    # When copies spread past the replay's values over the budget, nothing separates.
+    wide = [{"max": 3.0, "drift": 3.0, "crossing": 2.0}] * 5 + same[:95]
+    assert ji.choose(wide)["chosen"] is None
+    assert (
+        ji.verdict(ji.choose(wide)) == "NO_CLEAN_GATE"
+        and ji.verdict(gate) == "GATE_SEPARATES"
+    )
+    assert ji.verdict(None) == "DOES_NOT_RUN"
+
+
+def test_a_side_follows_the_fiber_holding_most_of_its_samples():
+    assert ji.side_fiber(np.array([3] * 8 + [-1] * 4)) == 3  # 8 of 12 = 67%
+    assert ji.side_fiber(np.array([3] * 7)) is None  # under 8 samples
+    assert ji.side_fiber(np.array([3] * 8 + [-1] * 6)) is None  # 57%
+    assert ji.side_fiber(np.array([3] * 8 + [4] * 2)) == 3
+    assert ji.side_fiber(np.array([-1] * 10)) is None
+    assert ji.label(3, 3) == "same" and ji.label(3, 4) == "different"
+    assert ji.label(None, 3) == "unassigned" and ji.label(3, None) == "unassigned"
+
+
+def _fiber_zyx(x0, x1, y, z):
+    xs = np.arange(x0, x1 + 1, 1.0)
+    coords = np.stack([np.full_like(xs, z), np.full_like(xs, y), xs], axis=1)
+    return coords, np.c_[np.arange(len(xs) - 1), np.arange(1, len(xs))]
+
+
+def test_a_sample_is_assigned_only_where_one_fiber_is_clearly_nearest():
+    ann = ji.Annotation(
+        [_fiber_zyx(0, 100, 10.0, 10.0), _fiber_zyx(0, 100, 12.0, 10.0)]
+    )
+    q = np.array(
+        [[50.0, 9.5, 10.0], [50.0, 11.0, 10.0], [50.0, 12.4, 10.0], [50.0, 20.0, 10.0]]
+    )  # XYZ
+    # 0.5 from fiber 0 and 2.5 from fiber 1; halfway; 0.4 from 1 and 2.4 from 0; far from both
+    assert ann.assign(q).tolist() == [0, -1, 1, -1]
+    shifted = ji.Annotation(
+        [_fiber_zyx(0, 100, 10.0, 10.0)], offset_xyz=(5.0, 0.0, 0.0)
+    )
+    assert shifted.points[:, 0].min() == 5.0
+
+
+def _shot(lengths, links):
+    return {"lengths": lengths, "links": links}
+
+
+def test_a_trim_join_is_an_overlap_with_a_trimmed_source_counted_once():
+    main = _shot({"block-0:0": 100.0, "block-1:0": 90.0, "block-1:1": 50.0}, [])
+    overlap = {"kind": "overlap", "ends": [["block-0", 0, 1], ["block-1", 0, 0]]}
+    untouched = {"kind": "overlap", "ends": [["block-0", 0, 1], ["block-1", 1, 0]]}
+    gap = {"kind": "gap", "ends": [["block-0", 0, 0], ["block-1", 0, 1]]}
+    r0 = _shot(
+        {"block-0:0": 84.0, "block-1:0": 74.0, "block-1:1": 50.0}, [overlap, gap]
+    )
+    r1 = _shot({"block-0:0": 100.0, "block-1:0": 74.0, "block-1:1": 50.0}, [overlap])
+    r2 = _shot({"block-0:0": 100.0, "block-1:0": 90.0, "block-1:1": 50.0}, [untouched])
+    found = ji.trim_overlaps(main, [r0, r1, r2])
+    assert [(r, cut) for _link, r, cut in found] == [([0, 1], 2)]
+
+
+@pytest.mark.skipif(
+    not OVERLAP.exists(), reason="the generator package is not on this host"
+)
+def test_the_statistics_tell_a_parallel_pair_from_a_crossing():
+    ov = _overlap_module()
+    xs = np.arange(0.0, 120.0, 0.5)
+
+    def trace(x0, x1, y_at):
+        x = xs[(xs >= x0) & (xs <= x1)]
+        return np.stack([x, y_at(x), np.full_like(x, 20.0)], axis=1)
+
+    parallel_a = trace(0, 70, lambda x: np.full_like(x, 10.0))
+    parallel_b = trace(40, 119, lambda x: np.full_like(x, 10.8))
+    crossing_a = trace(0, 70, lambda x: 10.0 + 0.03 * (x - 55))
+    crossing_b = trace(40, 119, lambda x: 10.0 - 0.03 * (x - 55))
+    for a, b, want in (
+        (parallel_a, parallel_b, "parallel"),
+        (crossing_a, crossing_b, "crossing"),
+    ):
+        info = ov.compare(a, b)
+        assert info and info["kind"] == "overlap"
+        s = ji.apart(ov, a, b, info)
+        if want == "parallel":
+            assert s["max"] == pytest.approx(0.8, abs=0.01)
+            assert s["drift"] < 0.01 and s["crossing"] == 0.0
+        else:
+            # 30 voxels of overlap at 0.06 voxels a voxel apart: about 0.9 at one end, -0.9 at the other
+            assert s["crossing"] > 0.5 and s["drift"] > 1.2 and s["max"] < 1.1
+        side_a, side_b = ji.sides(ov, a, b, info)
+        assert side_a[:, 0].max() <= 41.0 and side_b[:, 0].min() >= 69.0
+        assert (
+            len(side_a) <= ji.SIDE / ji.STEP + 1
+            and len(side_b) <= ji.SIDE / ji.STEP + 1
+        )
