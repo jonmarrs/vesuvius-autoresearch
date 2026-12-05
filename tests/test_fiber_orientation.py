@@ -60,6 +60,31 @@ def test_eigenvectors_bound_workspace():
     assert peak < 136 * len(upper)
 
 
+def test_eigenvector_normalization_bounds_workspace(monkeypatch):
+    hessians = np.broadcast_to(np.diag([1.0, 2.0, 3.0]), (32768, 3, 3)).copy()
+    hessians[0] = np.eye(3)
+    eigenvalues = compute_eigenvalues_3x3_batch(hessians)
+    take_along_axis = np.take_along_axis
+
+    def trace_normalization(*args, **kwargs):
+        vectors = take_along_axis(*args, **kwargs)
+        tracemalloc.start()
+        return vectors
+
+    monkeypatch.setattr(np, "take_along_axis", trace_normalization)
+    try:
+        vectors, valid = compute_eigenvectors_3x3_batch(hessians, eigenvalues, 1)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    # Measure the normalization and masking after the candidate gather.
+    assert peak < 64 * len(hessians)
+    assert not valid[0] and valid[1:].all()
+    np.testing.assert_array_equal(vectors[0], [0, 0, 0])
+    np.testing.assert_array_equal(vectors[1:], np.broadcast_to([0, 1, 0], vectors[1:].shape))
+
+
 def test_eigenvectors_are_unit_and_orthogonal():
     rng = np.random.default_rng(1)
     A = _sym_batch(100, rng)

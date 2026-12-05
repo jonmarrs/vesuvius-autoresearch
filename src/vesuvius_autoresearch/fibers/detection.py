@@ -342,9 +342,9 @@ def _eigenvectors_for_values(J, L, eps):
 
     valid = best_norm > eps
     # Normalize only where valid; elsewhere emit an explicit zero vector.
-    denom = xp.sqrt(xp.where(valid, best_norm, xp.ones_like(best_norm)))
+    denom = xp.sqrt(xp.where(valid, best_norm, best_norm.dtype.type(1)))
     vectors = vectors / denom[..., None]
-    vectors = xp.where(valid[..., None], vectors, xp.zeros_like(vectors))
+    xp.copyto(vectors, vectors.dtype.type(0), where=~valid[..., None])
     return vectors, valid
 
 
