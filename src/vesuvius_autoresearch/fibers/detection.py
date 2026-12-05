@@ -294,9 +294,23 @@ def compute_eigenvectors_3x3_batch(J, eigenvalues, index, eps=1e-8):
     return _eigenvectors_for_values(J, eigenvalues[..., index], eps)
 
 
+def _cross_hessian_rows(left, right, xp):
+    # Both row views come from the same Hessian, so they already share a dtype.
+    cross = xp.empty(left.shape, dtype=left.dtype)
+    product = xp.empty(left.shape[:-1], dtype=left.dtype)
+    for axis, (j, k) in enumerate(((1, 2), (2, 0), (0, 1))):
+        component = cross[..., axis]
+        xp.multiply(left[..., j], right[..., k], out=component)
+        xp.multiply(left[..., k], right[..., j], out=product)
+        component -= product
+    return cross
+
+
 def _eigenvectors_for_values(J, L, eps):
     xp, _ = get_backend(J)
     M = symmetrize_upper(J)
+    if M.shape[-1] != 3:
+        raise ValueError("Hessian rows must have three components")
 
     # Form A - L*I in the writable symmetric copy.
     M[..., 0, 0] -= L
@@ -307,9 +321,9 @@ def _eigenvectors_for_values(J, L, eps):
     r1 = M[..., 1, :]
     r2 = M[..., 2, :]
 
-    c0 = xp.cross(r0, r1)
-    c1 = xp.cross(r0, r2)
-    c2 = xp.cross(r1, r2)
+    c0 = _cross_hessian_rows(r0, r1, xp)
+    c1 = _cross_hessian_rows(r0, r2, xp)
+    c2 = _cross_hessian_rows(r1, r2, xp)
     del r0, r1, r2, M
 
     n0 = xp.sum(c0 * c0, axis=-1)

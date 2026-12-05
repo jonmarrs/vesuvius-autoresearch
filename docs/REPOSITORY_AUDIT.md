@@ -5390,3 +5390,23 @@ spectrum and dense and tiled ridge and vesselness scores matched byte
 for byte. A 24-case CPU sweep also preserved shape, dtype, values, and
 signed zeros. GPU allocator peaks, whole-process memory, and
 representative throughput remain open.
+
+## Avoid copying Hessian rows for fiber cross products (2026-12-05 UTC)
+
+This pass starts from main `094e3770` and follows up on the
+[eigenvector allocation review](#release-eigenvector-candidates-after-selection-2026-12-04-utc).
+NumPy's general cross product copied both input rows even though each
+pair came from the same shifted Hessian with the same dtype. The
+eigenvector solver now writes each three-component cross product from
+the existing row views, reusing one component's scratch.
+
+| Operation on a synthetic 24-by-96-by-96 CT volume | Base peak traced bytes | Revised peak traced bytes |
+| --- | ---: | ---: |
+| Indexed eigenvector with resident inputs | 46,009,248 | 35,391,112 |
+| Dense direction with resident inputs | 47,778,952 | 37,160,912 |
+| Tiled direction with block size 32 and halo 6 | 12,615,330 | 11,434,392 |
+
+Vectors and validity masks matched byte for byte, including 48 indexed
+comparisons across scalar, strided, empty, and Fortran-order inputs.
+GPU allocator peaks, whole-process memory, and representative throughput
+remain open.
