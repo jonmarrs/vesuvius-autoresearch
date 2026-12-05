@@ -758,6 +758,21 @@ def test_source_fingerprint_rechecks_without_retaining_duplicate_states(
     assert all(state() is None for state in states)
 
 
+def test_source_fingerprint_shares_inventory_names(tmp_path):
+    (tmp_path / "chunks").mkdir()
+    (tmp_path / "chunks" / "0").write_bytes(b"a")
+    (tmp_path / "chunks.0").write_bytes(b"b")
+
+    files, states, size = sessions._fingerprint_inventory(
+        tmp_path, sessions.DEFAULT_LIMITS
+    )
+
+    assert files == ["chunks/0", "chunks.0"]
+    names = {name: name for name in states}
+    assert all(name is names[name] for name in files)
+    assert size == 2
+
+
 def test_source_recheck_validates_files_as_directory_entries_are_read(
     tmp_path, monkeypatch
 ):
