@@ -136,7 +136,9 @@ def main(argv=None) -> int:
     dt = time.perf_counter() - t0
 
     if args.profile_resources:
-        from vesuvius_autoresearch.core.regional_memory import process_lifetime_peak_rss_bytes
+        from vesuvius_autoresearch.core.regional_memory import (
+            process_lifetime_peak_rss_bytes,
+        )
 
         profile = {
             "elapsed_seconds": dt,
