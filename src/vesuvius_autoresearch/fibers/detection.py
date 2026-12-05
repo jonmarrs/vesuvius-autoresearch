@@ -335,24 +335,26 @@ def _eigenvectors_for_values(J, L, eps):
     _cross_hessian_rows(r1, r2, c2, product, xp)
     del r0, r1, r2, diagonal, product
 
-    n0 = xp.sum(c0 * c0, axis=-1)
+    best_norm = xp.asarray(xp.sum(c0 * c0, axis=-1))
     n1 = xp.sum(c1 * c1, axis=-1)
+    # Keep the first candidate on ties. Maximum propagates NaN to the validity check.
+    use_second = n1 > best_norm
+    xp.maximum(best_norm, n1, out=best_norm)
+    del n1
     n2 = xp.sum(c2 * c2, axis=-1)
-    del c0, c1, c2
+    use_third = n2 > best_norm
+    xp.maximum(best_norm, n2, out=best_norm)
+    del n2
 
-    norms = xp.stack([n0, n1, n2], axis=-1)
-    del n0, n1, n2
-    best = xp.argmax(norms, axis=-1)
-    best_norm = xp.max(norms, axis=-1)
-    del norms
-
-    vectors = xp.take_along_axis(candidates, best[..., None, None], axis=-2)[..., 0, :]
-    del candidates, best
+    vectors = c0.copy()
+    xp.copyto(vectors, c1, where=use_second[..., None])
+    xp.copyto(vectors, c2, where=use_third[..., None])
+    del candidates, c0, c1, c2, use_second, use_third
 
     valid = best_norm > eps
     # Normalize only where valid; elsewhere emit an explicit zero vector.
     denom = xp.sqrt(xp.where(valid, best_norm, best_norm.dtype.type(1)))
-    # The gather owns its storage. Integral candidates still need a floating result.
+    # The selected vectors own their storage. Integral candidates need a floating result.
     out = vectors if vectors.dtype == denom.dtype else None
     vectors = xp.divide(vectors, denom[..., None], out=out)
     xp.copyto(vectors, vectors.dtype.type(0), where=~valid[..., None])

@@ -55,30 +55,29 @@ def test_eigenvectors_bound_workspace():
     finally:
         tracemalloc.stop()
 
-    # Inputs are already resident. Allow one candidate buffer and the norms,
-    # with headroom for shifting just the three diagonal entries.
-    assert peak < 136 * len(upper)
+    # Inputs are already resident. Allow the candidate buffer and two norms
+    # with reduction scratch, a selection mask, and allocation overhead.
+    assert peak < 118 * len(upper)
 
 
 def test_eigenvector_normalization_bounds_workspace(monkeypatch):
     hessians = np.broadcast_to(np.diag([1.0, 2.0, 3.0]), (32768, 3, 3)).copy()
     hessians[0] = np.eye(3)
     eigenvalues = compute_eigenvalues_3x3_batch(hessians)
-    take_along_axis = np.take_along_axis
+    where = np.where
 
     def trace_normalization(*args, **kwargs):
-        vectors = take_along_axis(*args, **kwargs)
         tracemalloc.start()
-        return vectors
+        return where(*args, **kwargs)
 
-    monkeypatch.setattr(np, "take_along_axis", trace_normalization)
+    monkeypatch.setattr(np, "where", trace_normalization)
     try:
         vectors, valid = compute_eigenvectors_3x3_batch(hessians, eigenvalues, 1)
         _, peak = tracemalloc.get_traced_memory()
     finally:
         tracemalloc.stop()
 
-    # Measure the normalization and masking after the candidate gather.
+    # Measure from the start of normalization after candidate selection.
     assert peak < 24 * len(hessians)
     assert not valid[0] and valid[1:].all()
     np.testing.assert_array_equal(vectors[0], [0, 0, 0])
@@ -94,6 +93,20 @@ def test_integer_eigenvector_normalization_preserves_float_promotion():
     assert valid
     assert vector.dtype == np.float64
     np.testing.assert_array_equal(vector, [0, 1, 0])
+
+
+def test_candidate_norm_selection_preserves_ties_and_invalidates_nan():
+    matrix = np.array([[2.0, -1.0, 0.0], [-1.0, 2.0, 0.0], [0.0, 0.0, 3.0]])
+    hessians = np.stack([matrix, matrix])
+    hessians[1, 0, 0] = np.nan
+    eigenvalues = np.broadcast_to([1.0, 3.0, 3.0], (2, 3))
+
+    vectors, valid = compute_eigenvectors_3x3_batch(hessians, eigenvalues, 0)
+
+    # The second and third candidates tie with opposite signs in the first row.
+    np.testing.assert_array_equal(valid, [True, False])
+    np.testing.assert_allclose(vectors[0], [-1 / np.sqrt(2), -1 / np.sqrt(2), 0])
+    np.testing.assert_array_equal(vectors[1], [0, 0, 0])
 
 
 def test_eigenvectors_are_unit_and_orthogonal():
