@@ -136,3 +136,40 @@ As findings 133 and 139: the fit's numbers decide only which windings are read, 
   the owner's decision.
 - **When:** after finding 140's addendum 4, once the disk allows it and the owner has freed the room. Nothing is
   uploaded.
+
+## Amendment, 2026-12-04, made before the run (nothing for PHerc. 0257 has been fetched or run)
+
+**The disk requirement above was carried over from finding 139 without checking it against the render guard, and
+its unit is ambiguous.** The guard in `run_studio_band.sh` (`FL_MIN_FREE_GB`, default 50) reads `df -B1G`, which
+counts GiB, before each render. A refused render exits 28 and is recorded as a failed step, so that winding is not
+read. All sizes below are GiB of allocated space.
+
+- **Finding 139, measured.** Its run directory (`pherc0125_band`, 97.7 GiB in 209,491 files) was replayed file by
+  file at each file's modification time. When the first render was checked, 51.8 GiB were in use: inputs 8.0,
+  tracks 20.6, the surface SDT 12, fits and snaps 2.3, and flattened windings 9.8. When the last of its 98 renders
+  was checked, 93.4 GiB were in use. With `FL_OVERLAP=1`, Studio had finished 76 of its 98 maps by then.
+- **The 140 GB rule on finding 139's band.** Starting with 140 GiB free, the guard would have refused the last 10 of
+  finding 139's 98 renders. Starting with 130.4 GiB (140 GB read as decimal), it would have refused 26. Starting
+  with 145 GiB, it would have refused none.
+- **PHerc. 0257's inputs are smaller.** Its published tracks total 13.64 GiB (anonymous HEAD requests, 2026-12-04),
+  6.97 GiB less than PHerc. 0125's. The two scans have the same level-0 cross-section, 8,388 and 8,387 voxels
+  square.
+- **The band's size is not known before the fit** ("Not checked" above), and the bands read so far differ. For
+  each band, the space in use when the last render is checked was estimated as the renders of all but one
+  winding, plus 76/98 of those windings' Studio maps. For finding 139 this estimate gives 42.3 GiB above the
+  pre-render use,
+  against 41.6 measured. Taking PHerc. 0257's pre-render use as 44.8 GiB (finding 139's 51.8 less the smaller
+  tracks), the start requirement would be:
+
+  | Band | Windings | Renders (GiB) | Studio maps (GiB) | Start requirement (GiB) |
+  |---|---|---|---|---|
+  | PHerc. 0800 | 90 | 33.0 | 7.7 | about 133 |
+  | PHerc. 0125 | 98 | 34.6 | 10.5 | about 137 |
+  | PHerc. 0358 | 111 | 33.2 | 14.3 | about 139 |
+  | PHerc. 0813 | 110 | 44.3 | 18.3 | about 153 |
+
+  The loop writes about 0.6 GiB in ten hours.
+
+**The chain therefore starts with at least 155 GiB free as `df -B1G` reports it.** That covers the largest band read
+so far. The guard, the procedure, the predictions and the decision rule are unchanged. On 2026-12-04 at 19:45 PST,
+98 GiB is free.
