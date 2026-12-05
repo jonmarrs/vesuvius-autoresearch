@@ -1546,10 +1546,26 @@ def _verify(root, progress, ct, **budget):
     )
 
 
-def test_approved_pairs_equal_to_the_recorded_ct_are_verified_and_hashed(tmp_path):
+def test_approved_pairs_equal_to_the_recorded_ct_are_verified_and_hashed(
+    tmp_path, monkeypatch
+):
     ct = _ct()
     progress = _exports(tmp_path, ct, coords=((0, 0, 0), (8, 8, 0), (8, 0, 8)),
                         statuses=["approved", "skipped", "approved"])  # fmt: skip
+    entries_match = sessions._entries_match
+
+    def check_export_inventory(entries, expected):
+        assert set(expected) == {
+            "imagesTr",
+            "imagesTr/z0_y0_x0_0000.tif",
+            "imagesTr/z8_y0_x8_0000.tif",
+            "labelsTr",
+            "labelsTr/z0_y0_x0.tif",
+            "labelsTr/z8_y0_x8.tif",
+        }
+        return entries_match(entries, expected)
+
+    monkeypatch.setattr(sessions, "_entries_match", check_export_inventory)
     report = _verify(tmp_path, progress, ct)
     assert report["pairs_verified"] == 2
     first = report["pairs"][0]

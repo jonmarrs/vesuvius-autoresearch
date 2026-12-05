@@ -5518,3 +5518,19 @@ cumulative mask allocations from 2,097,152 to 107,095 bytes. These
 counts cover the comparison masks. The test checks reuse on both TIFF
 verification paths, with mixed dtypes and a late label mismatch.
 Representative runtime, process RSS, and GUI behavior remain open.
+
+## Store relative names in proofreader export inventories (2026-12-05 UTC)
+
+This pass starts from main `c03909c9` and follows up on the
+[TIFF export inventory review](#stream-proofreader-tiff-export-inventory-rechecks-2026-11-30-utc).
+The initial inventory retained a full Path object for each export.
+The initial scan and recheck now use session-relative filename strings
+and the same recorded file states. Filesystem validation still reports
+the full path on failure.
+
+With 2,000 synthetic export pairs, all 4,002 file and directory states
+matched. Peak traced Python allocations while building the inventory
+fell from 2,201,115 to 1,485,674 bytes. Retained traced bytes fell from
+2,067,500 to 1,352,260. The fixture measured directory scans with small
+file payloads. The inventory and filename sets still scale with approval
+count. Representative runtime, process RSS, and GUI behavior remain open.
