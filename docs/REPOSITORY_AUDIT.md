@@ -5773,3 +5773,20 @@ direct response comparisons and the dense, tiled, and streamed outputs
 of both filters matched byte for byte. Both responses now pass the
 same tighter allocation bound. Native GPU execution, GPU allocator
 peaks, representative throughput, and process RSS remain open.
+
+## Report process peak RSS for fiber filtering (2026-12-05 UTC)
+
+This pass starts from main `734ccd19` and follows up on the
+[response allocation review](#accumulate-ridge-terms-before-computing-blobness-2026-12-05-utc).
+The fiber CLI now accepts `--profile-resources` and records the elapsed
+filtering and publication time and process lifetime peak RSS as JSON on
+stderr. Both CPU tests reproduced the missing flag before the change.
+
+Fresh Linux CPU processes filtered the same synthetic 128-cubed uint16
+volume with vesselness. Dense mode reported 423,137,280 bytes of
+lifetime peak RSS and 0.957 seconds. Tiled mode with block size 32 and
+halo 16 reported 87,547,904 bytes and 0.889 seconds. Both modes produced
+the same NPY bytes with and without profiling. The RSS values include
+startup and mapped pages resident during each run. Representative CT
+throughput, native GPU execution, and device allocator peaks remain
+open.

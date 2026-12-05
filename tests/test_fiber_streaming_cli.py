@@ -2,6 +2,7 @@
 
 import errno
 import io
+import json
 import os
 import stat
 import tracemalloc
@@ -12,6 +13,7 @@ from weakref import ref
 import numpy as np
 import pytest
 
+from vesuvius_autoresearch.core import regional_memory
 from vesuvius_autoresearch.core.file_modes import current_umask
 from vesuvius_autoresearch.fibers import cli, detection, filter_artifacts, streaming
 
@@ -65,6 +67,39 @@ def test_exact_output_name_does_not_get_a_hidden_numpy_suffix(source, tmp_path):
         detection.detect_vesselness(np.load(source)),
         atol=1e-7,
     )
+
+
+@pytest.mark.parametrize(
+    ("extra", "peak_rss"),
+    [([], 125_829_120), (["--tiled", "--block-size", "16"], None)],
+    ids=["dense", "streamed"],
+)
+def test_profile_resources_reports_after_publication(
+    source, tmp_path, monkeypatch, capsys, extra, peak_rss
+):
+    plain = tmp_path / "plain.npy"
+    profiled = tmp_path / "profiled.npy"
+    observations = []
+
+    def observe_peak():
+        assert profiled.is_file()
+        observations.append(peak_rss)
+        return peak_rss
+
+    monkeypatch.setattr(regional_memory, "process_lifetime_peak_rss_bytes", observe_peak)
+    assert cli.main(arguments(source, plain, *extra)) == 0
+    assert capsys.readouterr().err == ""
+    assert observations == []
+
+    assert cli.main(arguments(source, profiled, *extra, "--profile-resources")) == 0
+    observed = capsys.readouterr()
+    profile = json.loads(observed.err)
+    elapsed = profile.pop("elapsed_seconds")
+    assert np.isfinite(elapsed) and elapsed >= 0
+    assert profile == {"process_lifetime_peak_rss_bytes": peak_rss}
+    assert observations == [peak_rss]
+    assert "backend=cpu" in observed.out
+    assert plain.read_bytes() == profiled.read_bytes()
 
 
 def test_dense_cli_bounds_score_validation_allocations(source, tmp_path, monkeypatch):
