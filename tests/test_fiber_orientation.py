@@ -258,15 +258,24 @@ def test_fiber_direction_solves_once_for_mixed_eigenvalue_indices(monkeypatch):
     diagonal = np.array([[1, 2, 3], [-4, -1, 3], [-5, -2, -1], [-2, 2, 3], [1, 1, 1]])
     hessians = diagonal[..., None] * np.eye(3)
     original = detection._eigenvectors_for_values
+    argmin = np.argmin
     calls = []
+    selection_sizes = []
 
     def record_solve(J, values, eps):
         calls.append(values.copy())
         return original(J, values, eps)
 
+    def record_argmin(magnitudes, *, axis):
+        selection_sizes.append(magnitudes.size // 3)
+        return argmin(magnitudes, axis=axis)
+
+    monkeypatch.setattr(detection, "_CROSS_BLOCK_SIZE", 2)
     monkeypatch.setattr(detection, "_eigenvectors_for_values", record_solve)
+    monkeypatch.setattr(detection.np, "argmin", record_argmin)
     directions, valid = fiber_direction(hessians)
 
+    assert selection_sizes == [2, 2, 1]
     assert len(calls) == 1
     np.testing.assert_array_equal(calls[0], [1, -1, -1, -2, 1])
     np.testing.assert_array_equal(valid, [True, True, True, True, False])

@@ -422,6 +422,23 @@ def _eigenvectors_for_values(J, L, eps):
     return vectors, valid
 
 
+def _select_direction_eigenvalues(eigenvalues, xp):
+    """Gather the signed eigenvalue of least magnitude for each Hessian."""
+    shape = eigenvalues.shape[:-1]
+    selected = None
+    for index in _cross_blocks(shape):
+        block = eigenvalues[index]
+        indices = xp.argmin(xp.abs(block), axis=-1)
+        values = xp.take_along_axis(block, indices[..., None], axis=-1)[..., 0]
+        if selected is None:
+            if values.shape == shape:
+                return values
+            selected = xp.empty(shape, dtype=values.dtype)
+        selected[index] = values
+        del indices, values
+    return selected
+
+
 def fiber_direction(J, eigenvalues=None, eps=1e-8):
     """
     Local fiber tangent direction from the Hessian, in **(z, y, x)** order.
@@ -449,9 +466,8 @@ def fiber_direction(J, eigenvalues=None, eps=1e-8):
     xp, _ = get_backend(J)
     if eigenvalues is None:
         eigenvalues = compute_eigenvalues_3x3_batch(J)
-    idx = xp.argmin(xp.abs(eigenvalues), axis=-1)
-    selected = xp.take_along_axis(eigenvalues, idx[..., None], axis=-1)[..., 0]
-    del eigenvalues, idx
+    selected = _select_direction_eigenvalues(eigenvalues, xp)
+    del eigenvalues
     directions, valid = _eigenvectors_for_values(J, selected, eps)
 
     # (x, y, z) from hessian()'s matrix convention -> (z, y, x) to match volume
