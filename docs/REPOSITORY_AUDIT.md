@@ -5858,3 +5858,20 @@ On 131,073 strided Hessians the full peak fell from 12,651,848 to
 11,603,520 bytes. All 93 indexed replay cases and both dense and tiled
 direction outputs matched byte for byte. Native GPU execution, GPU
 allocator peaks, and representative CT throughput remain open.
+
+## Bound scratch for fiber cross-product candidates (2026-12-06 UTC)
+
+This pass starts from main `013576a7` and follows up on the
+[candidate selection block review](#select-fiber-direction-candidates-in-norm-blocks-2026-12-06-utc).
+The later two cross products now share scratch for at most 65,536
+vectors. Each block reads the Hessian component views directly and
+compares both candidates in their original order. The first candidate
+still writes directly into the full selected vector array.
+
+On a synthetic 16-by-128-by-128 float64 Hessian batch, the complete
+indexed solve peaked at 18,948,760 traced bytes, down from 23,072,280.
+Median warm CPU time over eleven alternating trials fell from 42.78 ms
+to 38.73 ms. The 131,073-matrix regression fixture stayed near 11.6 MB.
+All 105 indexed comparisons and both dense and tiled outputs matched
+byte for byte. Native GPU execution, GPU allocator peaks, and
+representative CT throughput remain open.

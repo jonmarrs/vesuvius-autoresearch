@@ -15,7 +15,7 @@ from scipy import ndimage
 
 # 1: uncentered cubic with absolute epsilon; 2: scaled, centered cubic.
 EIGENSOLVER_VERSION = 2
-_CROSS_NORM_BLOCK_SIZE = 65_536
+_CROSS_BLOCK_SIZE = 65_536
 
 try:
     import cupy as cp
@@ -321,7 +321,7 @@ def _cross_hessian_rows(left, right, cross, product, xp):
 def _cross_squared_norm(vectors, xp):
     """Sum squared components in blocks to bound the product scratch."""
     flat = vectors.reshape(-1, 3)
-    block_size = _CROSS_NORM_BLOCK_SIZE
+    block_size = _CROSS_BLOCK_SIZE
     block = flat[:block_size]
     first_norms = xp.sum(block * block, axis=-1)
     if len(flat) <= block_size:
@@ -338,19 +338,42 @@ def _cross_squared_norm(vectors, xp):
 
 
 def _select_cross_candidate(vectors, best_norm, candidate, xp):
-    selected = vectors.reshape(-1, 3)
-    candidates = candidate.reshape(-1, 3)
-    best_norms = best_norm.reshape(-1)
-    block_size = _CROSS_NORM_BLOCK_SIZE
-    for start in range(0, len(candidates), block_size):
-        stop = start + block_size
-        block = candidates[start:stop]
-        best = best_norms[start:stop]
-        norm = xp.sum(block * block, axis=-1)
-        # Keep the first candidate on ties and propagate NaN to the validity check.
-        xp.copyto(selected[start:stop], block, where=(norm > best)[..., None])
-        xp.maximum(best, norm, out=best)
-        del norm
+    norm = xp.sum(candidate * candidate, axis=-1)
+    # Keep the first candidate on ties and propagate NaN to the validity check.
+    xp.copyto(vectors, candidate, where=(norm > best_norm)[..., None])
+    xp.maximum(best_norm, norm, out=best_norm)
+
+
+def _cross_blocks(shape):
+    """Slice a batch into bounded blocks without flattening its Hessian views."""
+    tail_size = 1
+    for axis in range(len(shape) - 1, -1, -1):
+        extent = shape[axis]
+        if extent * tail_size > _CROSS_BLOCK_SIZE:
+            step = _CROSS_BLOCK_SIZE // tail_size
+            for prefix in np.ndindex(shape[:axis]):
+                for start in range(0, extent, step):
+                    yield (*prefix, slice(start, start + step))
+            return
+        tail_size *= extent
+    yield (...,)
+
+
+def _select_remaining_crosses(rows, vectors, best_norm, xp):
+    capacity = min(best_norm.size, _CROSS_BLOCK_SIZE)
+    candidate_buffer = xp.empty((capacity, 3), dtype=vectors.dtype)
+    product_buffer = xp.empty(capacity, dtype=vectors.dtype)
+
+    for index in _cross_blocks(best_norm.shape):
+        best = best_norm[index]
+        selected = vectors[index]
+        candidate = candidate_buffer[:best.size].reshape(selected.shape)
+        product = product_buffer[:best.size].reshape(best.shape)
+        row0, row1, row2 = (tuple(component[index] for component in row) for row in rows)
+        _cross_hessian_rows(row0, row2, candidate, product, xp)
+        _select_cross_candidate(selected, best, candidate, xp)
+        _cross_hessian_rows(row1, row2, candidate, product, xp)
+        _select_cross_candidate(selected, best, candidate, xp)
 
 
 def _eigenvectors_for_values(J, L, eps):
@@ -372,18 +395,10 @@ def _eigenvectors_for_values(J, L, eps):
     vectors = xp.empty(J.shape[:-2] + (3,), dtype=J.dtype)
     product = xp.empty(J.shape[:-2], dtype=J.dtype)
     _cross_hessian_rows(r0, r1, vectors, product, xp)
+    del product
     best_norm = _cross_squared_norm(vectors, xp)
-
-    candidate = xp.empty_like(vectors)
-    _cross_hessian_rows(r0, r2, candidate, product, xp)
-    del r0, product
-    _select_cross_candidate(vectors, best_norm, candidate, xp)
-
-    product = xp.empty(J.shape[:-2], dtype=J.dtype)
-    _cross_hessian_rows(r1, r2, candidate, product, xp)
-    del r1, r2, product
-    _select_cross_candidate(vectors, best_norm, candidate, xp)
-    del candidate
+    _select_remaining_crosses((r0, r1, r2), vectors, best_norm, xp)
+    del r0, r1, r2
 
     valid = best_norm > eps
     invalid = ~valid

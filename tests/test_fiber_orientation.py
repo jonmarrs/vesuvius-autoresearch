@@ -42,11 +42,19 @@ def test_eigenvectors_match_numpy_up_to_sign():
         np.testing.assert_allclose(cos, np.ones_like(cos), rtol=0, atol=1e-5)
 
 
-def test_eigenvectors_bound_workspace():
+def test_eigenvectors_bound_workspace(monkeypatch):
     rng = np.random.default_rng(4090)
     upper = np.triu(_sym_batch(262_146, rng))[::2]
     upper.flags.writeable = False
     eigenvalues = compute_eigenvalues_3x3_batch(upper)
+    cross_rows = detection._cross_hessian_rows
+    candidate_sizes = []
+
+    def record_cross(left, right, cross, product, xp):
+        candidate_sizes.append(cross.size // 3)
+        cross_rows(left, right, cross, product, xp)
+
+    monkeypatch.setattr(detection, "_cross_hessian_rows", record_cross)
 
     tracemalloc.start()
     try:
@@ -58,6 +66,9 @@ def test_eigenvectors_bound_workspace():
     # Inputs are already resident. Allow the selected vectors, one scratch
     # candidate, shifted coefficients, and a bounded block of squared components.
     assert peak < 93 * len(upper)
+    assert candidate_sizes[0] == len(upper)
+    assert max(candidate_sizes[1:]) <= 65_536
+    assert sum(candidate_sizes[1:]) == 2 * len(upper)
     # Compare the block boundaries and the one-vector tail to a small solve.
     sample = [0, 65_535, 65_536, 131_071, 131_072]
     expected_vectors, expected_valid = compute_eigenvectors_3x3_batch(
