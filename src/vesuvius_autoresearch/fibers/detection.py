@@ -181,6 +181,15 @@ def _hessian_matrix(volume, gauss_sigma, sigma, norm_range, *, interior):
     return joint_hessian
 
 
+def _safe_hessian_scale(xp, components):
+    """Find the maximum magnitude and replace nonpositive or NaN scales with one."""
+    scale = xp.asarray(xp.abs(components[0]))
+    for component in components[1:]:
+        xp.maximum(scale, xp.abs(component), out=scale)
+    xp.copyto(scale, scale.dtype.type(1), where=~(scale > 0))
+    return scale
+
+
 def compute_eigenvalues_3x3_batch(J):
     """Ascending eigenvalues of symmetric (..., 3, 3) upper-triangle matrices.
 
@@ -198,13 +207,7 @@ def compute_eigenvalues_3x3_batch(J):
 
     # Bound the six independent components before squaring or taking a
     # determinant. A uniform rescaling must rescale the spectrum, not change it.
-    scale = xp.maximum(xp.maximum(xp.abs(a11), xp.abs(a22)), xp.abs(a33))
-    scale = xp.maximum(
-        scale, xp.maximum(xp.maximum(xp.abs(a12), xp.abs(a13)), xp.abs(a23))
-    )
-    safe_scale = xp.where(scale > 0, scale, scale.dtype.type(1))
-    # Release per-voxel temporaries so the allocator can reuse their storage.
-    del scale
+    safe_scale = _safe_hessian_scale(xp, (a11, a22, a33, a12, a13, a23))
     d1, d2, d3 = a11 / safe_scale, a22 / safe_scale, a33 / safe_scale
     o1, o2, o3 = a12 / safe_scale, a13 / safe_scale, a23 / safe_scale
     mean = (d1 + d2 + d3) / 3.0

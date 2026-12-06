@@ -5805,3 +5805,21 @@ outputs of both filters matched byte for byte. The complete filter
 peaks on the synthetic CT replay stayed within 661 traced bytes of the
 baseline. Native GPU execution, device allocator peaks, and
 representative CT throughput remain open.
+
+## Reuse the fiber eigensolver scale buffer (2026-12-06 UTC)
+
+This pass starts from main `7ce609ce` and follows up on the
+[safe divisor allocation review](#use-scalar-fallbacks-for-the-fiber-eigensolver-divisors-2026-12-05-utc).
+The solver accumulates the maximum magnitude across the six independent
+Hessian components in one buffer. It fills the safe fallback in the
+same buffer, using one when the maximum fails the positive-scale test.
+
+On a synthetic 16-by-128-by-128 float64 Hessian batch with diagonal and
+nondiagonal matrices, peak traced allocations during scale selection
+fell from 8,389,248 to 4,261,048 bytes. The complete solve peaked at
+approximately 23.33 MB on both versions. The spectra and both dense and
+tiled filter outputs matched byte for byte. A 31-case CPU replay also
+covered empty and scalar inputs, strided and Fortran layouts, integer
+and floating dtypes, signed zeros, and nonfinite values. Native GPU
+execution, device allocator peaks, and representative CT throughput
+remain open.
