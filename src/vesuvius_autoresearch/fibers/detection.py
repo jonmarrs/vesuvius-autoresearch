@@ -317,8 +317,27 @@ def _cross_hessian_rows(left, right, cross, product, xp):
         component -= product
 
 
+def _cross_squared_norm(vectors, xp):
+    """Sum squared components in blocks to bound the product scratch."""
+    flat = vectors.reshape(-1, 3)
+    block_size = 65_536
+    block = flat[:block_size]
+    first_norms = xp.sum(block * block, axis=-1)
+    if len(flat) <= block_size:
+        return first_norms.reshape(vectors.shape[:-1])
+
+    norms = xp.empty(len(flat), dtype=first_norms.dtype)
+    norms[:block_size] = first_norms
+    del first_norms
+    for start in range(block_size, len(flat), block_size):
+        stop = start + block_size
+        block = flat[start:stop]
+        norms[start:stop] = xp.sum(block * block, axis=-1)
+    return norms.reshape(vectors.shape[:-1])
+
+
 def _select_cross_candidate(vectors, best_norm, candidate, xp):
-    norm = xp.sum(candidate * candidate, axis=-1)
+    norm = _cross_squared_norm(candidate, xp)
     # Keep the first candidate on ties. Maximum propagates NaN to the validity check.
     xp.copyto(vectors, candidate, where=(norm > best_norm)[..., None])
     xp.maximum(best_norm, norm, out=best_norm)
@@ -343,7 +362,7 @@ def _eigenvectors_for_values(J, L, eps):
     vectors = xp.empty(J.shape[:-2] + (3,), dtype=J.dtype)
     product = xp.empty(J.shape[:-2], dtype=J.dtype)
     _cross_hessian_rows(r0, r1, vectors, product, xp)
-    best_norm = xp.asarray(xp.sum(vectors * vectors, axis=-1))
+    best_norm = _cross_squared_norm(vectors, xp)
 
     candidate = xp.empty_like(vectors)
     _cross_hessian_rows(r0, r2, candidate, product, xp)
