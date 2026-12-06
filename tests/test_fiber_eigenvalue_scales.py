@@ -8,6 +8,25 @@ import pytest
 from vesuvius_autoresearch.fibers import detection
 
 
+def test_maximum_component_scale_bounds_workspace():
+    components = np.random.default_rng(4090).normal(size=(6, 65536))[:, ::2]
+    components[:, 0] = 0
+    components[-1, 1] = np.nan
+    components.flags.writeable = False
+    expected = np.max(np.abs(components), axis=0)
+    expected = np.where(expected > 0, expected, 1)
+
+    tracemalloc.start()
+    try:
+        safe_scale = detection._safe_hessian_scale(np, components)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    assert peak < 2.5 * expected.nbytes
+    np.testing.assert_array_equal(safe_scale, expected, strict=True)
+
+
 def test_eigensolver_reuses_scratch_between_stages():
     matrices = np.random.default_rng(4090).normal(size=(128, 256, 3, 3))
     matrices[::2] *= np.eye(3)
