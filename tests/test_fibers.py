@@ -215,10 +215,19 @@ def test_spectrum_mask_bounds_scratch_after_gather(monkeypatch, block_size):
 
 
 @pytest.mark.parametrize("response", [detection._ridge_response, detection._vesselness_response])
-def test_filter_response_bounds_scratch(response):
+def test_filter_response_bounds_scratch(response, monkeypatch):
     eigvals = np.random.default_rng(2026).normal(size=(16, 128, 128, 3))
     eigvals = np.take_along_axis(eigvals, np.argsort(np.abs(eigvals), axis=-1), axis=-1)
     eigvals.flags.writeable = False
+    square = np.square
+    spectrum_rows = []
+
+    def record_square(values):
+        if values.ndim == eigvals.ndim:
+            spectrum_rows.append(values.size // eigvals.shape[-1])
+        return square(values)
+
+    monkeypatch.setattr(np, "square", record_square)
 
     tracemalloc.start()
     try:
@@ -228,6 +237,8 @@ def test_filter_response_bounds_scratch(response):
         tracemalloc.stop()
 
     # Allow the output, live scalar terms, and reduction scratch.
+    assert max(spectrum_rows) <= 65_536
+    assert sum(spectrum_rows) == result.size
     assert peak < 4.5 * result.nbytes
     assert np.isfinite(result).all()
 

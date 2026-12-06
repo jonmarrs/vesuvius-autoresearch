@@ -494,6 +494,21 @@ def _filter_eigenvalues(volume, gauss_sigma, sigma, norm_range, *, interior=np.s
     return eigvals
 
 
+def _spectrum_norm(eigvals, xp):
+    """Compute the Frobenius norm with bounded scratch for squared entries."""
+    shape = eigvals.shape[:-1]
+    norms = None
+    for index in _cross_blocks(shape):
+        block = xp.sqrt(xp.square(eigvals[index]).sum(axis=-1))
+        if norms is None:
+            if block.shape == shape:
+                return block
+            norms = xp.empty(shape, dtype=block.dtype)
+        norms[index] = block
+        del block
+    return norms
+
+
 def detect_ridges(
     volume, gamma=1.5, beta1=0.5, beta2=0.5, gauss_sigma=2, sigma=6, norm_range=None
 ):
@@ -504,7 +519,7 @@ def detect_ridges(
 
 def _ridge_response(eigvals, gamma, beta1, beta2):
     xp, _ = get_backend(eigvals)
-    S = xp.sqrt(xp.square(eigvals).sum(axis=-1))
+    S = _spectrum_norm(eigvals, xp)
     background_term = 1 - xp.exp(-(0.5 * xp.square(S / gamma)))
     del S
 
@@ -560,7 +575,7 @@ def _vesselness_response(eigvals, gamma, beta1, beta2):
     L3 = eigvals[:, :, :, 2]
 
     # Compute each Frangi term before allocating scratch for the next.
-    S = xp.sqrt(xp.square(eigvals).sum(axis=-1))  # Frobenius norm
+    S = _spectrum_norm(eigvals, xp)
     background_term = 1 - xp.exp(-0.5 * xp.square(S / gamma))
     del S
 
