@@ -5945,3 +5945,19 @@ outputs of both filters matched byte for byte. Peak traced allocations
 for the complete synthetic CT filters stayed within 2,821 bytes of
 the baseline. Native GPU execution, GPU allocator peaks, and
 representative CT throughput remain open.
+
+## Bound fiber spectrum norm scratch (2026-12-06 UTC)
+
+On main `70b6edf3`, both responses squared all 262,144 spectrum rows
+at once in the allocation fixture. The shared Frobenius norm now
+squares and reduces up to 65,536 rows at a time. Each row keeps the
+same backend sum and square root. [Response workspace review](#release-fiber-response-scratch-after-each-term-2026-12-04-utc)
+
+For the read-only synthetic 16-by-128-by-128 float64 spectrum, peak
+traced allocation for the norm fell from 8,455,304 to 4,263,552 bytes.
+The complete responses stayed near 8.4 MB. Median warm CPU time over
+eleven alternating trials changed from 9.70 to 10.09 ms for ridges
+and from 11.18 to 11.29 ms for vesselness. All 100 additional response
+comparisons and the dense, tiled, and streamed outputs of both filters
+matched byte for byte. Native GPU execution, GPU allocator peaks, and
+representative CT throughput remain open.
