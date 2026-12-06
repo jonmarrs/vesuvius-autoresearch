@@ -5927,3 +5927,21 @@ Median warm CPU time across eleven alternating trials was 37.21 ms
 before and 38.69 ms after. All 35 spectrum cases and both dense and tiled
 direction outputs matched byte for byte. Native GPU execution, GPU
 allocator peaks, and representative CT throughput remain open.
+
+## Bound fiber filter spectrum ordering (2026-12-06 UTC)
+
+On main `0683a476`, the filter still built magnitudes and sort indices
+for the full spectrum. The regression reproduced a 32,768-row sort
+with a 12,288-row test limit. Each block now gathers the signed values
+in magnitude order and writes them back into the eigensolver's output.
+[Spectrum mask review](#apply-the-fiber-spectrum-mask-without-coordinate-arrays-2026-12-06-utc)
+
+On a synthetic 16-by-128-by-128 float64 Hessian batch, peak incremental
+traced allocation after the eigenvalue solve fell from 12,786,776 to
+3,352,704 bytes. Median warm Hessian-to-spectrum time over eleven
+alternating trials was 60.27 ms before and 58.97 ms after. All 55
+additional spectrum comparisons and the dense, tiled, and streamed
+outputs of both filters matched byte for byte. Peak traced allocations
+for the complete synthetic CT filters stayed within 2,821 bytes of
+the baseline. Native GPU execution, GPU allocator peaks, and
+representative CT throughput remain open.

@@ -170,20 +170,35 @@ def test_dense_filter_peak_releases_the_hessian(detect):
     assert peak < 176 * volume.size
 
 
-def test_spectrum_mask_bounds_scratch_after_gather(monkeypatch):
+@pytest.mark.parametrize("block_size", [65_536, 12_288])
+def test_spectrum_mask_bounds_scratch_after_gather(monkeypatch, block_size):
     shape = (8, 64, 64)
     hessians = np.broadcast_to(np.diag([-4.0, 1.0, 3.0]), shape + (3, 3)).copy()
     hessians[0] = np.diag([-4.0, -1.0, 2.0])
+    hessians[-1] = np.diag([-2.0, 1.0, 3.0])
     zero_mask = np.ones(shape, dtype=bool)
     zero_mask[0] = False
+    zero_mask[-1] = False
+    monkeypatch.setattr(detection, "_CROSS_BLOCK_SIZE", block_size)
     monkeypatch.setattr(detection, "_hessian_with_mask", lambda *args, **kwargs: (hessians, zero_mask))
     gather = np.take_along_axis
+    argsort = np.argsort
+    sort_sizes = []
+    gathered_rows = 0
+
+    def record_sort(magnitudes, *, axis):
+        sort_sizes.append(magnitudes.size // 3)
+        return argsort(magnitudes, axis=axis)
 
     def trace_mask(*args, **kwargs):
+        nonlocal gathered_rows
         result = gather(*args, **kwargs)
-        tracemalloc.start()
+        gathered_rows += result.size // 3
+        if gathered_rows == zero_mask.size:
+            tracemalloc.start()
         return result
 
+    monkeypatch.setattr(np, "argsort", record_sort)
     monkeypatch.setattr(np, "take_along_axis", trace_mask)
     try:
         spectrum = detection._filter_eigenvalues(hessians[..., 0, 0], 2, 6, None)
@@ -191,9 +206,12 @@ def test_spectrum_mask_bounds_scratch_after_gather(monkeypatch):
     finally:
         tracemalloc.stop()
 
+    assert max(sort_sizes) <= block_size
+    assert sum(sort_sizes) == gathered_rows == zero_mask.size
     assert peak < 4 * zero_mask.size
     np.testing.assert_array_equal(spectrum[zero_mask], 0)
     np.testing.assert_array_equal(spectrum[0], np.broadcast_to([-1, 2, -4], (64, 64, 3)))
+    np.testing.assert_array_equal(spectrum[-1], np.broadcast_to([1, -2, 3], (64, 64, 3)))
 
 
 @pytest.mark.parametrize("response", [detection._ridge_response, detection._vesselness_response])
