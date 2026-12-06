@@ -326,7 +326,7 @@ def _select_cross_candidate(vectors, best_norm, candidate, xp):
 
 
 def _cross_blocks(shape):
-    """Slice a batch into bounded blocks without flattening its Hessian views."""
+    """Slice a batch into bounded blocks with basic indexing."""
     if math.prod(shape) <= _CROSS_BLOCK_SIZE:
         yield (...,)
         return
@@ -484,10 +484,12 @@ def _filter_eigenvalues(volume, gauss_sigma, sigma, norm_range, *, interior=np.s
     xp, _ = get_backend(joint_hessian)
     eigvals = compute_eigenvalues_3x3_batch(joint_hessian)
     del joint_hessian
-    # Sort in increasing size of the absolute value of the eigenvalues
-    idxs = xp.argsort(xp.abs(eigvals), axis=-1)
-    eigvals = xp.take_along_axis(eigvals, idxs, axis=-1)
-    del idxs
+    # The eigensolver owns this spectrum. Reorder signed values in place.
+    for index in _cross_blocks(eigvals.shape[:-1]):
+        values = eigvals[index]
+        indices = xp.argsort(xp.abs(values), axis=-1)
+        values[...] = xp.take_along_axis(values, indices, axis=-1)
+        del indices
     xp.copyto(eigvals, eigvals.dtype.type(0), where=zero_mask[..., None])
     return eigvals
 
