@@ -113,12 +113,23 @@ def normalize(volume, norm_range=None):
 
 
 def _normalize_with_extrema(volume, minim, maxim):
+    with np.errstate(over="ignore"):
+        denom = maxim - minim
+    span = float(denom)
+    if volume.dtype.kind == "f":
+        limit = np.finfo(volume.dtype).max
+        wide = denom > limit if volume.dtype.itemsize > 8 else span > float(limit)
+        if wide:
+            # Opposite-sign extrema can span more than the volume dtype.
+            # Halve the values and extrema before subtracting in place.
+            volume *= 0.5
+            minim = minim * 0.5
+            denom = maxim * 0.5 - minim
     volume -= minim
-    denom = maxim - minim
     # Constant input (e.g. blank CT regions outside the mask) would divide by
     # zero -> NaN, which poisons downstream training/validation. A constant
     # volume normalizes to all-zeros, so skip the division when the range is 0.
-    if float(denom) != 0.0:
+    if span != 0.0:
         volume /= denom
     return volume
 

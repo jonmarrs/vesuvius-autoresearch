@@ -325,6 +325,26 @@ def test_constant_volume_is_finite():
     assert np.isfinite(detect_ridges(const.copy())).all()
 
 
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_wide_finite_ct_range_matches_rescaled_input(dtype):
+    values = np.array([-1, 0, 1], dtype=dtype)
+    reference = np.random.default_rng(884).choice(values, size=(5, 7, 9))
+    volume = reference * np.finfo(dtype).max
+    volume.flags.writeable = False
+
+    with np.errstate(over="raise", invalid="raise"):
+        matrix, zero_mask = hessian(volume, gauss_sigma=0)
+        dense = detect_ridges(volume, gauss_sigma=0)
+        tiled = detect_ridges_tiled(volume, gauss_sigma=0, block_size=4, halo=2)
+    expected_matrix, expected_mask = hessian(reference, gauss_sigma=0)
+    expected_scores = detect_ridges(reference, gauss_sigma=0)
+
+    np.testing.assert_array_equal(matrix, expected_matrix)
+    np.testing.assert_array_equal(zero_mask, expected_mask)
+    np.testing.assert_array_equal(dense, expected_scores)
+    np.testing.assert_array_equal(tiled, expected_scores)
+
+
 def test_tiled_matches_dense_ridges():
     rng = np.random.default_rng(7)
     vol = rng.random((64, 64, 64)).astype(np.float32)

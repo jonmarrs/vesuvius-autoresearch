@@ -6142,3 +6142,21 @@ filter time was 174.36 ms before and 172.81 ms after. Both measured
 outputs, 20 additional CPU cases, and both custom-transfer cases
 matched byte for byte. Representative CT throughput, process RSS,
 and native GPU validation remain open.
+
+## Normalize wide finite fiber ranges without overflow (2026-12-06 UTC)
+
+On main `6bfc0810`, finite CT extrema admitted by validation could
+span more than the working dtype could represent. With zero Gaussian
+scale, the float32 and float64 fixtures produced NaN Hessians from
+finite values. Normalization now halves the values and extrema before
+subtracting when the span exceeds the dtype limit, using the existing
+in-place buffer. [Finite CT validation](#validate-fiber-volumes-without-a-full-voxel-mask-2026-12-04-utc)
+
+The wide-range fixtures matched their rescaled references for Hessians,
+masks and dense and tiled ridge scores. Wide float32 plateaus also
+produced finite, matching dense, tiled and streamed scores at the
+default Gaussian scale. In 60 ordinary-input comparisons, Hessians,
+masks and both filter scores matched main byte for byte. Positive-scale
+SciPy smoothing can overflow before normalization on float64 plateaus
+near the dtype limit. That smoothing case and native GPU validation
+remain open.
