@@ -57,7 +57,7 @@ def test_eigenvectors_bound_workspace():
 
     # Inputs are already resident. Allow the selected vectors, one scratch
     # candidate, shifted coefficients, and a bounded block of squared components.
-    assert peak < 101 * len(upper)
+    assert peak < 93 * len(upper)
     # Compare the block boundaries and the one-vector tail to a small solve.
     sample = [0, 65_535, 65_536, 131_071, 131_072]
     expected_vectors, expected_valid = compute_eigenvectors_3x3_batch(
