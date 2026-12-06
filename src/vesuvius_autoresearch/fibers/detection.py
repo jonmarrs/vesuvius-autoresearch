@@ -55,6 +55,15 @@ def _float_volume(volume):
     return volume
 
 
+def _smooth_volume(volume, gauss_sigma, xndimage):
+    floating = _float_volume(volume)
+    # SciPy can smooth the owned promotion buffer in place. CuPy uses
+    # temporary storage for overlapping inputs and outputs.
+    if xndimage is ndimage and floating is not volume:
+        return xndimage.gaussian_filter(floating, sigma=gauss_sigma, output=floating)
+    return xndimage.gaussian_filter(floating, sigma=gauss_sigma)
+
+
 def _filter_settings(gauss_sigma, sigma, gamma=1.5, beta1=0.5, beta2=0.5):
     for name, value in [
         ("gauss_sigma", gauss_sigma),
@@ -155,7 +164,7 @@ def _hessian_matrix(volume, gauss_sigma, sigma, norm_range, *, interior):
         stencil.append(slice(lo - source_lo, hi - source_lo))
         local_interior.append(slice(start - lo, stop - lo))
 
-    smoothed = xndimage.gaussian_filter(_float_volume(volume[tuple(source)]), sigma=gauss_sigma)
+    smoothed = _smooth_volume(volume[tuple(source)], gauss_sigma, xndimage)
     volume = smoothed[tuple(stencil)]
     if norm_range is None:
         volume = _normalize_with_extrema(volume, xp.min(smoothed), xp.max(smoothed))
@@ -714,7 +723,7 @@ def _smoothed_global_range(volume, gauss_sigma, block_size):
     xp, xndimage = get_backend(volume)
     gmin, gmax = xp.inf, -xp.inf
     for source, interior in _gaussian_range_blocks(volume.shape, gauss_sigma, block_size):
-        smoothed = xndimage.gaussian_filter(_float_volume(volume[source]), sigma=gauss_sigma)
+        smoothed = _smooth_volume(volume[source], gauss_sigma, xndimage)
         core = smoothed[interior]
         gmin = min(gmin, float(core.min()))
         gmax = max(gmax, float(core.max()))
