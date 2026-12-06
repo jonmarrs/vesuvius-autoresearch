@@ -2530,3 +2530,383 @@ def test_the_strategy_paragraph_states_addendum_9():
             f"(the guard: +{100 * s3['guard_median_gain_tol4']:.2f}%), with {s3['lost_crossings']['gate']} crossings "
             f"lost, and the gate wrote the guard's row on {same} of the eighteen cubes") in t  # fmt: skip
     assert "### Stage 2 (decided): `GATE_KEEPS_THE_GAIN`" in REPORT.read_text()
+
+
+LINE_RECORD = ROOT / "reports/afv_generator_join_line.json"
+PAIRS_RECORD = ROOT / "reports/afv_generator_join_line_pairs.json"
+_jl_spec = importlib.util.spec_from_file_location(
+    "afv_generator_join_line", ROOT / "scripts/afv_generator_join_line.py"
+)
+assert _jl_spec and _jl_spec.loader
+jl = importlib.util.module_from_spec(_jl_spec)
+_jl_spec.loader.exec_module(jl)
+A10 = ("main", "gate", "line")
+
+
+def line_record() -> dict:
+    return json.loads(LINE_RECORD.read_text())
+
+
+def pairs_record() -> dict:
+    return json.loads(PAIRS_RECORD.read_text())
+
+
+def addendum10() -> str:
+    return flat().split("## Addendum 10", 1)[1]
+
+
+def a10_merged(d: dict, a9: dict) -> dict:
+    """Addendum 10's record with addendum 9's gate rows, checks and time beside the line's: the gate was not run
+    again."""
+
+    def merged(r: dict, g: dict) -> dict:
+        return {
+            **r,
+            "rows": {**r["rows"], "gate": g["rows"]["gate"]},
+            "checks": {**r["checks"], "gate": g["checks"]["gate"]},
+            "seconds": {**r["seconds"], "gate": g["seconds"]["gate"]},
+        }
+
+    cubes = {
+        s: {c: merged(r, a9["cubes"][s][c]) for c, r in cs.items()}
+        for s, cs in d["cubes"].items()
+    }
+    return {**d, "cubes": cubes, "zone": merged(d["zone"], a9["zone"])}
+
+
+def a10_newly(joins: list[dict], bound: float) -> list[dict]:
+    """Addendum 9's stage-1 trim joins over the line and within the guard's 1 voxel that do not cross by more than
+    the bound: the joins the line refuses and the gate does not."""
+    return [j for j in joins if jl.JOIN_MEDIAN < j["median"] <= ji.tjd.LINE and j["crossing"] <= bound + 1e-9]  # fmt: skip
+
+
+def a10_cube_line(cube: str, r: dict, newly: int) -> str:
+    """One per-cube row of the line beside the gate, from the merged record."""
+    rows, ck = r["rows"], r["checks"]
+    erl = [str(rows["main"]["tol4"]["erl_merge_penalized"])] + [
+        f"{rows[a]['tol4']['erl_merge_penalized']} ({pct(gain(rows, a, 'main'))})"
+        for a in ("gate", "line")
+    ]
+
+    def both(k):
+        return " / ".join(", ".join(map(str, ck[a][k])) for a in ("gate", "line"))
+
+    same = a9_plain(rows["line"]) == a9_plain(rows["gate"])
+    dup = " / ".join(f"{rows[a]['duplicated_share']:.3f}" for a in A10)
+    lost = " / ".join(str(rows[a]["crossings"]["lost"]) for a in A10)
+    switching = " / ".join(str(rows[a]["switches"]) for a in A10)
+    seconds = f"{r['seconds']['main']:.1f} / {r['seconds']['line']:.1f}"
+    return (f"| `{cube}` | {' | '.join(erl)} | {newly} | {both('restored_by_stitch')} | {'yes' if same else 'no'} | "
+            f"{both('failed_by_round')} | {dup} | {lost} | {switching} | {seconds} |")  # fmt: skip
+
+
+def a10_pair_line(p: dict) -> str:
+    a, b = p["pair"]
+    return (f"| `{p['cube']}` | {a} and {b} | {p['closest']:.3f} | {p['within_1_vx']:g} | {p['placements']} | "
+            f"{p['main_joins']} | {p['spliced']['1.0']} | {p['spliced']['0.8']} |")  # fmt: skip
+
+
+def a10_runs(m: dict) -> dict:
+    return {
+        **{c: r for cs in m["cubes"].values() for c, r in cs.items()},
+        "zone": m["zone"],
+    }
+
+
+def a10_newly_by_run(d1: dict, bound: float) -> dict:
+    out = {
+        c: a10_newly(r["trim_overlaps"], bound)
+        for cs in d1["cubes"].values()
+        for c, r in cs.items()
+    }
+    return {**out, "zone": a10_newly(d1["zone_run"]["trim_overlaps"], bound)}
+
+
+def test_addendum_10_verdict_is_the_registered_rule_applied_to_its_record():
+    d, a9, t = line_record(), gate_record(), addendum10()
+    assert (d["finding"], d["addendum"]) == (140, 10)
+    assert d["problems"] == [] and d["missing"] == []
+    runs = {**{c: r for cs in d["cubes"].values() for c, r in cs.items()}}
+    anywhere = (
+        sum(r["kept"]["line"]["not_kept"] for r in runs.values())
+        + d["zone"]["kept"]["line"]["not_kept"]
+    )
+    assert d["not_kept_with_line_anywhere"] == anywhere == 0
+    assert d["verdict"] == jl.verdict(d["scroll3"], anywhere) == "LINE_KEEPS_THE_GAIN"
+    for s in ("scroll3", "confirm"):
+        assert set(d["cubes"][s]) == set(sr.SETS[s][0])
+        assert d[s] == jl.summary(d["cubes"][s], a9["cubes"][s])
+    assert d["lines"] == {
+        "join_median": 0.8,
+        "up": 7,
+        "gate_margin": 0.005,
+        "lost_margin": 18,
+        "switch_run": 15,
+    }
+    package = {"line_stitch": jl.LINE_STITCH_SHA256, **sr.PACKAGE_2434_SHA256}
+    assert d["sha256"] == package
+    for r in runs.values():
+        assert (
+            r["addendum"] == 10
+            and r["reproduced"]
+            and r["problems"] == []
+            and r["sha256"] == package
+        )
+        assert r["checks"]["line"]["main_identical"]
+    assert d["zone"]["checks"]["line"]["main_identical"]
+    s3 = d["scroll3"]
+    assert (
+        f"`{jl.LINE_COMMIT}`" in t and f"(sha256 `{jl.LINE_STITCH_SHA256[:8]}…`)" in t
+    )
+    assert f"**Decision `{d['verdict']}`.**" in t
+    g = s3["gate_median_gain_tol4"]
+    assert (f"ERLpen at τ = 4 rose over main on {s3['up_tol4']} of 8 cubes, by a median +{100 * s3['median_gain_tol4']:.2f}% "
+            f"(the gate's: +{100 * g:.2f}%; the rule's bar: +{100 * (g - sr.GUARD_MARGIN):.2f}%), and "
+            f"{s3['lost_crossings']['line']} crossings were lost against main's {s3['lost_crossings']['main']} (the bar: "
+            f"{s3['lost_crossings']['main'] + sr.LOST_MARGIN})") in t  # fmt: skip
+    reg = flat(REGISTRATION)
+    quoted = ("the numbers and `a3ada154c` go to the owner. A push, a reply to the eighth review and a body edit on "
+              "#2711 are the owner's decision. This is the last revision: if villa's review blocks it, #2711 is closed.")  # fmt: skip
+    assert quoted in reg and f'"{quoted}"' in t
+
+
+def test_addendum_10_main_is_addendum_9s_row_switches_and_all():
+    d, a9 = line_record(), gate_record()
+    for s, cubes in d["cubes"].items():
+        for c, r in cubes.items():
+            assert r["rows"]["main"] == a9["cubes"][s][c]["rows"]["main"], c
+    assert d["zone"]["rows"]["main"] == a9["zone"]["rows"]["main"]
+    assert ("main wrote addendum 9's row exactly, its switching-fiber count included, and the line's own stitch of "
+            "main wrote main's fibers exactly") in addendum10()  # fmt: skip
+
+
+def test_addendum_10_per_cube_table_and_zone_are_the_records():
+    d, a9, d1, t = line_record(), gate_record(), identity_record(), addendum10()
+    m = a10_merged(d, a9)
+    bound = d1["gate"]["by_statistic"]["crossing"]["bound"]
+    newly = a10_newly_by_run(d1, bound)
+    for s, cubes in m["cubes"].items():
+        for c, r in cubes.items():
+            assert a10_cube_line(c, r, len(newly[c])) in t, c
+    z = m["zone"]
+    ck = z["checks"]
+    assert not any(ck["line"]["restored_by_stitch"][1:]) and not any(
+        ck["gate"]["restored_by_stitch"][1:]
+    )
+    assert (f"On the zone, the line restored {ck['line']['restored_by_stitch'][0]} trimmed splines at its first stitch "
+            f"and none after (the gate: {ck['gate']['restored_by_stitch'][0]}), where stage 1 found {len(newly['zone'])} "
+            "trim joins it refuses and the gate does not") in t  # fmt: skip
+    assert (f"Its check's failing fibers went {', '.join(map(str, ck['line']['failed_by_round']))} (the gate's: "
+            f"{', '.join(map(str, ck['gate']['failed_by_round']))})") in t  # fmt: skip
+    rows = z["rows"]
+    assert z["kept"]["line"]["not_kept"] == 0 and ck["line"]["kept"]
+    assert (f"It lost or absorbed none of main's {z['kept']['line']['fibers']:,} fibers and wrote "
+            f"{rows['line']['zone']['written']:,} (the gate: {rows['gate']['zone']['written']:,})") in t  # fmt: skip
+    assert (
+        rows["line"]["cube"] == rows["gate"]["cube"]
+        and rows["line"]["switches"] == rows["gate"]["switches"]
+    )
+    assert (f"Its row on the zone's cube is the gate's, and both write {rows['line']['switches']} switching fibers "
+            f"there against main's {rows['main']['switches']}") in t  # fmt: skip
+    sec, a9z = z["seconds"], a9["zone"]["seconds"]
+    assert (f"The line arm ran {sec['line']:.1f} s and main {sec['main']:.1f} s (in addendum 9's run, the gate "
+            f"{a9z['gate']:.1f} s and main {a9z['main']:.1f} s)") in t  # fmt: skip
+
+
+def test_addendum_10_figure_table_is_the_records():
+    d, a9, t = line_record(), gate_record(), addendum10()
+    mine = a4_figures(a10_merged(d, a9), A10)
+    theirs = a4_figures(a9, A9)
+    for label, (m, g, x) in mine.items():
+        assert (m, g) == (theirs[label][0], theirs[label][2]), (
+            label
+        )  # main reproduced; the gate is addendum 9's
+        assert f"| {label} | {m} | {g} | {x} |" in t, label
+
+
+def a10_predictions(d: dict, a9: dict, d1: dict) -> list[tuple[str, str, bool]]:
+    m = a10_merged(d, a9)
+    bound = d1["gate"]["by_statistic"]["crossing"]["bound"]
+    newly = a10_newly_by_run(d1, bound)
+    cubes = {c: r for cs in m["cubes"].values() for c, r in cs.items()}
+    predicted = [c for c in cubes if not newly[c]]
+    same = [
+        c
+        for c in predicted
+        if a9_plain(cubes[c]["rows"]["line"]) == a9_plain(cubes[c]["rows"]["gate"])
+    ]
+    s3 = d["scroll3"]
+    over = statistics.median(
+        r["seconds"]["line"] / r["seconds"]["main"] for r in cubes.values()
+    )
+    return [
+        ("P1", str(d["not_kept_with_line_anywhere"]), d["not_kept_with_line_anywhere"] == 0),
+        ("P2", f"`{d['verdict']}`", d["verdict"] == "LINE_KEEPS_THE_GAIN"),
+        ("P3", f"+{100 * s3['median_gain_tol4']:.2f}% against +{100 * s3['gate_median_gain_tol4']:.2f}%",
+         abs(s3["median_gain_tol4"] - s3["gate_median_gain_tol4"]) <= 0.002),
+        ("P4", f"{len(same)} of {len(predicted)}", len(same) == len(predicted) == 8),
+        ("P5", str(s3["switches"]["line"]), s3["switches"]["line"] <= s3["switches"]["gate"] == 79),
+        ("P6", f"{over:.2f} times", over <= 2),
+    ]  # fmt: skip
+
+
+def test_addendum_10_predictions_table_is_the_registration_applied_to_the_records():
+    reg, t = flat(REGISTRATION), addendum10()
+    for claim in ("1. With the line, no fiber main writes is lost or absorbed anywhere. High",
+                  "2. `LINE_KEEPS_THE_GAIN`. Moderate to high",
+                  "3. The line's median gain at tolerance 4 on Scroll 3 is within 0.2 points of the gate's (+4.01%). Moderate.",
+                  "4. The line writes the gate's row exactly on at least the 3 Scroll-3 cubes and the 5 Scroll-1 and 5 cubes",
+                  "5. On Scroll 3 the line writes no more switching fibers in total than the gate's 79. Low.",
+                  "6. The line takes at most twice `main`'s time at the median over the eighteen cubes. Moderate to high"):  # fmt: skip
+        assert claim in reg, claim
+    for name, measured, held in a10_predictions(
+        line_record(), gate_record(), identity_record()
+    ):
+        assert (
+            f"| {name} " in t and f"| {measured} | {'yes' if held else 'no'} |" in t
+        ), name
+
+
+def test_addendum_10_what_it_shows_is_the_record():
+    d, a9, d1, t = line_record(), gate_record(), identity_record(), addendum10()
+    m = a10_merged(d, a9)
+    bound = d1["gate"]["by_statistic"]["crossing"]["bound"]
+    newly = a10_newly_by_run(d1, bound)
+    runs = a10_runs(m)
+    acts = {
+        c for c, r in runs.items() if a9_restored(r, "line") > a9_restored(r, "gate")
+    }
+    assert acts == {c for c, j in newly.items() if j}
+    assert all(a9_restored(r, "line") >= a9_restored(r, "gate") for r in runs.values())
+    s3, cf = m["cubes"]["scroll3"], m["cubes"]["confirm"]
+
+    def total(cs, arm):
+        return sum(a9_restored(r, arm) for r in cs.values())
+
+    z = m["zone"]
+    assert (f"{sum(c in acts for c in s3)} on Scroll 3 ({total(s3, 'line')} restored against the gate's "
+            f"{total(s3, 'gate')}), {sum(c in acts for c in cf)} on Scrolls 1 and 5 ({total(cf, 'line')} against "
+            f"{total(cf, 'gate')}), and the zone ({a9_restored(z, 'line')} against {a9_restored(z, 'gate')})") in t  # fmt: skip
+    rest = [r for c, r in runs.items() if c not in acts]
+    assert len(rest) == 8 and all(r["checks"]["line"]["restored_by_stitch"] == r["checks"]["gate"]["restored_by_stitch"] for r in rest)  # fmt: skip
+    assert all(a9_plain(r["rows"]["line"]) == a9_plain(r["rows"]["gate"]) for r in rest)
+    assert all(
+        not any(r["checks"]["line"]["restored_by_stitch"][1:]) for r in runs.values()
+    )
+    assert all(len(r["checks"]["line"]["failed_by_round"]) == len(r["checks"]["gate"]["failed_by_round"]) for r in runs.values())  # fmt: skip
+    cubes = {c: r for c, r in runs.items() if c != "zone"}
+    same = [
+        c
+        for c in acts - {"zone"}
+        if a9_plain(cubes[c]["rows"]["line"]) == a9_plain(cubes[c]["rows"]["gate"])
+    ]
+    assert (
+        len(acts - {"zone"}) == 10
+        and len(same) == 2
+        and z["rows"]["line"]["cube"] == z["rows"]["gate"]["cube"]
+    )
+    assert (
+        "Of the 10 cubes where it acts, its row is the gate's on 2 and on the zone's cube"
+        in t
+    )
+    for r in cubes.values():
+        a, b = r["rows"]["line"], r["rows"]["gate"]
+        assert (a["written"], a["crossings"], a["switches"], a["tol2"]["merges"], a["tol4"]["merges"]) == (
+            b["written"], b["crossings"], b["switches"], b["tol2"]["merges"], b["tol4"]["merges"])  # fmt: skip
+    moved = [c for c, r in cubes.items() if r["rows"]["line"]["tol4"]["erl_merge_penalized"] != r["rows"]["gate"]["tol4"]["erl_merge_penalized"]]  # fmt: skip
+    (c,) = moved
+    e = [cubes[c]["rows"][a]["tol4"]["erl_merge_penalized"] for a in ("gate", "line")]
+    assert f"ERLpen at τ = 4 moves on one cube, `{c}`, from {e[0]} to {e[1]}" in t
+    zw = {a: z["rows"][a]["zone"] for a in ("gate", "line")}
+    assert zw["line"]["written"] - zw["gate"]["written"] == 2
+    assert (f"the written-twice share goes from {zw['gate']['duplicated_share']} to {zw['line']['duplicated_share']}") in t  # fmt: skip
+
+    def labels(cs):
+        found = [j["label"] for c in cs for j in newly[c]]
+        return {lab: found.count(lab) for lab in LABELS}
+
+    l3, l15, lz = labels(s3), labels(cf), labels(["zone"])
+    assert l3["different"] == l15["different"] == lz["different"] == 0
+    assert (f"on Scroll 3, {l3['same']} `same` and {l3['unassigned']} `unassigned`; on Scrolls 1 and 5, "
+            f"{l15['same']} `same` and {l15['unassigned']} `unassigned`; on the zone, {lz['unassigned']} `unassigned`; "
+            "none `different`") in t and lz["same"] == 0  # fmt: skip
+    over = [r["seconds"]["line"] / r["seconds"]["main"] for r in cubes.values()]
+    gate_over = [r["seconds"]["gate"] / a9r["seconds"]["main"] for r, a9r in
+                 ((r, a9["cubes"][s][c]) for s, cs in m["cubes"].items() for c, r in cs.items())]  # fmt: skip
+    zs, a9z = z["seconds"], a9["zone"]["seconds"]
+    assert (f"The line arm took {statistics.median(over):.2f} times main's time at the median over the eighteen cubes "
+            f"({min(over):.2f} to {max(over):.2f}) and {zs['line'] / zs['main']:.2f} times on the zone; addendum 9's gate "
+            f"took {statistics.median(gate_over):.2f} times ({min(gate_over):.2f} to {max(gate_over):.2f}) and "
+            f"{a9z['gate'] / a9z['main']:.2f} times") in t  # fmt: skip
+
+
+def test_addendum_10_pair_sweep_is_its_record():
+    p, t = pairs_record(), addendum10()
+    assert (p["finding"], p["addendum"], p["part"], p["line_commit"]) == (
+        140,
+        10,
+        "pairs",
+        jl.LINE_COMMIT,
+    )
+    assert p["sha256"]["stitch"] == jl.LINE_STITCH_SHA256 and len(p["cubes"]) == 21
+    near = sum(v["within_near"] for v in p["pairs_by_cube"].values())
+    close = sum(v["at_most_1.0"] for v in p["pairs_by_cube"].values())
+    assert close == p["totals"]["pairs"] == len(p["swept"])
+    assert (f"ScrollGT's {len(p['cubes'])} fiber cubes hold {near} pairs of distinct annotated fibers that come within 1.5 "
+            f"voxels of each other, and {close} whose closest 24-voxel stretch lies within 1.0 voxel") in t  # fmt: skip
+    assert f"{p['totals']['placements']:,} placements in all" in t
+    for row in p["swept"]:
+        assert a10_pair_line(row) in t, row["pair"]
+        assert row["placements"] == len(row["rows"])
+        assert row["spliced"] == {
+            k: sum(x[k]["spliced"] for x in row["rows"]) for k in ("0.8", "1.0")
+        }
+    (pair,) = [r for r in p["swept"] if sorted(r["pair"]) == [261, 777]]
+    spliced = sorted(
+        (x["seam"], x["roles"], x["bend"]) for x in pair["rows"] if x["1.0"]["spliced"]
+    )
+    assert (
+        spliced == [(s, "a|b", 1.6) for s in (347, 348, 349, 350)]
+        and pair["pair"][0] == 777
+    )
+    joins = sorted({x["seam"] for x in pair["rows"] if x["main_joins"]})
+    assert joins == [308, *range(345, 356), 368]
+    assert (f"the trim spliced the pair at {pair['spliced']['1.0']} of {pair['placements']} placements, the eighth "
+            f"review's seams 347 to 350 with its bend order; at 0.8, at none. main itself joins the pair at "
+            f"{pair['main_joins']} placements, with the seam at x 308, 345 to 355 and 368") in t  # fmt: skip
+    retraces = [r for r in p["swept"] if r["cube"] == "s1_00497_02497_02997_256"]
+    others = [r for r in p["swept"] if r not in retraces and r is not pair]
+    assert len(retraces) == 5 and all(
+        r["spliced"] == {"0.8": 0, "1.0": 0} and r["main_joins"] == 0 for r in others
+    )
+    s1, s8 = (sum(r["spliced"][k] for r in retraces) for k in ("1.0", "0.8"))
+    mj = [r["main_joins"] for r in retraces]
+    assert (f"({s1} placements at 1 voxel, {s8} at 0.8), and main joins them itself at {min(mj)} to {max(mj)} "
+            "placements each") in t  # fmt: skip
+    w = [r["within_1_vx"] for r in retraces]
+    assert (
+        f"with {min(w):g} to {max(w):g} voxels of them within 1 voxel of each other"
+        in t
+    )
+    assert p["totals"]["pairs_spliced"] == {"0.8": 5, "1.0": 6}
+
+
+def test_the_strategy_paragraph_states_addendum_10():
+    d, a9, p = line_record(), gate_record(), pairs_record()
+    t = (
+        flat(ROOT / "docs/RESEARCH_STRATEGY.md")
+        .split("[Finding 140]", 1)[1]
+        .split("- [Finding", 1)[0]
+    )
+    s3, cf = d["scroll3"], d["confirm"]
+    assert f"`{jl.LINE_COMMIT}`" in t and f"`{d['verdict']}`" in t
+    assert (f"ERLpen at τ = 4 rose on {s3['up_tol4']} of 8 Scroll-3 cubes by a median +{100 * s3['median_gain_tol4']:.2f}% "
+            f"(the gate: +{100 * s3['gate_median_gain_tol4']:.2f}%), with {s3['lost_crossings']['line']} crossings lost, "
+            f"and the line wrote the gate's row on {s3['same_as_gate'] + cf['same_as_gate']} of the eighteen cubes") in t  # fmt: skip
+    (pair,) = [r for r in p["swept"] if sorted(r["pair"]) == [261, 777]]
+    assert (f"({p['totals']['pairs']} pairs, {p['totals']['placements']:,} placements), the review's construction splices "
+            f"777/261 at {pair['spliced']['1.0']} placements at 1 voxel and at none at 0.8") in t and pair["spliced"]["0.8"] == 0  # fmt: skip
+    assert (
+        p["totals"]["pairs_spliced"]["0.8"] == 5
+        and "at 0.8 only five pairs in one Scroll-1 cube" in t
+    )

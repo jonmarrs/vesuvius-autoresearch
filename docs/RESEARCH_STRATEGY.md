@@ -669,6 +669,13 @@ Not verified for this review: how PHerc. 306B was won, and the organizers' First
   ERLpen at τ = 4 rose on 8 of 8 Scroll-3 cubes by a median +4.01% (the guard: +4.01%), with 155 crossings lost, and
   the gate wrote the guard's row on 14 of the eighteen cubes. On these cubes it refuses copies and unlabelled joins
   only; the review's case is a test on the branch. `b8b66c13d` went to #2711 on 12-05, with a reply to both reviews.
+  villa's eighth review moved the 777/261 seam to x 347, where the traces do not cross and lie 0.87 voxels apart.
+  Addendum 10 (registered) lowered the distance line to 0.8 voxels (`a3ada154c`, local): `LINE_KEEPS_THE_GAIN`. ERLpen
+  at τ = 4 rose on 8 of 8 Scroll-3 cubes by a median +4.01% (the gate: +4.01%), with 155 crossings lost, and the line
+  wrote the gate's row on 10 of the eighteen cubes. Swept over every pair of distinct ScrollGT fibers within 1 voxel
+  (8 pairs, 2,236 placements), the review's construction splices 777/261 at 4 placements at 1 voxel and at none at
+  0.8; at 0.8 only five pairs in one Scroll-1 cube, most likely one fiber traced twice, still join. The owner decided
+  this is the last revision: if villa's review blocks it, #2711 is closed.
 - [Finding 103](../reports/seed_heading_confirmation.md) (2026-11-03, registered) traced the queued seed-heading fix
   on the ten fiber-skeletons cubes that ScrollGT does not ship. None skipped 20% of its dots (the most, 0.167), so
   the coverage gain went untested and still rests on finding 100's two Scroll-5 cubes. The fix cost at most 0.013
