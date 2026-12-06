@@ -5875,3 +5875,22 @@ to 38.73 ms. The 131,073-matrix regression fixture stayed near 11.6 MB.
 All 105 indexed comparisons and both dense and tiled outputs matched
 byte for byte. Native GPU execution, GPU allocator peaks, and
 representative CT throughput remain open.
+
+## Bound the first fiber cross product and shifted diagonals (2026-12-06 UTC)
+
+This pass starts from main `04714cc3` and follows up on the
+[cross-product workspace review](#bound-scratch-for-fiber-cross-product-candidates-2026-12-06-utc).
+The first cross product now uses the same 65,536-vector blocks as the
+later two. Diagonal copies and shifts are also limited to the current
+block. The solver retains the full selected vectors and their best
+squared norms for normalization.
+
+The updated regression reproduced a 131,073-vector first cross product
+on main and passed with all three products bounded after the fix.
+On a synthetic 16-by-128-by-128 float64 Hessian batch, the complete
+indexed solve peaked at 14,752,808 traced bytes, down from 18,949,024.
+Median warm CPU time over eleven alternating trials fell from 39.76 ms
+to 34.16 ms. The 131,073-matrix strided fixture fell from 11,607,160 to
+10,557,584 traced bytes. All 112 indexed replay cases and both dense and
+tiled direction outputs matched byte for byte. Native GPU execution,
+GPU allocator peaks, and representative CT throughput remain open.
