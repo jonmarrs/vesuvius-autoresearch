@@ -5859,22 +5859,6 @@ On 131,073 strided Hessians the full peak fell from 12,651,848 to
 direction outputs matched byte for byte. Native GPU execution, GPU
 allocator peaks, and representative CT throughput remain open.
 
-## Bound fiber direction eigenvalue selection (2026-12-06 UTC)
-
-On main `3cbedff9`, the smallest-magnitude direction gather still formed
-magnitudes and indices across the entire eigenvalue batch. The fixture
-reproduced one five-row selection with a two-row block limit. Selection
-now gathers signed eigenvalues in blocks and passes one complete scalar
-field to the solver. [Selected-direction review](#solve-only-the-selected-direction-at-each-voxel-2026-12-04-utc)
-
-For a synthetic 16-by-128-by-128 float64 batch with the Hessians and
-eigenvalues already resident, the selection peak fell from 8,389,872 to
-4,199,624 traced bytes. The complete direction call stayed near 15.02 MB.
-Median warm CPU time across eleven alternating trials was 37.21 ms
-before and 38.69 ms after. All 35 spectrum cases and both dense and tiled
-direction outputs matched byte for byte. Native GPU execution, GPU
-allocator peaks, and representative CT throughput remain open.
-
 ## Bound scratch for fiber cross-product candidates (2026-12-06 UTC)
 
 This pass starts from main `013576a7` and follows up on the
@@ -5925,5 +5909,21 @@ workspace fell from 14,753,088 to 12,917,832 bytes. Median warm CPU time
 over eleven alternating trials was 35.54 ms before and 35.83 ms after.
 The 131,073-matrix strided fixture fell from 10,557,552 to 9,640,169
 traced bytes. All 121 indexed replay cases and both dense and tiled
+direction outputs matched byte for byte. Native GPU execution, GPU
+allocator peaks, and representative CT throughput remain open.
+
+## Bound fiber direction eigenvalue selection (2026-12-06 UTC)
+
+On main `3cbedff9`, the smallest-magnitude direction gather still formed
+magnitudes and indices across the entire eigenvalue batch. The fixture
+reproduced one five-row selection with a two-row block limit. Selection
+now gathers signed eigenvalues in blocks and passes one complete scalar
+field to the solver. [Selected-direction review](#solve-only-the-selected-direction-at-each-voxel-2026-12-04-utc)
+
+For a synthetic 16-by-128-by-128 float64 batch with the Hessians and
+eigenvalues already resident, the selection peak fell from 8,389,872 to
+4,199,624 traced bytes. The complete direction call stayed near 15.02 MB.
+Median warm CPU time across eleven alternating trials was 37.21 ms
+before and 38.69 ms after. All 35 spectrum cases and both dense and tiled
 direction outputs matched byte for byte. Native GPU execution, GPU
 allocator peaks, and representative CT throughput remain open.
