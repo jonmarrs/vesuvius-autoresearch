@@ -18,6 +18,7 @@ from vesuvius_autoresearch.fibers import (
     detect_ridges,
     detect_vesselness,
 )
+from vesuvius_autoresearch.fibers.detection import _float_volume, _volume
 
 
 def _array_backend(device):
@@ -46,6 +47,8 @@ def _array_backend(device):
 
 def _backend(volume, device):
     xp, name = _array_backend(device)
+    if name == "gpu":
+        volume = _float_volume(volume)
     return xp.asarray(volume), name
 
 
@@ -71,7 +74,6 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
 
     from vesuvius_autoresearch.fibers import filter_artifacts, streaming
-    from vesuvius_autoresearch.fibers.detection import _volume
 
     filter_artifacts.validate_paths(args.input, args.output, args.preview)
     signature = filter_artifacts.input_signature(args.input)
@@ -104,7 +106,7 @@ def main(argv=None) -> int:
                 )
                 projection = response.mean(axis=0) if args.preview else None
         else:
-            arr, backend = _backend(_volume(volume), args.device)
+            arr, backend = _backend(_volume(volume, promote=False), args.device)
             fn = detect_vesselness if args.filter == "vesselness" else detect_ridges
             out = fn(arr)
             del arr

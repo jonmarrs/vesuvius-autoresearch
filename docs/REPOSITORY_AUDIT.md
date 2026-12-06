@@ -6105,3 +6105,22 @@ and both custom-transfer comparisons matched byte for byte. Complete
 streamed filter peaks stayed within 502 traced bytes of baseline.
 Representative CT throughput, process RSS, and native GPU validation
 remain open.
+
+## Defer dense CPU fiber volume promotion to smoothing (2026-12-06 UTC)
+
+On main `3619e398`, the dense CPU CLI passed a promoted volume into
+the detector and retained that float32 array throughout filtering.
+The updated lifetime regression reproduced early promotion with both
+uint16 and float16 NPY inputs. The dense CPU path now passes the
+validated mapping in its original dtype so the shared smoother can
+own and reuse the promotion buffer. Dense GPU transfers still promote
+on the host. [Dense input lifetime review](#release-dense-fiber-input-and-response-after-their-last-use-2026-12-04-utc)
+
+For a synthetic 80-cubed uint16 NPY input, complete dense CLI peak
+traced allocation fell from 57,438,549 to 55,390,033 bytes for ridges
+and from 57,437,169 to 55,388,791 bytes for vesselness. All 40 CPU
+and automatic CPU fallback NPY comparisons and both preview PNGs
+matched byte for byte. Warm ridge CLI median time varied between runs
+and was 157.92 ms before and 155.17 ms after in the isolated replay.
+Representative throughput, process RSS, and native GPU validation
+remain open.
