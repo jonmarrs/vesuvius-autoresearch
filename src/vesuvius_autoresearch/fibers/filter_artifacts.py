@@ -11,6 +11,7 @@ from pathlib import Path
 import numpy as np
 
 from vesuvius_autoresearch.core.file_modes import replacement_mode
+from vesuvius_autoresearch.core.new_artifacts import staging_prefix
 from vesuvius_autoresearch.core.prediction_artifacts import validate_plan_paths
 
 
@@ -66,7 +67,9 @@ def staged_file(path):
         return
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd, name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    fd, name = tempfile.mkstemp(
+        prefix=staging_prefix(path, include_suffix=True), dir=path.parent
+    )
     try:
         os.close(fd)
         fd = None
