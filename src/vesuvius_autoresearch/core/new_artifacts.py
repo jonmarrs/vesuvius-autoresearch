@@ -41,7 +41,11 @@ def staged_directory(destination, *, prefix=None):
     destination.parent.mkdir(parents=True, exist_ok=True)
     workspace = Path(
         tempfile.mkdtemp(
-            prefix=f".{destination.name}-" if prefix is None else prefix,
+            prefix=(
+                staging_prefix(destination, include_suffix=True)
+                if prefix is None
+                else prefix
+            ),
             dir=destination.parent,
         )
     )
@@ -93,14 +97,14 @@ def publish_new(output):
 STAGING_STEM_LIMIT = 64
 
 
-def staging_prefix(output):
-    """``.{stem}-`` for a staged sibling of ``output``, the stem cut to 64 characters.
-
-    Named after the output, so a leftover is recognisable beside it (and the tests'
-    ``glob(".{stem}-*")`` checks find one); cut short, so a long stem still leaves
-    room for the random part and suffix under the filesystem's 255-byte name limit.
-    """
-    return f".{Path(output).stem[:STAGING_STEM_LIMIT]}-"
+def staging_prefix(output, *, include_suffix=False):
+    """Keep a recognizable output name within the staging prefix's byte budget."""
+    path = Path(output)
+    name = path.name if include_suffix else path.stem
+    name = name[:STAGING_STEM_LIMIT]
+    while len(os.fsencode(name)) > STAGING_STEM_LIMIT:
+        name = name[:-1]
+    return f".{name}-"
 
 
 @contextmanager

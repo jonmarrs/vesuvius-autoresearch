@@ -6179,3 +6179,19 @@ comparisons matched baseline bytes for Hessians, masks and scores.
 Median warm smoothing time for an ordinary 80-cubed float64 input was
 11.63 ms before and 11.72 ms after across eleven alternating trials.
 Native GPU validation and representative CT throughput remain open.
+
+## Bound local artifact staging prefixes in filesystem bytes (2026-12-06 UTC)
+
+On main `49767977`, staging a 255-byte directory name or a 254-byte
+multibyte JSON name failed with `ENAMETOOLONG` while creating the temporary
+path. The default directory prefix used the full name. The file prefix
+limited the number of characters. Both now keep up to 64 filesystem
+bytes of the recognizable name, cutting at a character boundary.
+[Proofreader mask staging review](#prepare-the-regional-proofreader-mask-before-publication-2026-11-25-utc)
+
+The regression fixtures publish at the exact requested paths and check
+staging cleanup. The existing short-name, file-mode, and replacement
+rollback checks also pass. The candidate crop command produced matching
+voxel digests at short, long ASCII, and long multibyte directory names.
+Explicit caller prefixes take precedence. Native Windows and network
+filesystem coverage remain open.
