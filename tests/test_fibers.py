@@ -95,17 +95,20 @@ def test_hessian_derivatives_use_only_needed_halo_axes(monkeypatch, x_crop, x_st
 
 @pytest.mark.parametrize(
     ("norm_range", "smoothing_shape", "normalization_shape"),
-    [(None, (31, 33, 35), (31, 33, 35)), ((0, 1), (8, 15, 8), (4, 7, 4))],
+    [(None, (31, 33, 35), (4, 7, 4)), ((0, 1), (8, 15, 8), (4, 7, 4))],
     ids=["derived-range", "known-range"],
 )
 def test_hessian_bounds_smoothing_and_normalization(
     monkeypatch, norm_range, smoothing_shape, normalization_shape
 ):
     volume = np.random.default_rng(4090).random((31, 33, 35), dtype=np.float32)[..., ::-1]
+    # Place both smoothed extrema outside the derivative stencil.
+    volume[12:19, 2:9, 12:19] = 3
+    volume[20:27, 22:29, 14:21] = -2
     interior = np.s_[:1, 14:17, -1:]
     expected = hessian(volume, gauss_sigma=1, sigma=2, norm_range=norm_range)[0][interior]
     gaussian_filter = detection.ndimage.gaussian_filter
-    normalize = detection.normalize
+    normalize = detection._normalize_with_extrema
     smoothing_shapes = []
     normalization_shapes = []
 
@@ -113,12 +116,12 @@ def test_hessian_bounds_smoothing_and_normalization(
         smoothing_shapes.append(block.shape)
         return gaussian_filter(block, sigma=sigma)
 
-    def record_normalization(block, norm_range=None):
+    def record_normalization(block, minim, maxim):
         normalization_shapes.append(block.shape)
-        return normalize(block, norm_range=norm_range)
+        return normalize(block, minim, maxim)
 
     monkeypatch.setattr(detection.ndimage, "gaussian_filter", record_smoothing)
-    monkeypatch.setattr(detection, "normalize", record_normalization)
+    monkeypatch.setattr(detection, "_normalize_with_extrema", record_normalization)
     actual = detection._hessian_matrix(volume, 1, 2, norm_range, interior=interior)
 
     np.testing.assert_array_equal(actual, expected, strict=True)
