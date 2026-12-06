@@ -170,6 +170,32 @@ def test_dense_filter_peak_releases_the_hessian(detect):
     assert peak < 176 * volume.size
 
 
+def test_spectrum_mask_bounds_scratch_after_gather(monkeypatch):
+    shape = (8, 64, 64)
+    hessians = np.broadcast_to(np.diag([-4.0, 1.0, 3.0]), shape + (3, 3)).copy()
+    hessians[0] = np.diag([-4.0, -1.0, 2.0])
+    zero_mask = np.ones(shape, dtype=bool)
+    zero_mask[0] = False
+    monkeypatch.setattr(detection, "_hessian_with_mask", lambda *args, **kwargs: (hessians, zero_mask))
+    gather = np.take_along_axis
+
+    def trace_mask(*args, **kwargs):
+        result = gather(*args, **kwargs)
+        tracemalloc.start()
+        return result
+
+    monkeypatch.setattr(np, "take_along_axis", trace_mask)
+    try:
+        spectrum = detection._filter_eigenvalues(hessians[..., 0, 0], 2, 6, None)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    assert peak < 4 * zero_mask.size
+    np.testing.assert_array_equal(spectrum[zero_mask], 0)
+    np.testing.assert_array_equal(spectrum[0], np.broadcast_to([-1, 2, -4], (64, 64, 3)))
+
+
 @pytest.mark.parametrize("response", [detection._ridge_response, detection._vesselness_response])
 def test_filter_response_bounds_scratch(response):
     eigvals = np.random.default_rng(2026).normal(size=(16, 128, 128, 3))

@@ -415,7 +415,8 @@ def _filter_eigenvalues(volume, gauss_sigma, sigma, norm_range, *, interior=np.s
     # Sort in increasing size of the absolute value of the eigenvalues
     idxs = xp.argsort(xp.abs(eigvals), axis=-1)
     eigvals = xp.take_along_axis(eigvals, idxs, axis=-1)
-    eigvals[zero_mask, :] = 0
+    del idxs
+    xp.copyto(eigvals, eigvals.dtype.type(0), where=zero_mask[..., None])
     return eigvals
 
 
