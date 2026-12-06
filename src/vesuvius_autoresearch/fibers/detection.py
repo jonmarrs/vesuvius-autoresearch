@@ -15,6 +15,7 @@ from scipy import ndimage
 
 # 1: uncentered cubic with absolute epsilon; 2: scaled, centered cubic.
 EIGENSOLVER_VERSION = 2
+_CROSS_NORM_BLOCK_SIZE = 65_536
 
 try:
     import cupy as cp
@@ -320,7 +321,7 @@ def _cross_hessian_rows(left, right, cross, product, xp):
 def _cross_squared_norm(vectors, xp):
     """Sum squared components in blocks to bound the product scratch."""
     flat = vectors.reshape(-1, 3)
-    block_size = 65_536
+    block_size = _CROSS_NORM_BLOCK_SIZE
     block = flat[:block_size]
     first_norms = xp.sum(block * block, axis=-1)
     if len(flat) <= block_size:
@@ -337,10 +338,19 @@ def _cross_squared_norm(vectors, xp):
 
 
 def _select_cross_candidate(vectors, best_norm, candidate, xp):
-    norm = _cross_squared_norm(candidate, xp)
-    # Keep the first candidate on ties. Maximum propagates NaN to the validity check.
-    xp.copyto(vectors, candidate, where=(norm > best_norm)[..., None])
-    xp.maximum(best_norm, norm, out=best_norm)
+    selected = vectors.reshape(-1, 3)
+    candidates = candidate.reshape(-1, 3)
+    best_norms = best_norm.reshape(-1)
+    block_size = _CROSS_NORM_BLOCK_SIZE
+    for start in range(0, len(candidates), block_size):
+        stop = start + block_size
+        block = candidates[start:stop]
+        best = best_norms[start:stop]
+        norm = xp.sum(block * block, axis=-1)
+        # Keep the first candidate on ties and propagate NaN to the validity check.
+        xp.copyto(selected[start:stop], block, where=(norm > best)[..., None])
+        xp.maximum(best, norm, out=best)
+        del norm
 
 
 def _eigenvectors_for_values(J, L, eps):

@@ -5841,3 +5841,20 @@ the dense and tiled direction outputs matched byte for byte, including
 validity masks. The regression checks the block boundaries and
 one-vector tail. Native GPU execution, GPU allocator peaks, and
 representative CT throughput remain open.
+
+## Select fiber direction candidates in norm blocks (2026-12-06 UTC)
+
+This pass starts from main `36cebd81` and follows up on the
+[candidate norm allocation review](#bound-scratch-for-fiber-candidate-norms-2026-12-06-utc).
+Candidate selection now compares each block of squared norms and copies
+its winners before reducing the next block. The accumulated best norm
+still retains one value per voxel. Strict comparison preserves the first
+candidate on a tie, and maximum still propagates NaN to the validity mask.
+
+On the synthetic 16-by-128-by-128 float64 Hessian batch, the first
+selection peaked at 2,164,272 incremental traced bytes, down from
+4,261,232. The complete solve stayed near 23.1 MB on that batch.
+On 131,073 strided Hessians the full peak fell from 12,651,848 to
+11,603,520 bytes. All 93 indexed replay cases and both dense and tiled
+direction outputs matched byte for byte. Native GPU execution, GPU
+allocator peaks, and representative CT throughput remain open.
