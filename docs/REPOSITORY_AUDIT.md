@@ -6015,3 +6015,21 @@ varied by at most 2,210 traced bytes. All 25 additional mask cases,
 three full Hessian and mask cases, and the dense, tiled, and streamed
 outputs of both filters matched. Native GPU execution, GPU allocator
 peaks, and representative CT throughput remain open.
+
+## Normalize only the Hessian stencil after deriving its range (2026-12-06 UTC)
+
+On main `1e572b60`, a Hessian interior call with a derived range still
+normalized every smoothed voxel before cropping the derivative stencil.
+The singleton-face fixture reproduced 35,805 normalized voxels for a
+112-voxel stencil. The builder now derives extrema over the full
+smoothed source and uses them to normalize only the stencil.
+[Supplied-range review](#normalize-only-the-hessian-stencil-when-the-range-is-known-2026-12-04-utc)
+
+For a 32-cubed interior of a synthetic 80-cubed float32 source, the
+number of normalized voxels fell from 512,000 to 46,656. In eleven
+alternating warm CPU trials, median Hessian time was 8.41 ms before
+and 8.13 ms after. Traced peaks were about 5.02 MB on both revisions
+because the full smoothed source stays resident. All 241 additional
+Hessian cases, both filters' dense, tiled, and streamed outputs, and
+tiled directions and validity masks matched byte for byte. Native
+GPU execution and representative CT throughput remain open.

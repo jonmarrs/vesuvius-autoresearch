@@ -100,6 +100,10 @@ def normalize(volume, norm_range=None):
         minim, maxim = norm_range
         if not math.isfinite(minim) or not math.isfinite(maxim) or maxim < minim:
             raise ValueError("norm_range must contain finite ordered extrema")
+    return _normalize_with_extrema(volume, minim, maxim)
+
+
+def _normalize_with_extrema(volume, minim, maxim):
     volume -= minim
     denom = maxim - minim
     # Constant input (e.g. blank CT regions outside the mask) would divide by
@@ -151,11 +155,13 @@ def _hessian_matrix(volume, gauss_sigma, sigma, norm_range, *, interior):
         stencil.append(slice(lo - source_lo, hi - source_lo))
         local_interior.append(slice(start - lo, stop - lo))
 
-    volume = xndimage.gaussian_filter(_float_volume(volume[tuple(source)]), sigma=gauss_sigma)
+    smoothed = xndimage.gaussian_filter(_float_volume(volume[tuple(source)]), sigma=gauss_sigma)
+    volume = smoothed[tuple(stencil)]
     if norm_range is None:
-        volume = normalize(volume)[tuple(stencil)]
+        volume = _normalize_with_extrema(volume, xp.min(smoothed), xp.max(smoothed))
     else:
-        volume = normalize(volume[tuple(stencil)], norm_range=norm_range)
+        volume = normalize(volume, norm_range=norm_range)
+    del smoothed
     # The eigensolver consumes the upper triangle.
     joint_hessian = xp.zeros(core_shape + (3, 3), dtype=float)
     z, y, x = local_interior
