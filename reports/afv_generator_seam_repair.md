@@ -1001,3 +1001,238 @@ this addendum.
 3. The guard reads the catalogue's median distance. It does not tell two copies of one fiber from two distinct fibers
    lying within a voxel of each other, which addendum 5 found along under 0.22% of Scroll 3's annotated length.
 4. The line, 1.0 voxel, is addendum 7's, chosen before that addendum's data and not tuned since.
+
+## Addendum 9: which overlap statistic tells copies from distinct fibers, and the gate it makes (decided)
+
+Registered at 8f7fc4a0 (committed 12:21 PST on 12-05, not pushed: the owner asked for the numbers before any push),
+before any overlap statistic or label was computed on data. Stage 1 ran from 12:23:00 to 13:10:12 PST and stage 2 from
+13:17:18 to 17:57:49 PST, each on the CPU at nice 10 in its own systemd user unit, by the commands that
+`repro/fibers/run_afv_generator_join_identity.sh` and `repro/fibers/run_afv_generator_join_identity_gate.sh` record.
+Records: `reports/afv_generator_join_identity.json` and `reports/afv_generator_join_identity_gate.json`, each written
+once by its runner's record step.
+
+villa's sixth and seventh reviews of #2711 block on ScrollGT fibers 777 and 261. Block 0 is given only 777's piece and
+block 1 only 261's, bent opposite ways at the cut ends. Trimmed, the catalogue joins them over an overlap whose median
+distance, 0.86 voxels, passes the guard's 1 voxel, and over that overlap the two traces cross. Stage 1 asked which
+statistic of the overlap tells such a pair from two blocks' copies of one fiber, on the joins the trim lets the
+catalogue make on finding 140's cubes, labelled by the hand traces. Stage 2 measured the gate it chose.
+
+### Stage 1 (decided): `GATE_SEPARATES`, by crossing
+
+The gates passed on all nineteen runs: main and the joins-only arm wrote addendum 6's fibers, and the check failed
+addendum 6's fibers round by round.
+
+| statistic | bound (at most 1% of Scroll 3's 562 `same` trim joins above it) | the replay's 777/261 join | ratio | separates (at least 1.25) |
+|---|---|---|---|---|
+| max | 1.90 | 1.92 | 1.01 | no |
+| drift | 1.70 | 2.35 | 1.38 | yes |
+| crossing | 0.70 | 1.03 | 1.47 | yes, chosen |
+
+**Decision `GATE_SEPARATES`.** Crossing separates by the widest ratio, so the gate restores a trimmed spline joined by
+an overlap whose ends cross by more than 0.7 voxels. Of Scroll 3's 918 trim joins, 566 are labelled (61.7%), and 4 of
+those are `different` (0.71%).
+
+**Per cube.** A trim join is an overlap join with a trimmed source in any of the trim's stitches, counted once by its
+two ends. main's own joins are the overlap joins of main's catalogue.
+
+| cube | trim joins | `same` | `different` | `unassigned` | crossing over 0.7 | of those, within the median guard's 1 voxel | main's own joins | main's `different` |
+|---|---|---|---|---|---|---|---|---|
+| `s3_00994_00494_01994_512` | 132 | 72 | 2 | 58 | 1 | 1 | 110 | 2 |
+| `s3_00994_01994_00494_512` | 131 | 89 | 2 | 40 | 1 | 1 | 106 | 2 |
+| `s3_00994_02494_01494_512` | 145 | 87 | 0 | 58 | 4 | 3 | 141 | 0 |
+| `s3_01994_01494_00994_512` | 72 | 46 | 0 | 26 | 0 | 0 | 67 | 0 |
+| `s3_01994_01994_01494_512` | 56 | 33 | 0 | 23 | 0 | 0 | 54 | 0 |
+| `s3_02994_02494_01994_512` | 155 | 93 | 0 | 62 | 0 | 0 | 138 | 0 |
+| `s3_03494_01494_00494_512` (the review's cube) | 122 | 85 | 0 | 37 | 0 | 0 | 111 | 0 |
+| `s3_04494_00994_01494_512` | 105 | 57 | 0 | 48 | 1 | 0 | 122 | 0 |
+| Scrolls 1 and 5, ten cubes | 578 | 260 | 0 | 318 | 8 | 7 | 526 | 1 |
+| finding 107's zone | 616 | 68 | 1 | 547 | 3 | 3 | 512 | 0 |
+
+On Scroll 3, crossing over 0.7 refuses 7 of the 918 trim joins (4 `same`, 3 `unassigned`, no `different`); the median
+guard already refuses 2 of them. The `same` joins' crossing is 0 at the median, 0.35 at the 90th percentile and 0.65 at
+the 99th; their max distance reaches 1.27 at the 95th percentile and 2.64 at most, which is why max cannot separate.
+
+**What the `different` joins are.** None of the five `different` trim joins (four on Scroll 3, one on the zone)
+crosses: their crossing is 0, their median 0.27 to 0.78 voxels, their max 0.64 to 1.52. So the gate refuses none of
+them, and no statistic of the overlap would without refusing more than 1% of the copies. main makes two of the four
+Scroll-3 joins itself, and main's own overlap joins are `different` about as often (4 of 456 labelled on Scroll 3,
+0.88%).
+
+**Checked after the record (not registered).** For each annotated pair a `different` join labels, how close the two
+hand-traced fibers come (a scratch script on the record's fiber ids and the annotations). The five trim joins label four
+pairs (two label the same pair, 376 and 655 of `s3_00994_01994_00494_512`), and the two fibers of each never come within
+5.7 voxels of each other. For three of the four, the closest points are the two fibers' ends, 5.7, 12.2 and 15.2 voxels
+apart: one annotation stops and another starts, and the joined trace runs on from one to the other. The fourth pair
+comes within 7.3 voxels, away from its ends. Of the two further pairs that only main's joins label on Scroll 3, one is
+end to end (12.8 voxels) and one comes within 6.8. None is two annotated fibers lying side by side within a voxel, as
+777 and 261 do for 25 voxels. Among the labelled joins on these cubes, the trim makes none like the review's; the
+unassigned joins (352 on Scroll 3) cannot be checked this way.
+
+### Stage 2 (decided): `GATE_KEEPS_THE_GAIN`
+
+The gate is the guard with a second reason to restore a trimmed spline. It is on the owner's villa branch
+`fiber-trim-join-identity` at `b8b66c13d` (on `05369de89`, which names the revision each review case comes from, on
+`cfd5ae0cf`; not pushed). Each time `trim_zone` stitches the zone, it restores every trimmed spline that the catalogue
+joins by an overlap whose median distance exceeds `JOIN_MEDIAN` (1 voxel, the guard's) or whose ends cross by more than
+`JOIN_CROSSING` (0.7 voxels, stage 1's bound), and stitches again. Inputs: addendum 8's, with the gate's
+`extend/stitch.py` at `b8b66c13d` (sha256 `a69dc16f…`) as a third arm.
+
+Its tests, run on the branch after the record with villa's native readers (`vc_reader`, `vc_object_store`) stubbed:
+* the replay's pair, 777 and 261 rebuilt as the review describes them, stays two fibers
+  (`test_the_trim_keeps_two_distinct_fibers_crossing_at_the_seam_apart`);
+* with `JOIN_CROSSING` set to infinity, the same pair is joined
+  (`test_the_crossing_is_what_keeps_the_distinct_fibers_apart`);
+* two straight traces crossing at 4 degrees, one per block, stay two
+  (`test_the_trim_keeps_two_straight_traces_crossing_at_four_degrees_apart`);
+* two blocks' jittered copies of one fiber, bent alike, are still joined
+  (`test_the_trim_still_joins_two_blocks_jittered_copies_of_one_fiber`).
+
+The first three fail on `05369de89`, the gate's parent, and the fourth passes there. Of the branch's 35 stitch tests, 34
+pass. `test_a_longer_gap_is_joined_only_with_ct_at_the_join` fails under the stubs on `05369de89` too (30 of its 31
+pass). The registration asked for the shallowest of 2, 3 and 4 degrees whose crossing exceeds the bound. In the test's
+geometry the traces cross by 0.45 voxels at 2 degrees and 0.68 at 3, and the trim joins them; at 4 they cross by 0.91
+(checked after the record by a scratch script on the test's own helpers).
+
+The gates passed on all nineteen runs: main wrote addendum 6's row and the guard addendum 8's row exactly (the
+switching-fiber counts aside, which neither addendum measured), and each trim's own stitch of main wrote main's fibers
+exactly. Stage 2 took 4 h 41 min, against the registration's estimate of about two and a half hours.
+
+**Decision `GATE_KEEPS_THE_GAIN`.** With the gate, no fiber main writes was lost or absorbed on any of the eighteen
+cubes or the zone. On Scroll 3, ERLpen at τ = 4 rose over main on 8 of 8 cubes, by a median +4.01% (the guard's:
++4.01%; the line: +3.51%), and 155 crossings were lost against main's 172 (the line: 190). By the registered rule, "the
+numbers and the local branch go to the owner. A push, a reply or a body edit on #2711 is the owner's decision."
+
+**Per cube, the gate beside the guard**
+
+Stage 1's column counts the joins-only trim's overlap joins that cross by more than 0.7 voxels with a median distance
+within the guard's 1 voxel: the joins the gate refuses and the guard does not.
+
+| cube | ERLpen τ = 4: main | guard (over main) | gate (over main) | stage 1: trim joins crossing over 0.7 within the guard's 1 voxel | trimmed splines restored, each stitch: guard / gate | the gate's row is the guard's | fibers failing `trim_zone`'s check, each round: guard / gate | written-twice share: main / guard / gate | crossings lost: main / guard / gate | switching fibers: main / guard / gate | seconds: main / guard / gate |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| `s3_00994_00494_01994_512` | 37.72 | 40.17 (+6.5%) | 40.17 (+6.5%) | 1 | 2, 0, 0 / 4, 0, 0 | yes | 97, 0 / 96, 0 | 0.247 / 0.230 / 0.230 | 29 / 26 / 26 | 16 / 17 / 17 | 78.8 / 132.4 / 131.2 |
+| `s3_00994_01994_00494_512` | 33.3 | 35.97 (+8.0%) | 35.97 (+8.0%) | 1 | 0, 0 / 1, 0, 0 | no | 66, 0 / 66, 0 | 0.217 / 0.189 / 0.189 | 28 / 25 / 25 | 8 / 8 / 8 | 78.4 / 114.7 / 128.7 |
+| `s3_00994_02494_01494_512` | 29.82 | 30.81 (+3.3%) | 30.78 (+3.2%) | 3 | 4, 0, 0 / 9, 0, 0 | no | 80, 0 / 79, 0 | 0.245 / 0.233 / 0.234 | 18 / 16 / 16 | 13 / 13 / 13 | 79.5 / 140.0 / 141.7 |
+| `s3_01994_01494_00994_512` | 33.18 | 35.15 (+5.9%) | 35.15 (+5.9%) | 0 | 2, 0, 0 / 2, 0, 0 | yes | 56, 0 / 56, 0 | 0.286 / 0.264 / 0.264 | 18 / 17 / 17 | 2 / 3 / 3 | 67.2 / 101.8 / 103.1 |
+| `s3_01994_01994_01494_512` | 36.71 | 37.57 (+2.3%) | 37.57 (+2.3%) | 0 | 0, 0 / 0, 0 | yes | 36, 0 / 36, 0 | 0.175 / 0.168 / 0.168 | 15 / 14 / 14 | 8 / 8 / 8 | 69.8 / 93.9 / 103.6 |
+| `s3_02994_02494_01994_512` | 51.89 | 54.32 (+4.7%) | 54.32 (+4.7%) | 0 | 0, 0 / 0, 0 | yes | 119, 0 / 119, 0 | 0.293 / 0.271 / 0.271 | 26 / 23 / 23 | 7 / 7 / 7 | 89.5 / 125.7 / 127.7 |
+| `s3_03494_01494_00494_512` | 25.2 | 25.87 (+2.7%) | 25.87 (+2.7%) | 0 | 3, 0, 0 / 3, 0, 0 | yes | 70, 0 / 70, 0 | 0.249 / 0.236 / 0.236 | 13 / 11 / 11 | 10 / 10 / 10 | 75.5 / 126.0 / 124.0 |
+| `s3_04494_00994_01494_512` | 32.59 | 33.68 (+3.3%) | 33.68 (+3.3%) | 0 | 1, 0, 0 / 1, 0, 0 | yes | 78, 0 / 78, 0 | 0.235 / 0.220 / 0.220 | 25 / 23 / 23 | 13 / 13 / 13 | 81.3 / 133.2 / 132.9 |
+| `s1_02494_01494_03994_512` | 34.31 | 34.93 (+1.8%) | 34.93 (+1.8%) | 0 | 0, 0, 0 / 0, 0, 0 | yes | 93, 1, 0 / 93, 1, 0 | 0.309 / 0.299 / 0.299 | 13 / 11 / 11 | 3 / 3 / 3 | 72.5 / 123.3 / 120.8 |
+| `s1_08994_02494_03494_512` | 46.86 | 49.44 (+5.5%) | 49.44 (+5.5%) | 3 | 1, 0, 0 / 5, 0, 0 | yes | 124, 0 / 123, 0 | 0.290 / 0.273 / 0.273 | 17 / 16 / 16 | 11 / 12 / 12 | 71.8 / 115.9 / 117.7 |
+| `s1_09997_02497_03497_256` | 39.37 | 39.88 (+1.3%) | 39.88 (+1.3%) | 0 | 0, 0 / 0, 0 | yes | 17, 0 / 17, 0 | 0.418 / 0.404 / 0.404 | 3 / 3 / 3 | 2 / 2 / 2 | 12.5 / 18.8 / 18.9 |
+| `s5_05497_01997_02997_256` | 39.91 | 42.6 (+6.7%) | 42.6 (+6.7%) | 0 | 1, 0, 0 / 1, 0, 0 | yes | 23, 0 / 23, 0 | 0.504 / 0.487 / 0.487 | 2 / 2 / 2 | 1 / 1 / 1 | 12.5 / 22.5 / 21.9 |
+| `s5_05497_02497_02497_256` | 33.36 | 33.09 (−0.8%) | 33.09 (−0.8%) | 0 | 0, 0 / 0, 0 | yes | 25, 0 / 25, 0 | 0.400 / 0.390 / 0.390 | 7 / 6 / 6 | 0 / 0 / 0 | 12.6 / 19.3 / 18.5 |
+| `s5_08994_02994_03994_512` | 43.48 | 44.58 (+2.5%) | 44.58 (+2.5%) | 0 | 2, 0, 0 / 2, 0, 0 | yes | 34, 0 / 34, 0 | 0.212 / 0.199 / 0.199 | 8 / 6 / 6 | 2 / 2 / 2 | 59.2 / 80.2 / 80.6 |
+| `s5_08997_02497_04997_256` | 43.35 | 47.58 (+9.8%) | 47.16 (+8.8%) | 1 | 0, 0 / 2, 0, 0 | no | 19, 0 / 19, 0 | 0.429 / 0.404 / 0.405 | 4 / 4 / 4 | 0 / 0 / 0 | 13.4 / 20.4 / 22.8 |
+| `s5_11497_05497_03997_256` | 45.67 | 48.4 (+6.0%) | 48.4 (+6.0%) | 1 | 1, 0, 0 / 3, 0, 0 | no | 27, 0 / 27, 0 | 0.521 / 0.503 / 0.503 | 2 / 2 / 2 | 1 / 1 / 1 | 16.0 / 29.7 / 29.4 |
+| `s5_15494_04494_02494_512` | 22.18 | 21.96 (−1.0%) | 21.96 (−1.0%) | 1 | 0, 0 / 2, 0, 0 | yes | 68, 0 / 68, 0 | 0.195 / 0.186 / 0.186 | 20 / 18 / 18 | 5 / 5 / 5 | 69.4 / 92.6 / 99.6 |
+| `s5_16997_03497_03997_256` | 22.22 | 22.39 (+0.8%) | 22.39 (+0.8%) | 1 | 0, 0 / 1, 0, 0 | yes | 16, 0 / 16, 0 | 0.417 / 0.398 / 0.398 | 8 / 8 / 8 | 0 / 0 / 0 | 14.5 / 21.0 / 26.7 |
+
+On the zone, the gate restored 11 trimmed splines at its first stitch and none after (the guard: 5), where stage 1
+found 3 trim joins crossing over 0.7 within the guard's 1 voxel. Its check's failing fibers went 337, 1, 0 (the
+guard's: 338, 1, 0). It lost or absorbed none of main's 5,770 fibers and wrote 5,685 (the guard: 5,684). Its row on the
+zone's cube is the guard's, and both write 15 switching fibers there against main's 14. The gate arm ran 1136.2 s, the
+guard 1067.2 s and main 688.7 s.
+
+**The figures villa #2711 quotes, with the gate**
+
+main's and the guard's columns are this run's and equal addendum 8's.
+
+| figure, as #2711 quotes it | main | guard | gate |
+|---|---|---|---|
+| zone: written-twice share | 0.120 | 0.106 | 0.106 |
+| zone: fibers written | 5,770 | 5,684 | 5,685 |
+| zone's cube: ERLpen gain, τ = 4 and τ = 2 | — | +4.2% and +1.5% | +4.2% and +1.5% |
+| zone's cube: merges, τ = 2 | 92 | 93 | 93 |
+| zone's cube: coverage, τ = 4 | — | +0.7% | +0.7% |
+| Scroll 3: ERLpen gain, τ = 4 | — | +4.0% (+2.3% to +8.0%), up on 8 of 8 | +4.0% (+2.3% to +8.0%), up on 8 of 8 |
+| Scroll 3: ERLpen gain, τ = 2 | — | +2.1% (+0.6% to +9.4%), up on 8 of 8 | +2.1% (+0.6% to +9.4%), up on 8 of 8 |
+| Scroll 3: merges, τ = 2, summed | 439 | 444 | 443 |
+| Scroll 3: written-twice share, median | 0.246 | 0.231 | 0.232 |
+| Scroll 3: face crossings whole / broken / lost | 853 / 279 / 172 | 987 / 162 / 155 | 986 / 163 / 155 |
+| Scroll 3: coverage, τ = 4, median | 0.3290 | 0.3315 | 0.3315 |
+| Scroll 3: fibers written, summed | 5,237 | 5,137 | 5,138 |
+| Scrolls 1 and 5, the four 512³ cubes: ERLpen gain, τ = 4 | — | +2.2% (−1.0% to +5.5%), up on 3 of 4 | +2.2% (−1.0% to +5.5%), up on 3 of 4 |
+| Scrolls 1 and 5, the four 512³ cubes: ERLpen gain, τ = 2, median | — | +0.8% | +0.8% |
+| Scrolls 1 and 5, the four 512³ cubes: merges, τ = 2, summed | 278 | 282 | 282 |
+| Scrolls 1 and 5, the four 512³ cubes: written-twice share, median | 0.251 | 0.236 | 0.236 |
+| Scrolls 1 and 5, all ten: ERLpen gain, τ = 4 | — | +2.2% (−1.0% to +9.8%), up on 8 of 10 | +2.2% (−1.0% to +8.8%), up on 8 of 10 |
+| Scrolls 1 and 5, all ten: ERLpen gain, τ = 2, median | — | +1.3% | +1.3% |
+| Scrolls 1 and 5, all ten: merges, τ = 2, summed | 326 | 329 | 329 |
+| Scrolls 1 and 5, all ten: face crossings lost | 84 | 76 | 76 |
+| Scrolls 1 and 5, all ten: coverage, τ = 4, largest change | — | 1.1% | 1.1% |
+| all eighteen: most crossings lost beyond main's, per cube | — | 0 | 0 |
+
+**Predictions**
+
+| prediction | registered | measured | held |
+|---|---|---|---|
+| P1 (moderate) | `GATE_SEPARATES` | `GATE_SEPARATES` | yes |
+| P2 (moderate) | the chosen statistic is drift or crossing, not max | crossing | yes |
+| P3 (moderate) | at most 2% of Scroll 3's labelled trim joins are `different` | 0.71% (4 of 566) | yes |
+| P4 (low) | at least 60% of Scroll 3's trim joins are labelled | 61.7% (566 of 918) | yes |
+| P5 (moderate) | `GATE_KEEPS_THE_GAIN` | `GATE_KEEPS_THE_GAIN` | yes |
+| P6 (low) | on Scroll 3 the gate writes no more switching fibers in total than main | 79 against 77 | no |
+
+**What it shows**
+1. **The gate acts only where stage 1 found joins it refuses and the guard does not.** It restored more trimmed
+   splines than the guard on exactly the cubes where stage 1 found such a join: 3 on Scroll 3 (20 restored against the
+   guard's 12), 5 on Scrolls 1 and 5 (16 against 5), and the zone (11 against 5). On the other 10 cubes it restored what
+   the guard restored and wrote the guard's row exactly. Every restoration came at a cube's first stitch, and every cube
+   took as many check rounds as with the guard.
+2. **Where it acts, it changes little, and on these cubes nothing it is for.** Of the 8 cubes where it acts, its row
+   is the guard's on 4 and on the zone's cube. On the other 4:
+   * on `s3_00994_01994_00494_512` it makes one fewer merge at τ = 2 (57 against 58);
+   * on `s3_00994_02494_01494_512` it writes one more fiber and breaks one face crossing the guard keeps whole, −0.10
+     points at τ = 4;
+   * on `s5_08997_02497_04997_256` it breaks one crossing the guard keeps whole, −0.97 points at τ = 4 (+8.8% against
+     +9.8%);
+   * on `s5_11497_05497_03997_256` ERLpen at τ = 2 is 26.56 against 26.63, and at τ = 4 unchanged.
+
+   It lost exactly the guard's crossings on every cube. On Scroll 3 its median gain at τ = 4 is the guard's, +4.01%.
+   At τ = 2 the median fell from +2.11% to +2.07%: `s3_00994_02494_01494_512` is one of the two cubes the median is
+   taken between. Stage 1 labelled the joins the gate refuses and the guard does not: on Scroll 3, 2 `same` and 3
+   `unassigned`; on Scrolls 1 and 5, 4 `same` and 3 `unassigned`; none `different`. On these cubes it refuses copies
+   and unlabelled joins. What it is for is the review's case, which is a test on the branch, not a join here.
+3. **It costs almost no time over the guard.** The gate arm took 1.01 times the guard's time at the median over the
+   eighteen cubes (0.96 to 1.27) and 1.06 times on the zone; against main, 1.64 times (1.36 to 1.84).
+4. **Switching fibers are the guard's.** The gate writes the guard's count on every cube and on the zone. Both write
+   one more than main on 2 Scroll-3 cubes, on `s1_08994_02494_03494_512` and on the zone. So prediction 6 failed by two,
+   and the gate is not why: the guard writes as many on every cube.
+
+**Checked after the record (not registered)**
+1. **The extra switching fibers.** A scratch script stitched main and the gate again on the three cubes where both trims
+   write one more switching fiber than main. It compared their switching fibers by the annotated fibers each follows,
+   and reproduced the record's counts (16 and 17, 2 and 3, 11 and 12). On each cube, every pair of annotated fibers one
+   of main's switching fibers follows, one of the gate's follows too. The gate's extra fiber:
+   * on `s3_00994_00494_01994_512`, follows annotated fibers 49 and 48. Their ends are 12.2 voxels apart, the
+     closest they come. Stage 1 labels a trim join of this pair `different`, and main does not make it. No fiber of
+     main's follows 48 for 15 voxels or more.
+   * on `s3_01994_01494_00994_512`, follows 372 for 96 voxels and, after 15 voxels on no annotation, 373 for 17. The
+     two never come within 15.6 voxels of each other, and their nearest ends are 173.4 apart. No fiber of main's
+     follows 372 for 15 voxels or more.
+   * on `s1_08994_02494_03494_512`, follows 437 for 46 voxels, then 342 in runs of up to 33. Their ends lie 5.1 voxels
+     apart, 4.0 at the closest. main follows each with a fiber of its own (46 and 34 voxels).
+
+   None is two annotated fibers lying side by side, as 777 and 261 do. Two run from one annotation into another that
+   starts near where it stops, like stage 1's `different` joins. The third leaves one annotation and reaches another
+   15.6 voxels away, across 15 voxels that no annotation covers. It may be one fiber whose annotation stops short, or a
+   splice of two; these data cannot tell which. The zone's extra switching fiber was not examined.
+2. **villa #2711.** Its comments and reviews were read after the run. Nothing has been posted since the seventh review
+   (20:43 PST on 12-01), and its head is still `cfd5ae0cf`.
+
+**What the verdict does.** By the registration, the numbers and the local branch `b8b66c13d` go to the owner. A push,
+a reply or a body edit on #2711 is the owner's decision. Nothing was pushed or posted from this addendum.
+
+**Limits**
+1. Addendum 4's: cached fields from #1934's head, blocks of 256 and 128 (the zone at 512), and one hand tracing per
+   cube. `--extend` was not run.
+2. The review's case is a test on the branch. Stage 1 found no labelled join like it on these cubes, so this run
+   measures what the gate costs where the case does not arise, not how often it arises.
+3. The gate reads the two traces the catalogue joins. Two distinct fibers lying within 1 voxel of each other over the
+   whole overlap without crossing still join. So does a crossing whose ends stay within 0.7 voxels: in the tests'
+   geometry, two straight traces crossing at 3 degrees.
+4. The bound is set on Scroll 3's `same` joins, so by construction up to 1% of them cross by more than it: 4 of the
+   562 do.
+5. A switching fiber is counted by the labels' 2-voxel radius and a 15-voxel run. An annotation that stops and another
+   that starts in line count as two fibers.

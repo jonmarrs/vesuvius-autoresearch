@@ -581,3 +581,117 @@ lying within a voxel of each other, which addendum 5 found along under 0.22% of 
 
 **Cost.** CPU, from the cached fields: two arms on each of the eighteen cubes and on the zone. About an hour and a
 half. It runs once, after this addendum is committed.
+
+## Addendum 9 (2026-12-05, before any overlap statistic or label is computed on data)
+
+**Why.** villa's sixth and seventh reviews of #2711 (2026-12-02, on `cfd5ae0cf`) block on ScrollGT fibers 777 and 261
+of `s3_03494_01494_00494_512`. Block 0 is given only 777's piece and block 1 only 261's, with opposing 1.6-voxel bends
+at the cut ends. Trimmed, the catalogue joins them over an overlap whose median distance, 0.86 voxels, passes the
+join-distance guard's 1 voxel, and the trim writes one fiber where main writes two. Rebuilt from the annotation (scratch
+replay at the owner's villa branch `fiber-trim-join-distance`, `05369de89`, whose `stitch.py` is `cfd5ae0cf`'s), the
+review's figures reproduce. With straight ends main itself joins the pair, and where each block fits both fibers the
+trim writes main's fibers exactly. Over the overlap the two traces cross: 1.5 voxels apart at one end, 1.0 voxels at
+the other, on the other side. A plan the owner shared (2026-12-05) proposes five gates on the trimmed overlap. On the
+replay its separation gates tell the pair from two jittered copies of one fiber by a wide margin, while its tangent
+gate refuses the copies too. The owner chose (2026-12-05) one minimal check, calibrated on real joins, measured before
+anything goes to #2711.
+
+**Statistics.** Over the overlap the catalogue joins two traces A and B by (from `uniquePrefixA` to A's end, and from
+B's start to `uniqueSuffixB` before its end), each trace is sampled every 1 voxel of arc and each sample projected onto
+the other trace, as `overlap._project` does:
+- `max`: the largest distance from a sample of either trace's overlap to the other trace;
+- `drift`: how far A's mean offset to B moves between the first and the last 4 voxels of the overlap;
+- `crossing`: the smaller length of those two mean offsets where they point to opposite sides (negative dot product),
+  else 0.
+
+On the replay's join: max 1.92, drift 2.35 and crossing 1.03 (median 0.86, the catalogue's p90 1.36). On three pairs of
+jittered copies of 777 (0.25-voxel noise, smoothed), with the same bends: max at most 0.32, drift at most 0.20, crossing
+0. On two straight traces crossing at 2, 3 and 4 degrees, one per block and bent at the borders: max 0.56, 0.84 and
+1.12, drift 0.94, 1.41 and 1.89, crossing 0.45, 0.68 and 0.91; the guard lets the trim join all three. On the fifth
+review's staggered parallel traces, max is their distance and drift and crossing are 0; the median guard keeps those
+1.1 and 1.4 voxels apart as two fibers.
+
+**Labels.** Each trace's own part next to the overlap, up to 48 voxels of it, is sampled every 1 voxel. A sample is
+assigned to the nearest annotated fiber where that fiber lies within 2 voxels of it and the sample lies at least 0.5
+voxels nearer to it than to any other annotated fiber; otherwise to none. A side follows the fiber holding at least 8
+samples and 60% of its samples. A join is `same`
+where both sides follow one annotated fiber, `different` where they follow two, and `unassigned` otherwise. The
+annotation is ScrollGT's target on Scroll 3 and the NML on Scrolls 1 and 5, as the cubes are scored; on the zone, the
+centre cube's.
+
+**Stage 1: measure.** Each of the eighteen cubes and finding 107's zone is run as addendum 7 ran it: the joins-only
+trim (`a18fa07c1`), on addendum 2's cached fields and package, every catalogue recorded as it closes. A trim join is an
+overlap join (a catalogue link) with at least one trimmed source in any of `trim_zone`'s stitches, counted once by its
+two ends. Each gets the catalogue's median and p90 distance, the three statistics and its label. main's own overlap
+joins are described the same way. Script: `scripts/afv_generator_join_identity.py`. Runner:
+`repro/fibers/run_afv_generator_join_identity.sh`. Record: `reports/afv_generator_join_identity.json`, written once.
+Gates: addendum 7's (main and the joins-only arm write addendum 6's fibers, and the check fails addendum 6's fibers
+round by round, on every cube and the zone). If any gate fails, nothing is reported as a result.
+
+**Stage 1: choosing the gate**, on the eight Scroll-3 cubes. For each statistic, its bound is the smallest multiple of
+0.05 voxels, at least 0.25 (the catalogue's own quarter-voxel jitter tolerance), that at most 1% of Scroll 3's `same`
+trim joins exceed. A statistic separates where the replay's value is at least 1.25 times its bound. Of those, the one
+with the largest ratio of the replay's value to its bound is chosen.
+
+| verdict | rule |
+|---|---|
+| `GATE_SEPARATES` | at least one statistic separates; the chosen one and its bound make the gate |
+| `NO_CLEAN_GATE` | none separates |
+| `DOES_NOT_RUN` | a gate fails, or a step fails |
+
+Described, not deciding: the statistics by label on each set and on main's own joins; the `different` trim joins one by
+one; how many trim joins the gate would refuse by label and by cube, and how many of those the median guard already
+refuses.
+
+**Stage 2, only on `GATE_SEPARATES`: the gate measured.** The gate is written on a local villa branch on `05369de89`,
+not pushed: each time `trim_zone` stitches the zone, a trimmed spline the catalogue joins by an overlap whose median
+exceeds `JOIN_MEDIAN` (kept: the fifth review's parallel traces have no drift and no crossing) or whose chosen
+statistic exceeds its bound is restored, and the zone is stitched again. Its tests: the replay's pair kept as two
+fibers; two straight traces crossing at the shallowest of 2, 3 and 4 degrees whose chosen statistic exceeds the bound,
+kept as two; a bent copy of one fiber still joined; the existing stitch tests unchanged. Run as addendum 8 ran the guard, with three arms on
+addendum 2's cached fields: `main` (must equal addendum 6's row), `guard` (`cfd5ae0cf`, must equal addendum 8's row)
+and `gate`, whose own stitch of main must equal `main`'s fibers. If any gate fails, nothing is reported as a result.
+
+| verdict | rule |
+|---|---|
+| `GATE_CHECK_DOES_NOT_HOLD` | with the gate, any fiber main writes is lost or absorbed (not a copy), on any of the eighteen cubes or the zone |
+| `GATE_KEEPS_THE_GAIN` | ERL at tolerance 4 up over main on at least 7 of 8, median gain at least the guard's (addendum 8's rows) less 0.5 points, and lost crossings at most main's plus 18 |
+| `GATE_COSTS_THE_GAIN` | otherwise |
+| `DOES_NOT_RUN` | a gate fails, or a step fails |
+
+Described, not deciding: written fibers that switch annotated fibers, for each arm: a fiber whose samples, every 1
+voxel and assigned as the labels assign them, follow two or more annotated fibers for runs of at least 15 voxels each;
+how many trimmed splines the gate restores; each arm's time.
+
+**Predictions.**
+1. `GATE_SEPARATES`. Moderate.
+2. The chosen statistic is drift or crossing, not max. Moderate: addendum 7's catalogue p90 exceeds 1.3 voxels on 2.4%
+   of Scroll 3's trim overlap joins, and the max can only be larger.
+3. At most 2% of Scroll 3's labelled trim joins are `different`. Moderate: addendum 5 found distinct annotated fibers
+   within 3 voxels of each other along 0.22% of Scroll 3's annotated length.
+4. At least 60% of Scroll 3's trim joins are labelled (`same` or `different`). Low: fits lie a voxel or two from the
+   hand traces, and fibers run close together.
+5. Stage 2: `GATE_KEEPS_THE_GAIN`. Moderate.
+6. Stage 2: on Scroll 3 the gate writes no more switching fibers in total than main. Low.
+
+**What each verdict does.**
+- **`GATE_SEPARATES`:** stage 2 runs.
+- **`NO_CLEAN_GATE`:** no gate. The owner chooses between answering the reviews with the replay's findings (main makes
+  the same join with straight ends; with each block fitting both fibers, the trim writes main's) and closing #2711.
+- **`GATE_KEEPS_THE_GAIN`:** the numbers and the local branch go to the owner. A push, a reply or a body edit on #2711
+  is the owner's decision.
+- **`GATE_COSTS_THE_GAIN` or `GATE_CHECK_DOES_NOT_HOLD`:** nothing from it goes to #2711; the owner chooses as for
+  `NO_CLEAN_GATE`.
+- **`DOES_NOT_RUN`:** nothing follows from this addendum.
+
+**Limits.** Addendum 4's: cached fields from #1934's head, blocks of 256 and 128 (the zone at 512), one generator. The
+labels depend on the hand traces' registration to the scan and on the 2-voxel radius: a join of fits a voxel or two off
+their fiber where fibers run close may stay `unassigned`, and on Scrolls 1 and 5 an untraced fiber cannot make a join
+`different`. The bound is set on Scroll 3's `same` joins only. Unless the data hold `different` joins, the replay is the
+only distinct pair the gate is tested against, and a crossing shallow enough to stay under the bound joins as before.
+The gate reads the two traces the catalogue joins; it does not tell copies from distinct fibers lying parallel within
+`JOIN_MEDIAN`.
+
+**Cost.** CPU, from the cached fields. Stage 1: main's and the joins-only trim's stitches on each cube and the zone,
+with the labels; about 40 minutes (addendum 7 took about half an hour). Stage 2: three arms, about two and a half hours
+(addendum 8's two took about two). Each runs once, after this addendum is committed.
