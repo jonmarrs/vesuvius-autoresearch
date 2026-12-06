@@ -130,17 +130,19 @@ def test_dense_cli_bounds_score_validation_allocations(source, tmp_path, monkeyp
     np.testing.assert_array_equal(np.load(output), scores)
 
 
-def test_dense_cli_releases_arrays_before_save_and_preview(tmp_path, monkeypatch):
+@pytest.mark.parametrize("dtype", [np.uint16, np.float16])
+def test_dense_cli_releases_arrays_before_save_and_preview(tmp_path, monkeypatch, dtype):
     source, output, preview = (tmp_path / name for name in ("ct.npy", "result.npy", "preview.png"))
-    np.save(source, np.ones((5, 7, 9), dtype=np.uint16))
+    np.save(source, np.ones((5, 7, 9), dtype=dtype))
     save = np.save
     write_preview = filter_artifacts.write_preview
     arrays = {}
     observed = []
 
     def detect(volume):
-        assert volume.dtype == np.float32
-        result = np.full_like(volume, 0.25)
+        assert volume.dtype == dtype
+        assert not volume.flags.writeable and not volume.flags.owndata
+        result = np.full(volume.shape, 0.25, dtype=np.float32)
         arrays["input"] = ref(volume)
         arrays["response"] = ref(result)
         return result

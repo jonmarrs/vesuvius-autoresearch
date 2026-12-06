@@ -592,12 +592,16 @@ def test_interrupted_fetch_never_publishes_partial_file(tmp_path, monkeypatch):
     assert not list(tmp_path.iterdir())
 
 
-def test_gpu_allocation_failure_is_not_silently_retried_on_cpu(monkeypatch):
+def test_gpu_allocation_failure_is_not_silently_retried_on_cpu(tmp_path, monkeypatch):
     from types import SimpleNamespace
 
     from vesuvius_autoresearch.fibers import cli
 
+    source, output = tmp_path / "ct.npy", tmp_path / "response.npy"
+    np.save(source, np.ones((3, 3, 3), dtype=np.uint16))
+
     def fail(v):
+        assert v.dtype == np.float32
         raise MemoryError("out of GPU memory")
 
     fake = SimpleNamespace(
@@ -610,7 +614,8 @@ def test_gpu_allocation_failure_is_not_silently_retried_on_cpu(monkeypatch):
     )
     monkeypatch.setitem(sys.modules, "cupy", fake)
     with pytest.raises(MemoryError, match="GPU memory"):
-        cli._backend(np.ones((3, 3, 3)), "auto")
+        cli.main(["--input", str(source), "--output", str(output), "--device", "auto"])
+    assert not output.exists()
 
 
 @pytest.mark.parametrize(
