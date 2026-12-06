@@ -2,6 +2,7 @@
 pair sweep's scan and placements."""
 
 import importlib.util
+import json
 from pathlib import Path
 
 import numpy as np
@@ -210,3 +211,43 @@ def test_a_path_follows_the_chain_nearer_each_end():
     )
     assert pairs.follows(path, a, b) == ("a", "b")
     assert pairs.follows(path[:40], a, b) == ("a", "a")
+
+
+VILLA = Path(
+    "/home/jon/openclaw-workspace/Neo-VM/projects/villa-wt-join-identity/vesuvius"
+)
+
+
+@pytest.mark.skipif(
+    not (VILLA / "src/vesuvius/fiber_spline_generator/extend/stitch.py").exists()
+    or pairs.sha(VILLA / "src/vesuvius/fiber_spline_generator/extend/stitch.py")
+    != pairs.LINE_STITCH_SHA256,
+    reason="the owner's villa checkout at a3ada154c",
+)
+def test_the_sweep_stitches_every_placement_of_a_pair_in_villas_package(tmp_path):
+    # In a subprocess: villa's package must not enter this session's modules.
+    import subprocess
+    import sys
+
+    code = f"""
+import importlib.util, json, sys
+from pathlib import Path
+import numpy as np
+spec = importlib.util.spec_from_file_location("p", {str(ROOT / "scripts/afv_generator_join_line_pairs.py")!r})
+p = importlib.util.module_from_spec(spec); spec.loader.exec_module(p)
+held, ts, stitch = p.villa_modules(Path({str(VILLA)!r}))
+xs = np.arange(0.0, 301.0, 4.0)
+line = lambda y: np.stack([np.full_like(xs, 100.0), np.full_like(xs, y), xs], axis=1)
+r = p.sweep(ts, stitch, p.fitted(line(50.0)), p.fitted(line(53.0)), Path({str(tmp_path)!r}))
+print(json.dumps({{k: r[k] for k in ("placements", "main_joins", "spliced")}}))
+"""
+    out = subprocess.run(
+        [sys.executable, "-I", "-c", code], capture_output=True, text=True, check=True
+    ).stdout
+    r = json.loads(out.strip().splitlines()[-1])
+    # Two parallel traces 3 voxels apart, past the catalogue's 1.5: never joined, by main or by the trim.
+    assert (
+        r["placements"] > 4
+        and r["main_joins"] == 0
+        and r["spliced"] == {"0.8": 0, "1.0": 0}
+    )

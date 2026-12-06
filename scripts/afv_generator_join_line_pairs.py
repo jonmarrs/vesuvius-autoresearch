@@ -202,13 +202,14 @@ def placements(a_run: np.ndarray, b_run: np.ndarray):
 
 
 def sweep(ts, stitch, a_run, b_run, tmp: Path) -> dict:
+    """Each placement stitched in its own directories: a catalogue imports each block once."""
     rows = []
-    for seam, roles, bend, a, b, (p0, p1) in placements(a_run, b_run):
+    for i, (seam, roles, bend, a, b, (p0, p1)) in enumerate(placements(a_run, b_run)):
         fit = [
             [("V", ts.hooked(p0, 543, offset=bend))],
             [("V", ts.hooked(p1, 480, offset=-bend))],
         ]
-        main = ts.zone(tmp / "main", ts.TALL_BLOCKS, fit, ZONE, trim=False)
+        main = ts.zone(tmp / f"{i}-main", ts.TALL_BLOCKS, fit, ZONE, trim=False)
         row = {
             "seam": seam,
             "roles": roles,
@@ -221,7 +222,7 @@ def sweep(ts, stitch, a_run, b_run, tmp: Path) -> dict:
         }
         for jm in MEDIANS:
             stitch.JOIN_MEDIAN = jm
-            trimmed = ts.zone(tmp / f"trim-{jm}", ts.TALL_BLOCKS, fit, ZONE)
+            trimmed = ts.zone(tmp / f"{i}-trim-{jm}", ts.TALL_BLOCKS, fit, ZONE)
             row[str(jm)] = {
                 "trim": ts.spans(trimmed),
                 "spliced": len(trimmed) < len(main)
@@ -235,6 +236,32 @@ def sweep(ts, stitch, a_run, b_run, tmp: Path) -> dict:
     return {"placements": len(rows), "main_joins": sum(r["main_joins"] for r in rows),
             "spliced": {str(jm): sum(r[str(jm)]["spliced"] for r in rows) for jm in MEDIANS},
             "rows": rows}  # fmt: skip
+
+
+def villa_modules(villa: Path):
+    """villa's stitch test module and stitch module from the checkout at ``villa`` (its vesuvius/ directory), with
+    stand-ins for the native readers; the held temporary directory must outlive their use."""
+    stitch_file = villa / "src/vesuvius/fiber_spline_generator/extend/stitch.py"
+    test_file = villa / "tests/fiber_spline_generator/test_stitch.py"
+    if sha(stitch_file) != LINE_STITCH_SHA256:
+        raise SystemExit(f"gate failed: {stitch_file} is not {LINE_COMMIT}'s")
+    held = tempfile.TemporaryDirectory(
+        prefix="native_stubs_"
+    )  # removed at exit, never moved
+    stubs = Path(held.name)
+    for name, text in STUBS.items():
+        (stubs / name).parent.mkdir(parents=True, exist_ok=True)
+        (stubs / name).write_text(text)
+    sys.path[:0] = [str(villa / "src"), str(stubs), str(test_file.parent)]
+    import test_stitch as ts  # noqa: PLC0415  (villa's)
+    from vesuvius.fiber_spline_generator.extend import stitch  # noqa: PLC0415
+
+    if (
+        MEDIANS[0] != stitch.JOIN_MEDIAN
+        or Path(stitch.__file__).resolve() != stitch_file.resolve()
+    ):
+        raise SystemExit("gate failed: the loaded stitch is not the checkout's")
+    return held, ts, stitch
 
 
 def main() -> None:
@@ -251,24 +278,7 @@ def main() -> None:
         raise SystemExit(f"{args.record} exists: the record is written once")
     stitch_file = args.villa / "src/vesuvius/fiber_spline_generator/extend/stitch.py"
     test_file = args.villa / "tests/fiber_spline_generator/test_stitch.py"
-    if sha(stitch_file) != LINE_STITCH_SHA256:
-        raise SystemExit(f"gate failed: {stitch_file} is not {LINE_COMMIT}'s")
-    held = tempfile.TemporaryDirectory(
-        prefix="native_stubs_"
-    )  # removed at exit, never moved
-    stubs = Path(held.name)
-    for name, text in STUBS.items():
-        (stubs / name).parent.mkdir(parents=True, exist_ok=True)
-        (stubs / name).write_text(text)
-    sys.path[:0] = [str(args.villa / "src"), str(stubs), str(test_file.parent)]
-    import test_stitch as ts  # noqa: PLC0415  (villa's)
-    from vesuvius.fiber_spline_generator.extend import stitch  # noqa: PLC0415
-
-    if (
-        MEDIANS[0] != stitch.JOIN_MEDIAN
-        or Path(stitch.__file__).resolve() != stitch_file.resolve()
-    ):
-        raise SystemExit("gate failed: the loaded stitch is not the checkout's")
+    _held, ts, stitch = villa_modules(args.villa)
     cubes = sorted(
         p.name.removeprefix("fibers_")
         for p in args.data.glob("fibers_*")
