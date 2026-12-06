@@ -5790,3 +5790,18 @@ the same NPY bytes with and without profiling. The RSS values include
 startup and mapped pages resident during each run. Representative CT
 throughput, native GPU execution, and device allocator peaks remain
 open.
+
+## Apply the fiber spectrum mask without coordinate arrays (2026-12-06 UTC)
+
+This pass starts from main `8511677c` and follows up on the
+[spectrum allocation review](#sort-contiguous-fiber-spectra-in-place-2026-12-05-utc).
+The filter now releases the magnitude sort indices after gathering the
+spectrum and writes zeros through the existing Boolean mask.
+
+On a synthetic 16-by-128-by-128 Hessian batch with 15 masked planes,
+traced allocations after the magnitude gather fell from 6,160,768 to
+372 bytes. All 32 spectrum comparisons and the dense, tiled, and streamed
+outputs of both filters matched byte for byte. The complete filter
+peaks on the synthetic CT replay stayed within 661 traced bytes of the
+baseline. Native GPU execution, device allocator peaks, and
+representative CT throughput remain open.
