@@ -5894,3 +5894,20 @@ to 34.16 ms. The 131,073-matrix strided fixture fell from 11,607,160 to
 10,557,584 traced bytes. All 112 indexed replay cases and both dense and
 tiled direction outputs matched byte for byte. Native GPU execution,
 GPU allocator peaks, and representative CT throughput remain open.
+
+## Normalize fiber directions in blocks (2026-12-06 UTC)
+
+The previous pass bounded candidate selection and retained a full
+batch of squared norms for normalization. The updated regression
+reproduced a single normalization call over all 131,073 test vectors
+on main `49794935`. Each block now normalizes its winners and writes their
+validity mask before the next block is selected.
+[Cross-product workspace review](#bound-the-first-fiber-cross-product-and-shifted-diagonals-2026-12-06-utc)
+
+On a synthetic 16-by-128-by-128 float64 Hessian batch, peak traced
+workspace fell from 14,753,088 to 12,917,832 bytes. Median warm CPU time
+over eleven alternating trials was 35.54 ms before and 35.83 ms after.
+The 131,073-matrix strided fixture fell from 10,557,552 to 9,640,169
+traced bytes. All 121 indexed replay cases and both dense and tiled
+direction outputs matched byte for byte. Native GPU execution, GPU
+allocator peaks, and representative CT throughput remain open.
