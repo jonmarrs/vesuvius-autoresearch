@@ -55,12 +55,24 @@ def _float_volume(volume):
     return volume
 
 
-def _smooth_volume(volume, gauss_sigma, xndimage):
-    floating = _float_volume(volume)
-    # SciPy can smooth the owned promotion buffer in place. CuPy uses
-    # temporary storage for overlapping inputs and outputs.
-    if xndimage is ndimage and floating is not volume:
-        return xndimage.gaussian_filter(floating, sigma=gauss_sigma, output=floating)
+def _smooth_volume(volume, gauss_sigma, xndimage, *, promote=True):
+    floating = _float_volume(volume) if promote else volume
+    if xndimage is ndimage:
+        # SciPy can smooth the owned promotion buffer in place.
+        if floating is not volume:
+            return ndimage.gaussian_filter(floating, sigma=gauss_sigma, output=floating)
+        if floating.dtype.type is np.float64 and _gaussian_radius(gauss_sigma) > 0:
+            # SciPy adds symmetric samples before weighting them. Leave
+            # room for that sum and rounding in the later axis passes.
+            limit = np.finfo(np.float64).max * 0.25
+            if floating.max() > limit or floating.min() < -limit:
+                scaled = np.empty_like(floating, subok=False)
+                np.multiply(floating, 0.25, out=scaled)
+                ndimage.gaussian_filter(scaled, sigma=gauss_sigma, output=scaled)
+                # Keep restoration finite if rounding crossed the dtype limit.
+                np.clip(scaled, -limit, limit, out=scaled)
+                scaled *= 4
+                return scaled
     return xndimage.gaussian_filter(floating, sigma=gauss_sigma)
 
 

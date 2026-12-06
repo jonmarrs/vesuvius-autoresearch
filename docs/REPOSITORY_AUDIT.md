@@ -6160,3 +6160,22 @@ masks and both filter scores matched main byte for byte. Positive-scale
 SciPy smoothing can overflow before normalization on float64 plateaus
 near the dtype limit. That smoothing case and native GPU validation
 remain open.
+
+## Avoid SciPy Gaussian overflow on extreme float64 CT (2026-12-06 UTC)
+
+On main `ad91aef0`, dense ridge filtering produced NaNs from finite
+float64 plateaus at the default Gaussian scale. SciPy can add symmetric
+samples before applying their weights, so these additions can overflow.
+The CPU smoother now scales extreme float64 input by a quarter in a
+private workspace, smooths it in place, and restores the original units
+within the finite dtype bounds. The streamed range pass uses that same
+smoother with either the built-in transfer or a custom CPU copy.
+[Normalization overflow review](#normalize-wide-finite-fiber-ranges-without-overflow-2026-12-06-utc)
+
+All 48 extreme dense, tiled and streamed comparisons matched their
+rescaled references, including reversed inputs, both byte orders, and
+constant plateaus at either dtype endpoint. The 60 ordinary-input
+comparisons matched baseline bytes for Hessians, masks and scores.
+Median warm smoothing time for an ordinary 80-cubed float64 input was
+11.63 ms before and 11.72 ms after across eleven alternating trials.
+Native GPU validation and representative CT throughput remain open.
