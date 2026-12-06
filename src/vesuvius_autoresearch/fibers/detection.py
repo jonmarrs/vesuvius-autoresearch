@@ -494,19 +494,20 @@ def _filter_eigenvalues(volume, gauss_sigma, sigma, norm_range, *, interior=np.s
     return eigvals
 
 
-def _spectrum_norm(eigvals, xp):
-    """Compute the Frobenius norm with bounded scratch for squared entries."""
+def _score_spectrum_blocks(eigvals, score, gamma, beta1, beta2):
+    """Score the spectrum in blocks and assemble the voxel response."""
+    xp, _ = get_backend(eigvals)
     shape = eigvals.shape[:-1]
-    norms = None
+    response = None
     for index in _cross_blocks(shape):
-        block = xp.sqrt(xp.square(eigvals[index]).sum(axis=-1))
-        if norms is None:
+        block = score(eigvals[index], gamma, beta1, beta2, xp)
+        if response is None:
             if block.shape == shape:
                 return block
-            norms = xp.empty(shape, dtype=block.dtype)
-        norms[index] = block
+            response = xp.empty(shape, dtype=block.dtype)
+        response[index] = block
         del block
-    return norms
+    return response
 
 
 def detect_ridges(
@@ -518,13 +519,16 @@ def detect_ridges(
 
 
 def _ridge_response(eigvals, gamma, beta1, beta2):
-    xp, _ = get_backend(eigvals)
-    S = _spectrum_norm(eigvals, xp)
+    return _score_spectrum_blocks(eigvals, _ridge_response_block, gamma, beta1, beta2)
+
+
+def _ridge_response_block(eigvals, gamma, beta1, beta2, xp):
+    S = xp.sqrt(xp.square(eigvals).sum(axis=-1))
     background_term = 1 - xp.exp(-(0.5 * xp.square(S / gamma)))
     del S
 
-    L2 = eigvals[:, :, :, 1]
-    L3 = eigvals[:, :, :, 2]
+    L2 = eigvals[..., 1]
+    L3 = eigvals[..., 2]
     Ra = divide_nonzero(xp.abs(L2), xp.abs(L3), copy_denominator=False)
     planar_term = xp.exp(-(0.5 * xp.square(Ra / beta1)))
     del Ra
@@ -533,7 +537,7 @@ def _ridge_response(eigvals, gamma, beta1, beta2):
 
     # Use fresh magnitudes after the planarity division replaced zeros.
     denominator = xp.sqrt(xp.multiply(xp.abs(L2), xp.abs(L3)))
-    Rb = divide_nonzero(xp.abs(eigvals[:, :, :, 0]), denominator, copy_denominator=False)
+    Rb = divide_nonzero(xp.abs(eigvals[..., 0]), denominator, copy_denominator=False)
     del denominator
     blob_term = xp.exp(-(0.5 * xp.square(Rb / beta2)))
     del Rb
@@ -568,14 +572,17 @@ def detect_vesselness(
 
 
 def _vesselness_response(eigvals, gamma, beta1, beta2):
-    xp, _ = get_backend(eigvals)
+    return _score_spectrum_blocks(eigvals, _vesselness_response_block, gamma, beta1, beta2)
+
+
+def _vesselness_response_block(eigvals, gamma, beta1, beta2, xp):
     # Extract eigenvalues
-    L1 = eigvals[:, :, :, 0]
-    L2 = eigvals[:, :, :, 1]
-    L3 = eigvals[:, :, :, 2]
+    L1 = eigvals[..., 0]
+    L2 = eigvals[..., 1]
+    L3 = eigvals[..., 2]
 
     # Compute each Frangi term before allocating scratch for the next.
-    S = _spectrum_norm(eigvals, xp)
+    S = xp.sqrt(xp.square(eigvals).sum(axis=-1))
     background_term = 1 - xp.exp(-0.5 * xp.square(S / gamma))
     del S
 

@@ -5961,3 +5961,21 @@ and from 11.18 to 11.29 ms for vesselness. All 100 additional response
 comparisons and the dense, tiled, and streamed outputs of both filters
 matched byte for byte. Native GPU execution, GPU allocator peaks, and
 representative CT throughput remain open.
+
+## Bound fiber response scratch in blocks (2026-12-06 UTC)
+
+On main `51017e79`, the spectrum norm was bounded and the remaining
+response terms still used full-volume temporary arrays. The allocation
+fixture reproduced that peak for both filters. The filters now
+compute the complete response in blocks of at most 65,536 rows and
+retain one scalar result per voxel.
+[Spectrum norm review](#bound-fiber-spectrum-norm-scratch-2026-12-06-utc)
+
+For a read-only synthetic 16-by-128-by-128 float64 spectrum, peak
+traced allocation fell from 8,391,269 to 4,264,224 bytes for ridges
+and from 8,390,400 to 4,264,056 bytes for vesselness. Median warm CPU
+times over eleven alternating trials were 9.94 and 9.77 ms for
+ridges and 10.94 and 11.12 ms for vesselness. All 100 additional
+response comparisons and the dense, tiled, and streamed outputs of
+both filters matched byte for byte. Native GPU execution, GPU
+allocator peaks, and representative CT throughput remain open.

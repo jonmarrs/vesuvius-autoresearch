@@ -236,11 +236,15 @@ def test_filter_response_bounds_scratch(response, monkeypatch):
     finally:
         tracemalloc.stop()
 
-    # Allow the output, live scalar terms, and reduction scratch.
     assert max(spectrum_rows) <= 65_536
     assert sum(spectrum_rows) == result.size
-    assert peak < 4.5 * result.nbytes
+    # Allow the output and workspace for one block of response terms.
+    assert peak < 3 * result.nbytes
     assert np.isfinite(result).all()
+
+    sample = [0, 65_535, 65_536, 131_071, 131_072, result.size - 1]
+    expected = response(eigvals.reshape(-1, 3)[sample][None, None, ...], 1.5, 0.5, 0.5)
+    np.testing.assert_array_equal(result.ravel()[sample], expected.ravel(), strict=True)
 
 
 def test_vesselness_nonzero_and_finite():
