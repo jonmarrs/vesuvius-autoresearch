@@ -376,9 +376,10 @@ def test_tiled_promotion_allocates_only_the_first_halo_block(monkeypatch, dtype)
     class ReachedSmoothing(Exception):
         pass
 
-    def stop_at_smoothing(block, *, sigma):
+    def stop_at_smoothing(block, *, sigma, output=None):
         assert block.shape == (16, 72, 72)
         assert block.dtype == np.float32
+        assert output is block
         raise ReachedSmoothing
 
     monkeypatch.setattr(detection.ndimage, "gaussian_filter", stop_at_smoothing)
@@ -398,6 +399,7 @@ def test_tiled_promotion_preserves_filter_and_direction_outputs(dtype):
     rng = np.random.default_rng(4090)
     low = 0 if dtype == np.uint16 else -512
     volume = rng.integers(low, low + 1024, size=(9, 11, 13)).astype(dtype)[..., ::-1]
+    volume.flags.writeable = False
     float_volume = volume.astype(np.float32)
     settings = {"block_size": 5, "halo": 6, "gauss_sigma": 1}
 

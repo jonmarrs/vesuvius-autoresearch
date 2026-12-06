@@ -6069,3 +6069,21 @@ trials were 48.77 ms before and 46.42 ms after. All 150 additional
 Hessian and mask comparisons matched exactly. Promoted dense and tiled
 filter outputs and default-scale streamed outputs matched too.
 Native GPU execution and representative CT throughput remain open.
+
+## Reuse promoted CT buffers during fiber smoothing (2026-12-06 UTC)
+
+On main `6fb37c54`, the first tiled Gaussian call received a float32
+copy of the input tile and allocated a second array for the output.
+The integer and float16 fixtures reproduced the default output call. The
+Hessian and tiled range paths now give SciPy the owned promotion
+buffer as its output. [Tiled promotion review](#promote-ct-inputs-one-halo-block-at-a-time-2026-12-04-utc)
+
+On a reversed 80-cubed uint16 volume, peak traced allocation for
+promotion and smoothing fell from 4,099,343 to 2,050,872 bytes.
+The tiled range pass with block size 64 fell from 2,989,906 to
+1,561,780 bytes. Median warm promotion and smoothing time across
+eleven alternating trials was 11.37 ms before and 11.14 ms after.
+All 45 smoothing and range cases, 180 Hessian cases, and the
+tested filter and direction outputs matched. Complete synthetic
+filter peaks stayed within 2,256 bytes of baseline. Native GPU
+execution and representative CT throughput remain open.
