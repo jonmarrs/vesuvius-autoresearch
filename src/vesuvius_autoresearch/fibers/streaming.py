@@ -16,6 +16,7 @@ from .detection import (
     _gaussian_range_blocks,
     _ridge_response,
     _score_filter_block,
+    _smooth_volume,
     _vesselness_response,
     _volume,
     get_backend,
@@ -145,11 +146,17 @@ def filter_into(
     _validate_backing_files(volume, output)
     response = _ridge_response if filter_name == "ridges" else _vesselness_response
 
+    # The built-in CPU transfer is an array view. Leave promotion to the
+    # smoother so it can reuse its own buffer. Other callbacks receive float CT.
+    cpu_range = to_device is np.asarray
     low, high = math.inf, -math.inf
     for source, interior in _gaussian_range_blocks(volume.shape, GAUSS_SIGMA, block_size):
-        block = to_device(_volume(volume[source]))
+        block = to_device(_volume(volume[source], promote=not cpu_range))
         _, ndimage = get_backend(block)
-        smoothed = ndimage.gaussian_filter(block, sigma=GAUSS_SIGMA)
+        if cpu_range:
+            smoothed = _smooth_volume(block, GAUSS_SIGMA, ndimage)
+        else:
+            smoothed = ndimage.gaussian_filter(block, sigma=GAUSS_SIGMA)
         del block
         core = smoothed[interior]
         block_low, block_high = float(core.min()), float(core.max())
