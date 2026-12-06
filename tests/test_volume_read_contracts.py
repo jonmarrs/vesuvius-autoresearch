@@ -231,6 +231,52 @@ def test_incomplete_backend_reads_are_not_accepted(tmp_path, monkeypatch, method
     assert counts.snapshot() == {"returned": 1, "raised": 0}
 
 
+@pytest.mark.parametrize("separator", [".", "/"])
+@pytest.mark.parametrize("fill", [None, 64])
+def test_strict_ct_requires_stored_chunks_when_fill_is_undefined(
+    tmp_path, monkeypatch, separator, fill
+):
+    path = tmp_path / "ct.zarr"
+    array = zarr.open_array(
+        str(path),
+        mode="w",
+        shape=(5, 9, 9),
+        chunks=(2, 4, 4),
+        dtype="u1",
+        dimension_separator=separator,
+        fill_value=fill,
+    )
+    array[:] = 128
+    key = separator.join(("2", "2", "2"))
+    (path / key).unlink()
+    get_selection = zarr.Array._get_selection
+
+    def with_seeded_output(array, indexer, out=None, fields=None):
+        if out is None and array.store.path == str(path):
+            out = np.full(indexer.shape, 197, dtype=array.dtype)
+        return get_selection(array, indexer, out=out, fields=fields)
+
+    monkeypatch.setattr(zarr.Array, "_get_selection", with_seeded_output)
+    counts = loader.CTReadCounts()
+    source = path.as_uri() if separator == "/" else str(path)
+    volume = loader.FastVesuviusVolume(source, strict_reads=True, read_counts=counts)
+    np.testing.assert_allclose(volume.read_ct(1, 3, 3, 3, 6, 6), 128 / 255)
+    request = (1, 3, 3, 4, 6, 6)
+    if fill is None:
+        with pytest.raises(
+            ValueError, match="undefined fill_value.*missing chunk"
+        ) as raised:
+            volume.read_ct(*request)
+        assert key in str(raised.value)
+        assert counts.snapshot() == {"returned": 1, "raised": 1}
+        permissive = loader.FastVesuviusVolume(source)
+        assert permissive.read_ct(*request).shape == (4, 6, 6)
+    else:
+        patch = volume.read_ct(*request)
+        np.testing.assert_allclose(patch[-1, -1, -1], fill / 255)
+        assert counts.snapshot() == {"returned": 2, "raised": 0}
+
+
 @pytest.mark.parametrize(
     "key",
     [
@@ -256,7 +302,7 @@ def test_strict_volume_metadata_requires_nonempty_zyx(tmp_path, monkeypatch, sha
     path = tmp_path / "bad.zarr"
     zarr.open(str(path), mode="w", shape=shape, dtype="u1")
     monkeypatch.setattr(
-        loader, "FastLocalVolume", lambda *args: SimpleNamespace(shape=shape)
+        loader, "FastLocalVolume", lambda *args, **kwargs: SimpleNamespace(shape=shape)
     )
     with pytest.raises(ValueError, match="nonempty Z/Y/X volume"):
         loader.FastVesuviusVolume(str(path), strict_reads=True)
@@ -305,7 +351,8 @@ def test_strict_unlabeled_reads_refuse_unimplemented_flattening_before_io(monkey
         loader.VesuviusS3Dataset("unused", strict_reads=True, use_lasagna=True)
 
 
-def test_strict_ridges_allow_a_working_cpu_fallback(tmp_path, monkeypatch):
+@pytest.mark.parametrize("gpu_failure", ["exception", "nonfinite"])
+def test_strict_ridges_allow_a_working_cpu_fallback(tmp_path, monkeypatch, gpu_failure):
     class GpuArray(np.ndarray):
         pass
 
@@ -321,7 +368,9 @@ def test_strict_ridges_allow_a_working_cpu_fallback(tmp_path, monkeypatch):
     def ridges(ct, sigma):
         calls.append(type(ct).__name__)
         if isinstance(ct, GpuArray):
-            raise RuntimeError("fixture GPU solver failure")
+            if gpu_failure == "exception":
+                raise RuntimeError("fixture GPU solver failure")
+            return np.full_like(ct, np.nan)
         return np.full_like(ct, 0.375)
 
     monkeypatch.setattr(loader, "detect_ridges", ridges)
@@ -329,6 +378,57 @@ def test_strict_ridges_allow_a_working_cpu_fallback(tmp_path, monkeypatch):
     assert calls == ["GpuArray", "ndarray"]
     assert torch.all(patch[1] == 0.375)
     assert loader.warning_counts() == {"ridge_gpu_fallback": 1}
+
+
+def test_ridge_validation_checks_scalars_on_strided_arrays(monkeypatch):
+    ct = np.full((3, 4, 8), 0.5, dtype=np.float32)[..., ::2]
+    ridges = np.full((3, 4, 8), 0.375, dtype=np.float32)[..., ::2]
+    maximum = np.finfo(np.float32).max
+    ridges[0, 0, :2] = [-maximum, maximum]
+    ct.setflags(write=False)
+    checked_sizes = []
+    isfinite = np.isfinite
+
+    def track_finiteness(value):
+        checked_sizes.append(np.size(value))
+        return isfinite(value)
+
+    monkeypatch.setattr(np, "isfinite", track_finiteness)
+    monkeypatch.setattr(loader, "detect_ridges", lambda *a, **kw: ridges)
+    result = loader.ridge_channel(ct, 2.0, "fixture", strict=True)
+
+    assert checked_sizes == [1, 1, 1, 1]
+    assert np.shares_memory(result.numpy(), ridges)
+    np.testing.assert_array_equal(result.numpy(), ridges)
+
+
+@pytest.mark.parametrize("bad", [np.nan, np.inf, -np.inf])
+@pytest.mark.parametrize("location", ["input", "result"])
+def test_ridge_validation_preserves_nonfinite_failure_policy(
+    monkeypatch, bad, location
+):
+    ct = np.full((3, 4, 8), 0.5, dtype=np.float32)[..., ::2]
+    ridges = np.full((3, 4, 8), 0.375, dtype=np.float32)[..., ::2]
+    if location == "input":
+        ct[-1, -1, -1] = bad
+        message = "non-finite CT values"
+    else:
+        ridges[-1, -1, -1] = bad
+        message = "ridge detection failed"
+    calls = []
+
+    def detect(*args, **kwargs):
+        calls.append(True)
+        return ridges
+
+    monkeypatch.setattr(loader, "detect_ridges", detect)
+    with pytest.raises(RuntimeError, match=message):
+        loader.ridge_channel(ct, 2.0, "fixture", strict=True)
+    fallback = loader.ridge_channel(ct, 2.0, "fixture")
+    assert calls == ([True, True] if location == "result" else [])
+    assert torch.count_nonzero(fallback).item() == 0
+    assert fallback.shape == ct.shape
+    assert loader.warning_counts() == {"ridge_fallback": 1}
 
 
 def test_strict_policy_survives_pickling_and_legacy_states_remain_permissive(
@@ -366,7 +466,9 @@ def test_unpickled_strict_volume_checks_the_source_it_reopens(tmp_path, monkeypa
         reopened.read_ct(0, 0, 0, 4, 8, 8)
 
     monkeypatch.setattr(
-        loader, "FastLocalVolume", lambda *args: SimpleNamespace(shape=(0, 8, 8))
+        loader,
+        "FastLocalVolume",
+        lambda *args, **kwargs: SimpleNamespace(shape=(0, 8, 8)),
     )
     with pytest.raises(ValueError, match="nonempty Z/Y/X volume"):
         pickle.loads(pickled)

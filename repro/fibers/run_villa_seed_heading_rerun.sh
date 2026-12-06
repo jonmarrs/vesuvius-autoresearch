@@ -54,11 +54,15 @@ case $? in
   0) say "SC_ABORTED the autoresearch loop is running"; exit 3 ;;
   *) say "SC_ABORTED loop_control.py status cannot tell whether the autoresearch loop is running"; exit 3 ;;
 esac
+gpu_job_pattern='tracers\.fibers\.tracing\.volume|neural_tracer_heading_arm|bench_cli (trace|score|floors)|f1_noise_probe'
 for p in /proc/[0-9]*; do
   [ "$p" = "/proc/$$" ] && continue
-  tr '\0' ' ' < "$p/cmdline" 2>/dev/null \
-    | grep -qE "tracers\.fibers\.tracing\.volume|neural_tracer_heading_arm|bench_cli (trace|score|floors)|f1_noise_probe" \
-    && { say "SC_ABORTED another GPU job is running"; exit 3; }
+  # Read NUL-delimited argv without starting two processes for every PID.
+  mapfile -d '' -t argv 2>/dev/null < "$p/cmdline" || continue
+  if [[ "${argv[*]}" =~ $gpu_job_pattern ]]; then
+    say "SC_ABORTED another GPU job is running"
+    exit 3
+  fi
 done
 fi
 

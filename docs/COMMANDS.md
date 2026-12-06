@@ -9,7 +9,7 @@ python scripts/list_commands.py --command regional-predict
 python scripts/list_commands.py --command fragment-fetch --json
 ```
 
-Discovery uses only Python 3.10's standard library. It reads the bounded
+Discovery uses only Python 3.11's standard library. It reads the bounded
 [inventory](../configs/command_inventory.json), without importing command targets,
 starting subprocesses, installing packages, loading model/data files or probing
 CUDA. It works from another working directory when invoked by its absolute path.
@@ -73,7 +73,7 @@ environment. A narrower environment needs a tested dependency closure for its
 operations, including imports that occur before argument parsing and optional
 recipe paths. A proposed split should also account for:
 
-- The existing Python 3.10/Torch CUDA index and TensorStore constraints.
+- The existing Python 3.11/Torch CUDA index and TensorStore constraints.
 - Platform-specific WEBKNOSSOS selection and its transitive typing constraints.
 - Villa-backed discovery, backbones, augmentation and GUI code supplied outside
   the wheel.

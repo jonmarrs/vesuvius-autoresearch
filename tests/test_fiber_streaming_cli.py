@@ -2,16 +2,20 @@
 
 import errno
 import io
+import json
 import os
 import stat
+import tracemalloc
 from pathlib import Path
 from types import SimpleNamespace
+from weakref import ref
 
 import numpy as np
 import pytest
 
+from vesuvius_autoresearch.core import regional_memory
 from vesuvius_autoresearch.core.file_modes import current_umask
-from vesuvius_autoresearch.fibers import cli, detection, streaming
+from vesuvius_autoresearch.fibers import cli, detection, filter_artifacts, streaming
 
 
 def arguments(source, output, *extra):
@@ -63,6 +67,121 @@ def test_exact_output_name_does_not_get_a_hidden_numpy_suffix(source, tmp_path):
         detection.detect_vesselness(np.load(source)),
         atol=1e-7,
     )
+
+
+@pytest.mark.parametrize(
+    ("extra", "peak_rss"),
+    [([], 125_829_120), (["--tiled", "--block-size", "16"], None)],
+    ids=["dense", "streamed"],
+)
+def test_profile_resources_reports_after_publication(
+    source, tmp_path, monkeypatch, capsys, extra, peak_rss
+):
+    plain = tmp_path / "plain.npy"
+    profiled = tmp_path / "profiled.npy"
+    observations = []
+
+    def observe_peak():
+        assert profiled.is_file()
+        observations.append(peak_rss)
+        return peak_rss
+
+    monkeypatch.setattr(regional_memory, "process_lifetime_peak_rss_bytes", observe_peak)
+    assert cli.main(arguments(source, plain, *extra)) == 0
+    assert capsys.readouterr().err == ""
+    assert observations == []
+
+    assert cli.main(arguments(source, profiled, *extra, "--profile-resources")) == 0
+    observed = capsys.readouterr()
+    profile = json.loads(observed.err)
+    elapsed = profile.pop("elapsed_seconds")
+    assert np.isfinite(elapsed) and elapsed >= 0
+    assert profile == {"process_lifetime_peak_rss_bytes": peak_rss}
+    assert observations == [peak_rss]
+    assert "backend=cpu" in observed.out
+    assert plain.read_bytes() == profiled.read_bytes()
+
+
+def test_dense_cli_bounds_score_validation_allocations(source, tmp_path, monkeypatch):
+    scores = np.full((32, 64, 128), 0.25, dtype=np.float32)
+    np.save(source, np.ones_like(scores))
+    output = tmp_path / "response.npy"
+    save = np.save
+    peak = None
+
+    def detect(_):
+        tracemalloc.start()
+        return scores
+
+    def save_output(*args, **kwargs):
+        nonlocal peak
+        _, peak = tracemalloc.get_traced_memory()
+        tracemalloc.stop()
+        save(*args, **kwargs)
+
+    monkeypatch.setattr(cli, "detect_vesselness", detect)
+    monkeypatch.setattr(np, "save", save_output)
+    try:
+        assert cli.main(arguments(source, output)) == 0
+    finally:
+        tracemalloc.stop()
+
+    assert peak is not None and peak < scores.size
+    np.testing.assert_array_equal(np.load(output), scores)
+
+
+def test_dense_cli_releases_arrays_before_save_and_preview(tmp_path, monkeypatch):
+    source, output, preview = (tmp_path / name for name in ("ct.npy", "result.npy", "preview.png"))
+    np.save(source, np.ones((5, 7, 9), dtype=np.uint16))
+    save = np.save
+    write_preview = filter_artifacts.write_preview
+    arrays = {}
+    observed = []
+
+    def detect(volume):
+        assert volume.dtype == np.float32
+        result = np.full_like(volume, 0.25)
+        arrays["input"] = ref(volume)
+        arrays["response"] = ref(result)
+        return result
+
+    def save_output(*args, **kwargs):
+        observed.append(("save", arrays["input"]() is not None))
+        save(*args, **kwargs)
+
+    def render(path, projection):
+        observed.append(("preview", arrays["response"]() is not None))
+        np.testing.assert_array_equal(projection, np.full((7, 9), 0.25, dtype=np.float32))
+        write_preview(path, projection)
+
+    monkeypatch.setattr(cli, "detect_vesselness", detect)
+    monkeypatch.setattr(np, "save", save_output)
+    monkeypatch.setattr(filter_artifacts, "write_preview", render)
+
+    assert cli.main(arguments(source, output, "--preview", str(preview))) == 0
+    assert observed == [("save", False), ("preview", False)]
+    np.testing.assert_array_equal(np.load(output), np.full((5, 7, 9), 0.25, dtype=np.float32))
+    assert preview.is_file()
+
+
+@pytest.mark.parametrize(
+    "bad_value",
+    [np.nan, np.inf, -np.inf, np.finfo(np.float64).max],
+    ids=["nan", "posinf", "neginf", "float32-overflow"],
+)
+def test_dense_cli_refuses_nonfinite_float32_scores(source, tmp_path, monkeypatch, bad_value):
+    scores = np.zeros(np.load(source).shape, dtype=np.float64)
+    scores.flat[-1] = bad_value
+    output, preview = tmp_path / "response.npy", tmp_path / "preview.png"
+    output.write_bytes(b"previous response")
+    preview.write_bytes(b"previous preview")
+    monkeypatch.setattr(cli, "detect_vesselness", lambda _: scores)
+
+    with np.errstate(over="ignore"), pytest.raises(ValueError, match="filter output must be finite"):
+        cli.main(arguments(source, output, "--preview", str(preview)))
+
+    assert output.read_bytes() == b"previous response"
+    assert preview.read_bytes() == b"previous preview"
 
 
 def test_failed_numpy_serialization_preserves_previous_output(
@@ -148,14 +267,114 @@ def test_tiled_transfer_is_bounded_by_halo_blocks(source, tmp_path, monkeypatch)
                 "--block-size",
                 "8",
                 "--halo",
-                "10",
+                "24",
             )
         )
         == 0
     )
-    assert len(calls) == 2 * 4 * 4 * 5  # range pass, then filter pass
+    tile_count = 4 * 4 * 5
+    assert len(calls) == 2 * tile_count
+    assert calls[0] == (16, 16, 16)
+    assert all(max(block) <= 24 for block in calls[:tile_count])
+    assert calls[tile_count] == (18, 18, 18)
     assert shape not in calls
     np.testing.assert_array_equal(np.load(output), np.zeros(shape, np.float32))
+
+
+def test_streaming_releases_range_input_after_smoothing(monkeypatch):
+    volume = np.random.default_rng(72).integers(0, 4096, (17, 20, 23), dtype=np.uint16)
+    output = np.empty(volume.shape, dtype=np.float32)
+
+    class SmoothedTile:
+        def __init__(self, block, *, sigma):
+            self.source_ref = ref(block)
+            self.values = detection.ndimage.gaussian_filter(block, sigma=sigma)
+
+        def __getitem__(self, interior):
+            assert self.source_ref() is None
+            return self.values[interior]
+
+    ndimage = SimpleNamespace(gaussian_filter=SmoothedTile)
+    monkeypatch.setattr(streaming, "get_backend", lambda _: (np, ndimage))
+    streaming.filter_into(
+        volume, output, filter_name="ridges", block_size=8, halo=10, to_device=np.copy
+    )
+
+    np.testing.assert_array_equal(output, detection.detect_ridges(volume).astype(np.float32))
+
+
+@pytest.mark.parametrize("filter_name", ["ridges", "vesselness"])
+def test_streaming_allocates_hessians_only_for_output_voxels(monkeypatch, filter_name):
+    volume = np.random.default_rng(4090).random((17, 20, 23), dtype=np.float32)
+    output = np.empty_like(volume)
+    zeros = np.zeros
+    matrix_shapes = []
+    transfer_shapes = []
+    input_ref = None
+
+    def track_matrix(shape, *args, **kwargs):
+        if isinstance(shape, tuple) and len(shape) == 5 and shape[-2:] == (3, 3):
+            matrix_shapes.append(shape[:-2])
+        return zeros(shape, *args, **kwargs)
+
+    def to_device(block):
+        nonlocal input_ref
+        transferred = block.copy()
+        input_ref = ref(transferred)
+        return transferred
+
+    class HostCopy:
+        def __init__(self, response):
+            self.response_ref = ref(response)
+            self.values = response.copy()
+
+        def __array__(self, dtype=None, copy=None):
+            assert self.response_ref() is None
+            return np.asarray(self.values, dtype=dtype, copy=copy)
+
+    def to_host(response):
+        assert input_ref is not None and input_ref() is None
+        transfer_shapes.append(response.shape)
+        return HostCopy(response)
+
+    monkeypatch.setattr(np, "zeros", track_matrix)
+    streaming.filter_into(
+        volume,
+        output,
+        filter_name=filter_name,
+        block_size=8,
+        halo=10,
+        to_device=to_device,
+        to_host=to_host,
+    )
+
+    expected_shapes = [
+        output[destination].shape
+        for _, _, destination in streaming.blocks(volume.shape, 8, 10)
+    ]
+    assert matrix_shapes == expected_shapes
+    assert transfer_shapes == expected_shapes
+
+
+def test_streaming_bounds_host_score_validation_allocations(monkeypatch):
+    volume = np.ones((32, 64, 128), dtype=np.float32)
+    output = np.empty_like(volume)
+    scores = np.full_like(volume, 0.25)
+    monkeypatch.setattr(streaming, "_score_filter_block", lambda *args, **kwargs: scores)
+
+    def to_host(response):
+        # Isolate the allocations after the score tile has arrived.
+        tracemalloc.start()
+        return response
+
+    try:
+        streaming.filter_into(volume, output, filter_name="ridges", to_host=to_host)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    assert peak < scores.size  # A voxel-sized Boolean mask exceeds this bound.
+    np.testing.assert_array_equal(output, scores)
 
 
 @pytest.mark.parametrize(
@@ -232,25 +451,34 @@ def test_invalid_halo_fails_before_backend_allocation(source, tmp_path, monkeypa
         cli.main(arguments(source, tmp_path / "out.npy", "--tiled", "--halo", "1"))
 
 
-@pytest.mark.parametrize("where", ["input", "filter response"])
+@pytest.mark.parametrize(
+    ("where", "bad_value"),
+    [
+        ("input", np.nan),
+        ("filter response", np.nan),
+        ("filter response", np.inf),
+        ("filter response", -np.inf),
+    ],
+    ids=["input-nan", "response-nan", "response-posinf", "response-neginf"],
+)
 def test_nonfinite_late_block_never_replaces_previous_output(
-    source, tmp_path, monkeypatch, where
+    source, tmp_path, monkeypatch, where, bad_value
 ):
     volume = np.random.default_rng(5).random((31, 33, 35)).astype(np.float32)
     if where == "input":  # refused by the input check, before any block
-        volume[-1, -1, -1] = np.nan
+        volume[-1, -1, -1] = bad_value
     else:  # every earlier block filters cleanly; the last one does not
         count = sum(1 for _ in streaming.blocks(volume.shape, 8, 16))
-        calls, real = [], streaming.detect_vesselness
+        calls, real = [], streaming._vesselness_response
 
-        def late_nan(block, **kwargs):
+        def late_nonfinite(*args):
             calls.append(None)
-            result = real(block, **kwargs)
+            result = real(*args)
             if len(calls) == count:
-                result[...] = np.nan
+                result.flat[-1] = bad_value
             return result
 
-        monkeypatch.setattr(streaming, "detect_vesselness", late_nan)
+        monkeypatch.setattr(streaming, "_vesselness_response", late_nonfinite)
     np.save(source, volume)
     output = tmp_path / "out.npy"
     output.write_bytes(b"previous complete array")

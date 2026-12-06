@@ -1,6 +1,7 @@
-"""Memory refusal precedes models, CT reads and replacement of previous outputs."""
+"""Preflight refusals occur before voxel reads or replacement of outputs."""
 
 import json
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -9,6 +10,28 @@ import zarr
 from test_volume_inference_contracts import setup_prediction
 
 from scripts.inference import ensemble_predict as ensemble, predict as single
+
+
+@pytest.mark.parametrize("mode", ["single", "ensemble"])
+def test_checkpoint_capture_limit_is_checked_before_loading(
+    tmp_path, monkeypatch, mode
+):
+    run, argv, models, _, checkpoints = setup_prediction(tmp_path, monkeypatch, mode)
+    checkpoint = Path(checkpoints[0])
+    limit = checkpoint.stat().st_size - 1
+    argv.extend(["--max_checkpoint_bytes", str(limit)])
+    module = single if mode == "single" else ensemble
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("oversized checkpoint reached deserialization, CUDA or CT setup")
+
+    monkeypatch.setattr(module, "load_checkpoint", forbidden)
+    monkeypatch.setattr(module, "FastVesuviusVolume", forbidden)
+    monkeypatch.setattr(torch.cuda, "is_available", forbidden)
+    with pytest.raises(ValueError, match=f"input exceeds {limit} bytes") as error:
+        run()
+    assert str(checkpoint) in str(error.value)
+    assert not models and not (tmp_path / "out").exists()
 
 
 @pytest.mark.parametrize(
@@ -147,7 +170,9 @@ def test_prediction_rechecks_the_planned_ct_before_reading_and_publication(
             ensemble, "build_inference_model", retarget(ensemble.build_inference_model)
         )
         monkeypatch.setattr(
-            ensemble, "FastVesuviusVolume", lambda *a, **k: pytest.fail("volume opened")
+            zarr.Array,
+            "__getitem__",
+            lambda *a, **k: pytest.fail("CT voxels requested"),
         )
     elif stage == "opening":
         monkeypatch.setattr(
@@ -212,12 +237,114 @@ def test_large_region_is_refused_before_model_or_ct_work(
     assert list(output.iterdir()) == [old]
 
 
+@pytest.mark.parametrize(
+    "mode,auto_z", [("single", False), ("single", True), ("ensemble", False)]
+)
+def test_oversized_ct_storage_chunk_leaves_prior_outputs_intact(
+    tmp_path, monkeypatch, mode, auto_z
+):
+    run, argv, models, _, _ = setup_prediction(tmp_path, monkeypatch, mode)
+    source = tmp_path / "input.zarr"
+    group = zarr.open_group(str(source), mode="w")
+    group.create_dataset("0", shape=(6, 24, 24), chunks=(6, 2048, 3072), dtype=">u2")
+    argv[argv.index("--uri") + 1] = source.as_uri()
+    if auto_z:
+        start = argv.index("--z")
+        del argv[start : start + 2]
+    argv.extend(["--artifact_stem", "region"])
+    output = tmp_path / "out"
+    output.mkdir()
+    previous = output / "region_meta.json"
+    previous.write_bytes(b"previous prediction")
+
+    def unexpected_read(*args, **kwargs):
+        pytest.fail("over-budget CT chunk reached voxel reads")
+
+    monkeypatch.setattr(zarr.Array, "__getitem__", unexpected_read)
+    if mode == "ensemble":
+        monkeypatch.setattr(
+            torch.cuda,
+            "is_available",
+            lambda: pytest.fail("CUDA probed before CT preflight"),
+        )
+    with pytest.raises(
+        ValueError, match="75497472.*--max_decoded_chunk_bytes=67108864"
+    ) as exc:
+        run()
+
+    assert str(source / "0") in str(exc.value)
+    assert not models
+    assert previous.read_bytes() == b"previous prediction"
+    assert list(output.iterdir()) == [previous]
+
+
+@pytest.mark.parametrize(
+    ("mode", "use_ridges", "layers", "volume_depth", "required_bytes"),
+    [("single", False, 129, 129, 541065216), ("ensemble", True, 64, 72, 603979776)],
+)
+def test_oversized_tile_is_refused_before_model_build_or_voxel_reads(
+    tmp_path, monkeypatch, mode, use_ridges, layers, volume_depth, required_bytes
+):
+    config = {
+        "patch_size": 1024,
+        "num_layers": layers,
+        "base_feat": 4,
+        "use_ridges": use_ridges,
+    }
+    run, argv, models, source, _ = setup_prediction(
+        tmp_path, monkeypatch, mode, [config]
+    )
+    zarr.open_array(
+        str(source),
+        mode="w",
+        shape=(volume_depth, 1024, 1024),
+        chunks=(2, 8, 8),
+        dtype="u1",
+    )
+    for flag, value in (
+        ("--width", "1024"),
+        ("--height", "1024"),
+        ("--z", "0"),
+        ("--y", "0"),
+        ("--x", "0"),
+    ):
+        argv[argv.index(flag) + 1] = value
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("oversized input reached CUDA or voxel reads")
+
+    monkeypatch.setattr(torch.cuda, "is_available", forbidden)
+    monkeypatch.setattr(zarr.Array, "__getitem__", forbidden)
+    with pytest.raises(
+        ValueError, match=rf"{required_bytes}.*--max_tile_input_bytes=536870912"
+    ):
+        run()
+    assert not models and not (tmp_path / "out").exists()
+
+
+def test_ensemble_rechecks_tile_input_when_a_later_member_enables_ridges(
+    tmp_path, monkeypatch
+):
+    config = {"patch_size": 8, "num_layers": 2, "base_feat": 4}
+    other = config | {"num_layers": 4, "use_ridges": True}
+    run, argv, models, _, _ = setup_prediction(
+        tmp_path, monkeypatch, "ensemble", [config, other]
+    )
+    argv.extend(["--max_tile_input_bytes", "3071"])
+    with pytest.raises(ValueError, match=r"3072.*--max_tile_input_bytes=3071"):
+        run()
+    assert [model.layers for model in models] == [2] and not models[0].inputs
+    assert not (tmp_path / "out").exists()
+
+
 @pytest.mark.parametrize("mode", ["single", "ensemble"])
 def test_explicit_budget_is_recorded_and_allocations_are_float32(
     tmp_path, monkeypatch, mode
 ):
     run, argv, _, _, _ = setup_prediction(tmp_path, monkeypatch, mode)
     argv.extend(["--max_accumulator_bytes", "1716", "--artifact_stem", "region"])
+    argv.extend(["--max_decoded_chunk_bytes", "128"])
+    argv.extend(["--max_tile_input_bytes", "512"])
     previous = torch.get_default_dtype()
     try:
         torch.set_default_dtype(torch.float64)
@@ -228,6 +355,21 @@ def test_explicit_budget_is_recorded_and_allocations_are_float32(
     assert metadata["resource_plan"]["accumulator_bytes"] == 1716
     assert metadata["resource_plan"]["max_accumulator_bytes"] == 1716
     assert not metadata["resource_plan"]["whole_process_peak_estimated"]
+    assert metadata["resource_plan"]["decoded_ct_chunk"] == {
+        "shape_zyx": [2, 8, 8],
+        "dtype": "|u1",
+        "bytes": 128,
+        "max_bytes": 128,
+    }
+    assert metadata["resource_plan"]["tile_input"] == {
+        "patch_size": 8,
+        "model_layers": 2,
+        "context_layers": 2,
+        "channels": 1,
+        "dtype": "float32",
+        "bytes": 512,
+        "max_bytes": 512,
+    }
     for name in ("ink", "fiber"):
         array = np.load(tmp_path / f"out/region_{name}.npy")
         assert array.dtype == np.float32
@@ -320,20 +462,25 @@ def _ensemble_run(tmp_path, monkeypatch, depths=(2, 3)):
 
 
 @pytest.mark.parametrize(
-    ("depths", "option", "value"), [((2, 3), "--x", "12"), ((3, 2), "--z", "4")]
+    ("depths", "option", "value", "built_depths"),
+    [
+        ((2, 3), "--x", "12", []),
+        ((3, 2), "--z", "4", []),
+        ((2, 3), "--z", "4", [2]),
+    ],
 )
-def test_the_ensemble_refuses_a_region_past_the_volume_before_inference(
-    tmp_path, monkeypatch, depths, option, value
+def test_the_ensemble_checks_each_members_volume_bounds_before_building_it(
+    tmp_path, monkeypatch, depths, option, value, built_depths
 ):
-    """The volume is 6 x 24 x 24. x 12 with width 13 ends at 25. z 4 holds the last member's 2 layers but not the
-    deepest member's 3, and the bounds are the deepest member's."""
+    """At z 4, two layers fit in the six-slice volume and three do not."""
     run, argv, models, _, _ = _ensemble_run(tmp_path, monkeypatch, depths)
     argv[argv.index(option) + 1] = value
     with pytest.raises(
         ValueError, match=r"requested region exceeds volume shape \(6, 24, 24\)"
     ):
         run()
-    assert len(models) == 2 and not any(model.inputs for model in models)
+    assert [model.layers for model in models] == built_depths
+    assert not any(model.inputs for model in models)
     assert not (tmp_path / "out").exists()
 
 
@@ -354,7 +501,7 @@ def test_the_ensemble_refuses_a_volume_replaced_as_it_is_opened(tmp_path, monkey
         match="CT source selection changed while opening the ensemble volume",
     ):
         run()
-    assert len(models) == 2 and not any(model.inputs for model in models)
+    assert not models
     assert not (tmp_path / "out").exists()
 
 

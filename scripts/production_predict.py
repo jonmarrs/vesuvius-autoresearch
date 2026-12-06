@@ -32,18 +32,30 @@ from vesuvius_autoresearch.core.file_capture import capture_stream
 from vesuvius_autoresearch.core.inference import (
     INK_PROBABILITY,
     hann2d,
+    iter_tile_starts,
     normalize_blend,
+    plan_normalized_tile_input,
     prepare_volume_input,
     quantize_probabilities,
     read_model_block,
     ridge_depth_context,
     tile_count,
-    tile_starts,
     validate_model_settings,
 )
 from vesuvius_autoresearch.core.regional_memory import RegionalMemoryProfile
+from vesuvius_autoresearch.core.regional_resources import (
+    MAX_ACCUMULATOR_BYTES,
+    MAX_CHECKPOINT_BYTES,
+    MAX_DECODED_CHUNK_BYTES,
+    MAX_TILE_INPUT_BYTES,
+    plan_decoded_ct_chunk,
+    plan_production_accumulators,
+    validate_checkpoint_capture_limit,
+)
 from vesuvius_autoresearch.core.tensor_validation import all_finite
 from vesuvius_autoresearch.core.vesuvius_loader import FastVesuviusVolume
+
+MAX_BATCH_INPUT_BYTES = 512 * 1024**2
 
 
 def production_predict(argv=None):
@@ -61,6 +73,30 @@ def production_predict(argv=None):
         "--stride", type=int, help="defaults to half the checkpoint patch size"
     )
     parser.add_argument("--batch-size", type=int, default=16)
+    parser.add_argument(
+        "--max-batch-input-bytes",
+        type=int,
+        default=MAX_BATCH_INPUT_BYTES,
+        help="byte limit for one float32 input batch (default: 512 MiB)",
+    )
+    parser.add_argument(
+        "--max-tile-input-bytes",
+        type=int,
+        default=MAX_TILE_INPUT_BYTES,
+        help="byte limit for one normalized tile with ridge context (default: 512 MiB)",
+    )
+    parser.add_argument(
+        "--max-accumulator-bytes",
+        type=int,
+        default=MAX_ACCUMULATOR_BYTES,
+        help="byte limit for the two full-region blend buffers (default: 512 MiB)",
+    )
+    parser.add_argument(
+        "--max-decoded-chunk-bytes",
+        type=int,
+        default=MAX_DECODED_CHUNK_BYTES,
+        help="byte limit for one full decoded CT storage chunk (default: 64 MiB)",
+    )
     parser.add_argument("--voxel-size-um", type=float, default=7.91)
     parser.add_argument("--out-dir", default="predictions/production")
     parser.add_argument(
@@ -79,14 +115,22 @@ def production_predict(argv=None):
     parser.add_argument(
         "--max-checkpoint-bytes",
         type=int,
-        default=4 * 1024**3,
+        default=MAX_CHECKPOINT_BYTES,
         help="checkpoint capture byte limit (default: 4 GiB; not a model-memory estimate)",
     )
     args = parser.parse_args(argv)
-    if not 1 <= args.max_checkpoint_bytes < sys.maxsize:
-        parser.error(
-            "max-checkpoint-bytes must be a positive byte count below the system read limit"
+    if args.max_batch_input_bytes < 1:
+        parser.error("--max-batch-input-bytes must be positive")
+    if args.max_tile_input_bytes < 1:
+        parser.error("--max-tile-input-bytes must be positive")
+    if args.max_decoded_chunk_bytes < 1:
+        parser.error("--max-decoded-chunk-bytes must be positive")
+    try:
+        validate_checkpoint_capture_limit(
+            args.max_checkpoint_bytes, option="--max-checkpoint-bytes"
         )
+    except ValueError as exc:
+        parser.error(str(exc))
     base = f"prod_pred_{args.z}_{args.y}_{args.x}_{args.width}x{args.height}"
     plan = ProductionArtifactPlan.create(
         args.out_dir, base, args.artifact_stem, args.uri, args.checkpoint
@@ -144,6 +188,17 @@ def production_predict(argv=None):
         )
     if min(args.x, args.y, args.z) < 0:
         parser.error("x, y and z must be non-negative")
+    accumulator_dtype = torch.get_default_dtype()
+    try:
+        args.resource_plan = plan_production_accumulators(
+            args.width,
+            args.height,
+            args.max_accumulator_bytes,
+            dtype=str(accumulator_dtype).removeprefix("torch."),
+            element_size=accumulator_dtype.itemsize,
+        )
+    except ValueError as exc:
+        parser.error(str(exc))
     args.voxel_size_um = float(
         config_dict.get(
             "voxel_size_um", config_dict.get("voxelsize", args.voxel_size_um)
@@ -160,6 +215,26 @@ def production_predict(argv=None):
 
     use_ridges = config_dict.get("use_ridges", False)
     args.inference_recipe["ridge_depth_context"] = ridge_depth_context(use_ridges)
+    tile_rows = tile_count(args.height, size, args.stride)
+    tiles_total = tile_rows * tile_count(args.width, size, args.stride)
+    batch_capacity = min(args.batch_size, tiles_total)
+    input_channels = 2 if use_ridges else 1
+    # The loader normalizes both CT and ridge inputs to float32 before batching.
+    tile_bytes = input_channels * args.num_layers * size**2 * torch.float32.itemsize
+    batch_bytes = batch_capacity * tile_bytes
+    if batch_bytes > args.max_batch_input_bytes:
+        parser.error(
+            f"production input batch requires {batch_bytes} bytes, exceeding "
+            f"--max-batch-input-bytes={args.max_batch_input_bytes}. "
+            "Reduce --batch-size or explicitly raise the limit after checking capacity."
+        )
+    args.resource_plan["batch_input"] = {
+        "capacity": batch_capacity,
+        "channels": input_channels,
+        "dtype": "float32",
+        "bytes": batch_bytes,
+        "max_bytes": args.max_batch_input_bytes,
+    }
     # Readers may print which OME level was selected. Keep the dry-run's stdout
     # a single JSON document, while retaining those diagnostics on stderr.
     with redirect_stdout(sys.stderr) if args.dry_run else nullcontext():
@@ -176,6 +251,20 @@ def production_predict(argv=None):
     ends = (args.z + args.num_layers, args.y + args.height, args.x + args.width)
     if any(end > limit for end, limit in zip(ends, dataset.shape, strict=True)):
         raise ValueError(f"requested region exceeds volume shape {dataset.shape}")
+    try:
+        args.resource_plan["decoded_ct_chunk"] = plan_decoded_ct_chunk(
+            dataset.vol, args.max_decoded_chunk_bytes, option="--max-decoded-chunk-bytes"
+        )
+        args.resource_plan["tile_input"] = plan_normalized_tile_input(
+            args,
+            size,
+            args.num_layers,
+            dataset.shape[0],
+            use_ridges,
+            option="--max-tile-input-bytes",
+        )
+    except ValueError as exc:
+        parser.error(str(exc))
 
     if args.dry_run:
         result = {
@@ -194,10 +283,10 @@ def production_predict(argv=None):
             "patch_size": size,
             "stride": args.stride,
             "batch_size": args.batch_size,
+            "resource_plan": args.resource_plan,
             "voxel_size_um": args.voxel_size_um,
             "model_config": config_dict,
-            "tiles_total": tile_count(args.height, size, args.stride)
-            * tile_count(args.width, size, args.stride),
+            "tiles_total": tiles_total,
             "artifact_stem": plan.stem,
             "outputs": {
                 "ink_zarr": str(plan.zarr_path),
@@ -219,11 +308,9 @@ def production_predict(argv=None):
     model = model.to(device).eval()
     if memory_profile is not None:
         memory_profile.sample("models_loaded")
-    ys = tile_starts(args.height, size, args.stride)
-    xs = tile_starts(args.width, size, args.stride)
-    tiles_total = len(ys) * len(xs)
-    batch_capacity = min(args.batch_size, tiles_total)
-    full_prob = torch.zeros((args.height, args.width), device=device)
+    full_prob = torch.zeros(
+        (args.height, args.width), dtype=accumulator_dtype, device=device
+    )
     full_count = torch.zeros_like(full_prob)
     window = hann2d(size, size, device=device)
     coords = []
@@ -267,8 +354,9 @@ def production_predict(argv=None):
     start = time.time()
     with torch.inference_mode():
         host_batch = None
-        for y in tqdm(ys, desc="Rows"):
-            for x in xs:
+        rows = iter_tile_starts(args.height, size, args.stride)
+        for y in tqdm(rows, total=tile_rows, desc="Rows"):
+            for x in iter_tile_starts(args.width, size, args.stride):
                 block = read_model_block(
                     dataset, args.z, args.y + y, args.x + x, args.num_layers, size
                 )

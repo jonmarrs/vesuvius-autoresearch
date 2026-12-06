@@ -1,9 +1,53 @@
 """Curvature eigenvalues must scale with the Hessian, without a fixed floor."""
 
+import tracemalloc
+
 import numpy as np
 import pytest
 
 from vesuvius_autoresearch.fibers import detection
+
+
+def test_maximum_component_scale_bounds_workspace():
+    components = np.random.default_rng(4090).normal(size=(6, 65536))[:, ::2]
+    components[:, 0] = 0
+    components[-1, 1] = np.nan
+    components.flags.writeable = False
+    expected = np.max(np.abs(components), axis=0)
+    expected = np.where(expected > 0, expected, 1)
+
+    tracemalloc.start()
+    try:
+        safe_scale = detection._safe_hessian_scale(np, components)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    assert peak < 2.5 * expected.nbytes
+    np.testing.assert_array_equal(safe_scale, expected, strict=True)
+
+
+@pytest.mark.parametrize(("rows", "scratch_arrays"), [(128, 11.2), (514, 9)])
+def test_eigensolver_reuses_scratch_between_stages(rows, scratch_arrays):
+    matrices = np.random.default_rng(4090).normal(size=(rows, 256, 3, 3))
+    matrices[::2] *= np.eye(3)
+    matrices = matrices[::-1]
+    matrices.flags.writeable = False
+    component_bytes = matrices[..., 0, 0].size * matrices.itemsize
+
+    tracemalloc.start()
+    try:
+        eigenvalues = detection.compute_eigenvalues_3x3_batch(matrices)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    # Allow the retained spectrum and workspace for one block of coefficients.
+    assert peak < scratch_arrays * component_bytes
+    reference = np.linalg.eigvalsh(matrices, UPLO="U")
+    np.testing.assert_allclose(eigenvalues, reference, atol=1e-12, rtol=1e-12)
+    diagonal = matrices[1::2].diagonal(axis1=-2, axis2=-1)
+    np.testing.assert_array_equal(eigenvalues[1::2], np.sort(diagonal, axis=-1))
 
 
 @pytest.mark.parametrize("dtype", [np.float32, np.float64])

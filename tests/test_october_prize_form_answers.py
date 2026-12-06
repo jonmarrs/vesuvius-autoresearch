@@ -48,7 +48,7 @@ def test_memory_claims_match_the_measured_pr_record():
 
 def test_deadline_and_unsubmitted_state_are_explicit():
     deadline = dt.datetime.fromisoformat(REVIEW["deadline_pacific"])
-    assert deadline.astimezone(dt.timezone.utc).isoformat() == REVIEW["deadline_utc"]
+    assert deadline.astimezone(dt.UTC).isoformat() == REVIEW["deadline_utc"]
     assert deadline.strftime("%Y-%m-%d") == "2026-10-31"
     assert "11:59 p.m. Pacific, October 31, 2026" in TEXT
     assert REVIEW["form"]["url"] in TEXT

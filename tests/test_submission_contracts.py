@@ -418,9 +418,26 @@ def test_direct_prediction_launcher_help_works_outside_checkout(tmp_path):
     assert "--checkpoint" in result.stdout
 
 
+@pytest.fixture
+def ensemble_ct_without_voxel_reads(tmp_path, monkeypatch):
+    import zarr
+
+    from volume_cartographer_wrapper.volume import FastLocalVolume
+
+    volume = tmp_path / "ct.zarr"
+    zarr.open(str(volume), mode="w", shape=(16, 64, 64), chunks=(4, 8, 8), dtype="u1")
+    monkeypatch.chdir(tmp_path)
+
+    def unexpected_voxel_read(*args, **kwargs):
+        pytest.fail("CT voxels read before ensemble model validation")
+
+    monkeypatch.setattr(FastLocalVolume, "get_chunk", unexpected_voxel_read)
+    return volume
+
+
 @pytest.mark.parametrize("bad_weights", ["empty", "shape"])
 def test_ensemble_rejects_incomplete_weights_before_reading_volume(
-    tmp_path, monkeypatch, bad_weights
+    tmp_path, monkeypatch, bad_weights, ensemble_ct_without_voxel_reads
 ):
     import torch
 
@@ -429,13 +446,6 @@ def test_ensemble_rejects_incomplete_weights_before_reading_volume(
     monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
     model = torch.nn.Linear(2, 1)
     monkeypatch.setattr(ensemble, "build_inference_model", lambda **kwargs: model)
-    monkeypatch.setattr(
-        ensemble,
-        "FastVesuviusVolume",
-        lambda *args, **kwargs: pytest.fail(
-            "volume opened before checkpoint validation"
-        ),
-    )
     checkpoint = tmp_path / "model.pt"
     state = (
         {}
@@ -449,7 +459,7 @@ def test_ensemble_rejects_incomplete_weights_before_reading_volume(
         [
             "ensemble_predict.py",
             "--uri",
-            "missing.zarr",
+            str(ensemble_ct_without_voxel_reads),
             "--x",
             "0",
             "--y",
@@ -464,9 +474,10 @@ def test_ensemble_rejects_incomplete_weights_before_reading_volume(
         ensemble.ensemble_predict()
 
 
-def test_ensemble_asks_its_members_heads_before_reading_volume(tmp_path, monkeypatch):
-    """A member that declares no task_heads is refused before inference, not
-    after the whole region has been predicted."""
+def test_ensemble_asks_its_members_heads_before_reading_volume(
+    tmp_path, monkeypatch, ensemble_ct_without_voxel_reads
+):
+    """A member without task heads is refused before reading CT voxels."""
     import torch
 
     from scripts.inference import ensemble_predict as ensemble
@@ -474,14 +485,17 @@ def test_ensemble_asks_its_members_heads_before_reading_volume(tmp_path, monkeyp
     monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
     model = torch.nn.Linear(2, 1)  # declares no task_heads
     monkeypatch.setattr(ensemble, "build_inference_model", lambda **kwargs: model)
-    monkeypatch.setattr(
-        ensemble,
-        "FastVesuviusVolume",
-        lambda *args, **kwargs: pytest.fail("volume opened before the heads check"),
-    )
     checkpoint = tmp_path / "model.pt"
     torch.save({"config": {}, "model_state_dict": model.state_dict()}, checkpoint)
-    argv = ["ensemble_predict.py", "--uri", "missing.zarr", "--x", "0", "--y", "0"]
+    argv = [
+        "ensemble_predict.py",
+        "--uri",
+        str(ensemble_ct_without_voxel_reads),
+        "--x",
+        "0",
+        "--y",
+        "0",
+    ]
     argv += ["--z", "0", "--checkpoints", str(checkpoint)]
     monkeypatch.setattr(sys, "argv", argv)
     with pytest.raises(TypeError, match="task_heads"):

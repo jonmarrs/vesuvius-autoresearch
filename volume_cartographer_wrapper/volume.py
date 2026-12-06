@@ -14,6 +14,7 @@ reintroducing a dependency on deprecated ``vesuvius-c``.
 
 from __future__ import annotations
 
+from math import prod
 from numbers import Integral
 from pathlib import Path
 from urllib.parse import unquote, urlparse
@@ -21,6 +22,7 @@ from urllib.parse import unquote, urlparse
 import numpy as np
 import zarr
 
+from vesuvius_autoresearch.core.local_zarr import open_local_zarr
 from vesuvius_autoresearch.core.volume_paths import select_local_zarr_array
 
 
@@ -63,6 +65,20 @@ def local_volume_array_path(path_or_url: str | Path) -> Path:
     return select_local_zarr_array(local_volume_path(path_or_url))
 
 
+def open_local_volume_zarr(path: Path, *, require_defined_chunks: bool = False):
+    """Open the selected volume and name it when Zarr cannot load its metadata."""
+    try:
+        return open_local_zarr(path, require_defined_chunks=require_defined_chunks)
+    except (
+        zarr.errors.MetadataError,
+        AttributeError,
+        KeyError,
+        TypeError,
+        ValueError,
+    ) as exc:
+        raise ValueError(f"cannot open local Zarr volume {path}: {exc}") from exc
+
+
 def zarr_chunk_separator(array: zarr.Array, path: Path) -> str:
     """Check the separator the opened array uses to look up its chunks."""
     # Zarr 2 resolves an omitted separator against the store when it opens.
@@ -70,6 +86,23 @@ def zarr_chunk_separator(array: zarr.Array, path: Path) -> str:
     if separator not in (".", "/"):
         raise ValueError(f"invalid Zarr chunk separator for {path}: {separator!r}")
     return separator
+
+
+def validate_zarr_memory_order(array: zarr.Array, path: Path) -> None:
+    """Require one of the two storage orders defined by Zarr v2."""
+    # Zarr 2 can open an invalid order and fail or change layout on the first read.
+    order = array.order
+    if order not in ("C", "F"):
+        raise ValueError(f"invalid Zarr memory order for {path}: {order!r}")
+
+
+def zarr_codec_configs(array: zarr.Array):
+    """Return the opened compressor and ordered filter configurations."""
+    compressor = array.compressor
+    return {
+        "compressor": compressor.get_config() if compressor is not None else None,
+        "filters": [codec.get_config() for codec in (array.filters or ())],
+    }
 
 
 class FastLocalVolume:
@@ -82,22 +115,19 @@ class FastLocalVolume:
     the high boundary, including partial edge chunks. No implicit padding.
     """
 
-    def __init__(self, path: str | Path, prefer_native: bool | None = None):
+    def __init__(
+        self,
+        path: str | Path,
+        prefer_native: bool | None = None,
+        *,
+        require_defined_chunks: bool = False,
+    ):
         del prefer_native  # Kept for compatibility with old call sites.
         self.source_path = local_volume_path(path).resolve()
         self.path = local_volume_array_path(self.source_path)
-        try:
-            self._zarr = zarr.open(str(self.path), mode="r")
-        except (
-            zarr.errors.MetadataError,
-            AttributeError,
-            KeyError,
-            TypeError,
-            ValueError,
-        ) as exc:
-            raise ValueError(
-                f"cannot open local Zarr volume {self.path}: {exc}"
-            ) from exc
+        self._zarr = open_local_volume_zarr(
+            self.path, require_defined_chunks=require_defined_chunks
+        )
         if not isinstance(self._zarr, zarr.Array):
             raise ValueError(
                 "local volume must be a nonempty 3D Zarr array or group with array '0'"
@@ -106,15 +136,45 @@ class FastLocalVolume:
         self.chunks = self._axis_sizes(self._zarr.chunks, "chunk geometry")
         if self._zarr.dtype.kind not in "uifb":
             raise ValueError("local volume must contain real numeric or boolean voxels")
-        # Zarr 2 opens any order value and fails, or reads another layout, at the first chunk.
-        if self._zarr.order not in ("C", "F"):
-            raise ValueError(
-                f"invalid Zarr memory order for {self.path}: {self._zarr.order!r}"
-            )
+        validate_zarr_memory_order(self._zarr, self.path)
         self.dtype = self._zarr.dtype
         self.fill_value = self._zarr.fill_value
         self.sep = zarr_chunk_separator(self._zarr, self.path)
         self.backend = "volume-cartographer-zarr"
+
+    @property
+    def decoded_chunk_bytes(self) -> int:
+        """Return the full decoded chunk size, including padding at array edges."""
+        return prod(self.chunks) * self.dtype.itemsize
+
+    def matches_read_metadata(self, array: object) -> bool:
+        """Compare the geometry and decoding settings of two open Zarr readers."""
+        from zarr.util import json_dumps as zarr_json_dumps
+
+        if (
+            not isinstance(array, zarr.Array)
+            or array.shape != self.shape
+            or array.chunks != self.chunks
+            or array.dtype != self.dtype
+            or zarr_chunk_separator(array, self.path) != self.sep
+            or array.order != self._zarr.order
+        ):
+            return False
+
+        # Zarr's sorted encoding preserves signed zeros that codec equality ignores.
+        if zarr_json_dumps(zarr_codec_configs(array)) != zarr_json_dumps(
+            zarr_codec_configs(self._zarr)
+        ):
+            return False
+
+        fill = array.fill_value
+        if self.fill_value is None or fill is None:
+            return self.fill_value is fill
+        # Compare encoded scalars so equal NaN fills and signed zeros have defined equality.
+        return (
+            np.asarray(fill, dtype=self.dtype).tobytes()
+            == np.asarray(self.fill_value, dtype=self.dtype).tobytes()
+        )
 
     def _axis_sizes(self, sizes, name):
         if len(sizes) != 3 or any(
@@ -172,5 +232,13 @@ class FastLocalVolume:
 class VolumeCartographerVolume(FastLocalVolume):
     """Compatibility constructor for local Volume Cartographer OME-Zarr reads."""
 
-    def __init__(self, cache_dir: str | Path | None = None, url: str | None = None):
-        super().__init__(url or cache_dir)
+    def __init__(
+        self,
+        cache_dir: str | Path | None = None,
+        url: str | None = None,
+        *,
+        require_defined_chunks: bool = False,
+    ):
+        super().__init__(
+            url or cache_dir, require_defined_chunks=require_defined_chunks
+        )

@@ -14,7 +14,8 @@ from numbers import Integral
 from pathlib import Path
 
 import numpy as np
-import zarr
+from zarr.meta import Metadata2
+from zarr.util import json_dumps as zarr_json_dumps
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
@@ -26,9 +27,12 @@ from volume_cartographer_wrapper.volume import (
     VolumeCartographerUnavailable,
     local_volume_array_path,
     local_volume_path,
+    open_local_volume_zarr,
+    zarr_codec_configs,
 )
 
 MAX_READ_BYTES = 64 * 1024**2
+MAX_DECODED_CHUNK_BYTES = 64 * 1024**2
 MAX_REPEATS = 1000
 HASH_BLOCK_BYTES = 1024**2
 
@@ -81,6 +85,17 @@ def _payload_sha256(value: np.ndarray) -> str:
     return digest.hexdigest()
 
 
+def _decode_settings(array):
+    settings = {
+        "order": array.order,
+        **zarr_codec_configs(array),
+        "fill_value": Metadata2.encode_fill_value(array.fill_value, array.dtype),
+    }
+    # Use Zarr's NumPy scalar encoding and keep nonfinite codec values in JSON
+    # as strings using the same spellings as Zarr's nonfinite fill values.
+    return json.loads(zarr_json_dumps(settings), parse_constant=str)
+
+
 def benchmark(
     path,
     *,
@@ -89,6 +104,7 @@ def benchmark(
     iterations=10,
     warmup=2,
     max_read_bytes=MAX_READ_BYTES,
+    max_decoded_chunk_bytes=MAX_DECODED_CHUNK_BYTES,
 ):
     """Return verified repeated-read timings; no native C++ or cold-cache claim."""
     origin = triple(origin_zyx, "origin", 0)
@@ -98,7 +114,12 @@ def benchmark(
         raise ValueError("iterations must be even to balance the first-read order")
     warmup = integer(warmup, "warmup", 0, MAX_REPEATS)
     max_read_bytes = integer(max_read_bytes, "max_read_bytes", 1)
-    wrapper, wrapper_open_ns = timed(lambda: FastLocalVolume(path))
+    max_decoded_chunk_bytes = integer(
+        max_decoded_chunk_bytes, "max_decoded_chunk_bytes", 1
+    )
+    wrapper, wrapper_open_ns = timed(
+        lambda: FastLocalVolume(path, require_defined_chunks=True)
+    )
     if any(
         start + size > limit
         for start, size, limit in zip(origin, shape, wrapper.shape, strict=True)
@@ -107,7 +128,20 @@ def benchmark(
     payload_bytes = math.prod(shape) * wrapper.dtype.itemsize
     if payload_bytes > max_read_bytes:
         raise ValueError(f"benchmark region exceeds max_read_bytes={max_read_bytes}")
-    direct, direct_open_ns = timed(lambda: zarr.open(str(wrapper.path), mode="r"))
+    decoded_chunk_bytes = wrapper.decoded_chunk_bytes
+    if decoded_chunk_bytes > max_decoded_chunk_bytes:
+        raise ValueError(
+            f"decoded Zarr storage chunk for {wrapper.path} is {decoded_chunk_bytes} bytes "
+            f"and exceeds max_decoded_chunk_bytes={max_decoded_chunk_bytes}"
+        )
+    direct, direct_open_ns = timed(
+        lambda: open_local_volume_zarr(wrapper.path, require_defined_chunks=True)
+    )
+    if not wrapper.matches_read_metadata(direct):
+        raise ValueError(
+            f"benchmark readers opened different array metadata: {wrapper.path}"
+        )
+    decode_settings = _decode_settings(direct)
     selection = tuple(
         slice(start, start + size) for start, size in zip(origin, shape, strict=True)
     )
@@ -170,9 +204,12 @@ def benchmark(
         "chunks_zyx": list(wrapper.chunks),
         "dtype": wrapper.dtype.str,
         "dimension_separator": wrapper.sep,
+        "decode_settings": decode_settings,
         "origin_zyx": list(origin),
         "shape_zyx": list(shape),
         "bytes_per_read": payload_bytes,
+        "decoded_chunk_bytes": decoded_chunk_bytes,
+        "max_decoded_chunk_bytes": max_decoded_chunk_bytes,
         "payload_sha256": payload_hash,
         "iterations_per_path": iterations,
         "warmup_per_path": warmup,
@@ -201,11 +238,29 @@ def main(argv=None) -> int:
     parser.add_argument("--shape-zyx", type=int, nargs=3, required=True)
     parser.add_argument("--iterations", type=int, default=10)
     parser.add_argument("--warmup", type=int, default=2)
-    parser.add_argument("--max-read-bytes", type=int, default=MAX_READ_BYTES)
+    parser.add_argument(
+        "--max-read-bytes",
+        type=int,
+        default=MAX_READ_BYTES,
+        help="maximum decoded bytes in the requested region (default: 64 MiB)",
+    )
+    parser.add_argument(
+        "--max-decoded-chunk-bytes",
+        type=int,
+        default=MAX_DECODED_CHUNK_BYTES,
+        help="maximum decoded bytes in one Zarr storage chunk (default: 64 MiB)",
+    )
+    parser.add_argument(
+        "--profile-resources",
+        action="store_true",
+        help="report elapsed time and process lifetime peak RSS as JSON on stderr",
+    )
     parser.add_argument(
         "--output", type=Path, help="optional new JSON report outside the source"
     )
     args = parser.parse_args(argv)
+    started = time.perf_counter() if args.profile_resources else None
+    profile = None
     try:
         output = None
         sources: tuple[Path, ...] = ()
@@ -222,7 +277,21 @@ def main(argv=None) -> int:
             iterations=args.iterations,
             warmup=args.warmup,
             max_read_bytes=args.max_read_bytes,
+            max_decoded_chunk_bytes=args.max_decoded_chunk_bytes,
         )
+        if started is not None:
+            elapsed = time.perf_counter() - started
+            from vesuvius_autoresearch.core.regional_memory import (
+                process_lifetime_peak_rss_bytes,
+            )
+
+            profile = json.dumps(
+                {
+                    "elapsed_seconds": elapsed,
+                    "process_lifetime_peak_rss_bytes": process_lifetime_peak_rss_bytes(),
+                },
+                allow_nan=False,
+            )
         serialized = json.dumps(record, indent=2, allow_nan=False) + "\n"
         if output is not None:
             measured_sources = (record["source_input"], record["source"])
@@ -238,6 +307,8 @@ def main(argv=None) -> int:
     ) as exc:
         print(f"Volume-read benchmark failed: {exc}", file=sys.stderr)
         return 1
+    if profile is not None:
+        print(profile, file=sys.stderr)
     print(serialized, end="")
     return 0
 

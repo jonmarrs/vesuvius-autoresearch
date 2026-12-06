@@ -55,7 +55,6 @@ def main():
 
     device = torch.device(args.device)
     model, settings, chk = load_tool_checkpoint(args.checkpoint, device)
-    ps, nl = settings["patch_size"], settings["num_layers"]
     failures = []
     for frag in args.fragments:
         try:

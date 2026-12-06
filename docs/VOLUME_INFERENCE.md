@@ -113,12 +113,35 @@ three planes. An 8192-by-8192 region requires 805306368 bytes (768 MiB), so the
 default refuses it. Prefer a smaller region; an intentional override uses, for
 example, `--max_accumulator_bytes 805306368` after checking available capacity.
 
-The cap covers the planned blend planes. Checkpoint capture/deserialization,
-resident ensemble models, activations, normalization temporaries, tile inputs,
-host copies, exports and CT decoding consume additional memory. Ensemble
-members reside together during tiled prediction. Both commands release their
-models before blend normalization and the raw blend buffers before rendering
-the preview. Both clear the rendered figure's image arrays before staging
+Both regional commands also check `--max_decoded_chunk_bytes` (default 64 MiB)
+against the full padded CT storage chunk before reading voxels or allocating
+blend planes. A smaller prediction region can still require the full decode.
+Use a source with smaller storage chunks or explicitly raise the limit after
+checking capacity. Successful metadata records the ZYX chunk shape, on-disk
+dtype, byte count and limit in `resource_plan.decoded_ct_chunk`.
+
+Both regional commands also check `--max_tile_input_bytes` (default 512 MiB)
+before model construction. This budgets a single normalized float32 tile.
+For a ridge tile it counts both channels and the depth context retained by
+the loader before cropping, clipped to the available source depth.
+The ensemble checks the shared tile geometry as it reads each member's
+configuration. Successful metadata includes the tile shape and byte limit
+in `resource_plan.tile_input`. The budget covers this buffer. CT decoding,
+ridge temporaries and device transfers can require additional memory.
+
+The ensemble opens the selected CT metadata once, using the first
+checkpoint's geometry to plan the outputs. It checks the decoded chunk
+budget and first member's bounds before probing CUDA or constructing a
+model. Each later member must fit the same source before construction.
+The ensemble applies its agreed ridge settings to the opened reader
+before the first voxel read.
+
+Checkpoint capture and deserialization, resident ensemble models, activations,
+normalization temporaries, tile inputs, host copies, exports and CT decoding
+can add to the process peak. Ensemble members reside together during tiled
+prediction. Both commands release their models before blend normalization and
+the raw blend buffers before rendering the preview. Both clear the rendered
+figure's image arrays before staging
 numeric exports. Ensemble and default single-model prediction also release
 the original CT slice at that point. When requested, coherence scores that
 slice and releases it before updating metadata. Shards keep the blend weights
@@ -209,7 +232,8 @@ uv run python -m scripts.production_predict \
 ```
 
 The JSON document on stdout includes resolved source/checkpoint/output paths,
-checkpoint SHA-256 and byte count, source shape, geometry, tile count and recipe.
+checkpoint SHA-256 and byte count, source shape, geometry, tile count,
+resource budgets and the inference recipe.
 Reader diagnostics go to stderr. `PLANNED` means the declared geometry and
 artifact paths passed preflight. The command deserializes the **trusted project
 checkpoint, including tensors, on CPU**, and opens source metadata. It does not
@@ -218,6 +242,44 @@ ridge preprocessing or write prediction artifacts. The corresponding verificatio
 fields are explicitly false. A plan is not a GPU memory estimate or proof that
 inference will succeed. Remove `--dry-run` to execute the command with the same
 options; a later invocation reads and validates its inputs again.
+
+The dry run counts tiles without enumerating them. Execution generates tile
+starts in row-major order, adding the final edge on each axis exactly once.
+The command retains only the current batch's coordinates.
+
+Production plans and runs enforce `--max-accumulator-bytes` before opening
+the CT reader or constructing a model. The default is 512 MiB. The budget
+covers both full-region blend planes at the planned dtype, or
+`width × height × 8` bytes for the default float32. An 8192-by-8192
+float32 region fits exactly. Use a smaller region or explicitly raise
+the limit after checking capacity. The plan and completion metadata record
+the byte count and limit under `resource_plan`.
+
+The separate `--max-batch-input-bytes` option defaults to 512 MiB per
+input buffer. The effective capacity is the smaller of `--batch-size`
+and the tile count. Each tile uses
+`channels × num_layers × patch_size² × 4` bytes after normalization,
+with two channels when the checkpoint requests ridges. An oversized
+batch is refused before opening the CT reader. Its capacity, channels,
+dtype, byte count and limit are recorded in `resource_plan.batch_input`.
+On CUDA the host buffer and its device copy can coexist.
+
+Production also enforces `--max-tile-input-bytes` (default 512 MiB) for
+one normalized float32 tile before batching. The check uses the opened
+source's depth to include the available ridge context and both channels.
+Both modes check this budget before CUDA setup, model construction or
+voxel reads and record it in `resource_plan.tile_input`. The tile budget
+and the cropped batch budget cover separate buffers.
+
+Both modes also check `--max-decoded-chunk-bytes` after reading the selected
+CT array metadata and before CUDA setup, model construction or voxel reads.
+The default is 64 MiB per decoded storage chunk. Even a small patch or partial
+edge can require decoding an entire padded chunk. Plans and completion
+metadata report the chunk's ZYX shape, on-disk dtype, byte count and limit in
+`resource_plan.decoded_ct_chunk`. Use a source with smaller storage chunks
+or explicitly raise the limit after checking capacity. Codec temporaries,
+multiple chunk reads, models, temporary patches and export can use additional
+memory.
 
 For a production inference run, add `--profile-memory` to save the same
 memory observation schema in the completion record. The observations span
@@ -259,11 +321,12 @@ store, and publishes metadata last. A preparation failure preserves the
 previous outputs. If installation fails after invalidation, the completion
 record stays absent.
 
-Production and single-model regional checkpoint loading and hashing use the
-same captured bytes. For production, the default capture limit is 4 GiB.
-Use `--max-checkpoint-bytes N` to set a positive byte limit below the system
-read limit. Nonregular files, oversized captures and observed changes
-during capture fail before deserialization. Captures up to 8 MiB stay in
+Production and regional checkpoint loading and hashing use the same captured
+bytes. The default capture limit is 4 GiB per checkpoint, including each
+ensemble member. Use `--max-checkpoint-bytes N` in production or
+`--max_checkpoint_bytes N` in regional inference to set a positive byte limit
+below the system read limit. Nonregular files, oversized captures and changes
+observed during capture fail before deserialization. Captures up to 8 MiB stay in
 memory. Larger checkpoints are copied in 1 MiB blocks to a temporary file and
 closed after decoding. Allow temporary space for one copy of a large checkpoint,
 including during dry runs. Deserialized tensors still use host memory.
@@ -401,6 +464,8 @@ record `ensemble_checkpoints`, `ensemble_checkpoint_sha256s`, and
 `ensemble_model_configs` in member order, as well as maximum loaded depth.
 The `model_config` field identifies the first member. Each ensemble digest is
 computed from the same snapshot used to load that member's weights.
+Regional metadata records the capture limit and actual archive sizes in
+`resource_plan.checkpoint_capture`. Ensemble sizes follow member order.
 Archives larger than 8 MiB use temporary file space for one member at a time.
 
 Input tensors and output logits must be finite floating-point arrays of the

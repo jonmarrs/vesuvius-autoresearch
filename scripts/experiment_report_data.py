@@ -113,7 +113,7 @@ def read_results(path, *, last_rows=None):
         try:
             parsed = dt.datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
             if parsed.tzinfo is not None:
-                parsed = parsed.astimezone(dt.timezone.utc)
+                parsed = parsed.astimezone(dt.UTC)
         except (ValueError, OverflowError) as exc:
             raise ValueError(f"invalid timestamp on line {line}") from exc
         aware.add(parsed.tzinfo is not None)

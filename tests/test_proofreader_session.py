@@ -19,7 +19,7 @@ import tifffile
 import zarr
 
 from scripts import check_proofreader_session as check, launch_proofreader as launcher
-from vesuvius_autoresearch.core import proofreader_session as sessions
+from vesuvius_autoresearch.core import file_capture, proofreader_session as sessions
 
 PROOFREADER = launcher.ROOT / "villa/segmentation/vc_proofreader/main.py"
 
@@ -321,6 +321,7 @@ def test_checker_compares_the_pinned_writers_label_tiff_and_zarr(
         ("shape", "must match the CT shape"),
         ("dtype", "with uint8 labels"),
         ("fill_value", "and zero fill"),
+        ("order", "invalid Zarr memory order"),
         ("chunks", "decoded edited-label Zarr chunk exceeds max_file_bytes"),
         ("zero_chunk", "invalid edited-label Zarr chunk geometry"),
         ("chunk_rank", "invalid edited-label Zarr chunk geometry"),
@@ -356,6 +357,7 @@ def test_edited_store_preflight_rejects_invalid_layout_and_size(
                 "shape": [8, 16, 17],
                 "dtype": "<u2",
                 "fill_value": 1,
+                "order": "A",
                 "chunks": [512, 512, 512],
             }[change]
         metadata.write_text(json.dumps(header))
@@ -384,8 +386,8 @@ def test_edited_store_changes_during_crop_verification_are_detected(
     )
     capture_tiff = sessions._capture_tiff
 
-    def capture_then_edit_metadata(path, edge, limit, role):
-        result = capture_tiff(path, edge, limit, role)
+    def capture_then_edit_metadata(path, edge, limit, role, **kwargs):
+        result = capture_tiff(path, edge, limit, role, **kwargs)
         if role == "label":
             (root / "edited_labels.zarr" / ".zattrs").write_text('{"edited":true}')
         return result
@@ -713,12 +715,24 @@ def test_source_fingerprint_streams_files_and_keeps_the_receipt_format(
         "capture_bytes",
         lambda *args: pytest.fail("source fingerprint buffered a whole file"),
     )
+    buffers = []
+    read_blocks = file_capture._read_blocks
+
+    def record_buffers(*args, **kwargs):
+        for block in read_blocks(*args, **kwargs):
+            buffers.append(block.obj)
+            yield block
+
+    monkeypatch.setattr(file_capture, "_read_blocks", record_buffers)
     assert sessions.fingerprint_source(root, sessions.DEFAULT_LIMITS) == {
         "path": str(root.resolve()),
         "file_count": len(files),
         "encoded_bytes": sum(map(len, files.values())),
         "tree_sha256": expected.hexdigest(),
     }
+    assert len(buffers) > 1
+    assert all(buffer is buffers[0] for buffer in buffers)
+    assert len(buffers[0]) == 1 << 20
 
 
 def test_source_fingerprint_rechecks_without_retaining_duplicate_states(
@@ -756,6 +770,22 @@ def test_source_fingerprint_rechecks_without_retaining_duplicate_states(
     assert all(state() is None for state in states)
 
 
+def test_source_fingerprint_shares_inventory_names(tmp_path):
+    (tmp_path / "chunks").mkdir()
+    (tmp_path / "chunks" / "0").write_bytes(b"a")
+    (tmp_path / "chunks.0").write_bytes(b"b")
+
+    files, states, size, largest_file = sessions._fingerprint_inventory(
+        tmp_path, sessions.DEFAULT_LIMITS
+    )
+
+    assert files == ["chunks/0", "chunks.0"]
+    names = {name: name for name in states}
+    assert all(name is names[name] for name in files)
+    assert size == 2
+    assert largest_file == 1
+
+
 def test_source_recheck_validates_files_as_directory_entries_are_read(
     tmp_path, monkeypatch
 ):
@@ -773,13 +803,13 @@ def test_source_recheck_validates_files_as_directory_entries_are_read(
             def tracked_entries():
                 for entry in entries:
                     yield entry
-                    assert Path(entry.path) in validated
+                    assert entry.path in validated
 
             yield tracked_entries()
 
     def track_validation(path, *args, **kwargs):
         validate(path, *args, **kwargs)
-        validated.add(path)
+        validated.add(os.fspath(path))
 
     monkeypatch.setattr(os, "scandir", track_scan)
     monkeypatch.setattr(sessions, "validate_output_file", track_validation)
@@ -787,11 +817,50 @@ def test_source_recheck_validates_files_as_directory_entries_are_read(
     assert len(validated) == 8
 
 
+def test_source_walk_queues_relative_directory_names_and_opens_them_on_visit(
+    tmp_path, monkeypatch
+):
+    children = {str(index) for index in range(8)}
+    for child in children:
+        (tmp_path / child).mkdir()
+        (tmp_path / child / "0").write_bytes(b"voxels")
+    visited = []
+    scan = os.scandir
+
+    @contextmanager
+    def track_scan(path):
+        visited.append(Path(path))
+        with scan(path) as entries:
+            yield (
+                SimpleNamespace(name=entry.name, is_dir=entry.is_dir)
+                if entry.is_dir(follow_symlinks=False)
+                else entry
+                for entry in entries
+            )
+
+    monkeypatch.setattr(os, "scandir", track_scan)
+    entries = sessions._source_entries(tmp_path, sessions.DEFAULT_LIMITS)
+    try:
+        assert next(entries)[0] == "."
+        assert visited == []
+        first_directory, _ = next(entries)
+        assert visited == [tmp_path]
+        assert next(entries)[0] == f"{first_directory}/0"
+        assert visited == [tmp_path, tmp_path / first_directory]
+        remaining = children - {first_directory}
+        assert {name for name, _ in entries} == remaining | {
+            f"{child}/0" for child in remaining
+        }
+        assert set(visited[1:]) == {tmp_path / child for child in children}
+    finally:
+        entries.close()
+
+
 def test_source_change_during_capture_refuses_publication(inputs, monkeypatch):
     original = sessions.capture_sha256_and_size
 
-    def capture(path, limit):
-        result = original(path, limit)
+    def capture(path, limit, *, scratch=None):
+        result = original(path, limit, scratch=scratch)
         if Path(path) == inputs[0] / ".zarray":
             (inputs[0] / "new").write_text("mutation")
         return result
@@ -807,8 +876,8 @@ def test_recorded_launch_rejects_ct_changed_during_label_capture(
     ct, labels, output = inputs
     original = sessions.capture_sha256_and_size
 
-    def capture(path, limit):
-        result = original(path, limit)
+    def capture(path, limit, *, scratch=None):
+        result = original(path, limit, scratch=scratch)
         if Path(path) == labels / ".zarray":
             zarr.open(str(ct), mode="r+")[0, 0, 0] = 19
         return result
@@ -959,6 +1028,7 @@ def test_label_scan_reads_before_planning_later_blocks(
             FastLocalVolume(ct),
             FastLocalVolume(labels),
             8,
+            recorded=max_label_chunk_bytes is not None,
             max_label_chunk_bytes=max_label_chunk_bytes,
         )
 
@@ -1187,6 +1257,197 @@ def test_recorded_launch_keeps_the_selected_ome_level_zero(tmp_path, monkeypatch
     ]
 
 
+@pytest.mark.parametrize("separator", [".", "/"])
+@pytest.mark.parametrize("final_chunk", ["complete", "missing", "directory"])
+def test_grouped_receipt_checks_ct_coverage_from_the_inventory(
+    inputs, monkeypatch, separator, final_chunk
+):
+    from volume_cartographer_wrapper.volume import FastLocalVolume
+
+    ct, labels, output = inputs
+    group = zarr.open_group(str(ct), mode="w")
+    for level in ("0", "1"):
+        group.create_dataset(
+            level,
+            shape=(8, 16, 16),
+            chunks=(5, 8, 8),
+            dtype="u2",
+            fill_value=None,
+            dimension_separator=separator,
+        )[:] = 42
+
+    key = separator.join(("1", "1", "1"))
+    if final_chunk != "complete":
+        path = ct / "0" / key
+        path.unlink()
+        if final_chunk == "directory":
+            path.mkdir()
+
+    check_coverage = sessions._check_ct_chunk_coverage
+    is_file = Path.is_file
+    probes = []
+
+    def track_file(path):
+        probes.append(path)
+        return is_file(path)
+
+    def track_coverage(*args, **kwargs):
+        with monkeypatch.context() as patch:
+            patch.setattr(Path, "is_file", track_file)
+            return check_coverage(*args, **kwargs)
+
+    monkeypatch.setattr(sessions, "_check_ct_chunk_coverage", track_coverage)
+    monkeypatch.setattr(
+        FastLocalVolume,
+        "get_chunk",
+        lambda *args: pytest.fail("receipt coverage attempted a voxel read"),
+    )
+    config = sessions.recorded_config(ct, labels, output, 8)
+    if final_chunk == "complete":
+        receipt = sessions.create_record(config, PROOFREADER, sessions.DEFAULT_LIMITS)
+        record = json.loads(receipt.read_bytes())
+        assert record["sources"]["ct"]["path"] == str(ct)
+        assert sessions.verify_record(output, PROOFREADER, sessions.DEFAULT_LIMITS)[
+            "input_record_matches"
+        ]
+    else:
+        with pytest.raises(ValueError) as raised:
+            sessions.create_record(config, PROOFREADER, sessions.DEFAULT_LIMITS)
+        assert f"undefined fill_value and missing chunk {key}: {ct / '0'}" in str(
+            raised.value
+        )
+        assert not output.exists()
+    assert probes == []
+
+
+@pytest.mark.parametrize("separator", [".", "/"])
+@pytest.mark.parametrize(("dtype", "fill"), [("u1", None), ("u2", 256)])
+@pytest.mark.parametrize("missing_chunk", [False, True])
+def test_grouped_receipt_checks_label_coverage_before_voxel_reads(
+    inputs, monkeypatch, separator, dtype, fill, missing_chunk
+):
+    from volume_cartographer_wrapper.volume import FastLocalVolume
+
+    ct, labels, output = inputs
+    group = zarr.open_group(str(labels), mode="w")
+    level = group.create_dataset(
+        "0",
+        shape=(8, 16, 16),
+        chunks=(4, 8, 8),
+        dtype=dtype,
+        fill_value=fill,
+        dimension_separator=separator,
+    )
+    level[:] = 42
+    group.create_dataset(
+        "1",
+        shape=level.shape,
+        chunks=level.chunks,
+        dtype="u1",
+        dimension_separator=separator,
+    )[:] = 1
+    key = separator.join(("1", "1", "1"))
+    config = sessions.recorded_config(ct, labels, output, 8)
+    probes = []
+    is_file = Path.is_file
+    check_files = sessions._check_label_chunk_files
+
+    def track_probe(path):
+        probes.append(path)
+        return is_file(path)
+
+    def track_coverage(*args, **kwargs):
+        with monkeypatch.context() as patch:
+            patch.setattr(Path, "is_file", track_probe)
+            return check_files(*args, **kwargs)
+
+    monkeypatch.setattr(sessions, "_check_label_chunk_files", track_coverage)
+    if missing_chunk:
+        missing = labels / "0" / key
+        missing.unlink()
+        missing.mkdir()
+        reads = []
+        get_chunk = FastLocalVolume.get_chunk
+
+        def track_read(self, *args):
+            reads.append(self.path)
+            return get_chunk(self, *args)
+
+        monkeypatch.setattr(FastLocalVolume, "get_chunk", track_read)
+        with pytest.raises(ValueError) as raised:
+            sessions.create_record(config, PROOFREADER, sessions.DEFAULT_LIMITS)
+        assert reads == []
+        message = str(raised.value)
+        assert f"missing chunk {key}" in message and str(labels / "0") in message
+        expected_fill = "undefined fill_value" if fill is None else "fill_value=256"
+        assert expected_fill in message
+        assert not output.exists()
+    else:
+        receipt = sessions.create_record(config, PROOFREADER, sessions.DEFAULT_LIMITS)
+        record = json.loads(receipt.read_bytes())
+        assert record["sources"]["labels"]["path"] == str(labels)
+        assert sessions.verify_record(output, PROOFREADER, sessions.DEFAULT_LIMITS)[
+            "input_record_matches"
+        ]
+    assert probes == []
+
+
+@pytest.mark.parametrize("separator", [".", "/"])
+@pytest.mark.parametrize("last_label", [255, 256])
+def test_grouped_receipt_scans_only_stored_level_zero_chunks(
+    tmp_path, monkeypatch, separator, last_label
+):
+    from volume_cartographer_wrapper.volume import FastLocalVolume
+
+    shape, chunks = (257, 8, 8), (4, 8, 8)
+    ct = tmp_path / "ct.zarr"
+    labels = tmp_path / "labels.zarr"
+    output = tmp_path / "session"
+    zarr.open_array(str(ct), mode="w", shape=shape, chunks=chunks, dtype="u1")
+    group = zarr.open_group(str(labels), mode="w")
+    level = group.create_dataset(
+        "0",
+        shape=shape,
+        chunks=chunks,
+        dtype="u2",
+        fill_value=7,
+        dimension_separator=separator,
+    )
+    level[:4] = 12
+    level[-1] = last_label
+    other = group.create_dataset(
+        "1",
+        shape=(129, 4, 4),
+        chunks=(4, 4, 4),
+        dtype="u2",
+        dimension_separator=separator,
+    )
+    other[4] = 300
+    decoy = labels / "0" / separator.join(("01", "0", "0"))
+    decoy.parent.mkdir(parents=True, exist_ok=True)
+    decoy.write_bytes(b"not a canonical chunk")
+    reads = []
+    get_chunk = FastLocalVolume.get_chunk
+
+    def track_read(self, *args):
+        assert self.path == labels / "0"
+        reads.append(args)
+        return get_chunk(self, *args)
+
+    monkeypatch.setattr(FastLocalVolume, "get_chunk", track_read)
+    config = sessions.recorded_config(ct, labels, output, 8)
+    expected = [(0, 0, 0, *chunks), (256, 0, 0, *chunks)]
+    if last_label == 256:
+        with pytest.raises(ValueError, match="labels must be in 0..255"):
+            sessions.create_record(config, PROOFREADER, sessions.DEFAULT_LIMITS)
+        assert sorted(reads) in (expected, expected[-1:])
+        assert not output.exists()
+    else:
+        receipt = sessions.create_record(config, PROOFREADER, sessions.DEFAULT_LIMITS)
+        assert sorted(reads) == expected
+        assert json.loads(receipt.read_bytes())["sources"]["labels"]["path"] == str(labels)
+
+
 def test_record_cannot_raise_checker_limits_or_change_pinned_code(
     inputs, monkeypatch, tmp_path
 ):
@@ -1247,7 +1508,9 @@ EDGE = 8
 
 
 class _CT:
-    """The two members of the recorded CT volume the check reads: its geometry and get_chunk."""
+    """In-memory CT test source with a defined fill value."""
+
+    fill_value = 0
 
     def __init__(self, data, chunks=(8, 8, 8)):
         self.data, self.shape, self.dtype, self.chunks = (
@@ -1300,10 +1563,26 @@ def _verify(root, progress, ct, **budget):
     )
 
 
-def test_approved_pairs_equal_to_the_recorded_ct_are_verified_and_hashed(tmp_path):
+def test_approved_pairs_equal_to_the_recorded_ct_are_verified_and_hashed(
+    tmp_path, monkeypatch
+):
     ct = _ct()
     progress = _exports(tmp_path, ct, coords=((0, 0, 0), (8, 8, 0), (8, 0, 8)),
                         statuses=["approved", "skipped", "approved"])  # fmt: skip
+    entries_match = sessions._entries_match
+
+    def check_export_inventory(entries, expected):
+        assert set(expected) == {
+            "imagesTr",
+            "imagesTr/z0_y0_x0_0000.tif",
+            "imagesTr/z8_y0_x8_0000.tif",
+            "labelsTr",
+            "labelsTr/z0_y0_x0.tif",
+            "labelsTr/z8_y0_x8.tif",
+        }
+        return entries_match(entries, expected)
+
+    monkeypatch.setattr(sessions, "_entries_match", check_export_inventory)
     report = _verify(tmp_path, progress, ct)
     assert report["pairs_verified"] == 2
     first = report["pairs"][0]
@@ -1351,6 +1630,39 @@ def test_ct_crop_is_compared_one_storage_chunk_at_a_time(tmp_path, monkeypatch):
         ValueError, match="approved image TIFF differs from recorded CT"
     ):
         _verify(tmp_path, progress, ct)
+
+
+@pytest.mark.parametrize("coverage", [False, True])
+def test_crop_traversal_plans_only_the_first_intersection_on_early_failure(
+    tmp_path, monkeypatch, coverage
+):
+    shape, origin = (16, 16, 16), (5, 6, 7)
+    ct = SimpleNamespace(
+        shape=shape, chunks=(2, 2, 2), fill_value=None, sep=".", path=tmp_path
+    )
+    starts = sessions._crop_axis_chunk_starts
+    visited = []
+
+    def track_starts(*args):
+        for start in starts(*args):
+            visited.append(start)
+            yield start
+
+    monkeypatch.setattr(sessions, "_crop_axis_chunk_starts", track_starts)
+    if coverage:
+        with pytest.raises(ValueError, match=r"missing chunk 2\.3\.3"):
+            sessions._check_approved_ct_coverage(ct, [{"coords": origin}], 8, ({}, ""))
+    else:
+        crop = np.zeros((8, 8, 8), dtype="u1")
+
+        def different(selection):
+            assert selection == (slice(5, 6), slice(6, 8), slice(7, 8))
+            return np.ones((1, 2, 1), dtype=crop.dtype)
+
+        assert not sessions._zarr_crop_matches(
+            ct, crop, origin, different, match_dtype=True
+        )
+    assert visited == [4, 6, 6]
 
 
 def test_no_approvals_and_no_export_folders_verify_nothing(tmp_path):
@@ -1407,8 +1719,8 @@ def test_approved_labels_scan_only_bounds_the_dtype_can_exceed(
             scans.append("max")
             return super().max(*args, **kwargs)
 
-    def capture_label(path, edge, limit, role):
-        values, identity = capture(path, edge, limit, role)
+    def capture_label(path, edge, limit, role, **kwargs):
+        values, identity = capture(path, edge, limit, role, **kwargs)
         if role == "label":
             assert values.dtype == np.dtype(dtype)
             values = values.view(CountedLabel)
@@ -1460,14 +1772,55 @@ def test_labels_at_0_and_255_are_in_range(tmp_path):
             "differs from progress log",
         ),
         (lambda p: p["approved_patches"].pop(), "differs from progress log"),
+        (lambda p: p["approved_patches"].reverse(), "differs from progress log"),
+        (
+            lambda p: p["approved_patches"][0].update(volume_index=False),
+            "differs from progress log",
+        ),
+        (
+            lambda p: p["approved_patches"][0].update(percentage=50),
+            "differs from progress log",
+        ),
     ],
-    ids=["duplicate", "count", "count_not_int", "listed_field", "listed_missing"],
+    ids=[
+        "duplicate",
+        "count",
+        "count_not_int",
+        "listed_field",
+        "listed_missing",
+        "listed_order",
+        "boolean_instead_of_integer",
+        "integer_instead_of_float",
+    ],
 )
 def test_the_approved_list_must_be_the_one_the_log_implies(tmp_path, edit, message):
     ct = _ct()
     progress = _exports(tmp_path, ct)
     edit(progress)
     with pytest.raises(ValueError, match=message):
+        _verify(tmp_path, progress, ct)
+
+
+def test_approval_comparison_encodes_one_record_at_a_time_and_reuses_the_list(
+    tmp_path, monkeypatch
+):
+    progress = _exports(tmp_path, _ct())
+
+    def encode(record, **kwargs):
+        assert isinstance(record, dict)
+        return json.dumps(record, **kwargs)
+
+    monkeypatch.setattr(sessions, "json", SimpleNamespace(dumps=encode))
+    assert sessions._approved_exports(progress, EDGE) is progress["approved_patches"]
+
+
+def test_duplicate_approval_is_reported_after_a_record_mismatch(tmp_path):
+    ct = _ct()
+    progress = _exports(tmp_path, ct)
+    progress["approved_patches"][0]["percentage"] = 0.0
+    progress["progress_log"].append(progress["progress_log"][0].copy())
+
+    with pytest.raises(ValueError, match="duplicate approval"):
         _verify(tmp_path, progress, ct)
 
 
@@ -1619,8 +1972,8 @@ def test_an_export_changed_while_it_is_read_is_refused(
     progress = _exports(tmp_path, ct, coords=((0, 0, 0),))
     capture = sessions._capture_tiff
 
-    def capture_then_change(path, edge, limit, role):
-        result = capture(path, edge, limit, role)
+    def capture_then_change(path, edge, limit, role, **kwargs):
+        result = capture(path, edge, limit, role, **kwargs)
         os.utime(path, ns=(1, 1))  # same bytes, a new modification time
         if add_stray and role == "label":
             (path.parent / "stray.tif").write_bytes(b"unlisted")
@@ -1666,27 +2019,105 @@ def test_tiff_samples_and_digest_share_a_bounded_snapshot(
 
 
 @pytest.mark.parametrize("packed", [False, True])
-def test_disk_backed_tiff_with_nonmappable_layout_decodes_normally(
-    tmp_path, monkeypatch, packed
+@pytest.mark.parametrize("layout", ["valid", "wrong_sizes", "extra_strip"])
+def test_tiff_strip_sizes_follow_rows_per_strip(tmp_path, packed, layout):
+    path = tmp_path / "crop.tif"
+    edge = 9
+    expected = np.arange(edge**3, dtype=np.uint16).reshape((edge,) * 3)
+    if packed:
+        expected = expected % 3 == 0
+    tifffile.imwrite(path, expected, photometric="minisblack", rowsperstrip=4)
+    limit = sessions.DEFAULT_LIMITS["max_file_bytes"]
+    if layout != "valid":
+        with tifffile.TiffFile(path, mode="r+") as tiff:
+            page = tiff.pages[0]
+            counts, offsets = page.databytecounts, page.dataoffsets
+            if layout == "wrong_sizes":
+                # Keep the payload contiguous and its byte count unchanged.
+                first, second, last = counts
+                start, middle, end = offsets
+                counts = (first - 1, second + 1, last)
+                offsets = (start, middle - 1, end)
+            else:
+                # tifffile trims extras from its parsed tables.
+                counts = (*counts, counts[-1])
+                offsets = (*offsets, offsets[-1])
+            page.tags["StripByteCounts"].overwrite(counts)
+            page.tags["StripOffsets"].overwrite(offsets)
+        with pytest.raises(
+            ValueError, match="invalid or incomplete proofreader TIFF data"
+        ):
+            sessions._capture_tiff(path, edge, limit, "image")
+    else:
+        decoded, _ = sessions._capture_tiff(path, edge, limit, "image")
+        np.testing.assert_array_equal(decoded, expected)
+
+
+@pytest.mark.parametrize("packed", [False, True])
+@pytest.mark.parametrize("page_index", [0, -1])
+def test_tiff_refuses_a_multivalued_rows_per_strip_tag(
+    tmp_path, monkeypatch, packed, page_index
+):
+    path = tmp_path / "crop.tif"
+    expected = np.arange(EDGE**3, dtype=np.uint16).reshape((EDGE,) * 3)
+    if packed:
+        expected = expected % 3 == 0
+    tifffile.imwrite(path, expected, photometric="minisblack")
+    with tifffile.TiffFile(path, mode="r+") as tiff:
+        tiff.pages[page_index].tags["RowsPerStrip"].overwrite((EDGE, EDGE))
+    with tifffile.TiffFile(path) as tiff:
+        assert tiff.pages[page_index].tags["RowsPerStrip"].count == 2
+        assert tiff.pages[page_index].rowsperstrip == EDGE
+        np.testing.assert_array_equal(tiff.asarray(), expected)
+
+    def unexpected_decode(*args, **kwargs):
+        pytest.fail("malformed RowsPerStrip reached TIFF decode")
+
+    monkeypatch.setattr(tifffile.TiffPageSeries, "asarray", unexpected_decode)
+    with pytest.raises(ValueError, match="invalid or incomplete proofreader TIFF data"):
+        sessions._capture_tiff(
+            path, EDGE, sessions.DEFAULT_LIMITS["max_file_bytes"], "label"
+        )
+
+
+@pytest.mark.parametrize("packed", [False, True])
+@pytest.mark.parametrize("storage", ["small", "mapped", "unavailable"])
+def test_nonmappable_tiff_decodes_with_bounded_heap_storage(
+    tmp_path, monkeypatch, packed, storage
 ):
     from vesuvius_autoresearch.core import file_capture
 
     path = tmp_path / "crop.tif"
-    values = np.arange(EDGE**3, dtype=np.uint16).reshape((EDGE,) * 3)
+    edge = EDGE if storage == "small" else 208
+    values = np.arange(edge**3, dtype=np.uint16).reshape((edge,) * 3)
     if packed:
         values = values % 3 == 0
         tifffile.imwrite(path, values, photometric="minisblack")
     else:
-        with tifffile.TiffWriter(path) as writer:
+        with tifffile.TiffWriter(path, byteorder=">") as writer:
             for plane in values:
                 writer.write(plane, photometric="minisblack", metadata=None)
-    monkeypatch.setattr(file_capture, "_CAPTURE_MEMORY_LIMIT", 1)
-    decoded, _ = sessions._capture_tiff(
-        path, EDGE, sessions.DEFAULT_LIMITS["max_file_bytes"], "label"
+    if storage == "small":
+        monkeypatch.setattr(file_capture, "_CAPTURE_MEMORY_LIMIT", 1)
+    elif storage == "unavailable" and hasattr(os, "posix_fallocate"):
+
+        def no_disk_blocks(*args):
+            raise OSError("cannot reserve decoded TIFF storage")
+
+        monkeypatch.setattr(os, "posix_fallocate", no_disk_blocks)
+    decoded, identity = sessions._capture_tiff(
+        path, edge, sessions.DEFAULT_LIMITS["max_file_bytes"], "label"
     )
 
-    assert not isinstance(decoded, np.memmap)
+    mapped = storage == "mapped" and hasattr(os, "posix_fallocate")
+    assert isinstance(decoded, np.memmap) == mapped
+    if mapped:
+        assert not decoded.flags.writeable
     np.testing.assert_array_equal(decoded, values)
+    assert identity == {
+        "bytes": path.stat().st_size,
+        "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+    }
 
 
 def test_an_approved_count_of_true_is_not_the_number_one(tmp_path):
@@ -1844,9 +2275,9 @@ def test_approved_crops_are_released_before_the_next_tiff_decode(
     get_chunk = ct.get_chunk
     crops = []
 
-    def track_tiff(*args):
+    def track_tiff(*args, **kwargs):
         assert all(crop() is None for crop in crops), "previous crop still live"
-        values, identity = capture(*args)
+        values, identity = capture(*args, **kwargs)
         crops.append(ref(values))
         return values, identity
 
@@ -1871,27 +2302,33 @@ def test_approved_crops_are_released_before_the_next_tiff_decode(
 
 
 def test_approved_image_and_label_comparisons_use_bounded_blocks(tmp_path, monkeypatch):
-    ct = _CT(np.arange(16**3, dtype=">u2").reshape((16,) * 3))
+    chunk_shape = (4, 4, 4)
+    ct = _CT(np.arange(16**3, dtype=">u2").reshape((16,) * 3), chunks=chunk_shape)
     coords = ((0, 0, 0),)
     progress = _exports(
         tmp_path, ct, coords=coords, label=np.ones((EDGE,) * 3, dtype=np.int16)
     )
-    edited = _edited_store(tmp_path, ct, crops=coords)
-    block_limit = 100
+    edited = _edited_store(tmp_path, ct, crops=coords, chunk_shape=chunk_shape)
+    block_limit = 32
     monkeypatch.setattr(
         sessions, "_CROP_COMPARE_BLOCK_VOXELS", block_limit, raising=False
     )
-    array_equal = np.array_equal
-    sizes = []
+    equal = np.equal
+    sizes, buffers = [], []
 
     def track_comparison(left, right, *args, **kwargs):
-        sizes.append(left.size)
-        assert left.size <= block_limit, "compared an entire crop at once"
-        return array_equal(left, right, *args, **kwargs)
+        out = kwargs.get("out")
+        if out is not None:
+            sizes.append(left.size)
+            assert left.size <= block_limit
+            buffers.append(out.base)
+        return equal(left, right, *args, **kwargs)
 
-    monkeypatch.setattr(np, "array_equal", track_comparison)
+    monkeypatch.setattr(np, "equal", track_comparison)
     assert _verify_edited(tmp_path, progress, ct, edited)["pairs_verified"] == 1
     assert sum(sizes) == 2 * EDGE**3
+    assert len({id(buffer) for buffer in buffers}) == 2
+    assert all(buffer is not None and buffer.size == block_limit for buffer in buffers)
 
     zarr.open_array(str(edited), mode="r+")[EDGE - 1, EDGE - 1, EDGE - 1] = 2
     with pytest.raises(
@@ -2007,6 +2444,49 @@ def test_an_edited_chunk_exactly_at_the_file_limit_is_read(tmp_path):
     )
 
 
+def test_oversized_edited_chunk_is_refused_before_inventory(tmp_path, monkeypatch):
+    ct = _ct()
+    path = _edited_store(tmp_path, ct, crops=(), chunk_shape=(32, 32, 32))
+
+    def unexpected_walk(*args, **kwargs):
+        pytest.fail("oversized decoded chunk reached the inventory walk")
+
+    monkeypatch.setattr(sessions, "_source_entries", unexpected_walk)
+    with pytest.raises(ValueError, match="decoded edited-label Zarr chunk exceeds"):
+        sessions._open_edited_labels(
+            path, ct.shape, sessions.limits(max_file_bytes=32**3 - 1)
+        )
+
+
+@pytest.mark.parametrize("limit", ["max_file_bytes", "max_source_bytes"])
+def test_edited_metadata_byte_limit_applies_before_open(tmp_path, monkeypatch, limit):
+    ct = _ct()
+    path = _edited_store(tmp_path, ct, crops=())
+    budget = sessions.limits(**{limit: (path / ".zarray").stat().st_size - 1})
+
+    def unexpected_open(*args, **kwargs):
+        pytest.fail("over-budget metadata reached the Zarr opener")
+
+    monkeypatch.setattr(zarr, "open_array", unexpected_open)
+    with pytest.raises(ValueError, match=f"proofreader source exceeds {limit}"):
+        sessions._open_edited_labels(path, ct.shape, budget)
+
+
+def test_edited_metadata_changed_during_inventory_is_refused(tmp_path, monkeypatch):
+    ct = _ct()
+    path = _edited_store(tmp_path, ct, crops=())
+    entries = sessions._source_entries
+
+    def change_before_walk(root, budget):
+        metadata = root / ".zarray"
+        metadata.write_bytes(metadata.read_bytes() + b" ")
+        yield from entries(root, budget)
+
+    monkeypatch.setattr(sessions, "_source_entries", change_before_walk)
+    with pytest.raises(ValueError, match="edited-label Zarr changed during preflight"):
+        sessions._open_edited_labels(path, ct.shape, sessions.DEFAULT_LIMITS)
+
+
 def test_a_log_with_no_approvals_still_needs_a_compatible_edited_zarr(tmp_path):
     ct = _ct()
     progress = {
@@ -2025,6 +2505,39 @@ def test_a_log_with_no_approvals_still_needs_a_compatible_edited_zarr(tmp_path):
     )
 
 
+@pytest.mark.parametrize("order", ["A", "c", 1, None])
+def test_empty_approval_log_refuses_an_invalid_edited_memory_order(tmp_path, order):
+    ct = _ct()
+    progress = {
+        "progress_log": [],
+        "metadata": {"total_approved": 0},
+        "approved_patches": [],
+    }
+    path = _edited_store(tmp_path, ct, crops=())
+    metadata = path / ".zarray"
+    header = json.loads(metadata.read_text())
+    header["order"] = order
+    metadata.write_text(json.dumps(header))
+
+    with pytest.raises(ValueError, match="invalid Zarr memory order") as refused:
+        _verify_edited(tmp_path, progress, ct, path)
+    assert str(path) in str(refused.value)
+
+
+def test_fortran_order_edited_labels_match_an_approved_tiff(tmp_path):
+    ct = _ct()
+    origin = (5, 6, 7)
+    labels = np.arange(EDGE**3, dtype=np.uint16).reshape((EDGE,) * 3) % 255
+    progress = _exports(tmp_path, ct, coords=(origin,), label=labels)
+    path = tmp_path / "edited_labels.zarr"
+    edited = zarr.open_array(
+        str(path), mode="w", shape=ct.shape, chunks=(8, 8, 8), dtype="u1", order="F"
+    )
+    edited[5:13, 6:14, 7:15] = labels
+
+    assert _verify_edited(tmp_path, progress, ct, path)["pairs_verified"] == 1
+
+
 def test_an_edited_zarr_that_changes_while_its_crops_are_read_is_refused(
     tmp_path, monkeypatch
 ):
@@ -2033,8 +2546,8 @@ def test_an_edited_zarr_that_changes_while_its_crops_are_read_is_refused(
     path = _edited_store(tmp_path, ct)
     capture = sessions._capture_tiff
 
-    def capture_then_edit(file, edge, limit, role):
-        result = capture(file, edge, limit, role)
+    def capture_then_edit(file, edge, limit, role, **kwargs):
+        result = capture(file, edge, limit, role, **kwargs)
         if role == "label":
             (path / ".zattrs").write_text('{"edited": true}')
         return result
@@ -2046,12 +2559,27 @@ def test_an_edited_zarr_that_changes_while_its_crops_are_read_is_refused(
         _verify_edited(tmp_path, progress, ct, path)
 
 
-def _session_without_villa(tmp_path):
+def _session_without_villa(tmp_path, *, ct_separator=".", ct_fill=0, ct_group=False):
     """A receipt bound to a stand-in proofreader file, one approved pair at (0, 8, 0) and the edited store."""
     ct, labels = tmp_path / "ct.zarr", tmp_path / "labels.zarr"
-    for path, dtype, value in ((ct, "u2", 7), (labels, "u1", 1)):
+    ct_array = ct / "0" if ct_group else ct
+    if ct_group:
+        zarr.open_group(str(ct), mode="w").create_dataset(
+            "1",
+            shape=(8, 16, 16),
+            chunks=(4, 8, 8),
+            dtype="u2",
+            dimension_separator=ct_separator,
+        )[:] = 99
+    for path, dtype, value in ((ct_array, "u2", 7), (labels, "u1", 1)):
         zarr.open(
-            str(path), mode="w", shape=(8, 16, 16), chunks=(4, 8, 8), dtype=dtype
+            str(path),
+            mode="w",
+            shape=(8, 16, 16),
+            chunks=(4, 8, 8),
+            dtype=dtype,
+            dimension_separator=ct_separator if path == ct_array else ".",
+            fill_value=ct_fill if path == ct_array else 0,
         )[:] = value
     proofreader = tmp_path / "pinned_proofreader.txt"
     proofreader.write_text("a stand-in for the pinned source")
@@ -2096,6 +2624,175 @@ def _session_without_villa(tmp_path):
     }  # fmt: skip
     (root / "progress.json").write_text(json.dumps(progress))
     return root, proofreader, labels
+
+
+@pytest.mark.parametrize("check_edited_labels", [False, True])
+@pytest.mark.parametrize("missing_in_crop", [False, True])
+@pytest.mark.parametrize("separator", [".", "/"])
+@pytest.mark.parametrize("ct_group", [False, True])
+def test_historical_export_requires_defined_ct_for_approved_crop(
+    tmp_path, monkeypatch, check_edited_labels, missing_in_crop, separator, ct_group
+):
+    root, proofreader, _ = _session_without_villa(
+        tmp_path, ct_separator=separator, ct_group=ct_group
+    )
+    receipt_path = root / sessions.RECORD_NAME
+    receipt = json.loads(receipt_path.read_bytes())
+    ct_source = Path(receipt["sources"]["ct"]["path"])
+    ct = ct_source / "0" if ct_group else ct_source
+    metadata_path = ct / ".zarray"
+    metadata = json.loads(metadata_path.read_bytes())
+    metadata["fill_value"] = None
+    metadata_path.write_text(json.dumps(metadata))
+    key = separator.join(("1", "1", "0" if missing_in_crop else "1"))
+    (ct / key).unlink()
+    if separator == "/":
+        # A directory at the expected leaf must not count as a stored chunk.
+        (ct / key).mkdir()
+    # Match the bytes an older launcher could have recorded.
+    receipt["sources"]["ct"] = sessions.fingerprint_source(
+        ct_source, sessions.DEFAULT_LIMITS
+    )
+    receipt_path.write_text(json.dumps(receipt))
+    assert sessions.verify_record(root, proofreader, sessions.DEFAULT_LIMITS)[
+        "input_record_matches"
+    ]
+
+    get_selection = zarr.Array._get_selection
+    capture_tiff = sessions._capture_tiff
+    check_coverage = sessions._check_approved_ct_coverage
+    is_file = Path.is_file
+    ct_reads, tiff_reads = [], []
+    probes = []
+
+    def track_file(path):
+        probes.append(path)
+        return is_file(path)
+
+    def track_coverage(*args, **kwargs):
+        with monkeypatch.context() as patch:
+            patch.setattr(Path, "is_file", track_file)
+            return check_coverage(*args, **kwargs)
+
+    def read_into_seeded_buffer(array, indexer, out=None, fields=None):
+        if out is None and array.store.path == str(ct):
+            ct_reads.append(indexer.shape)
+            out = np.full(indexer.shape, 7, dtype=array.dtype)
+        return get_selection(array, indexer, out=out, fields=fields)
+
+    def track_tiff(path, *args, **kwargs):
+        tiff_reads.append(path.name)
+        return capture_tiff(path, *args, **kwargs)
+
+    monkeypatch.setattr(zarr.Array, "_get_selection", read_into_seeded_buffer)
+    monkeypatch.setattr(sessions, "_capture_tiff", track_tiff)
+    monkeypatch.setattr(sessions, "_check_approved_ct_coverage", track_coverage)
+    options = {
+        "verify_approved_patches": not check_edited_labels,
+        "verify_edited_labels": check_edited_labels,
+    }
+    if missing_in_crop:
+        with pytest.raises(
+            ValueError, match="undefined fill_value.*missing chunk"
+        ) as raised:
+            sessions.verify_record(
+                root, proofreader, sessions.DEFAULT_LIMITS, **options
+            )
+        assert f"missing chunk {key}:" in str(raised.value)
+        assert (tiff_reads, ct_reads) == ([], [])
+    else:
+        report = sessions.verify_record(
+            root, proofreader, sessions.DEFAULT_LIMITS, **options
+        )
+        assert report["progress"]["approved_exports"]["pairs_verified"] == 1
+    assert probes == []
+
+
+@pytest.mark.parametrize("check_edited_labels", [False, True])
+def test_export_refuses_image_dtype_mismatch_before_strip_validation(
+    tmp_path, monkeypatch, check_edited_labels
+):
+    from volume_cartographer_wrapper.volume import FastLocalVolume
+
+    root, proofreader, _ = _session_without_villa(tmp_path)
+    image = root / "imagesTr" / "z0_y8_x0_0000.tif"
+    tifffile.imwrite(
+        image, np.full((EDGE,) * 3, 7, dtype="u1"), photometric="minisblack"
+    )
+    asarray = tifffile.TiffPageSeries.asarray
+    get_chunk = FastLocalVolume.get_chunk
+    check_strips = sessions._has_complete_tiff_strips
+    strip_checks, tiff_reads, ct_reads = [], [], []
+
+    def inspect_strips(page, size):
+        strip_checks.append(page.index)
+        return check_strips(page, size)
+
+    def read_tiff(series, *args, **kwargs):
+        tiff_reads.append(series.dtype)
+        return asarray(series, *args, **kwargs)
+
+    def read_ct(volume, *args):
+        ct_reads.append(volume.path)
+        return get_chunk(volume, *args)
+
+    monkeypatch.setattr(tifffile.TiffPageSeries, "asarray", read_tiff)
+    monkeypatch.setattr(FastLocalVolume, "get_chunk", read_ct)
+    monkeypatch.setattr(sessions, "_has_complete_tiff_strips", inspect_strips)
+    with pytest.raises(ValueError, match="differs from recorded CT"):
+        sessions.verify_record(
+            root,
+            proofreader,
+            sessions.DEFAULT_LIMITS,
+            verify_approved_patches=not check_edited_labels,
+            verify_edited_labels=check_edited_labels,
+        )
+    assert (strip_checks, tiff_reads, ct_reads) == ([], [], [])
+
+
+@pytest.mark.parametrize("check_edited_labels", [False, True])
+@pytest.mark.parametrize("separator", [".", "/"])
+@pytest.mark.parametrize("ct_group", [False, True])
+def test_export_refuses_ct_chunk_removed_during_fetch(
+    tmp_path, monkeypatch, check_edited_labels, separator, ct_group
+):
+    root, proofreader, _ = _session_without_villa(
+        tmp_path, ct_separator=separator, ct_fill=None, ct_group=ct_group
+    )
+    ct = tmp_path / "ct.zarr" / "0" if ct_group else tmp_path / "ct.zarr"
+    key = separator.join(("1", "1", "0"))
+    missing = ct / key
+    get_selection = zarr.Array._get_selection
+    capture_tiff = sessions._capture_tiff
+    ct_reads, tiff_reads = [], []
+
+    def remove_at_fetch(array, indexer, out=None, fields=None):
+        if array.store.path == str(ct):
+            ct_reads.append(indexer.shape)
+            if len(ct_reads) == 2:
+                missing.unlink()
+                # An undefined missing chunk otherwise leaves these values in place.
+                out = np.full(indexer.shape, 7, dtype=array.dtype)
+        return get_selection(array, indexer, out=out, fields=fields)
+
+    def track_tiff(path, edge, limit, role, **kwargs):
+        tiff_reads.append(role)
+        return capture_tiff(path, edge, limit, role, **kwargs)
+
+    monkeypatch.setattr(zarr.Array, "_get_selection", remove_at_fetch)
+    monkeypatch.setattr(sessions, "_capture_tiff", track_tiff)
+    with pytest.raises(ValueError, match="undefined fill_value.*missing chunk") as raised:
+        sessions.verify_record(
+            root,
+            proofreader,
+            sessions.DEFAULT_LIMITS,
+            verify_approved_patches=not check_edited_labels,
+            verify_edited_labels=check_edited_labels,
+        )
+    assert f"missing chunk {key}" in str(raised.value)
+    assert not missing.exists()
+    assert ct_reads == [(4, 8, 8), (4, 8, 8)]
+    assert tiff_reads == ["image"]
 
 
 @pytest.mark.parametrize("peak_rss", [12 * 1024**2, None])
@@ -2198,8 +2895,8 @@ def test_a_source_that_changes_while_the_edited_crops_are_read_is_named(
     source = tmp_path / ("ct.zarr" if role == "ct" else "labels.zarr")
     capture = sessions._capture_tiff
 
-    def capture_then_touch(file, edge, limit, kind):
-        result = capture(file, edge, limit, kind)
+    def capture_then_touch(file, edge, limit, kind, **kwargs):
+        result = capture(file, edge, limit, kind, **kwargs)
         if kind == "label":
             (source / ".zattrs").write_text('{"touched": true}')
         return result

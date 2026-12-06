@@ -1,8 +1,9 @@
 # Reproduce
 
 Environment used for the runs below: single NVIDIA RTX 4090, Python 3.10,
-dependencies pinned via `uv`. (Corrected 2026-10-17: this said 3.10/3.11; `pyproject.toml` requires
-`>=3.10,<3.11`. The re-runs dated 2026-10-17 were on a CPU-only container with no scroll data.)
+dependencies pinned via `uv`. (Corrected 2026-10-17: this said 3.10/3.11; `pyproject.toml` then required
+`>=3.10,<3.11`. The re-runs dated 2026-10-17 were on a CPU-only container with no scroll data.
+The project now requires Python 3.11, whose `statistics.stdev` can differ from 3.10's in the last bit.)
 
 ## 1. Environment
 

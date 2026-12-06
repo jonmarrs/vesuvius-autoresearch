@@ -161,9 +161,7 @@ def main():
     rows = [rollover(n) for n in numbers]
     pending = [row for row in rows if row["state"] == "OPEN"]
     record = {
-        "checked_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(
-            timespec="seconds"
-        ),
+        "checked_at_utc": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
         "repository": REPO,
         "path": "scrollprize.org/docs/34_prizes.md",
         "expected_form_title": args.expected_title,

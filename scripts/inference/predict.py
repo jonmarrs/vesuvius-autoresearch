@@ -44,6 +44,7 @@ from vesuvius_autoresearch.core.inference import (
     multitask_inference_recipe,
     multitask_probabilities,
     normalize_blend,
+    plan_normalized_tile_input,
     positive_number,
     prepare_volume_input,
     probability_stats,
@@ -65,7 +66,12 @@ from vesuvius_autoresearch.core.prediction_artifacts import (
 from vesuvius_autoresearch.core.regional_memory import RegionalMemoryProfile
 from vesuvius_autoresearch.core.regional_resources import (
     MAX_ACCUMULATOR_BYTES,
+    MAX_CHECKPOINT_BYTES,
+    MAX_DECODED_CHUNK_BYTES,
+    MAX_TILE_INPUT_BYTES,
+    plan_decoded_ct_chunk,
     plan_regional_accumulators,
+    validate_checkpoint_capture_limit,
 )
 from vesuvius_autoresearch.core.vesuvius_loader import FastVesuviusVolume
 from volume_cartographer_wrapper.volume import (
@@ -556,6 +562,9 @@ class PredictionArgs(Tap):
     disable_tta: bool = False
     skip_active_learning: bool = False  # Skip optional proofreader uncertainty export
     max_accumulator_bytes: int = MAX_ACCUMULATOR_BYTES  # Blend-plane budget in bytes
+    max_checkpoint_bytes: int = MAX_CHECKPOINT_BYTES  # Serialized checkpoint capture limit in bytes
+    max_decoded_chunk_bytes: int = MAX_DECODED_CHUNK_BYTES  # Byte limit per decoded CT storage chunk
+    max_tile_input_bytes: int = MAX_TILE_INPUT_BYTES  # Byte limit for one normalized tile with ridge context
     profile_memory: bool = False  # Record process RSS and selected-device PyTorch allocator peaks in metadata
     compute_coherence: bool = (
         False  # Enable automated fiber coherence evaluation (Villa ST)
@@ -575,12 +584,12 @@ class PredictionArgs(Tap):
 
 def predict():
     args = PredictionArgs().parse_args()
+    validate_checkpoint_capture_limit(args.max_checkpoint_bytes)
     prediction_stem("unused", getattr(args, "artifact_stem", None))
     args.inference_recipe = multitask_inference_recipe(
         args.disable_tta, args.gaussian_blend
     )
 
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"Loading volume from {args.uri}...")
 
     # Load trained model first to get the correct hyperparameters
@@ -590,11 +599,11 @@ def predict():
         )
 
     # Bind the read, artifact protection and provenance to the same target.
-    with capture_stream(args.checkpoint, sys.maxsize) as (
+    with capture_stream(args.checkpoint, args.max_checkpoint_bytes) as (
         checkpoint_path,
         snapshot,
         checkpoint_sha256,
-        _,
+        checkpoint_size,
     ):
         args.resolved_checkpoint_path = str(checkpoint_path)
         args.checkpoint_sha256 = checkpoint_sha256
@@ -631,6 +640,10 @@ def predict():
         patch_size if args.height is None else args.height,
         args.max_accumulator_bytes,
     )
+    args.resource_plan["checkpoint_capture"] = {
+        "max_bytes": args.max_checkpoint_bytes,
+        "sizes_bytes": [checkpoint_size],
+    }
     validate_region(args, patch_size, num_layers, allow_auto_z=True)
     my_chunks = region_tiles(args, patch_size)
     args.inference_recipe["ridge_depth_context"] = ridge_depth_context(use_ridges)
@@ -699,7 +712,14 @@ def predict():
         raise RuntimeError("CT source selection changed while opening the regional volume")
     artifacts.validate_source_selection(args.uri)
     validate_region(args, patch_size, num_layers, dataset.shape)
+    args.resource_plan["decoded_ct_chunk"] = plan_decoded_ct_chunk(
+        dataset.vol, args.max_decoded_chunk_bytes
+    )
+    args.resource_plan["tile_input"] = plan_normalized_tile_input(
+        args, patch_size, num_layers, dataset.shape[0], use_ridges
+    )
 
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     memory_profile = RegionalMemoryProfile(device) if args.profile_memory else None
     model = build_prediction_model(config_dict, args, use_ridges)
     # Check complete weights on CPU before allocating the model on the device.

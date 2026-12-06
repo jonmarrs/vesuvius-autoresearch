@@ -1,11 +1,16 @@
 """Regional sharding preserves coverage/order without allocating the full grid."""
 
 import tracemalloc
+from itertools import islice
 from types import SimpleNamespace
 
 import pytest
 
-from vesuvius_autoresearch.core.inference import region_tiles
+from vesuvius_autoresearch.core.inference import (
+    iter_tile_starts,
+    region_tiles,
+    tile_starts,
+)
 
 
 def _args(height, width, stride, parts=1, part=0):
@@ -19,6 +24,23 @@ def _expected(height, width, size, stride):
     ys = sorted({*range(0, height - size + 1, stride), height - size})
     xs = sorted({*range(0, width - size + 1, stride), width - size})
     return [(y, x) for y in ys for x in xs]
+
+
+@pytest.mark.parametrize("length,expected", [(8, [0]), (12, [0, 4]), (13, [0, 4, 5])])
+def test_streamed_axis_starts_include_the_final_edge_once(length, expected):
+    assert isinstance(tile_starts(length, 8, 4), list)
+    assert list(iter_tile_starts(length, 8, 4)) == tile_starts(length, 8, 4) == expected
+
+
+def test_streamed_axis_starts_have_a_small_memory_footprint():
+    tracemalloc.start()
+    try:
+        starts = list(islice(iter_tile_starts(2_000_008, 8, 1), 3))
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert starts == [0, 1, 2]
+    assert peak < 256 * 1024, f"axis planning allocated {peak:,} traced bytes"
 
 
 @pytest.mark.parametrize("shape,stride", [((8, 8), 8), ((11, 13), 4), ((19, 25), 3)])

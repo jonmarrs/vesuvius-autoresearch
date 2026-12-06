@@ -93,16 +93,25 @@ Villa's **Previous Patch** control can rewind the log while leaving a saved
 pair on disk. If a rewound patch is later skipped, the checker reports the
 leftover files as unlisted. Review those files before using the exports.
 
-Each TIFF must be a complete uncompressed cube of the recorded patch size,
-with strip byte counts that match the page dimensions.
-The image must match the recorded CT crop voxel for voxel and preserve its
-dtype. The labels must be integers or booleans in `0..255`. Boolean and
-uint8 TIFFs satisfy that range by dtype. The checker tests the lower bound
-for signed labels and the upper bound for integers wider than one byte.
+Each TIFF must be a complete uncompressed cube of the recorded patch size.
+Every page must declare exactly the offsets and byte counts required by its
+strip layout, including a shorter final strip and packed Boolean row padding
+where applicable. If present, the `RowsPerStrip` tag must contain one value.
+The image must match the recorded CT crop voxel for voxel. The checker
+compares the captured TIFF's dtype with the recorded CT dtype before
+decoding either volume, accepting either byte order. If the CT fill is
+undefined, the checker confirms that each approved crop has all its CT
+chunks before it decodes any TIFF or CT voxels. It checks
+each required chunk before reading it for comparison. The Zarr v2 reader also
+rejects a chunk missing at fetch time. Labels must be integers or booleans in
+`0..255`. Boolean and uint8 TIFFs satisfy that range by dtype. The checker
+tests the lower bound for signed labels and the upper bound for integers wider
+than one byte.
 On success, `progress.approved_exports` reports the pair count, coordinates,
 relative paths, sizes and SHA-256 digests of the bytes decoded. Encoded TIFF snapshots
-larger than 8 MiB use temporary disk space for one file at a time. The decoded
-crop still occupies memory. A saved log with zero approvals reports zero pairs.
+larger than 8 MiB use temporary disk space for one file at a time. A large crop
+that needs decoding can use additional temporary disk space for the decoded
+values. A saved log with zero approvals reports zero pairs.
 NumPy, Zarr and tifffile are sufficient for the array checks alongside the pinned
 Villa source file.
 
@@ -122,9 +131,9 @@ uv run --no-sync python scripts/check_proofreader_session.py \
 Villa can save both TIFFs and log approval even when writing
 `edited_labels.zarr` fails. This check requires the recorded output directory
 to hold a bare uint8 Zarr v2 array with the CT shape, positive 3D chunk sizes,
-a dot or slash chunk separator, and zero fill. It compares
-every voxel of each approved label TIFF to the stored crop at the logged ZYX
-coordinates. It reports the coordinates of a mismatch and exits 1.
+a dot or slash chunk separator, `C` or `F` storage order, and zero fill. It
+compares every voxel of each approved label TIFF to the stored crop at the
+logged ZYX coordinates. It reports the coordinates of a mismatch and exits 1.
 An all-zero approved crop can use Zarr's sparse zero fill. If approved crops
 overlap, both TIFFs must agree with the stored values in the overlap.
 
@@ -162,29 +171,46 @@ Both commands accept these positive integer limits:
 | `--max-file-bytes` | 64 MiB | Maximum captured bytes for one source file. |
 | `--max-entries` | 100,000 | Files and directories per selected source tree, including its root. |
 
+For a regular launch, pass `--max-file-bytes` to cap the decoded size of a
+storage chunk before the wide or signed label range scan. This check uses
+the declared chunk shape and dtype. The regular launch applies this cap
+only when the flag is supplied, and retains its 64³-voxel read limit.
+These limits apply to preflight. Villa manages memory during the GUI session.
+
 For a recorded launch, the per-file limit also caps the decoded storage
 chunk size before scanning wide or signed categorical labels. The check
 uses the declared chunk shape and dtype, including for a partial edge
-chunk. The scan reads one storage chunk per request and releases its
-result before the next read. For a recorded Zarr v2 array with a fill
-value in range, the scanner visits only canonical stored chunks from
-the captured inventory. It compares the full inventory again before
-publishing the receipt.
+chunk. Both launch modes apply the decoded label limit before checking
+chunk coverage when a range scan is required and the limit is configured.
+The recorded scan reads one storage chunk per request and releases its
+result before the next read. With a Zarr v2 label fill in range, the
+scanner visits only canonical stored chunks from the captured inventory.
+For a receipt configured with an OME group, it uses keys from the selected
+level 0. Receipt creation rechecks the full inventory before publication.
 
 Both launch modes require a canonical stored chunk file for every logical
 label chunk when the declared fill is undefined or outside 0..255. Recorded
-launches check the captured inventory. Regular launches check the expected
-files directly and report the first missing key before decoding. A complete
+launches check the captured inventory when it is rooted at the selected
+array. Regular setup and receipts that specify the enclosing OME group check
+the expected files directly and name the first missing key. A complete
 array can use an out-of-range fill as long as its stored labels are in range.
 Boolean and uint8 labels satisfy the range by dtype and still require
-complete chunk coverage when fill is undefined.
+complete chunk coverage when fill is undefined. During a range scan, the
+Zarr v2 reader also checks at fetch time and names any missing key when fill
+is undefined. Keep inputs stable during preflight and the Villa session.
+
+CT arrays with undefined fill also require complete chunk coverage. The
+launcher checks saved chunk files before starting Villa because missing CT
+chunks with undefined fill have no reproducible voxel values. A defined
+CT fill permits missing chunks.
 
 The regular launch scans wide or signed label values one storage chunk
 at a time when the chunk fits within 64³ voxels. With a fill value in
 range, it walks the canonical stored chunks in directory order. It falls
-back to checking expected paths if directory listing is denied. With
-undefined or out-of-range fill, it scans the grid after confirming
-complete coverage.
+back to checking expected paths if directory listing is denied. For slash
+keys, a denied listing confines these probes to that directory, and the scan
+continues through its accessible children. With undefined or out-of-range
+fill, it scans the grid after confirming complete coverage.
 
 All regular scans use the in-bounds extent of each chunk to decide
 whether it fits in one read. For a larger chunk, the scan compares
@@ -198,21 +224,26 @@ to the two export directories as a combined set. The per-file limit bounds the
 decoded size of one TIFF, CT patch or CT chunk. The checker hashes a
 seekable snapshot of each TIFF. For disk-backed snapshots with a contiguous
 layout supported by tifffile, it reads voxels through a read-only mapping
-of the same snapshot. In-memory snapshots, packed Boolean TIFFs and
-noncontiguous TIFFs use the ordinary decoder. The checker compares the
-image with one overlapping CT storage chunk at a time. It releases each
-CT read after comparison and releases the image before opening the label
-TIFF. Image and edited-label comparisons operate on blocks of up to
-262,144 voxels. The checker releases the label after verification and checks
+of the same snapshot. For other layouts with more than 8 MiB of decoded
+samples, the checker reserves room in a temporary file and decodes into
+its mapping when the system supports that reservation. Smaller crops and
+systems where the reservation fails or is unavailable decode into memory.
+Both the encoded snapshot and the decoded mapping can occupy temporary
+disk space during a decode. Mapped pages can contribute to process memory.
+The checker compares the image with one overlapping CT storage chunk at a
+time. It releases each CT read after comparison and releases the image
+before opening the label TIFF. Image and edited-label comparisons operate
+on blocks of up to 262,144 voxels. The checker releases the label after verification and checks
 the CT, source labels and exports for ordinary changes during the reads.
 The final TIFF inventory check compares each entry with its saved state during
 the bounded directory walk.
 With `--verify-edited-labels`, the same limits apply separately to the encoded
 edited-label directory, and the decoded size of one edited-label chunk must
-fit the per-file limit. The checker saves the edited directory's file states
-for the final inventory check. It compares the label TIFF with one
-overlapping edited-label storage chunk at a time and releases each read
-after comparison.
+fit the per-file limit. The checker bounds and opens the metadata before
+inventorying the edited directory. It checks that the inventory agrees with
+the metadata's initial file state and saves the inventory for the final check.
+It compares the label TIFF with one overlapping edited-label storage chunk
+at a time and releases each read after comparison.
 
 Record/progress JSON and the proofreader source file have a separate 2 MiB cap.
 Hashing reads all source bytes each time; use a bounded crop or explicitly raise

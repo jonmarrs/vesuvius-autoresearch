@@ -11,7 +11,7 @@ nothing validates it.
 """
 
 import importlib.util
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timezone
 from pathlib import Path
 
 SPEC = importlib.util.spec_from_file_location(
@@ -24,7 +24,7 @@ assert SPEC and SPEC.loader
 rrp = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(rrp)
 
-UTC = timezone.utc
+UTC = UTC
 MOVES = [
     (datetime(2026, 9, 7, 10, 9, tzinfo=UTC), "d8c5f488a"),
     (datetime(2026, 9, 8, 8, 39, tzinfo=UTC), "5bcc4dd0f"),

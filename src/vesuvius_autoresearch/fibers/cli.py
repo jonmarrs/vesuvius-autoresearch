@@ -7,6 +7,8 @@ Usage:
 """
 
 import argparse
+import json
+import math
 import sys
 import time
 
@@ -61,6 +63,11 @@ def main(argv=None) -> int:
     ap.add_argument("--halo", type=int, default=16)
     ap.add_argument("--preview", help="optional z-mean preview PNG")
     ap.add_argument("--device", choices=["auto", "cpu", "gpu"], default="auto")
+    ap.add_argument(
+        "--profile-resources",
+        action="store_true",
+        help="report elapsed time and process lifetime peak RSS as JSON on stderr",
+    )
     args = ap.parse_args(argv)
 
     from vesuvius_autoresearch.fibers import filter_artifacts, streaming
@@ -70,7 +77,7 @@ def main(argv=None) -> int:
     signature = filter_artifacts.input_signature(args.input)
     if args.tiled:
         streaming.validate_tiling(args.block_size, args.halo)
-    t0 = time.time()
+    t0 = time.perf_counter()
     with (
         filter_artifacts.mapped_input(args.input) as volume,
         filter_artifacts.staged_file(args.output) as temporary,
@@ -100,16 +107,22 @@ def main(argv=None) -> int:
             arr, backend = _backend(_volume(volume), args.device)
             fn = detect_vesselness if args.filter == "vesselness" else detect_ridges
             out = fn(arr)
+            del arr
             if backend == "gpu":
                 import cupy as cp
 
                 out = cp.asnumpy(out)
             out = np.asarray(out, dtype=np.float32)
-            if out.shape != shape or not np.isfinite(out).all():
+            if (
+                out.shape != shape
+                or not math.isfinite(out.min())
+                or not math.isfinite(out.max())
+            ):
                 raise ValueError("filter output must be finite and match the CT volume")
             with temporary.open("wb") as stream:
                 np.save(stream, out, allow_pickle=False)
             projection = out.mean(axis=0) if args.preview else None
+            del out
         if args.preview:
             filter_artifacts.write_preview(preview_temporary, projection)
         filter_artifacts.publish(
@@ -120,7 +133,18 @@ def main(argv=None) -> int:
             args.preview,
             preview_temporary,
         )
-    dt = time.time() - t0
+    dt = time.perf_counter() - t0
+
+    if args.profile_resources:
+        from vesuvius_autoresearch.core.regional_memory import (
+            process_lifetime_peak_rss_bytes,
+        )
+
+        profile = {
+            "elapsed_seconds": dt,
+            "process_lifetime_peak_rss_bytes": process_lifetime_peak_rss_bytes(),
+        }
+        print(json.dumps(profile, allow_nan=False), file=sys.stderr)
 
     print(
         f"{args.filter} backend={backend} tiled={args.tiled} shape={shape} "

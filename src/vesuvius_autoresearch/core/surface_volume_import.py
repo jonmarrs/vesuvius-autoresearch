@@ -59,18 +59,23 @@ def _state(path):
     return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
 
 
-def _capture(path, limit):
+def _capture_stable(path, limit):
     before = _state(path)
     resolved, data = capture_bytes(path, limit)
     after = _state(path)
     if before != after:
         raise ValueError(f"source changed while capturing: {path}")
+    return resolved, data, after
+
+
+def _capture(path, limit):
+    resolved, data, state = _capture_stable(path, limit)
     record = {
         "path": str(resolved),
         "bytes": len(data),
         "sha256": hashlib.sha256(data).hexdigest(),
     }
-    return record, data, after
+    return record, data, state
 
 
 def _image(data, path, role, max_pixels):
@@ -98,6 +103,35 @@ def _storage(shape):
         * ((width + chunks[2] - 1) // chunks[2])
     )
     return chunks, count * math.prod(chunks) * 2
+
+
+def _ct_plane_regions(shape, tile_shape):
+    height, width = shape
+    tile_y, tile_x = tile_shape
+    for cy, y in enumerate(range(0, height, tile_y)):
+        for cx, x in enumerate(range(0, width, tile_x)):
+            yield cy, cx, (slice(y, y + tile_y), slice(x, x + tile_x))
+
+
+def _capture_ct_tile(path, tile_shape):
+    chunk_bytes = math.prod(tile_shape) * 2
+    try:
+        validate_output_file(path, label="prepared fragment")
+        _, raw, state = _capture_stable(path, chunk_bytes)
+    except FileNotFoundError as exc:
+        raise ValueError(f"missing CT chunk: {path}") from exc
+    if len(raw) != chunk_bytes:
+        raise ValueError(f"incomplete CT chunk: {path}")
+    return np.frombuffer(raw, dtype="<u2").reshape(tile_shape), state
+
+
+def _check_written_ct_plane(store, z, values, tile_shape):
+    for cy, cx, region in _ct_plane_regions(values.shape, tile_shape):
+        path = store / f"{z}.{cy}.{cx}"
+        tile, _ = _capture_ct_tile(path, tile_shape)
+        expected = values[region]
+        if not np.array_equal(tile[: expected.shape[0], : expected.shape[1]], expected):
+            raise ValueError(f"CT readback differs at output slice {z}: {path}")
 
 
 def _ct_attrs(plan):
@@ -324,8 +358,9 @@ def build_import(
     states = [(str(manifest_path), manifest_state)]
     digest = hashlib.sha256()
     with publish_new(target) as staged:
+        store = staged / "surface_volume.zarr"
         array = zarr.open(
-            str(staged / "surface_volume.zarr"),
+            str(store),
             mode="w",
             shape=shape,
             chunks=chunks,
@@ -346,11 +381,10 @@ def build_import(
                 raise ValueError("decoded input shape does not match the manifest")
             if role == "layer":
                 z = expected["index"] - plan["source_z_range"][0]
-                values = values.astype("<u2", copy=False)
+                values = np.ascontiguousarray(values, dtype="<u2")
                 array[z] = values
-                if not np.array_equal(array[z], values):
-                    raise ValueError(f"CT readback differs at output slice {z}")
-                digest.update(values.tobytes(order="C"))
+                _check_written_ct_plane(store, z, values, chunks[1:])
+                digest.update(memoryview(values).cast("B"))
             else:
                 (
                     staged / ("inklabels.png" if role == "labels" else "mask.png")
@@ -414,12 +448,13 @@ def verify_import(
 
     def read(path, limit):
         validate_output_file(path, label="prepared fragment")
-        record, raw, state = _capture(path, limit)
+        _, raw, state = _capture_stable(path, limit)
         states[path] = state
-        return record, raw
+        return raw
 
     receipt_path = root / "import.json"
-    receipt_id, raw = read(receipt_path, RECEIPT_BYTES)
+    raw = read(receipt_path, RECEIPT_BYTES)
+    receipt_sha256 = hashlib.sha256(raw).hexdigest()
     receipt = _verified_json(raw, receipt_path)
     if (
         type(receipt.get("contract")) is not int
@@ -456,7 +491,7 @@ def verify_import(
         raise ValueError("receipt chunk byte count disagrees with geometry")
 
     header_path = store / ".zarray"
-    header = _verified_json(read(header_path, RECEIPT_BYTES)[1], header_path)
+    header = _verified_json(read(header_path, RECEIPT_BYTES), header_path)
     separator = header.pop("dimension_separator", ".")
     expected_header = {
         "zarr_format": 2,
@@ -475,7 +510,7 @@ def verify_import(
             f"CT Zarr metadata differs from the import contract: {header_path}"
         )
     attrs_path = store / ".zattrs"
-    attrs = _verified_json(read(attrs_path, RECEIPT_BYTES)[1], attrs_path)
+    attrs = _verified_json(read(attrs_path, RECEIPT_BYTES), attrs_path)
     for key, value in _ct_attrs(plan).items():
         if json.dumps(attrs.get(key)) != json.dumps(value):
             raise ValueError(f"CT Zarr attribute {key} differs from the import receipt")
@@ -488,31 +523,25 @@ def verify_import(
             if path.exists() or path.is_symlink():
                 raise ValueError(f"unexpected {filename} in prepared fragment")
             continue
-        record, raw = read(path, limits["max_file_bytes"])
-        if any(record[key] != expected[key] for key in ("bytes", "sha256")):
+        raw = read(path, limits["max_file_bytes"])
+        image_sha256 = hashlib.sha256(raw).hexdigest()
+        if len(raw) != expected["bytes"] or image_sha256 != expected["sha256"]:
             raise ValueError(f"{filename} differs from the import receipt")
         if _image(raw, path, role, limits["max_pixels"]).shape != (height, width):
             raise ValueError(f"{filename} shape differs from the import receipt")
-        images[filename] = record["sha256"]
+        images[filename] = image_sha256
     del raw
 
     digest = hashlib.sha256()
-    _, tile_y, tile_x = chunks
+    tile_shape = chunks[1:]
     chunk_bytes = math.prod(chunks) * 2
     plane = np.empty((height, width), dtype="<u2")
     for z in range(depth):
-        for cy, y in enumerate(range(0, height, tile_y)):
-            for cx, x in enumerate(range(0, width, tile_x)):
-                chunk = store / f"{z}.{cy}.{cx}"
-                try:
-                    _, raw = read(chunk, chunk_bytes)
-                except FileNotFoundError as exc:
-                    raise ValueError(f"missing CT chunk: {chunk}") from exc
-                if len(raw) != chunk_bytes:
-                    raise ValueError(f"incomplete CT chunk: {chunk}")
-                tile = np.frombuffer(raw, dtype="<u2").reshape(tile_y, tile_x)
-                target = plane[y : y + tile_y, x : x + tile_x]
-                target[:] = tile[: target.shape[0], : target.shape[1]]
+        for cy, cx, region in _ct_plane_regions(plane.shape, tile_shape):
+            chunk = store / f"{z}.{cy}.{cx}"
+            tile, states[chunk] = _capture_ct_tile(chunk, tile_shape)
+            target = plane[region]
+            target[:] = tile[: target.shape[0], : target.shape[1]]
         digest.update(memoryview(plane).cast("B"))
     actual = digest.hexdigest()
     if actual != receipt["ct_decoded_sha256"]:
@@ -523,7 +552,7 @@ def verify_import(
     return {
         "status": "verified",
         "path": str(root),
-        "import_receipt_sha256": receipt_id["sha256"],
+        "import_receipt_sha256": receipt_sha256,
         "shape_zyx": shape,
         "ct_chunk_count": stored_bytes // chunk_bytes,
         "ct_decoded_sha256": actual,

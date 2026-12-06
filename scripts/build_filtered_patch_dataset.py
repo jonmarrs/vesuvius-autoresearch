@@ -29,10 +29,6 @@ from scripts.patch_dataset_artifacts import (
 )
 
 
-def load_fractions(satisfied_json):
-    return reference_patches(satisfied_json)[1]
-
-
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--source", required=True, help="original dataset dir")

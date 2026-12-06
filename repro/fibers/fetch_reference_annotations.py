@@ -14,7 +14,7 @@ import json
 import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timezone
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import quote, unquote, urljoin, urlsplit
@@ -90,7 +90,7 @@ def main():
         files = list(pool.map(fetch, sorted(listing.names)))
     manifest = {
         "source_url": url,
-        "completed_at_utc": datetime.now(timezone.utc).isoformat(),
+        "completed_at_utc": datetime.now(UTC).isoformat(),
         "index_sha256": hashlib.sha256(listing_bytes).hexdigest(),
         "files": files,
         "skipped_json_links": listing.skipped_json_links,

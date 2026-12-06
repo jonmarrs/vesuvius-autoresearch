@@ -134,7 +134,7 @@ See [award history and source](docs/PROGRESS_PRIZE_AWARDS.md).
 
 ## Quick start
 
-**Requirements:** A single NVIDIA GPU (tested on RTX 4090/H100), Python 3.10, [uv](https://docs.astral.sh/uv/).
+**Requirements:** A single NVIDIA GPU (tested on RTX 4090/H100), Python 3.11, [uv](https://docs.astral.sh/uv/).
 
 The research workflows use an editable checkout. Library wheels include the
 model and local-volume helpers; see [package scope and installation checks](docs/PACKAGING.md)

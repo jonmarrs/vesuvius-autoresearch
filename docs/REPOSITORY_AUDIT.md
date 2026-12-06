@@ -264,13 +264,13 @@ each has caused a measured scientific failure.
 
 | Priority | Finding and source | Recommended decision / next check |
 | --- | --- | --- |
-| High | **Dependency advisories still need migrations and applicability review.** The November 10 [root-lock snapshot](../reports/dependency_audit.json) recorded 197 raw advisory records across eight packages before the later migrations. The [November 14 review](../reports/dependency_migration_review_2026-11-14.json) records Pillow 12.1.1 → 12.3.0. The [November 15 review](../reports/dependency_migration_review_2026-11-15.json) records non-Windows WEBKNOSSOS 4.3.3, aiohttp 3.14.5, dotenv 1.2.4 and cryptography 50.0.2, with Python 3.10 workflow/native checks and unchanged Windows package selection. Fresh version-specific PyPI lookups report 89 → 0 raw records across the three latter packages. These dated, aliased counts are not a fresh whole-lock total or distinct reachable vulnerabilities. | Prioritize the remaining applicable IDs. Tornado 6.6, Pillow 13 and Filelock 4.2.1 require Python 3.11. Windows still selects the old SDK/aiohttp/dotenv chain because newer SDKs pin TensorStore below this project's minimum. Newer Virtualenv still conflicts with SDK typing-extensions constraints on Python 3.10. Decide Python/platform support before those migrations. GitHub's advisory API previously returned HTTP 403; public matching and CPU checks do not replace alert access, Windows execution or GPU validation. |
+| High | **Remaining dependency advisories need applicability review.** The [December 3 lock review](#update-the-dependency-review-after-the-python-311-migration-2026-12-03-utc) records the completed Python 3.11 and dependency migrations and removal of Windows resolution. The current review focuses on Torch, Accelerate and alerts associated with the preserved Villa requirements. | Confirm the live GitHub alert list with authorized access. Evaluate applicable Torch fixes against CUDA and model compatibility, track an Accelerate fix, and assess alerts from the preserved Villa requirements using that manifest's role. Review scope and earlier advisory snapshots are linked below. |
 | High | **The human-feedback loop is incomplete.** Regional uncertainty describes a single plane with a source offset, and the proofreader expects aligned 3D categorical labels. Opt-in [session records and export checks](PROOFREADER_SESSION_RECORDS.md) bind input bytes, check each approved TIFF pair against the log and CT, and can verify agreement between approved label TIFFs and their edited Zarr crops. | Choose whether feedback will use 2D ink windows or 3D segmentation labels, then define coordinate transforms, label semantics and ingestion into the [training inputs](../scripts/training/input_paths.py). Resume needs a separate contract for Villa's grid snapping, pending entries and incomplete GUI-setting history. Physical alignment and label correctness require their own review. |
 | Medium | **Regional peak memory and ensemble residency still need representative GPU measurements.** [Single](../scripts/inference/predict.py) and [ensemble](../scripts/inference/ensemble_predict.py) cap three persistent float32 blend planes and load saved state on CPU. The opt-in [regional profiler](VOLUME_INFERENCE.md#regional-memory-observations) now records process RSS, OS lifetime high-water RSS and selected-device PyTorch allocator peaks through the latest metadata observation. Synthetic CPU checks preserve output probabilities exactly; the CUDA path has only mocked API coverage. Whole-region arrays and all ensemble members remain resident during tiling. Both regional commands release model references before normalization. | Run `--profile_memory` on the 4090 with representative source/model/export settings before choosing streaming accumulators or sequential member residency. The 512 MiB cap remains an acceptance policy. CPU lifetime peaks include earlier process work; CUDA allocator peaks exclude other allocators/processes and device-context overhead, and are not independent phase peaks or fit guarantees. The [scratch CUDA probe](VRAM_PROBE.md) is a separate forward/backward path. [Production](../scripts/production_predict.py) now supports the same observation schema with `--profile-memory`. Representative GPU and full-scroll measurements remain open. |
 | Medium | **Broader scientific validation is still needed after earlier correctness changes.** The [registered renderer-v2 check](../reports/render_revalidation_review_2026-11-17.md) now supplies a new real-source compatibility measurement: one fixed PHerc1667 interior crop, center-plane NCC 0.78897, complete depth support, and a bitwise offline replay. This is not a repeat of the historical whole-segment/depth experiments. The [surface-renderer guide](SURFACE_RENDERER.md) and [confidence-analysis guide](CONFIDENCE_REPRODUCIBILITY.md) retain those limits. Placement gates now decline additional boundary-limited results. | Use the new reading only within its fixed-crop compatibility scope. Rerun the confidence analysis and any broader renderer/placement comparison before using its historical number to justify a research direction. Preserve original artifacts and register new methods separately. No accuracy, independent registration, depth-direction or whole-scroll claim follows from the crop check. |
 | Medium | **Training read-failure defaults and recovery still need a decision.** The trainer supports `strict_training_reads: true` for labeled and active UA-MT inputs, and records the selected policy. Validation checks the bytes it parses for explicit catalogs and decodes for labels and masks. The [Frag1 failure exercise](#validation-image-identity-and-frag1-read-failures-2026-11-22-utc) shows that strict reads catch a short encoded chunk and that [prepared fragment verification](TRAINING_DATA_IMPORT.md#verify-a-prepared-fragment) also catches missing chunks. | Decide whether to adopt strict training by default after a source-pinned real-data run, or add bounded retries/skips with an explicit failure budget. The default uses counted legacy fallbacks for CT read failures. Review copied or overlapping crops and remote source identities separately when establishing split independence. |
 | Medium | **The prepared precision contract needs adoption in a future registration.** The as-run [Finding 111 calculator](../repro/first_letters/pherc0841/surface_control.py) rounds AUC before its decision. The new [v2 calculator and contract](SURFACE_CONTROL_V2.md) retain full precision for sweep selection, stored metrics and P1/P2, with presentation-only rounding. Synthetic CPU checks reproduce and correct the boundary case without changing the published study. | Pin v2 and its helper sources in a new registration before a new measurement. Preserve the as-run code/records; historical rounded sweeps cannot be used as v2 inputs. The published held-out verdict is unchanged, and no original-data v2 run has been performed. |
-| Lower | **Dependency and archive maintenance need a scope decision.** The default environment includes CUDA, notebook and broad research dependencies. The [command inventory](COMMANDS.md) records runtime, checkout/wheel, Villa and side-effect requirements for 28 reviewed entry points and modes. The maintained Ruff findings are fixed; preserved/upstream reproductions retain their historical lint backlog. The two root demo/evidence generators now refuse execution before scientific imports or writes; their [original source](../scripts/archive/legacy_figures/README.md) is retained byte for byte. | Use the inventory to design and test dependency closures, then decide Python/platform support before splitting CPU/GPU/research extras. Review upstream synchronization/releases for the placement-check and scroll-frames subtree fixes, required-status branch protection for the CPU job, and opt-in data/GPU CI provisioning. The [unimplemented registration/nnUNet launchers](UNSUPPORTED_LAUNCHERS.md) now refuse execution and retain their original source. Keep byte-preserved sources and measured reproduction scripts distinct from maintained code; do not bulk-delete reports, logs or reproductions solely because they are not imported. |
+| Lower | **Dependency and archive maintenance need a scope decision.** The default environment includes CUDA, notebook and broad research dependencies. The [command inventory](COMMANDS.md) records runtime, checkout/wheel, Villa and side-effect requirements for 28 reviewed entry points and modes. The maintained Ruff findings are fixed; preserved/upstream reproductions retain their historical lint backlog. The two root demo/evidence generators now refuse execution before scientific imports or writes; their [original source](../scripts/archive/legacy_figures/README.md) is retained byte for byte. | Use the inventory and current Python/platform scope to design and test dependency closures before splitting CPU/GPU/research extras. Review upstream synchronization/releases for the placement-check and scroll-frames subtree fixes, required-status branch protection for the CPU job, and opt-in data/GPU CI provisioning. The [unimplemented registration/nnUNet launchers](UNSUPPORTED_LAUNCHERS.md) now refuse execution and retain their original source. Keep byte-preserved sources and measured reproduction scripts distinct from maintained code; do not bulk-delete reports, logs or reproductions solely because they are not imported. |
 
 The new First Letters image, mesh and surface controls are recorded in the
 [current strategy](RESEARCH_STRATEGY.md). They supply real-data evidence for
@@ -4015,3 +4015,2021 @@ and 43,397,120 bytes of process lifetime peak RSS. Recorded preflight
 reported 0.361 seconds and 44,240,896 bytes. Both kept their output paths
 absent. These individual measurements exclude GUI and receipt publication.
 Representative real-scroll and interactive measurements remain open.
+
+## Require complete proofreader CT coverage when fill is undefined (2026-12-01 UTC)
+
+This pass starts from main `62339ef6` and follows up on
+[undefined label fill coverage](#verify-coverage-for-recorded-labels-with-undefined-fill-2026-12-01-utc).
+The same Zarr behavior affects the CT source. Reading one missing CT voxel
+into buffers initialized to 17 and 197 left those values untouched. Both
+launcher modes previously accepted that incomplete source. The recorded
+mode also published a receipt.
+
+Both modes now check canonical CT chunk coverage when fill is undefined.
+Recorded setup uses the captured inventory and regular setup checks the
+expected files. Four synthetic incomplete inputs now fail before receipt
+publication or GUI launch, across dot and slash keys. Complete inputs
+with undefined fill and sparse inputs with defined fill still pass.
+Real-scroll startup and interactive behavior remain unmeasured.
+
+## Require defined CT values for approved export comparisons (2026-12-01 UTC)
+
+This pass starts from main `7abdcf86` and follows up on
+[CT coverage at launch](#require-complete-proofreader-ct-coverage-when-fill-is-undefined-2026-12-01-utc).
+An older matching receipt could include a CT store with undefined fill and
+missing chunks. When the missing chunk intersected an approved crop, both
+export checks could accept the TIFF if the decoder's initial output buffer
+already matched its voxels.
+
+The verifier now checks the canonical CT key before reading a crop
+intersection when fill is undefined. Both export checks reject the
+synthetic seeded-buffer case and name the missing key. A chunk missing
+outside the approved crop still permits comparison, and a receipt-only
+check still reports matching bytes. Representative real-scroll and GUI
+behavior remain unmeasured.
+
+## Honor an explicit decoded label chunk limit in regular proofreader preflight (2026-12-01 UTC)
+
+This pass starts from main `b34e4c67` and follows up on
+[the recorded label scan budget](#bound-decoded-label-chunks-during-recorded-proofreader-launch-2026-11-30-utc).
+Regular preflight previously accepted `--max-file-bytes 4096` and decoded
+the same 2 MiB uint16 storage chunk twice, because both bounded slab reads
+needed that chunk. It now rejects that input before the first decode.
+The exact 2 MiB limit still permits the bounded reads. Regular preflight
+without the flag retains its voxel limit, and uint8 labels still satisfy
+the range check by dtype. Encoded file and inventory budgets apply during
+recorded setup. Real-scroll startup and GUI memory remain unmeasured.
+
+## Check each declared strip in proofreader TIFF exports (2026-12-01 UTC)
+
+This pass starts from main `9508b361` and follows up on
+[approved TIFF verification](#approved-proofreader-export-verification-2026-11-17-utc).
+The page-wide sum allowed incorrect strip lengths that canceled out. A
+contiguous uint16 fixture decoded to identical voxels despite that metadata.
+Tifffile also trimmed extra offset and byte-count entries, so the verifier
+accepted fixtures with those extra entries for both uint16 and packed Boolean.
+
+The verifier now checks the declared strip tables against page geometry
+before reading samples. It rejects both malformed layouts and accepts valid
+nine-voxel cubes with a short final strip and packed Boolean row padding.
+Representative verification timing and process RSS remain unmeasured.
+
+## Check approved CT coverage before decoding proofreader crops (2026-12-01 UTC)
+
+This pass starts from main `e5923400` and follows up on
+[defined CT values in approved exports](#require-defined-ct-values-for-approved-export-comparisons-2026-12-01-utc).
+Both export checks previously decoded the image TIFF and read one CT chunk
+before they reached the missing final chunk in an older receipt's crop.
+The checker now verifies coverage for all approved crops with undefined CT
+fill up front, using the captured inventory for the recorded array. Both
+checks refuse the incomplete crop without TIFF or CT decoding and still
+name the missing key. They recheck each chunk before its read. A missing
+chunk outside the approved crops still permits verification.
+Representative real-scroll verification time and peak RSS remain unmeasured.
+
+## Reject undefined missing CT chunks in strict reads (2026-12-02 UTC)
+
+This pass starts from main `04e4d216` and follows up on the
+[Frag1 read-failure exercise](#validation-image-identity-and-frag1-read-failures-2026-11-22-utc)
+and [defined values in proofreader crops](#require-defined-ct-values-for-approved-export-comparisons-2026-12-01-utc).
+With `fill_value: null`, Zarr can leave output voxels untouched when a chunk
+is absent. Strict CT reads accepted the resulting, correctly shaped patch.
+In the synthetic regression, a missing edge voxel retained the seeded value
+197 for both dot and slash chunk keys.
+
+The strict local Zarr v2 reader now requires every requested chunk at fetch
+time when fill is undefined. It names the missing key and counts the failed
+backend call. Reads outside the missing chunk still pass. A declared fill
+continues to support sparse arrays, and permissive mode remains the training
+default. Whole-fragment integrity and representative failure-rate measurements
+remain open.
+
+## Refuse missing proofreader label chunks at fetch time (2026-12-02 UTC)
+
+This pass starts from main `008b794e` and follows up on
+[regular label coverage](#verify-coverage-for-regular-labels-with-undefined-fill-2026-12-01-utc)
+and [strict CT reads](#reject-undefined-missing-ct-chunks-in-strict-reads-2026-12-02-utc).
+A uint16 label chunk with undefined fill disappeared after coverage was checked
+but before Zarr fetched its bytes. The regular launcher accepted the seeded
+buffer and started the child. The recorded launcher flagged the change at its
+final inventory check after the label scan had already consumed the buffer.
+
+Both launchers now open their label reader with the existing strict chunk
+fetch option. In the dot and slash fixtures, setup stops at the missing key
+without starting Villa or writing a receipt. The coverage checks still catch
+chunks missing at the outset. Validation reads remain separate from the GUI's
+own reads, and representative real-scroll startup remains unmeasured.
+
+## Refuse missing proofreader CT chunks at fetch time (2026-12-02 UTC)
+
+This pass starts from main `dea66192` and follows up on
+[approved CT coverage](#check-approved-ct-coverage-before-decoding-proofreader-crops-2026-12-01-utc)
+and [strict CT reads](#reject-undefined-missing-ct-chunks-in-strict-reads-2026-12-02-utc).
+An undefined-fill CT chunk disappeared after the presence check and before
+Zarr fetched it. Both export checks compared the seeded buffer with the TIFF
+and only rejected the source change at the final inventory check.
+
+Both export checks now enable the existing strict chunk fetch on the CT
+reader. The dot and slash fixtures name the missing key before decoding the
+label TIFF. The verifier still checks approved-crop coverage up front and
+rechecks the source inventory after successful comparisons. Representative
+real-scroll verification time and peak RSS remain unmeasured.
+
+## Reject a proofreader image dtype mismatch before decoding (2026-12-02 UTC)
+
+This pass starts from main `e111ada4` and follows up on
+[approved TIFF verification](#approved-proofreader-export-verification-2026-11-17-utc).
+A uint8 TIFF with the same values as the uint16 CT crop was rejected only
+after one TIFF decode and one CT chunk read in each export mode.
+
+The verifier now compares the dtype in the captured TIFF metadata with the
+CT dtype before decoding. Both export modes reject the mismatched file with
+zero TIFF decodes and zero CT voxel reads. Equivalent byte orders still pass,
+and the verifier retains its dtype check on returned CT values.
+
+A 64³ crop at local ZYX `(17, 33, 49)` from the cached Scroll 1 cube
+`s1_00497_01497_03997_256` produced identical reports on main and the branch
+in both modes with synthetic labels. The CT tree SHA-256 was
+`bdf20e238a55b6c2e72fe1af2bfe648aaf753a5bb983a805a9477633239e6679`.
+Widening just the TIFF from uint8 to uint16 reduced the rejection path
+from one TIFF decode and one CT read to zero of each. These counts cover
+voxel decoding. Representative verification time and peak process memory
+remain open.
+
+## Check level-0 label coverage in receipts configured with an OME group (2026-12-02 UTC)
+
+This pass starts from main `4fd79473` and follows up on
+[recorded label coverage](#verify-coverage-for-recorded-labels-with-undefined-fill-2026-12-01-utc).
+The CLI selects level 0 before creating a receipt. The receipt API also
+accepts the enclosing OME group, whose captured keys include the `0/`
+prefix. That API path skipped the coverage check. It wrote a receipt for an
+incomplete uint8 array with undefined fill and read eight regions before
+rejecting an incomplete uint16 array with fill 256.
+
+When the captured inventory cannot supply array-relative keys, receipt
+creation now checks the selected array's canonical files before inspecting
+voxel values. Both dot- and slash-keyed fixtures name the missing level-0
+chunk without a voxel read or receipt publication. Complete stores pass and
+retain the group fingerprint. Representative startup time remains unmeasured.
+
+## Scan stored level-0 label chunks for grouped receipts with valid fill (2026-12-02 UTC)
+
+This pass starts from main `7cf0ca0f` and follows up on
+[stored-chunk scans](#stream-recorded-stored-label-chunks-with-valid-fill-2026-12-01-utc)
+and [grouped receipts](#check-level-0-label-coverage-in-receipts-configured-with-an-ome-group-2026-12-02-utc).
+The receipt builder fell back to scanning every logical label chunk when
+the captured inventory was rooted at an OME group. A synthetic 65-chunk
+grid with two stored level-0 chunks and fill 7 made 65 voxel requests.
+
+The scanner now streams canonical stored keys under the selected array's
+prefix for a fill in range, using the captured group inventory. The dot
+and slash fixtures make two reads when labels are valid and still reject
+256 in the final partial chunk. Unrelated levels and noncanonical keys
+remain part of the group fingerprint. Invalid or undefined fill still
+requires complete coverage. Representative startup time remains unmeasured.
+
+## Retain relative paths for proofreader source fingerprints (2026-12-02 UTC)
+
+This pass starts from main `d193333f` and follows up on
+[streamed inventory rechecks](#stream-proofreader-source-inventory-rechecks-2026-11-30-utc).
+The sorted file list retained the common absolute root in every path while
+the inventory already tracked relative names. The list now retains relative
+paths, and the reader resolves each against the source root as it hashes it.
+Sorting still uses path components, which preserves the order of existing
+receipt fingerprints for mixed dot keys and nested directories.
+
+A synthetic source tree with 100 slash-key directories, 20,000 small
+chunks and one metadata file used 11.671 MiB of peak traced Python
+allocations on main and 9.835 MiB on the branch. Both runs reported
+20,001 files, 640,017 encoded bytes and the same tree SHA-256. The cached
+Scroll 1 CT tree from the [dtype check](#reject-a-proofreader-image-dtype-mismatch-before-decoding-2026-12-02-utc)
+also matched its recorded hash across 130 files. The inventory still scales
+with the number of entries. Representative runtime and peak process RSS
+remain unmeasured.
+
+## Reuse the inventory for grouped proofreader label coverage (2026-12-02 UTC)
+
+This pass starts from main `fd097637` and follows up on
+[level-0 label coverage](#check-level-0-label-coverage-in-receipts-configured-with-an-ome-group-2026-12-02-utc).
+When fill is undefined or outside the label range, grouped receipts now
+check the selected level's canonical keys against the captured file states.
+The coverage check still names the first missing key. A directory at the
+key or a file with the same key in another level cannot satisfy coverage.
+Regular setup uses filesystem probes when no inventory is available.
+Receipt creation still rechecks the source inventory before publication.
+
+On synthetic dot- and slash-keyed arrays with 2,048 chunks, grouped setup
+went from 2,048 coverage file probes to zero for each separator. The
+complete inputs produced byte-identical receipts. Replacing the last chunk
+with a directory produced identical errors. These counts measure the
+coverage step. End-to-end timing, peak RSS and real-scroll behavior remain
+unmeasured.
+
+## Reuse the inventory for grouped proofreader CT coverage (2026-12-02 UTC)
+
+This pass starts from main `95368625` and follows up on
+[CT coverage with undefined fill](#require-complete-proofreader-ct-coverage-when-fill-is-undefined-2026-12-01-utc).
+Receipt preparation now derives the selected CT array's inventory prefix
+the same way it does for labels. A grouped CT with undefined fill uses
+captured file states for coverage and still names the first missing key.
+The selected level must contain a regular file at that key. Receipt
+preparation still rechecks the complete captured sources before publication.
+
+On synthetic grouped CT arrays with 2,048 chunks, coverage went from
+2,048 filesystem probes to zero with either key separator. Complete arrays
+produced byte-identical receipts. Both versions named the same missing
+final chunk in incomplete arrays. Grouped CT export verification still
+uses filesystem probes. Real-scroll startup time and peak process memory
+remain unmeasured.
+
+## Reuse the grouped CT inventory in approved export verification (2026-12-02 UTC)
+
+This pass starts from main `a0a5e6a0` and follows up on
+[grouped CT coverage during receipt preparation](#reuse-the-inventory-for-grouped-proofreader-ct-coverage-2026-12-02-utc).
+Both export modes now check coverage for an undefined-fill CT crop against
+the captured inventory of the selected level. A missing chunk in the crop
+still stops verification before TIFF or CT decoding. The live checks
+immediately before and during chunk reads still catch files that disappear
+after inventory capture.
+
+For one synthetic approved crop spanning two CT chunks, both export
+modes produced identical reports, with preflight filesystem probes
+falling from two to zero and both live checks retained. The fixtures cover
+dot and slash keys, a missing chunk outside the crop, and a matching key
+in another level. Representative verification time and peak process memory
+remain unmeasured.
+
+## Defer path construction for queued proofreader directories (2026-12-02 UTC)
+
+This pass starts from main `7c05d57b` and follows up on the
+[streamed directory walk](#read-proofreader-source-files-as-the-directory-walk-discovers-them-2026-11-30-utc).
+The walk now queues directory path strings from `scandir` and constructs a
+`Path` when it visits each directory. It checks the directory type before opening
+it and still validates files while iterating each directory.
+
+On a synthetic tree with 12,000 sibling directories and one four-byte
+file in each, incremental traced Python allocations during the inventory
+recheck fell from 2.121 MiB to 0.919 MiB with the initial inventory resident.
+Both revisions returned the same file count, byte count and tree hash.
+The cached 130-file Scroll 1 CT tree also matched its recorded hash.
+The walk still retains one string per queued directory. Representative
+runtime and peak process RSS remain unmeasured.
+
+## Reject a proofreader image dtype mismatch before strip validation (2026-12-02 UTC)
+
+This pass starts from main `a7d979e4` and follows up on
+[early image dtype validation](#reject-a-proofreader-image-dtype-mismatch-before-decoding-2026-12-02-utc).
+Both export modes previously checked every page's strip table before
+reporting an image series dtype that could never match the CT. The reader
+now compares the dtype after the series shape and size checks, before the
+per-page validation and voxel decoding.
+
+On the cached Scroll 1 CT crop at ZYX `(17, 33, 49)`, a 64³ uint16 TIFF
+containing the original uint8 voxel values went from 64 page strip checks
+to zero and produced the same dtype error. The matching uint8 TIFF passed
+all 64 checks and returned identical voxels and encoded identity. The
+counts cover the explicit strip checks after the snapshot and series
+metadata reads. Representative verification time and peak RSS remain
+unmeasured.
+
+## Map large decoded proofreader TIFFs that need the fallback decoder (2026-12-02 UTC)
+
+This pass starts from main `696c41a0` and follows up on
+[contiguous TIFF snapshot mapping](#map-contiguous-proofreader-tiff-snapshots-for-verification-2026-11-30-utc).
+Large packed Boolean and noncontiguous TIFFs used a full heap array for
+decoded values. The verifier now decodes more than 8 MiB of samples into
+a temporary mapping when the system can reserve the required disk space.
+It keeps the existing decoder for smaller arrays and when reservation
+is unavailable. Encoded and decoded temporary storage can coexist.
+
+In synthetic captures, traced Python allocations fell from 18.770 MiB
+to 3.048 MiB for a packed Boolean 256³ TIFF and from 22.062 MiB to
+2.013 MiB for a noncontiguous big-endian uint16 224³ TIFF. Both fixtures
+returned identical voxels and encoded file identities. The tests also
+simulate a failed reservation and check the heap decode. These counts
+omit mapped pages. Representative runtime, peak process RSS and
+behavior on native Windows remain unmeasured.
+
+## Reuse the bounded file capture buffer (2026-12-02 UTC)
+
+This pass starts from main `24ce1b40` and follows up on
+[streamed proofreader source fingerprints](#stream-proofreader-source-fingerprints-2026-11-30-utc).
+The shared capture helper now reads into one buffer of up to 1 MiB.
+Hashing and snapshot writes consume each view before the next read, and
+the snapshot yields only after releasing the buffer. The original captured
+size plus one byte still bounds the read for file-growth detection.
+
+On a synthetic 64 MiB file with a 17-byte tail, peak traced Python
+allocations fell from 2.010 MiB to 1.009 MiB for hashing and from 2.015 MiB
+to 1.014 MiB for a disk-backed snapshot. Both revisions reported the same
+byte count and SHA-256, and hashing the captured snapshot returned the
+same digest. The regression checks short reads against a fixed byte limit.
+These figures cover capture only. Representative throughput and whole-process
+memory remain unmeasured.
+
+## Validate both volume benchmark opens before timing reads (2026-12-02 UTC)
+
+This pass starts from main `4a87d652` and follows up on the
+[paired local volume benchmark](LOCAL_VOLUME_READS.md#comparable-repeated-read-timings).
+Changing a sparse array's shape, chunk sizes or chunk-key separator between
+reader opens produced matching fill voxels. The benchmark published a report
+describing the first reader's metadata even though the second read from a
+different layout. A dtype change was caught after one voxel read.
+
+The two opens now compare the reported shape, chunk geometry, dtype and key
+separator before any warmup or timed reads. All four fixture changes fail
+with a diagnostic and no report. A cached Scroll 1 64³ crop at local ZYX
+`(17, 33, 49)` retained the source geometry and payload SHA-256
+`4933e796b5a9a3b75ad779b4e1910844b6ce7fbcfd7ead1a98308a2f9fea399a`,
+with four timed reads per path. The benchmark still depends on stable
+source files throughout the run. Representative throughput and process
+memory remain unmeasured.
+
+## Compare decoding settings for both volume benchmark opens (2026-12-02 UTC)
+
+This pass starts from main `21afb71c` and follows up on
+[geometry checks at benchmark open](#validate-both-volume-benchmark-opens-before-timing-reads-2026-12-02-utc).
+Changes to memory order, compressor, filters or fill value between opens
+still allowed a report when the selected voxels matched. The benchmark now
+compares these settings alongside the geometry before the first read.
+It compares fill scalars in the source dtype, including matching NaNs.
+
+The four changed-setting fixtures now fail before any voxel read or
+report publication. The stable nonfinite-fill cases pass. The same
+64³ crop from the cached Scroll 1 cube retains its digest and geometry
+with four timed reads per path. Representative throughput and peak
+process memory remain unmeasured.
+
+## Require defined voxels in both volume benchmark readers (2026-12-02 UTC)
+
+This pass starts from main `3e25f4e0` and applies the
+[strict local CT read check](#reject-undefined-missing-ct-chunks-in-strict-reads-2026-12-02-utc)
+to the paired benchmark. With undefined fill, a missing edge chunk left a
+seeded value of 197 untouched in both readers. Their payload hashes matched,
+and the benchmark published a report.
+
+Both paths now use the existing strict local Zarr opener. For dot and slash
+keys, removal at either reader's fetch reports the selected array and chunk
+key and leaves the output absent. Reads outside the missing chunk still
+pass. A cached Scroll 1 64³ crop with declared fill retains its payload
+SHA-256 and four timing samples per reader. This checks the requested
+regions. Whole-source integrity, representative throughput and process
+memory remain open.
+
+## Bound decoded storage chunks in the volume benchmark (2026-12-02 UTC)
+
+This pass starts from main `0bae92c1` and follows up on the
+[volume benchmark memory budget](#bound-volume-benchmark-hash-allocations-2026-11-30-utc).
+The region limit accepted a one-byte request that decoded a 72 MiB storage
+chunk. The benchmark now checks the declared full decoded chunk size
+against a separate 64 MiB default before opening the direct reader.
+The report records the decoded chunk size and effective limit.
+
+In a synthetic one-voxel array backed by a 329,457-byte Zlib chunk,
+the default went from four 72 MiB codec decodes to zero. Setting the
+chunk limit to exactly 72 MiB preserved the one-byte payload and digest.
+A cached Scroll 1 64³ crop passed the defaults with 131,072 bytes per
+decoded chunk and the previously recorded payload digest. The limit is
+per chunk. Total process memory and representative throughput remain open.
+
+## Measure process resources during the volume benchmark (2026-12-02 UTC)
+
+This pass starts from main `cf04f896` and follows up on the
+[decoded chunk budget](#bound-decoded-storage-chunks-in-the-volume-benchmark-2026-12-02-utc).
+The benchmark exposed read timings and byte budgets, without an OS memory
+observation for the run. It now accepts `--profile-resources`, matching the
+proofreader CLI. The diagnostic records elapsed wall time through verification
+and process lifetime peak RSS as JSON on stderr. The timing report schema and
+sampling boundaries stay the same.
+
+Fresh Linux processes made four timed reads per path of cached Scroll 1
+CT crops at local ZYX `(17, 33, 49)`. The 64³ crop returned 262,144 bytes
+per read and took 0.074 seconds with 43,147,264 bytes of lifetime peak RSS.
+The 192³ crop returned 7,077,888 bytes per read and took 0.432 seconds with
+63,098,880 bytes of lifetime peak RSS. Stdout matched the saved report byte
+for byte in both runs, and the 64³ crop retained its previous digest. These
+are individual process observations that include both readers and startup
+memory. Per-reader memory, cold-cache and representative throughput remain
+unmeasured.
+
+## Stream proofreader crop intersections as they are checked (2026-12-02 UTC)
+
+This pass starts from main `e8c9a86f` and follows up on
+[chunk-wise CT comparisons](#compare-approved-ct-crops-one-storage-chunk-at-a-time-2026-11-30-utc)
+and [approved CT coverage checks](#check-approved-ct-coverage-before-decoding-proofreader-crops-2026-12-01-utc).
+The comparison built every axis intersection up front, and the coverage check
+pooled every axis start. Both now traverse the same ZYX chunk ranges on demand
+and stop planning immediately when a check fails.
+
+In a synthetic 256³ crop with 1-by-64-by-64 chunks, a first-block value
+mismatch and a missing first key each reduced the number of enumerated axis
+starts from 264 to three. The comparison still made one voxel request and
+the coverage check named the same missing key. Peak traced Python allocations
+fell from 45,651 to 13,490 bytes for the comparison and from 5,430 to
+3,802 bytes for coverage. Both export modes returned identical reports
+for a cached Scroll 1 CT crop at local ZYX `(17, 33, 49)`, using synthetic
+label TIFF and edited Zarr data. Representative runtime, GUI behavior and
+process peak RSS remain open.
+
+## Validate edited-label Zarr memory order before crop reads (2026-12-02 UTC)
+
+This pass starts from main `673d45c5` and follows up on
+[local Zarr layout validation](#local-zarr-metadata-at-volume-open-2026-11-24-utc).
+The edited-label verifier accepted four invalid memory orders when the log
+had no approvals. With one approval, it began decoding TIFFs even when
+the edited Zarr declared order `A`.
+
+The verifier now shares the local volume reader's `C` or `F` check and
+names the incompatible Zarr before decoding a TIFF. The no-approval checker
+fixture with order `A` went from exit 0 to exit 1 with a path-specific error
+and no success report. The tests cover
+invalid string, numeric and null orders, and compare a nonuniform TIFF
+to a genuinely Fortran-order Zarr across chunk boundaries. The report
+continues to check approved crops. Category correctness and interactive
+Villa behavior remain separate review items.
+
+## Check the edited-label chunk budget before inventorying the store (2026-12-02 UTC)
+
+This pass starts from main `f27ac9d3` and follows up on the
+[edited-label preflight inventory](#avoid-sorting-the-edited-label-preflight-inventory-2026-11-30-utc).
+The verifier now checks bounded array metadata and the decoded chunk size
+before walking the tree. Successful preflight still captures the full
+inventory and checks that the root and metadata file states agree with
+the initial observation. The final inventory recheck still detects later
+changes during verification.
+
+A synthetic store with 2,048 compressed 32³ uint8 chunks exceeded the
+decoded limit by one byte. The verifier scanned 2,050 entries on main
+and zero with the fix. Peak traced Python allocations fell from 792,224
+to 8,728 bytes in that rejection path. Raising the limit to exactly
+32 KiB gave identical inventory states and sampled voxels. The tests
+also check encoded metadata limits before open and a metadata rewrite
+before inventory capture. Representative verification time and process
+peak RSS remain open.
+
+## Keep proofreader slash-key listing fallback within the denied directory (2026-12-02 UTC)
+
+This pass starts from main `1f4c61f9` and follows up on
+[walking stored regular label chunks](#walk-stored-regular-label-chunks-with-valid-fill-2026-12-01-utc).
+A denied directory listing restarted the scan over the entire logical
+grid, including chunks the scan had already read. The fallback now checks
+the canonical paths within the denied directory and descends through its
+accessible children.
+
+A Linux fixture with execute-only access to the final chunk's parent
+directory had 516 logical chunks and two stored chunks. Expected-key
+probes fell from 516 to two and voxel reads fell from three to two.
+The launcher tests exercise both an accepted label 255 and a rejected
+label 256 in the last stored partial chunk. Representative startup time,
+peak process RSS and native Windows behavior remain open.
+
+## Check the launcher's decoded label limit before coverage (2026-12-02 UTC)
+
+This pass starts from main `76b12f26` and follows up on the
+[regular launch chunk budget](#honor-an-explicit-decoded-label-chunk-limit-in-regular-proofreader-preflight-2026-12-01-utc).
+Both launch modes checked chunk coverage before rejecting label chunks
+that were too large for the configured range scan. They now apply that
+budget immediately after confirming compatible input geometry and dtype.
+
+With an undefined-fill CT array and a decoded label chunk one byte over
+the limit, both validation paths went from examining 2,048 CT chunk
+coverage entries to zero. The CLI regression confirms that both modes
+still perform coverage checks and accept the exact limit. Recorded setup
+still captures and verifies encoded source bytes. Representative startup
+time and GUI memory remain open.
+
+## Require a single RowsPerStrip value in proofreader TIFFs (2026-12-03 UTC)
+
+This pass starts from main `80250a0b` and follows up on
+[declared TIFF strip validation](#check-each-declared-strip-in-proofreader-tiff-exports-2026-12-01-utc).
+Tifffile substituted the image length when a `RowsPerStrip` tag contained
+multiple values. The checker now tests the declared tag count before using
+the interpreted strip geometry.
+
+Tests with uint16 and packed Boolean data reject the malformed tag on the
+first or last page before decoding. A cached Scroll 1 64³ crop at local
+ZYX `(17, 33, 49)` passed with the original TIFF metadata. After adding a
+second `RowsPerStrip` value to the last page, the previous verifier still
+accepted all 262,144 matching voxels. The updated verifier refused the
+file. Representative runtime and process peak RSS remain open.
+
+## Name unreadable metadata on the benchmark's second open (2026-12-03 UTC)
+
+This pass starts from main `2fcad1e1` and follows up on
+[validating both benchmark opens](#validate-both-volume-benchmark-opens-before-timing-reads-2026-12-02-utc).
+If the selected level's metadata became unreadable after the wrapper
+opened it, the direct open could raise a traceback or omit the selected
+path from its diagnostic. Both readers now use the same metadata error
+handling.
+
+With a synthetic OME group, an empty object, a null document and invalid
+JSON now return status 1 with the level-0 path, before either reader
+requests voxels or publishes a timing report. Stable metadata still
+passes the paired read and digest checks. Whole-source integrity and
+representative throughput remain open.
+
+## Record the decoding settings used by the volume benchmark (2026-12-03 UTC)
+
+This pass starts from main `9ee130c1` and follows up on
+[comparing decoding settings between readers](#compare-decoding-settings-for-both-volume-benchmark-opens-2026-12-02-utc).
+Re-encoding a region at the same path could leave its payload hash and
+the storage information in the report identical. The report now records
+the settings from the matching opened readers before measuring reads.
+
+A synthetic uint16 fixture preserved its values while switching memory
+order, compressor level, filters and fill value. With a fixed timer, the
+previous reports were identical. The updated reports distinguish both
+layouts and retain the same payload digest. Tests cover undefined fill,
+signed zero and JSON-safe nonfinite settings. Whole-source integrity and
+representative throughput remain open.
+
+## Distinguish signed zeros when comparing benchmark codecs (2026-12-03 UTC)
+
+This pass starts from main `56179b67` and follows up on
+[recording the decoding settings](#record-the-decoding-settings-used-by-the-volume-benchmark-2026-12-03-utc).
+Codec equality treated a filter offset of positive zero as equal to
+negative zero. When that offset changed between the two opens on a sparse
+array, the benchmark made four reads and saved a report with only the
+second value. Both readers returned the same declared fill.
+On a stored float32 negative zero, the codec also decodes to different
+bit patterns for the two offsets (`0x00000000` and `0x80000000`).
+
+The comparison and report now use the same opened codec configurations.
+Comparing their sorted Zarr encoding preserves the sign of zero. The fixture
+now returns status 1 and names the source before reading voxels or publishing
+a report. Stable signed zero, NaN and infinity still produce reports.
+Whole-source integrity and representative throughput remain open.
+
+## Hash prepared CT voxels once during fragment verification (2026-12-03 UTC)
+
+This pass starts from main `f916214f` and follows up on
+[prepared fragment integrity](TRAINING_DATA_IMPORT.md#verify-a-prepared-fragment).
+The verifier hashed each encoded CT chunk and discarded that hash before
+adding its voxels to the digest checked against the receipt. It now
+captures and size-checks each expected chunk before hashing the assembled
+voxel planes. Zarr metadata still receives structural checks, and the
+receipt and PNGs still receive individual hashes. All captures retain the
+file-state checks, including the final check after digest verification.
+
+On one synthetic 32-by-1024-by-1024 fragment with 2,048 stored chunks,
+bytes passed to individual SHA-256 calls fell from 67,118,309 to 8,942.
+Both revisions hashed the same 67,108,864 bytes of decoded voxels and
+returned identical verification reports. This measures work submitted to
+SHA-256. Real-fragment throughput and training failure rates remain open.
+
+## Keep the Villa pin checklist runnable after retiring tracked predictions (2026-12-03 UTC)
+
+This pass starts from main `5334e5bd` and follows up on the
+[Villa pin checklist review](DESIGN_ARCHITECTURE_REVIEW_2026-10-18_VILLA_PIN_REVIEW.md).
+The Volume Cartographer and prize-docs sections still generated a validator
+command for a prediction file removed in PR #759. Both commands failed on a
+clean checkout because the metadata could not be loaded. The retained
+fixture represents an older incomplete artifact, so that case still belongs
+in the verifier's rejection tests.
+
+Both sections now generate the same local artifact tests. They exercise
+valid synthetic metadata and reject the legacy fixture, with coverage for
+paired ink and fiber Zarrs and train/predict mask overlap. Validation of
+actual candidates, current prize eligibility, and compatibility with a new
+Villa revision remain separate checks.
+
+## Require stored CT chunks before publishing a prepared fragment (2026-12-03 UTC)
+
+This pass starts from main `5fab5bc9` and follows up on
+[prepared fragment verification](TRAINING_DATA_IMPORT.md#verify-a-prepared-fragment).
+Removing the final partial chunk from an all-zero 131-by-139 CT plane after
+the write let the builder publish a fragment and receipt. The normal Zarr
+read substituted zero for the missing chunk. The verifier subsequently
+reported missing key `0.1.1`.
+
+The builder now reads each expected uncompressed chunk at its declared
+length and compares its in-bounds voxels with the decoded source plane.
+It shares the verifier's chunk capture checks. On the same fixture, building
+reports the missing key and leaves the output and staged directory absent.
+Tests cover a short chunk, a changed edge voxel and intact partial edges.
+A second fixture with two 257-by-261 planes, including big-endian input,
+produced byte-identical artifacts on both revisions and verified all 18
+stored chunks. Real-fragment throughput and training failure rates remain open.
+
+## Avoid copying decoded CT planes for the import digest (2026-12-03 UTC)
+
+This pass starts from main `b61531eb` and follows up on
+[prepared fragment memory limits](TRAINING_DATA_IMPORT.md#resource-and-publication-limits).
+After writing and reading back each decoded CT plane, the builder copied
+it to a Python bytes object solely for SHA-256. It now normalizes the
+plane to contiguous little-endian uint16 and hashes a view of that buffer.
+The receipt still uses the same C-order voxel byte sequence, including
+when the input TIFF is big-endian.
+
+On a synthetic 4,096-by-4,096 plane, traced allocations between the end
+of readback and the digest update fell from 33,554,465 bytes to 608 bytes.
+Each run hashed the same 33,554,432 voxel bytes, and all 1,028 output
+files had matching hashes. The updated fragment passed verification.
+These figures cover preparing the hash input. Whole-process peak memory
+and throughput on real fragments remain unmeasured.
+
+## Bound production blend accumulators before opening CT (2026-12-03 UTC)
+
+This pass starts from main `55d756bb` and follows up on the
+[regional accumulator budget](VOLUME_INFERENCE.md#regional-output-planning).
+With a sparse local Zarr declaring an 8193-by-8193 plane, production
+reported 4,194,304 planned tiles and an execution reached model
+construction. Its two float32 blend buffers would require 537,001,992
+bytes. The reproduction stopped execution before allocating them.
+
+Production now budgets both full-region buffers at their planned dtype
+and enforces a 512 MiB default in planning and execution. The same fixture
+reports the required bytes and exits 2 before opening the CT reader or
+constructing a model. Raising the limit to the exact required value
+preserves the dry-run tile count. Plans and completed metadata record the
+budget. The cap covers the two buffers. Representative GPU memory, model
+activations and whole-process peaks remain unmeasured.
+
+## Bound production input batches before opening CT (2026-12-03 UTC)
+
+This pass starts from main `c2f5bbe1` and follows up on the
+[reusable host batch](#reuse-the-production-host-batch-buffer-2026-11-29-utc).
+A 1024-by-1024 sparse CT fixture needed only 8 MiB for blending, but a
+request for 64 tiles with 64 layers and 256-pixel patches would allocate
+784 MiB for the effective 49-tile input batch. The dry run returned
+`PLANNED` and execution reached model construction. The reproduction
+stopped before allocating the batch.
+
+Both paths now apply an independent 512 MiB limit before opening the CT
+reader. The calculation uses the effective tile capacity and counts the
+ridge channel when requested. An explicit override at 822,083,584 bytes
+preserves the 49-tile plan. Tests check exact-size buffers for full and
+partial batches, plus recorded bytes for ridge inputs. The limit covers
+one input buffer. CUDA transfers, model activations and whole-process
+peaks still require representative measurements.
+
+## Bound decoded production CT storage chunks (2026-12-03 UTC)
+
+This pass starts from main `9fca7f3d` and follows up on the
+[volume benchmark's storage chunk limit](#bound-decoded-storage-chunks-in-the-volume-benchmark-2026-12-02-utc).
+A synthetic 128-voxel CT tile fit the blend and input batch budgets but
+required one 75,497,472-byte decode from a 329,522-byte Zlib chunk.
+The dry run reported `PLANNED` and inference constructed a model and
+decoded the entire chunk.
+
+Both modes now check a 64 MiB default against the opened CT array's
+declared chunk shape and dtype. The fixture exits 2 with zero decodes
+and zero model constructions. An explicit 75,497,472-byte limit
+preserves all 64 output pixels and records the full chunk budget.
+Tests also cover a level-0 OME group and account for the on-disk uint16
+dtype and padded edges. Codec scratch space, total host memory and
+representative GPU peaks remain open.
+
+## Bound decoded CT storage chunks in regional inference (2026-12-03 UTC)
+
+This pass starts from main `9fe79a34` and follows up on the
+[production CT limit](#bound-decoded-production-ct-storage-chunks-2026-12-03-utc).
+An 8-by-8 CPU prediction using a 329,981-byte Zlib chunk decoded 72 MiB
+twice in each regional command, once for inference and once for the preview.
+The region fit the blend-plane budget.
+
+Both regional commands now reuse production's chunk planning and enforce
+a 64 MiB default before voxel reads or blend allocation. The fixture
+performs zero decodes and publishes no artifacts. An override at
+75,497,472 bytes preserves 64 ink and 64 fiber probabilities in each command
+and records the chunk budget. Tests cover explicit and automatic depth
+selection, padded uint16 chunks and retention of prior output files.
+The ensemble still loads members before opening CT. Representative GPU
+peaks, whole-process memory and codec scratch requirements remain open.
+
+## Check ensemble CT metadata before building members (2026-12-03 UTC)
+
+This pass starts from main `46735a38` and follows up on the
+[regional decoded chunk limit](#bound-decoded-ct-storage-chunks-in-regional-inference-2026-12-03-utc).
+A two-member fixture constructed and transferred both models before
+refusing an oversized CT chunk or a region beyond the source bounds.
+
+The ensemble now opens the CT reader after planning with its first
+checkpoint. An oversized chunk or first-member bounds error stops before
+the CUDA probe or either model construction. If a later member needs more
+slices than the source provides, the command refuses that member before
+building it. In the two-member fixture, the first model could still load
+before a second-member depth error. No rejected run read voxels or
+replaced outputs. Tests exercise mixed-depth ridge preprocessing in either
+member order and source-link changes before reads and publication.
+All valid ensemble members still reside together during inference.
+Representative GPU memory remains open.
+
+## Update the dependency review after the Python 3.11 migration (2026-12-03 UTC)
+
+This pass starts from main `ddfabf28`. The owner-review list still described
+Python 3.10 constraints and Windows lock resolution as pending decisions.
+The merged changes dropped six unused dependencies, excluded Windows from
+the resolution, adopted Python `>=3.11.5,<3.12` and updated the blocked pins.
+Both project metadata and the root lock confirm the new scope.
+[PR #762](https://github.com/jonmarrs/vesuvius-autoresearch/pull/762) ·
+[PR #771](https://github.com/jonmarrs/vesuvius-autoresearch/pull/771)
+
+The locked versions of Filelock (4.3.2), Pillow (13.0.0), Soup Sieve (4.1.4),
+Tornado (6.6.1) and Virtualenv (21.15.14) each returned zero active records
+from their version-specific PyPI endpoints on December 3. Targeted checks
+also found zero for WEBKNOSSOS 4.3.3 and the root lock's PyTorch Lightning
+2.6.6. The dated CPU advisory snapshot still matches the hash of
+`requirements/ci-cpu.txt`. [CPU advisory snapshot](../reports/ci_dependency_audit.json)
+
+The same public lookups returned five active records for PyPI's Torch 2.9.1
+and two records with no listed fix for Accelerate 1.13.0. These counts can
+include aliases. The project resolves Torch 2.9.1+cu128 from the PyTorch
+index, so the public release's results still need applicability review for
+that build. PR #771 also identifies alerts tied to the preserved Villa
+manifest, which pins Lightning 2.0.9 separately from the root lock.
+
+The GitHub Dependabot endpoint returned HTTP 403 during this review. A fresh
+whole-lock scan, live alert reconciliation and runtime reachability checks
+remain open. Earlier records retain their original scope and results.
+[November root-lock snapshot](../reports/dependency_audit.json) ·
+[November 14 migration](../reports/dependency_migration_review_2026-11-14.json) ·
+[November 15 migration](../reports/dependency_migration_review_2026-11-15.json)
+
+## Bound regional checkpoint capture bytes (2026-12-03 UTC)
+
+This pass starts from main `2c7d4201` and follows up on the
+[disk-backed regional checkpoint snapshots](#bound-the-single-model-regional-checkpoint-snapshot-2026-11-29-utc).
+Production limited serialized checkpoint captures to 4 GiB. Both regional
+modes accepted a checkpoint with a declared size one byte above that limit
+and reached temporary snapshot creation. A sentinel stopped the test before
+copying the sparse file.
+
+Both regional modes now apply a configurable 4 GiB limit to each opened
+checkpoint, before copying or deserializing it. The sparse fixture stops
+before snapshot creation with a diagnostic naming the checkpoint and limit.
+Completed regional metadata records the cap and the captured archive sizes
+in loading order. The exact-limit ensemble fixture retains the original
+digests and weights, including the disk-backed member. Deserialized tensor
+memory, resident ensemble models and representative GPU peaks remain open.
+
+## Stream production tile starts (2026-12-03 UTC)
+
+This pass starts from main `589dd71c` and follows up on the earlier
+lazy regional tile planning. Production used a count-only dry run but
+still built both axis lists when executing the plan.
+
+In a synthetic 8-by-2,000,008 region with stride one and 8-pixel patches,
+2,000,001 tile positions fit the blend budget. Tracing from model setup
+to the first blend allocation showed 81,120,528 peak Python bytes on
+the base revision and zero in that interval with the fix. The fixture
+stopped at the blend allocation without reading voxels. Execution now
+generates axis starts on demand, and a separate test checks that taking
+the first three starts of the wide axis stays within 256 KiB of traced
+Python allocations.
+
+The end-to-end fixture preserves row-major origins, both partial edges,
+batch sizes and output pixels. Representative process and GPU peaks
+and throughput remain open.
+
+## Bound normalized regional tile inputs (2026-12-03 UTC)
+
+This pass starts from main `8141703d` and applies the earlier
+[production input budget](#bound-production-input-batches-before-opening-ct-2026-12-03-utc)
+to the regional loader's single-tile buffer. Two synthetic fixtures fit
+the 12 MiB blend budget and used 128-byte storage chunks, yet reached
+model construction with projected float32 tiles of 516 MiB and 576 MiB.
+The ridge case would use 512 MiB for the cropped model input alone.
+
+Both regional commands now enforce a configurable 512 MiB limit before
+building a model for the proposed tile geometry. The check uses the
+loader's clipped context depth and counts both ridge channels. The
+ensemble rechecks when it reads each member, so a larger shared tile
+can be refused before building the member that requests it. The exact-limit
+fixture retains ridge preprocessing in either member order and records the
+tile budget. Production's separate batch budget still covers the cropped
+input buffer. Codec buffers, ridge scratch space, whole-process memory and
+representative GPU peaks remain open.
+
+## Bound normalized production tiles before batching (2026-12-03 UTC)
+
+This pass starts from main `ecca3fc1` and follows up on the
+[regional tile input limit](#bound-normalized-regional-tile-inputs-2026-12-03-utc).
+A sparse 1024-by-1024 source with 72 slices fit the production blend and
+storage chunk limits. The cropped 64-slice batch fit exactly at 512 MiB,
+while the two-channel tile before cropping needed 576 MiB. A dry run
+accepted the plan and execution reached model construction.
+
+Both production modes now use the regional tile budget with an independent
+512 MiB default. The fixture exits 2 before model work or voxel reads.
+An exact override of 603,979,776 bytes preserves the one-tile dry run and
+its 512 MiB batch. A separate small CPU run preserves ridge context and
+records the tile and batch budgets in completion metadata. Ridge scratch
+space, codec buffers and representative whole-process peaks remain open.
+
+## Avoid full-tile masks during ridge validation (2026-12-03 UTC)
+
+This pass starts from main `41f40459` and follows up on
+[strict CT validation](#remove-full-chunk-temporaries-from-strict-ct-validation-2026-11-26-utc).
+The shared ridge wrapper allocated a boolean array for the input and
+again for the result. The checks now use the minimum and maximum of each
+nonempty float32 array. NaN and either infinity still trigger the existing
+strict error or counted permissive fallback.
+
+On synthetic 16-by-1024-by-1024 float32 data, peak traced allocations fell
+from 16,787,386 to 34,712 bytes for contiguous arrays and from 16,787,338
+to 34,604 bytes for strided arrays. The output digest matched in both cases.
+The trace used preallocated inputs and a stub detector that returned a
+preallocated ridge result. It covers wrapper validation. Ridge solver and
+GPU allocations and whole-process peaks remain open.
+
+## Release ridge eigensolver scratch between stages (2026-12-03 UTC)
+
+This pass starts from main `a9ef8d0e` and follows up on the
+[ridge validation allocation review](#avoid-full-tile-masks-during-ridge-validation-2026-12-03-utc).
+The shared 3-by-3 eigenvalue solver held per-voxel arrays from scaling,
+centering and solving the characteristic cubic until it returned. It now
+releases those arrays at their last use.
+
+A synthetic 16-by-128-by-128 float32 volume yielded these CPU allocation
+peaks with `tracemalloc` enabled around each call:
+
+| Operation | Base peak bytes | Revised peak bytes |
+| --- | ---: | ---: |
+| Eigenvalues from a precomputed Hessian | 77,866,430 | 33,820,672 |
+| Dense ridge detection | 97,001,345 | 53,024,097 |
+| Dense vesselness detection | 97,001,145 | 52,956,473 |
+
+Each output had the same SHA-256 digest before and after the change.
+The regression test checks the shared solver's allocation peak and
+compares its eigenvalues with NumPy's symmetric eigensolver. Hessian
+construction, GPU allocator peaks and whole-process memory remain open.
+
+## Scale the Hessian in its existing buffer (2026-12-03 UTC)
+
+This pass starts from main `5d6aac31` and follows up on the
+[eigensolver allocation review](#release-ridge-eigensolver-scratch-between-stages-2026-12-03-utc).
+Hessian construction held two full matrix arrays during multiplication by
+the squared scale. When the multiplication result has the existing dtype,
+it now writes into the original buffer. Scales that promote the dtype
+still allocate a promoted result. The zero-trace mask uses the scaled
+matrix, including when the squared scale underflows to zero.
+
+On a synthetic 16-by-128-by-128 float32 volume, the peak traced during
+Hessian construction fell from 38,800,383 to 24,088,187 bytes. The matrix,
+zero-trace mask, ridge and vesselness outputs each retained their SHA-256
+digest. Dense ridge detection still peaked at 53,026,127 traced bytes
+because its eigensolver was the larger allocation phase. GPU allocator
+peaks and representative whole-process memory remain open.
+
+The full curated run also exposed three stale ensemble submission tests.
+They intercepted reader construction, so they stopped before exercising
+checkpoint validation after the
+[early CT metadata change](#check-ensemble-ct-metadata-before-building-members-2026-12-03-utc).
+The tests now open valid Zarr metadata and fail on any voxel chunk read.
+They verify that empty weights, mismatched weights and a model without
+task heads raise their expected errors before any voxel reads.
+
+## Reuse ridge eigensolver coefficient buffers (2026-12-03 UTC)
+
+This pass starts from main `9e95b733` and follows up on the
+[dense ridge allocation measurement](#scale-the-hessian-in-its-existing-buffer-2026-12-03-utc).
+Centering and normalizing scaled Hessian entries allocated separate
+coefficient arrays. The solver now performs those operations in its
+existing coefficient buffers. Dense ridge and vesselness filters release
+the Hessian after solving for its eigenvalues, before scoring the volume.
+
+On a synthetic 16-by-128-by-128 float32 volume, the traced eigensolver
+peak with a precomputed Hessian fell from 33,820,672 to 25,434,318 bytes.
+Dense ridge detection fell from 53,024,039 to 44,569,233 bytes and dense
+vesselness from 52,956,473 to 44,569,033 bytes. The three output hashes
+matched. The regression tests bound traced allocations in the solver and
+both dense filters. The solver test uses a read-only input and checks the
+result against NumPy's symmetric eigensolver. GPU allocator peaks and
+representative whole-process memory remain open.
+
+## Release completed blocks before allocating the next tile (2026-12-03 UTC)
+
+This pass starts from main `68d8a255` and follows up on the
+[filter allocation review](#reuse-ridge-eigensolver-coefficient-buffers-2026-12-03-utc).
+The tiled Gaussian range pass kept the previous smoothed array through its
+interior view. Tiled CPU ridge and vesselness filtering kept the previous
+response until the next filter call returned. Both passes now release
+their completed arrays before the next tile starts. The CuPy range pass
+also drops the interior view before freeing unused pool blocks.
+
+On a synthetic 32-by-160-by-160 float32 volume with 64-voxel blocks and a
+16-voxel halo, the Gaussian range pass fell from 2,165,914 to 1,247,352 peak
+traced bytes. Tiled ridge detection fell from 58,667,463 to 56,701,007 bytes
+and tiled vesselness from 58,662,771 to 56,696,673 bytes. The range and both
+filter outputs had matching SHA-256 hashes. Three regressions check that
+each preceding output is released before a real smoothing or filter
+call. GPU allocator peaks and representative whole-process memory remain
+open.
+
+## Validate fiber volumes without a full voxel mask (2026-12-04 UTC)
+
+This pass starts from main `0e992dcd` and follows up on the
+[ridge wrapper's allocation review](#avoid-full-tile-masks-during-ridge-validation-2026-12-03-utc).
+The shared detector still allocated one boolean per input voxel during
+validation, including for tiled runs before the first block. It now checks
+floating-point extrema for NaN or infinity. Integer inputs skip the
+finiteness scan and still convert to float32 before filtering.
+
+With preallocated 16-by-1024-by-1024 float32 inputs, traced allocations
+through tiled admission fell from 16,786,655 to 33,928 peak bytes for the
+contiguous input and from 16,810,904 to 66,460 for a negative-stride view.
+The trace stops before smoothing. Regression tests accept the finite
+float32 endpoints with no input copy and still reject NaN, either
+infinity, Boolean arrays and complex arrays. A separate synthetic
+32-by-160-by-160 volume produced matching tiled ridge and vesselness
+output hashes. GPU allocator peaks and representative whole-process
+memory remain open.
+
+## Promote CT inputs one halo block at a time (2026-12-04 UTC)
+
+This pass starts from main `44d60194` and follows up on
+[tiled input validation](#validate-fiber-volumes-without-a-full-voxel-mask-2026-12-04-utc).
+The in-memory tiled filters validated and converted the whole CT volume
+to float32 before reading its first block. They now validate the source
+and promote each halo block when computing the Gaussian range and
+Hessian. The original source and final output still span the volume.
+Overlapping halo voxels can be converted more than once.
+
+On a synthetic 64-by-256-by-256 uint16 volume, peak traced allocations
+through the first Gaussian call fell from 16,780,048 to 1,257,256 bytes.
+The full tiled ridge and vesselness calls each saved about 16 MiB, with
+matching output SHA-256 hashes. Tests cover both uint16 and float16 at
+the first smoothing call and compare ridge, vesselness and direction
+outputs with a prepromoted source, including signed integers and strided
+input. GPU allocator peaks, conversion throughput on representative
+volumes and whole-process memory remain open.
+
+## Reuse the symmetric Hessian copy for eigenvectors (2026-12-04 UTC)
+
+This pass starts from main `84c2a1d8` and follows up on the
+[eigensolver allocation review](#reuse-ridge-eigensolver-coefficient-buffers-2026-12-03-utc).
+The direction solver copied its symmetric Hessian workspace again before
+subtracting the selected eigenvalue. It now applies the shift in the
+first copy and releases that matrix and its row views after computing
+the cross products.
+
+For a synthetic 24-by-96-by-96 volume, one eigenvector solve with the
+Hessian and eigenvalues already resident fell from 95,786,656 to
+63,935,328 peak traced bytes. Dense direction with those same inputs
+fell from 108,616,216 to 76,764,584 bytes. Tiled direction with 32-voxel
+blocks and halo 6 fell from 32,872,719 to 26,180,885 bytes. Vector and
+validity-mask hashes matched in each case. The regression uses a strided
+read-only Hessian. GPU allocator peaks and representative whole-process
+memory remain open.
+
+## Solve only the selected direction at each voxel (2026-12-04 UTC)
+
+This pass starts from main `2f4ffdd2` and follows up on the
+[eigenvector workspace review](#reuse-the-symmetric-hessian-copy-for-eigenvectors-2026-12-04-utc).
+Direction extraction previously computed three eigenvector fields and
+gathered one vector per voxel. It now gathers the smallest-magnitude
+eigenvalue at each voxel first and runs the same cross-product solver once.
+The indexed eigenvector API also uses that solver.
+
+On the same synthetic 24-by-96-by-96 volume, a dense direction call with
+the Hessian and eigenvalues already resident fell from 76,764,584 to
+65,704,400 peak traced bytes. Tiled direction at block size 32 with halo 6
+fell from 26,180,943 to 22,739,053 bytes. Vector and validity-mask hashes
+matched. The regression confirms one workspace construction on a batch
+with all three selected indices, a magnitude tie and a degenerate matrix.
+Representative GPU memory and throughput remain open.
+
+## Release eigenvector candidates after selection (2026-12-04 UTC)
+
+This pass starts from main `2963df86` and follows up on the
+[selected-direction allocation review](#solve-only-the-selected-direction-at-each-voxel-2026-12-04-utc).
+The shared solver held individual cross products and their squared norms
+while selecting from stacked copies. It now releases those arrays after
+stacking and drops each stack after its last reduction or gather.
+
+| Operation on a synthetic 24-by-96-by-96 CT volume | Base peak traced bytes | Revised peak traced bytes |
+| --- | ---: | ---: |
+| Indexed eigenvector with a resident Hessian and spectrum | 63,935,208 | 46,009,184 |
+| Dense direction with a resident Hessian and spectrum | 65,704,344 | 47,779,056 |
+| Tiled direction with block size 32 and halo 6 | 22,738,765 | 18,965,471 |
+
+Vector and validity-mask hashes matched for each call. The allocation
+regression uses a strided, read-only Hessian. GPU allocator peaks,
+representative whole-process memory and throughput remain open.
+
+## Solve fiber directions only inside each tile (2026-12-04 UTC)
+
+This pass starts from main `64a0e2f4` and follows up on the
+[eigenvector allocation review](#release-eigenvector-candidates-after-selection-2026-12-04-utc).
+Tiled direction used to solve the eigenproblem for every halo voxel before
+discarding those outputs. It now passes an interior Hessian view to the
+solver. Smoothing and Hessian construction still use the complete halo to
+cover Gaussian support and the derivative stencils at physical faces.
+
+| Synthetic float32 CT shape | Base peak traced bytes | Revised peak traced bytes |
+| --- | ---: | ---: |
+| 24 by 96 by 96 | 18,969,870 | 14,195,488 |
+| 49 by 80 by 67 | 26,385,479 | 18,587,717 |
+
+Both CPU calls used block size 32 and halo 6. Direction and validity-mask
+hashes matched on each volume. The regression checks the actual shapes
+passed to the solver, including clipped tiles and a singleton face.
+GPU allocator peaks, representative whole-process memory and throughput
+remain open.
+
+## Store Hessians only for tiled direction outputs (2026-12-04 UTC)
+
+This pass starts from main `d0e93503` and follows up on the
+[interior eigensolve](#solve-fiber-directions-only-inside-each-tile-2026-12-04-utc).
+The direction path still allocated a 3-by-3 Hessian for every halo voxel.
+It now computes each derivative over the full source block and copies
+only its interior into the matrix. The public dense Hessian call returns
+the full matrix and its zero-trace mask.
+
+| Synthetic float32 CT shape | Base peak traced bytes | Revised peak traced bytes |
+| --- | ---: | ---: |
+| 24 by 96 by 96 | 14,195,722 | 12,621,987 |
+| 49 by 80 by 67 | 18,587,427 | 16,010,542 |
+
+Both CPU calls used block size 32 and halo 6. Direction and validity-mask
+hashes matched on both volumes, and the dense Hessian and zero-trace mask
+hash matched on the larger volume. The regression checks both the matrix
+allocation and solver input at each tile, including a singleton face.
+Derivative scratch still spans the halo block. GPU allocator peaks,
+representative whole-process memory and throughput remain open.
+
+## Score ridge and vesselness only inside each tile (2026-12-04 UTC)
+
+This pass starts from main `136cad89` and applies the
+[interior Hessian change](#store-hessians-only-for-tiled-direction-outputs-2026-12-04-utc)
+to the in-memory tiled ridge and vesselness filters. Both previously built
+Hessians and scored every halo voxel before cropping the response. They now
+use the halo for smoothing and derivatives, and compute Hessians,
+eigenvalues and scores only for output voxels.
+
+On a synthetic 49-by-80-by-67 float32 CT volume with block size 32 and halo
+6, traced peak allocations for ridge detection fell from 13,764,275 to
+7,680,615 bytes. Vesselness fell from 13,762,135 to 7,678,623 bytes.
+Dense and tiled score hashes matched before and after the change. Tiled
+calls with an explicit normalization range and a negative-stride input
+also retained their hashes. The regression checks Hessian and eigensolver
+shapes at clipped tiles and singleton faces. GPU allocator peaks,
+representative whole-process memory and throughput remain open.
+
+## Score only output voxels in streaming fiber filters (2026-12-04 UTC)
+
+This pass starts from main `567fc914` and extends the
+[interior scoring change](#score-ridge-and-vesselness-only-inside-each-tile-2026-12-04-utc)
+to the streamed NPY path. The second pass shares the in-memory tiled
+scorer. It uses the halo for derivatives and computes the Hessian and
+response only for the output block.
+
+On a synthetic 49-by-80-by-67 float32 NPY with block size 32 and halo 10,
+peak traced allocations fell from 16,726,711 to 5,587,880 bytes for ridges
+and from 16,721,511 to 5,584,137 bytes for vesselness. Both output NPY
+hashes matched before and after the change. The regression checks matrix
+allocation and host transfer shapes at uneven tile boundaries. Existing
+tests verify dense score parity and preservation of the previous CLI output
+on a late nonfinite tile. GPU allocator peaks, OS page-cache behavior and
+real-volume throughput remain open.
+
+## Trim tiled Hessian derivative scratch along unused axes (2026-12-04 UTC)
+
+This pass starts from main `269cff53` and follows up on the
+[interior Hessian change](#store-hessians-only-for-tiled-direction-outputs-2026-12-04-utc).
+Each derivative keeps its active axis and any axis needed by a later
+derivative at full extent. Slicing the other axes to the output region
+reduces the intermediate arrays while keeping the physical-face stencil.
+
+| Synthetic CPU call | Base peak traced bytes | Revised peak traced bytes |
+| --- | ---: | ---: |
+| 32-cubed Hessian interior of a 64-cubed source block | 7,540,592 | 6,492,079 |
+| Streamed ridges on 31 by 35 by 39 | 487,776 | 403,871 |
+| Streamed vesselness on 31 by 35 by 39 | 469,313 | 386,969 |
+
+Both streaming calls used block size 8 and halo 10. Each output hash
+matched, and the dense Hessian hash also matched. The regression checks
+the gradient input shapes and dense-slice parity at the lower Z and upper X
+faces, including a singleton output axis. Gaussian smoothing and the
+shared first X derivative still span the source block. GPU allocator
+peaks, representative process memory and throughput remain open.
+
+## Bound X derivative scratch to its Hessian stencil (2026-12-04 UTC)
+
+This pass starts from main `5d6d5b8b` and follows up on the
+[derivative allocation review](#trim-tiled-hessian-derivative-scratch-along-unused-axes-2026-12-04-utc).
+The shared first X derivative now reads only the smoothed X interval
+needed by its consumers. The existing physical-face bound preserves
+the two-gradient stencil, including singleton output tiles.
+
+| Synthetic CPU call | Base peak traced bytes | Revised peak traced bytes |
+| --- | ---: | ---: |
+| 32-cubed Hessian interior of a 64-cubed source block | 6,492,026 | 5,115,867 |
+| Streamed ridges on 31 by 35 by 39 | 404,719 | 295,480 |
+| Streamed vesselness on 31 by 35 by 39 | 389,869 | 281,332 |
+
+The dense Hessian and all three measured output hashes matched. A CPU
+cross-check compared every contiguous X interval across source widths
+3 through 13, with 902 byte-identical Hessian crops. The regression
+checks both physical faces and an interior singleton. Gaussian
+smoothing still spans the source block. GPU allocator peaks,
+representative process memory and throughput remain open.
+
+## Bound all Hessian derivatives to the smoothed stencil (2026-12-04 UTC)
+
+This pass starts from main `55377440` and extends the
+[X stencil bound](#bound-x-derivative-scratch-to-its-hessian-stencil-2026-12-04-utc)
+to Y and Z. The builder takes a view of the smoothed and normalized
+block covering the two-gradient stencil and remaps the output slices
+into that view. All axes reuse the same physical-face bounds.
+
+| Synthetic CPU call | Base peak traced bytes | Revised peak traced bytes |
+| --- | ---: | ---: |
+| 32-cubed Hessian interior of a 64-cubed source block | 5,115,975 | 4,025,343 |
+| Streamed ridges on 31 by 35 by 39 | 295,157 | 201,256 |
+| Streamed vesselness on 31 by 35 by 39 | 276,283 | 183,305 |
+
+Both streaming calls used block size 8 and halo 10. The three measured
+output hashes and the dense Hessian hash matched. A direct CPU comparison
+of 11,460 contiguous 3D crops, including physical faces and short axes,
+matched the corresponding dense Hessian bytes. Gaussian smoothing and
+normalization still use the source block. GPU allocator peaks,
+representative process memory and throughput remain open.
+
+## Bound Hessian smoothing when the normalization range is known (2026-12-04 UTC)
+
+This pass starts from main `12678afa` and follows up on the
+[smoothed stencil review](#bound-all-hessian-derivatives-to-the-smoothed-stencil-2026-12-04-utc).
+When normalization extrema are supplied, the Hessian builder smooths
+only the source interval covering the Gaussian support of the derivative
+stencil. Implicit normalization still smooths the full source to measure
+its extrema. The tiled range pass still uses the caller's tile geometry.
+
+| Synthetic CPU call | Base peak traced bytes | Revised peak traced bytes |
+| --- | ---: | ---: |
+| 32-cubed Hessian interior of an 80-cubed source block | 5,025,023 | 3,539,775 |
+| Streamed ridges on 49 by 57 by 65 | 1,080,146 | 783,309 |
+| Streamed vesselness on 49 by 57 by 65 | 1,066,681 | 769,587 |
+
+The streaming calls used block size 16 and halo 24. All four output
+hashes, including the dense Hessian, matched before and after. A direct
+CPU comparison matched 576 Hessian crops spanning multiple smoothing
+scales, source dtypes, physical faces and both normalization modes.
+GPU allocator peaks, representative process memory and throughput remain open.
+
+## Bound the tiled range pass to Gaussian support (2026-12-04 UTC)
+
+This pass starts from main `a79183c7` and follows up on the
+[Hessian smoothing review](#bound-hessian-smoothing-when-the-normalization-range-is-known-2026-12-04-utc).
+The first pass in both tiled paths now smooths each output block with
+its Gaussian radius. The scoring pass still reads the requested halo
+and the extra stencil support at physical faces.
+
+On a synthetic 49-by-57-by-65 uint16 volume with block size 16 and halo
+24, the in-memory range pass fell from 1,254,887 to 266,516 peak traced
+bytes, with identical extrema. The streaming range pass transferred
+1,152,900 voxel positions, down from 6,042,210. The score pass transferred
+6,042,210 in each run, and the output SHA-256 matched. The end-to-end
+streaming peak with a CPU copy standing in for transfer fell from
+1,406,044 to 1,384,396 traced bytes. GPU allocator peaks and
+representative real-volume throughput remain open.
+
+## Bound streamed score transfers to Hessian support (2026-12-04 UTC)
+
+This pass starts from main `e98e5978` and follows up on the
+[range pass review](#bound-the-tiled-range-pass-to-gaussian-support-2026-12-04-utc).
+The streaming score pass now selects the required Gaussian and derivative
+support before transferring the block. It uses the existing physical-face
+extension for singleton output tiles. The requested halo is still validated
+against the same minimum.
+
+On a synthetic 49-by-57-by-65 uint16 volume with block size 16 and halo 24,
+score-pass transfers fell from 6,042,210 to 1,605,092 voxel positions.
+The range pass transferred 1,152,900 in each run. With a CPU copy at the
+device callback, peak traced allocations fell from 1,387,409 to 946,548
+bytes for ridges and from 1,372,607 to 934,350 for vesselness. Both score
+hashes matched. GPU allocator peaks and real-volume throughput remain open.
+
+## Normalize only the Hessian stencil when the range is known (2026-12-04 UTC)
+
+This pass starts from main `b633b6ce` and follows up on the
+[smoothed stencil review](#bound-all-hessian-derivatives-to-the-smoothed-stencil-2026-12-04-utc).
+[PR #822](https://github.com/jonmarrs/vesuvius-autoresearch/pull/822)
+already bounded the source views passed to the in-memory Hessian builder.
+The builder still normalized the entire smoothed block before slicing it.
+With a supplied range, it now normalizes the derivative stencil in place.
+Implicit normalization still derives its extrema from the whole smoothed
+source.
+
+On a synthetic 49-by-57-by-65 float32 volume with block size 16 and halo 24,
+each of the three in-memory paths and streamed ridge detection normalized
+340,929 voxel positions across 80 tiles, down from 1,605,092. All four output
+hashes matched. The regression checks the normalization and smoothing
+shapes at singleton physical faces, with both supplied and derived ranges.
+These counts describe normalization work. GPU allocator peaks and
+representative real-volume throughput remain open.
+
+## Bound streamed fiber output validation allocations (2026-12-04 UTC)
+
+This pass starts from main `26ce8709` and follows up on
+[fiber input validation](#validate-fiber-volumes-without-a-full-voxel-mask-2026-12-04-utc).
+The streamed scorer allocated a Boolean mask for every returned output
+tile. It now checks scalar extrema after converting the host response to
+float32 and before writing the tile.
+
+With a preallocated 128-cubed float32 score tile, peak traced allocations
+from the host callback through the output write fell from 2,106,375 to
+33,652 bytes. Both runs wrote the same SHA-256. The fixture stubs scoring
+to isolate output validation and copying. CLI regressions place a NaN,
+positive infinity or negative infinity in a late score tile and check
+that the previous response survives the failed run. Representative
+throughput, whole-process memory and GPU allocator peaks remain open.
+
+## Bound dense fiber output validation allocations (2026-12-04 UTC)
+
+This pass starts from main `8e97ee7d` and applies the
+[streamed output check](#bound-streamed-fiber-output-validation-allocations-2026-12-04-utc)
+to the dense CLI. Its finiteness check allocated a Boolean array the size
+of the response volume. The dense CLI now checks scalar extrema after the
+response is converted to float32 and before saving the staged NPY.
+
+With a preallocated 128-cubed float32 response, traced peak allocations
+from filter return to serialization fell from 2,106,423 to 33,652 bytes.
+The two runs wrote identical NPY bytes. Regressions preserve the previous
+response and preview when scores contain NaN, either infinity, or a finite
+float64 value that overflows during conversion. The measurement isolates
+output validation. Whole-process memory, GPU allocator peaks and
+representative throughput remain open.
+
+## Release dense fiber input and response after their last use (2026-12-04 UTC)
+
+This pass starts from main `b211ee90` and follows up on
+[fiber buffer lifetimes](#release-completed-blocks-before-allocating-the-next-tile-2026-12-03-utc)
+and the [dense output check](#bound-dense-fiber-output-validation-allocations-2026-12-04-utc).
+The dense CLI kept its backend input through response serialization and
+its host response through preview rendering. It now releases the input
+after filtering and the response after saving and computing any projection.
+
+On a synthetic 128-cubed uint16 source with a stub float32 detector,
+weak references showed 8 MiB of promoted input at serialization and
+16 MiB of input and response at preview entry on main. Both dropped
+to zero in those stages. The saved NPY and rendered PNG matched byte
+for byte. The observation tracks the two arrays. GPU allocator peaks,
+whole-process memory, and representative throughput remain open.
+
+## Release streamed CT tiles before returning scores to host (2026-12-04 UTC)
+
+This pass starts from main `ff59b5ee` and applies the
+[dense CLI lifetime fix](#release-dense-fiber-input-and-response-after-their-last-use-2026-12-04-utc)
+to the streamed score pass. The transferred CT tile is released after
+scoring, before the host receives the score tile.
+
+On a synthetic 76-by-81-by-83 uint16 input with block size 32 and halo 16,
+CPU copies stood in for input and output transfers. For both filters,
+the largest live transferred CT tile at the host callback fell from
+562,432 bytes to zero across 27 tiles. Both output hashes matched main
+and both responses matched their dense float32 references exactly.
+GPU allocator peaks, whole-process memory, and representative throughput
+remain open.
+
+## Release streamed backend scores before host conversion (2026-12-04 UTC)
+
+This pass starts from main `63e7fea4` and follows up on the
+[streamed input lifetime fix](#release-streamed-ct-tiles-before-returning-scores-to-host-2026-12-04-utc).
+The scorer now releases its backend response reference after the host
+callback and before converting the returned array to float32. A callback
+that returns the response itself keeps it alive through conversion.
+
+On a synthetic 76-by-81-by-83 uint16 input with block size 64 and halo 16,
+the transfer callbacks copied arrays on CPU. For both filters, the
+largest live original score tile at host conversion fell from 2 MiB to
+zero across eight tiles. The resulting arrays matched main and their
+dense float32 references byte for byte. The observation tracks the
+original score allocation. GPU allocator peaks, whole-process memory,
+and representative throughput remain open.
+
+## Release streamed CT input before Gaussian range reduction (2026-12-04 UTC)
+
+This pass starts from main `c48d7faf` and applies the
+[streamed input lifetime fix](#release-streamed-ct-tiles-before-returning-scores-to-host-2026-12-04-utc)
+to the Gaussian range pass. Once smoothing returns, the pass drops the
+transferred CT tile before selecting the smoothed core and reducing it.
+
+On a synthetic 76-by-81-by-83 uint16 input with block size 64 and halo 16,
+CPU copies modeled input transfers. For both filters, the largest live
+transferred tile at smoothed core selection fell from 1,492,992 bytes to
+zero across eight tiles. The extrema matched dense Gaussian smoothing
+exactly, and both outputs retained their hashes and matched the dense
+float32 references. This measures the transferred input's lifetime.
+GPU allocator peaks, whole-process memory, and representative throughput
+remain open.
+
+## Release fiber response scratch after each term (2026-12-04 UTC)
+
+This pass starts from main `448af2a1` and follows up on the
+[eigensolver allocation review](#release-ridge-eigensolver-scratch-between-stages-2026-12-03-utc).
+Ridge and vesselness scoring held norms, ratios, and absolute eigenvalue
+arrays through later response terms. Both responses now calculate each
+term and release its scratch before moving to the next.
+
+| Response stage for 16 by 128 by 128 voxels | Base peak traced bytes | Revised peak traced bytes |
+| --- | ---: | ---: |
+| Ridges | 21,302,885 | 12,584,680 |
+| Vesselness | 15,010,192 | 12,583,928 |
+
+The response test starts with read-only float64 eigenvalues already
+allocated. Both response hashes and both streamed filter hashes matched.
+The streamed calls peaked at about 7.8 MiB in both revisions. A separate
+CPU sweep matched 36 response arrays byte for byte, including reversed
+strides, signed zeros, and multiple scales and filter settings. GPU
+allocator peaks, whole-process memory, and representative throughput
+remain open.
+
+## Avoid subprocesses in the seed-heading GPU job scan (2026-12-04 UTC)
+
+This pass starts from main `e8f0e691`. The worker-lease regression stopped
+before its worker wrote a PID file in the
+[PR #830 curated run](https://github.com/jonmarrs/vesuvius-autoresearch/pull/830).
+On this checkout, `/proc` held more than 6,000 zombie process entries and
+the isolated test took 9.71 seconds against a ten-second readiness deadline.
+The launcher's guard started `tr` and `grep` for every process. It now reads
+NUL-delimited arguments with Bash built-ins and checks the same job pattern.
+
+For 2,000 synthetic process entries, the empty scan fell from 2.993 to
+0.064 seconds. With a matching job in the last entry, both scans exited
+3 and the scan fell from 3.334 to 0.069 seconds. The isolated worker-lease
+test then passed in 0.51 seconds. Fixtures cover empty and vanished
+process entries, every guarded command form, and an unrelated command.
+The scientific rerun and live GPU coexistence remain outside this check.
+
+## Reuse eigensolver storage for the determinant and spectrum (2026-12-05 UTC)
+
+This pass starts from main `208dd10f` and follows up on the
+[ridge coefficient allocation review](#reuse-ridge-eigensolver-coefficient-buffers-2026-12-03-utc).
+The closed-form solver now accumulates the determinant in the first
+diagonal coefficient's buffer and restores exact diagonal values in the
+calculated spectrum before sorting. The source Hessian remains read-only
+in the regression.
+
+| Operation for 16 by 128 by 128 voxels | Base peak traced bytes | Revised peak traced bytes |
+| --- | ---: | ---: |
+| Eigenvalues from a resident Hessian | 25,434,974 | 23,596,656 |
+| Dense ridge detection | 44,572,324 | 42,733,673 |
+| Dense vesselness detection | 44,569,129 | 42,733,625 |
+
+The measured spectra and both dense and tiled responses matched byte for
+byte. The mixed spectrum fixture includes diagonal and nondiagonal
+matrices. A separate CPU sweep covered 24 combinations of dtype and
+layout, including signed zeros and empty batches. These measurements
+cover traced CPU allocations on synthetic inputs. GPU allocator peaks,
+whole-process memory, and representative throughput remain open.
+
+## Use scalar fallbacks for the fiber eigensolver divisors (2026-12-05 UTC)
+
+This pass starts from main `6e36c72c` and follows up on the
+[eigensolver scratch review](#reuse-eigensolver-storage-for-the-determinant-and-spectrum-2026-12-05-utc).
+Both safe divisors now select a scalar one with the matching dtype
+instead of allocating an array of ones with the shape of the batch.
+
+For a 16-by-128-by-128 float64 Hessian batch, each fallback previously
+allocated 2,097,152 bytes. Both fallbacks are now 8-byte scalars. The
+solver's overall traced peak fell from 23,597,824 to 23,333,072 bytes,
+with the highest allocation now during determinant calculation. The
+spectrum and dense and tiled ridge and vesselness scores matched byte
+for byte. A 24-case CPU sweep also preserved shape, dtype, values, and
+signed zeros. GPU allocator peaks, whole-process memory, and
+representative throughput remain open.
+
+## Avoid copying Hessian rows for fiber cross products (2026-12-05 UTC)
+
+This pass starts from main `094e3770` and follows up on the
+[eigenvector allocation review](#release-eigenvector-candidates-after-selection-2026-12-04-utc).
+NumPy's general cross product copied both input rows even though each
+pair came from the same shifted Hessian with the same dtype. The
+eigenvector solver now writes each three-component cross product from
+the existing row views, reusing one component's scratch.
+
+| Operation on a synthetic 24-by-96-by-96 CT volume | Base peak traced bytes | Revised peak traced bytes |
+| --- | ---: | ---: |
+| Indexed eigenvector with resident inputs | 46,009,248 | 35,391,112 |
+| Dense direction with resident inputs | 47,778,952 | 37,160,912 |
+| Tiled direction with block size 32 and halo 6 | 12,615,330 | 11,434,392 |
+
+Vectors and validity masks matched byte for byte, including 48 indexed
+comparisons across scalar, strided, empty, and Fortran-order inputs.
+GPU allocator peaks, whole-process memory, and representative throughput
+remain open.
+
+## Write fiber direction candidates into one buffer (2026-12-05 UTC)
+
+This pass starts from main `f228316c` and follows up on the
+[cross-product allocation review](#avoid-copying-hessian-rows-for-fiber-cross-products-2026-12-05-utc).
+The solver copies only the diagonal for the eigenvalue shift and reads
+the other Hessian entries through their upper-triangle views. It writes
+the three cross products into their final candidate buffer with a single
+reusable product array.
+
+| Operation on a synthetic 24-by-96-by-96 CT volume | Base peak traced bytes | Revised peak traced bytes |
+| --- | ---: | ---: |
+| Indexed eigenvector with resident inputs | 35,391,760 | 26,609,616 |
+| Dense direction with resident inputs | 37,161,368 | 28,379,304 |
+| Tiled direction with block size 32 and halo 6 | 11,436,956 | 10,588,458 |
+
+Vectors and validity masks matched byte for byte. A separate 48-case
+comparison covered scalar, strided, empty, and Fortran-order inputs with
+NaNs below the diagonal. The regression also checks that mixed per-voxel
+eigenvalue indices are passed to one solve. GPU allocator peaks,
+whole-process memory, and representative throughput remain open.
+
+## Bound scratch when normalizing fiber eigenvectors (2026-12-05 UTC)
+
+This pass starts from main `f97e87d5` and follows up on the
+[direction candidate allocation review](#write-fiber-direction-candidates-into-one-buffer-2026-12-05-utc).
+After gathering the best candidate, the solver allocated arrays of ones
+and zeros for invalid directions, then built a second vector array.
+Normalization now uses a dtype-matched scalar fallback and writes zeros
+directly into the invalid rows of the normalized result.
+
+On a synthetic 16-by-128-by-128 Hessian batch with valid and degenerate
+directions, traced allocations after candidate gathering peaked at
+21,243,824 bytes on main and 8,913,556 bytes after the change. The vectors
+and validity masks matched byte for byte. The earlier candidate work
+still determines the complete solver's peak. Indexed, dense, and tiled
+output hashes also matched in a separate synthetic CT comparison. GPU
+allocator peaks, whole-process memory, and representative throughput
+remain open.
+
+## Share relative names in proofreader fingerprint inventories (2026-12-05 UTC)
+
+This pass starts from main `450d16d1` and follows up on the
+[relative-path inventory review](#retain-relative-paths-for-proofreader-source-fingerprints-2026-12-02-utc).
+The saved inventory and the ordered hashing list now share relative
+filename strings. On POSIX, the sort key compares path components in
+the same order as the prior Path sort. Other platforms use native Path
+ordering. The hashing list is released before the source recheck.
+
+For a synthetic tree containing 20,004 files, including nested chunk
+keys, prefix collisions, an empty file, and a non-ASCII filename,
+fingerprinting peaked at 9,803,305 traced Python bytes on main and
+7,926,436 bytes after the change. Both receipts recorded 640,024 encoded
+bytes and tree SHA-256
+`913ed26df0dea0734101d10a497986a55b0e208da63e8fa112914634d2d0b8d4`.
+Representative source throughput, process RSS, and native Windows
+execution remain open.
+
+## Reuse one read buffer across proofreader source files (2026-12-05 UTC)
+
+This pass starts from main `af55b5d3` and follows up on the
+[file-capture buffer review](#reuse-the-bounded-file-capture-buffer-2026-12-02-utc).
+The fingerprint now allocates one read buffer for the tree. It sizes the
+buffer from the largest inventoried file plus one byte, capped at 1 MiB.
+Each read still honors the opened file's size plus one byte. The
+fingerprint releases the buffer before its source inventory recheck.
+
+On a synthetic 35-file tree with 32 multi-block files, an empty file,
+and short tails, requested read-buffer payload storage fell from
+33,554,579 cumulative bytes across 35 buffers to 1,048,576 bytes in
+one buffer. A 50-file tree with 64-byte files went from 50 requests
+totaling 3,250 bytes to one 65-byte request. Both receipt records and
+tree digests matched in each comparison. These counts track buffer
+requests. Representative throughput and process RSS remain open.
+
+## Build small file snapshots from one bounded read (2026-12-05 UTC)
+
+This pass starts from main `cc27a9b4` and follows up on the
+[TIFF snapshot memory review](#bound-proofreader-tiff-snapshot-memory-2026-11-30-utc).
+In-memory snapshots previously copied each block from a read buffer
+into a growing BytesIO. They now initialize BytesIO from one bounded
+read and hash the same bytes. Captures above 8 MiB still write blocks
+to a temporary file. Both paths check the opened source before
+yielding a seekable snapshot.
+
+At the 8 MiB cutoff, capture peaked at 9,446,211 traced Python bytes
+on main and 8,397,121 bytes after the change. One byte over the cutoff
+still used temporary-file backing and peaked at about 1.06 MB in both
+runs. The empty, near-cutoff, and 64 MiB-plus-tail fixtures matched
+the original byte counts and SHA-256 digests. Representative source
+throughput, process RSS, and GUI behavior remain open.
+
+## Reuse proofreader crop comparison masks (2026-12-05 UTC)
+
+This pass starts from main `3492469c` and follows up on the
+[bounded crop comparison review](#bound-proofreader-crop-comparison-allocations-2026-11-30-utc).
+The comparison now reuses a Boolean mask across blocks and storage
+chunk intersections within one crop. It grows only when a later
+intersection needs more space and stays within the existing voxel cap.
+
+On a synthetic 256³ crop with 64³ storage chunks, the comparison went
+from 64 mask allocations totaling 16,777,216 bytes to one 262,144-byte
+mask. A mismatch in the last voxel still failed after the same 64
+reads. The unaligned 128³ fixture made the same 125 reads and reduced
+cumulative mask allocations from 2,097,152 to 107,095 bytes. These
+counts cover the comparison masks. The test checks reuse on both TIFF
+verification paths, with mixed dtypes and a late label mismatch.
+Representative runtime, process RSS, and GUI behavior remain open.
+
+## Store relative names in proofreader export inventories (2026-12-05 UTC)
+
+This pass starts from main `c03909c9` and follows up on the
+[TIFF export inventory review](#stream-proofreader-tiff-export-inventory-rechecks-2026-11-30-utc).
+The initial inventory retained a full Path object for each export.
+The initial scan and recheck now use session-relative filename strings
+and the same recorded file states. Filesystem validation still reports
+the full path on failure.
+
+With 2,000 synthetic export pairs, all 4,002 file and directory states
+matched. Peak traced Python allocations while building the inventory
+fell from 2,201,115 to 1,485,674 bytes. Retained traced bytes fell from
+2,067,500 to 1,352,260. The fixture measured directory scans with small
+file payloads. The inventory and filename sets still scale with approval
+count. Representative runtime, process RSS, and GUI behavior remain open.
+
+## Compare proofreader approval records one at a time (2026-12-05 UTC)
+
+This pass starts from main `a7975587` and follows up on the
+[approval log consistency check](#approved-proofreader-export-verification-2026-11-17-utc)
+and [export inventory allocations](#store-relative-names-in-proofreader-export-inventories-2026-12-05-utc).
+The verifier encoded both complete approval lists to compare them. It now
+checks the count and compares one record at a time in log order. Sorted
+JSON keys preserve the existing distinctions between Booleans, integer
+values, and floating-point values.
+
+On a synthetic progress document with 3,500 approvals and 1,766,822
+encoded bytes, traced allocations for reconstruction and validation
+peaked at 6,568,860 bytes on main and 1,810,868 bytes after the change.
+The derived records matched, and both revisions rejected a changed
+percentage type in the final record. This measurement starts with parsed
+progress data. That data and the derived records still scale with approval
+count. Representative runtime, process RSS, and GUI behavior remain open.
+
+## Reuse validated proofreader approval records (2026-12-05 UTC)
+
+This pass starts from main `fa69c3ff` and follows up on the
+[per-record approval check](#compare-proofreader-approval-records-one-at-a-time-2026-12-05-utc).
+Verification releases its duplicate-coordinate set after checking the
+count. It derives one expected record at a time and uses the original
+parsed records for the export checks once they all match.
+
+For the same 3,500-approval fixture, peak traced allocations after parsing
+fell from 1,811,114 to 355,336 bytes. The validated records matched in
+both versions, and both rejected a mismatch in the final record. A
+regression checks reuse of the parsed list and the priority of duplicate
+approval errors. The parsed data and duplicate-coordinate set still
+scale with approval count. Representative runtime, process RSS, and
+interactive GUI behavior remain open.
+
+## Yield relative names directly from proofreader source walks (2026-12-05 UTC)
+
+This pass starts from main `45eb5bea` and follows up on the
+[relative-path fingerprint inventory](#retain-relative-paths-for-proofreader-source-fingerprints-2026-12-02-utc).
+The inventory walks constructed a Path for every file, then converted it
+to a relative inventory key. The shared walk now builds the directory
+prefix once and yields names from directory entries. File validation
+still uses the original entry path and stat result.
+
+In a synthetic tree with 20,004 files and 101 directories, a recheck
+constructed 101 Path objects, down from 20,105. Incremental traced
+allocations peaked at 12,600 bytes, down from 835,193. Median recheck
+time across nine alternating warm runs was 53.1 ms, down from 153.7 ms.
+The inventory states and receipt hash matched, and both revisions
+detected a changed nested file. The saved inventory and pending directory
+paths still scale with tree size. Representative source throughput,
+process RSS, and native Windows behavior remain open.
+
+## Queue relative directories in proofreader source walks (2026-12-05 UTC)
+
+This pass starts from main `1873bbb6` and follows up on the
+[queued-directory allocation review](#defer-path-construction-for-queued-proofreader-directories-2026-12-02-utc).
+The walk kept the full source root in every queued directory string.
+It now queues source-relative directory names and joins each name to the
+root when visiting it. The visit still checks the directory before
+scanning it and yields the same inventory key.
+
+On a synthetic tree with 12,000 sibling directories and one four-byte
+file in each, the incremental traced peak during recheck fell from
+1,276,538 to 747,984 bytes. Median warm recheck time across nine
+alternating runs fell from 182.4 ms to 132.8 ms. All 24,001 inventory
+states and the receipt digest matched, and both revisions detected a
+changed nested file. The queue still scales with the number of pending
+directories. Representative source throughput, process RSS, and native
+Windows behavior remain open.
+
+## Normalize gathered fiber directions in place (2026-12-05 UTC)
+
+This pass starts from main `2f01f4dc` and follows up on the
+[fiber normalization allocation review](#bound-scratch-when-normalizing-fiber-eigenvectors-2026-12-05-utc).
+The eigenvector gather owns its result, so normalization now writes into
+that buffer when the divisor has the same dtype. Integer inputs that
+need a floating result keep the promoted division.
+
+On a synthetic 16-by-128-by-128 float64 Hessian batch, the traced peak
+after gathering directions fell from 8,913,812 to 4,456,832 bytes. The
+complete solve still peaked at 31,525,584 bytes during candidate work.
+The indexed, dense, and tiled directions and validity masks matched
+byte for byte. The CPU replay included scalar, empty, strided,
+Fortran-order, and integer inputs. GPU allocator peaks, whole-process
+memory, and representative throughput remain open.
+
+## Reuse the fiber eigensolver spectrum buffer during scaling (2026-12-05 UTC)
+
+This pass starts from main `1e20c5c8` and follows up on the
+[eigensolver spectrum allocation review](#reuse-eigensolver-storage-for-the-determinant-and-spectrum-2026-12-05-utc).
+The solver stacked its three eigenvalues and allocated another spectrum
+to restore the input scale. It now releases the three components after
+stacking and rescales the stack in place when the result has the same
+dtype.
+
+For a synthetic 16-by-128-by-128 Hessian batch, incremental traced
+allocations after stacking peaked at 6,294,240 bytes, down from
+12,585,792. The earlier stages still determine the complete solve peak
+of 23,333,376 bytes. The spectrum and both dense and tiled ridge and
+vesselness results matched byte for byte. A 28-case CPU sweep checked
+dtype, shape, signed zeros, and values across scalar, empty, strided,
+and Fortran-order inputs. Native GPU execution and representative
+throughput and process memory remain open.
+
+## Sort contiguous fiber spectra in place (2026-12-05 UTC)
+
+This pass starts from main `c4c15852` and follows up on the
+[spectrum scaling allocation review](#reuse-the-fiber-eigensolver-spectrum-buffer-during-scaling-2026-12-05-utc).
+The eigensolver sorted the scaled spectrum into a new array. It now
+sorts its C-contiguous spectrum in place after restoring the exact
+diagonal values. Other layouts still use the backend's sorted copy.
+
+On the synthetic 16-by-128-by-128 Hessian batch, incremental traced
+allocations after stacking fell from 6,294,240 to 66,752 bytes. The
+complete solve still peaked at 23,333,376 bytes. The spectra and four
+dense and tiled filter outputs matched byte for byte, and the 28-case
+CPU replay preserved dtype, shape, signed zeros, and values. The tests
+check the allocation bounds for both C-order and Fortran-order inputs.
+Native GPU execution, GPU allocator peaks, representative throughput,
+and process RSS remain open.
+
+## Select fiber directions without stacking candidate norms (2026-12-05 UTC)
+
+This pass starts from main `ec1c1237` and follows up on the
+[candidate workspace review](#normalize-gathered-fiber-directions-in-place-2026-12-05-utc).
+The solver stacked three norm arrays and used an integer index array
+to gather the winning vectors. It now compares the same norms in
+pairs and copies the winning vectors with Boolean masks. Ties keep the
+earliest candidate, and a NaN norm still invalidates the direction.
+
+For a synthetic 16-by-128-by-128 float64 Hessian batch, the complete
+indexed solve peaked at 29,690,576 traced bytes, down from 31,525,608.
+Median warm CPU time over eleven alternating runs fell from 73.77 ms
+to 59.35 ms. All 78 indexed comparisons and the dense and tiled
+direction results matched byte for byte, including their validity
+masks. The candidate vectors still occupy a full buffer. Native GPU
+execution, GPU allocator peaks, representative throughput, and whole-
+process memory remain open.
+
+## Reuse one scratch vector for fiber direction candidates (2026-12-05 UTC)
+
+This pass starts from main `bb1f6c90` and follows up on the
+[candidate norm selection review](#select-fiber-directions-without-stacking-candidate-norms-2026-12-05-utc).
+The solver kept all three cross products until selection. It now
+keeps the best vector and computes each remaining cross product into
+one scratch vector. Separate shifted diagonal components let it release
+the first row's shifted value before comparing the last two candidates.
+
+On the synthetic 16-by-128-by-128 float64 Hessian batch, the complete
+indexed solve peaked at 27,331,608 traced bytes, down from 29,690,856.
+Median warm CPU time across eleven alternating runs fell from 61.38 ms
+to 40.73 ms. All 78 indexed comparisons and the dense and tiled
+direction results matched byte for byte, including validity masks.
+Native GPU execution, GPU allocator peaks, representative throughput,
+and process RSS remain open.
+
+## Reuse the selected norm during fiber normalization (2026-12-05 UTC)
+
+This pass starts from main `c986f9e5` and follows up on the
+[normalization workspace review](#bound-scratch-when-normalizing-fiber-eigenvectors-2026-12-05-utc).
+The solver allocated a replacement for invalid squared norms and then
+a square-root result. It now fills invalid entries in the owned norm
+buffer and takes the square root in place for floating and complex
+norms. Integral norms still produce a floating result.
+
+On a synthetic 16-by-128-by-128 float64 Hessian batch, incremental
+allocations after candidate selection peaked at 591,304 traced bytes,
+down from 4,456,760. The complete solve peaked at 27,331,608 bytes on
+both revisions. All 78 indexed comparisons and the dense and tiled
+direction results matched byte for byte, including validity masks.
+Native GPU execution, GPU allocator peaks, representative throughput,
+and process RSS remain open.
+
+## Reuse owned fiber response denominators (2026-12-05 UTC)
+
+This pass starts from main `ae8a0bf0` and follows up on the
+[fiber response scratch review](#release-fiber-response-scratch-after-each-term-2026-12-04-utc).
+Both vesselness ratios and the ridge blobness ratio passed disposable
+denominators to a helper that copied them before replacing zero entries.
+Those three calls now reuse their denominator arrays. Ridge planarity
+still copies the magnitude array needed by the next term.
+
+For read-only float64 eigenvalues at 16 by 128 by 128 voxels, the
+vesselness response peaked at 10,486,832 traced bytes, down from
+12,584,128. The ridge response stayed near 12.58 MB. All 36 response
+comparisons and the dense, tiled, and streamed outputs for both
+filters matched byte for byte. The standalone division helper also
+preserved its read-only input and matched the previous output.
+Native GPU execution, GPU allocator peaks, representative throughput,
+and process RSS remain open.
+
+## Release ridge ratio scratch between response terms (2026-12-05 UTC)
+
+This pass starts from main `8b48b2ed` and follows up on the
+[denominator workspace review](#reuse-owned-fiber-response-denominators-2026-12-05-utc).
+Ridge planarity now consumes a temporary magnitude array and releases
+it before computing the response term. Blobness reads the magnitudes
+again from the signed spectrum so exact zeros are available for its
+denominator.
+
+For a read-only float64 spectrum at 16 by 128 by 128 voxels, the
+ridge response peaked at 10,486,640 traced bytes, down from 12,585,101.
+All 36 direct response comparisons and both filters' dense, tiled, and
+streamed outputs matched byte for byte. The existing allocation test
+now applies the same bound to both response functions. Native GPU
+execution, GPU allocator peaks, representative throughput, and
+process RSS remain open.
+
+## Accumulate vesselness terms before computing blobness (2026-12-05 UTC)
+
+This pass starts from main `cb47d5b4` and follows up on the
+[response scratch review](#release-fiber-response-scratch-after-each-term-2026-12-04-utc).
+Vesselness now combines the background and planarity terms before
+allocating blobness scratch. The final multiplication keeps the same
+order and dtype promotion.
+
+On a read-only float64 spectrum at 16 by 128 by 128 voxels, the
+vesselness response peaked at 8,455,712 traced bytes, down from
+10,486,832. All 36 direct response comparisons and the dense, tiled,
+and streamed outputs of both filters matched byte for byte.
+Native GPU execution, GPU allocator peaks, representative throughput,
+and process RSS remain open.
+
+## Accumulate ridge terms before computing blobness (2026-12-05 UTC)
+
+This pass starts from main `c474a453` and applies the
+[vesselness buffer lifetime change](#accumulate-vesselness-terms-before-computing-blobness-2026-12-05-utc)
+to ridge scoring. The response now combines the background and
+planarity terms before computing blobness. Each ratio computes its own
+magnitudes from the signed spectrum, which releases the planarity
+magnitudes before the next term.
+
+On a read-only float64 spectrum at 16 by 128 by 128 voxels, the ridge
+response peaked at 8,455,296 traced bytes, down from 10,487,805. All 36
+direct response comparisons and the dense, tiled, and streamed outputs
+of both filters matched byte for byte. Both responses now pass the
+same tighter allocation bound. Native GPU execution, GPU allocator
+peaks, representative throughput, and process RSS remain open.
+
+## Report process peak RSS for fiber filtering (2026-12-05 UTC)
+
+This pass starts from main `734ccd19` and follows up on the
+[response allocation review](#accumulate-ridge-terms-before-computing-blobness-2026-12-05-utc).
+The fiber CLI now accepts `--profile-resources` and records the elapsed
+filtering and publication time and process lifetime peak RSS as JSON on
+stderr. Both CPU tests reproduced the missing flag before the change.
+
+Fresh Linux CPU processes filtered the same synthetic 128-cubed uint16
+volume with vesselness. Dense mode reported 423,137,280 bytes of
+lifetime peak RSS and 0.957 seconds. Tiled mode with block size 32 and
+halo 16 reported 87,547,904 bytes and 0.889 seconds. Both modes produced
+the same NPY bytes with and without profiling. The RSS values include
+startup and mapped pages resident during each run. Representative CT
+throughput, native GPU execution, and device allocator peaks remain
+open.
+
+## Apply the fiber spectrum mask without coordinate arrays (2026-12-06 UTC)
+
+This pass starts from main `8511677c` and follows up on the
+[spectrum allocation review](#sort-contiguous-fiber-spectra-in-place-2026-12-05-utc).
+The filter now releases the magnitude sort indices after gathering the
+spectrum and writes zeros through the existing Boolean mask.
+
+On a synthetic 16-by-128-by-128 Hessian batch with 15 masked planes,
+traced allocations after the magnitude gather fell from 6,160,768 to
+372 bytes. All 32 spectrum comparisons and the dense, tiled, and streamed
+outputs of both filters matched byte for byte. The complete filter
+peaks on the synthetic CT replay stayed within 661 traced bytes of the
+baseline. Native GPU execution, device allocator peaks, and
+representative CT throughput remain open.
+
+## Reuse the fiber eigensolver scale buffer (2026-12-06 UTC)
+
+This pass starts from main `7ce609ce` and follows up on the
+[safe divisor allocation review](#use-scalar-fallbacks-for-the-fiber-eigensolver-divisors-2026-12-05-utc).
+The solver accumulates the maximum magnitude across the six independent
+Hessian components in one buffer. It fills the safe fallback in the
+same buffer, using one when the maximum fails the positive-scale test.
+
+On a synthetic 16-by-128-by-128 float64 Hessian batch with diagonal and
+nondiagonal matrices, peak traced allocations during scale selection
+fell from 8,389,248 to 4,261,048 bytes. The complete solve peaked at
+approximately 23.33 MB on both versions. The spectra and both dense and
+tiled filter outputs matched byte for byte. A 31-case CPU replay also
+covered empty and scalar inputs, strided and Fortran layouts, integer
+and floating dtypes, signed zeros, and nonfinite values. Native GPU
+execution, device allocator peaks, and representative CT throughput
+remain open.
+
+## Bound scratch for fiber candidate norms (2026-12-06 UTC)
+
+This pass starts from main `4646a9d8` and follows up on the
+[candidate buffer review](#reuse-one-scratch-vector-for-fiber-direction-candidates-2026-12-05-utc).
+The solver squared all components of each cross-product candidate
+before summing them. It now reduces at most 65,536 vectors at a time
+and retains one scalar norm per voxel. Each row still uses the
+backend's same three-component sum and dtype promotion.
+
+For the synthetic 16-by-128-by-128 float64 Hessian batch, the full
+indexed solve peaked at 23,137,704 traced bytes, down from 27,331,632.
+Median warm CPU time over eleven alternating trials was 43.86 ms on
+main and 43.99 ms after the change. All 93 indexed comparisons and
+the dense and tiled direction outputs matched byte for byte, including
+validity masks. The regression checks the block boundaries and
+one-vector tail. Native GPU execution, GPU allocator peaks, and
+representative CT throughput remain open.
+
+## Select fiber direction candidates in norm blocks (2026-12-06 UTC)
+
+This pass starts from main `36cebd81` and follows up on the
+[candidate norm allocation review](#bound-scratch-for-fiber-candidate-norms-2026-12-06-utc).
+Candidate selection now compares each block of squared norms and copies
+its winners before reducing the next block. The accumulated best norm
+still retains one value per voxel. Strict comparison preserves the first
+candidate on a tie, and maximum still propagates NaN to the validity mask.
+
+On the synthetic 16-by-128-by-128 float64 Hessian batch, the first
+selection peaked at 2,164,272 incremental traced bytes, down from
+4,261,232. The complete solve stayed near 23.1 MB on that batch.
+On 131,073 strided Hessians the full peak fell from 12,651,848 to
+11,603,520 bytes. All 93 indexed replay cases and both dense and tiled
+direction outputs matched byte for byte. Native GPU execution, GPU
+allocator peaks, and representative CT throughput remain open.
+
+## Bound scratch for fiber cross-product candidates (2026-12-06 UTC)
+
+This pass starts from main `013576a7` and follows up on the
+[candidate selection block review](#select-fiber-direction-candidates-in-norm-blocks-2026-12-06-utc).
+The later two cross products now share scratch for at most 65,536
+vectors. Each block reads the Hessian component views directly and
+compares both candidates in their original order. The first candidate
+still writes directly into the full selected vector array.
+
+On a synthetic 16-by-128-by-128 float64 Hessian batch, the complete
+indexed solve peaked at 18,948,760 traced bytes, down from 23,072,280.
+Median warm CPU time over eleven alternating trials fell from 42.78 ms
+to 38.73 ms. The 131,073-matrix regression fixture stayed near 11.6 MB.
+All 105 indexed comparisons and both dense and tiled outputs matched
+byte for byte. Native GPU execution, GPU allocator peaks, and
+representative CT throughput remain open.
+
+## Bound the first fiber cross product and shifted diagonals (2026-12-06 UTC)
+
+This pass starts from main `04714cc3` and follows up on the
+[cross-product workspace review](#bound-scratch-for-fiber-cross-product-candidates-2026-12-06-utc).
+The first cross product now uses the same 65,536-vector blocks as the
+later two. Diagonal copies and shifts are also limited to the current
+block. The solver retains the full selected vectors and their best
+squared norms for normalization.
+
+The updated regression reproduced a 131,073-vector first cross product
+on main and passed with all three products bounded after the fix.
+On a synthetic 16-by-128-by-128 float64 Hessian batch, the complete
+indexed solve peaked at 14,752,808 traced bytes, down from 18,949,024.
+Median warm CPU time over eleven alternating trials fell from 39.76 ms
+to 34.16 ms. The 131,073-matrix strided fixture fell from 11,607,160 to
+10,557,584 traced bytes. All 112 indexed replay cases and both dense and
+tiled direction outputs matched byte for byte. Native GPU execution,
+GPU allocator peaks, and representative CT throughput remain open.
+
+## Normalize fiber directions in blocks (2026-12-06 UTC)
+
+The previous pass bounded candidate selection and retained a full
+batch of squared norms for normalization. The updated regression
+reproduced a single normalization call over all 131,073 test vectors
+on main `49794935`. Each block now normalizes its winners and writes their
+validity mask before the next block is selected.
+[Cross-product workspace review](#bound-the-first-fiber-cross-product-and-shifted-diagonals-2026-12-06-utc)
+
+On a synthetic 16-by-128-by-128 float64 Hessian batch, peak traced
+workspace fell from 14,753,088 to 12,917,832 bytes. Median warm CPU time
+over eleven alternating trials was 35.54 ms before and 35.83 ms after.
+The 131,073-matrix strided fixture fell from 10,557,552 to 9,640,169
+traced bytes. All 121 indexed replay cases and both dense and tiled
+direction outputs matched byte for byte. Native GPU execution, GPU
+allocator peaks, and representative CT throughput remain open.
+
+## Bound fiber direction eigenvalue selection (2026-12-06 UTC)
+
+On main `3cbedff9`, the smallest-magnitude direction gather still formed
+magnitudes and indices across the entire eigenvalue batch. The fixture
+reproduced one five-row selection with a two-row block limit. Selection
+now gathers signed eigenvalues in blocks and passes one complete scalar
+field to the solver. [Selected-direction review](#solve-only-the-selected-direction-at-each-voxel-2026-12-04-utc)
+
+For a synthetic 16-by-128-by-128 float64 batch with the Hessians and
+eigenvalues already resident, the selection peak fell from 8,389,872 to
+4,199,624 traced bytes. The complete direction call stayed near 15.02 MB.
+Median warm CPU time across eleven alternating trials was 37.21 ms
+before and 38.69 ms after. All 35 spectrum cases and both dense and tiled
+direction outputs matched byte for byte. Native GPU execution, GPU
+allocator peaks, and representative CT throughput remain open.
+
+## Bound fiber filter spectrum ordering (2026-12-06 UTC)
+
+On main `0683a476`, the filter still built magnitudes and sort indices
+for the full spectrum. The regression reproduced a 32,768-row sort
+with a 12,288-row test limit. Each block now gathers the signed values
+in magnitude order and writes them back into the eigensolver's output.
+[Spectrum mask review](#apply-the-fiber-spectrum-mask-without-coordinate-arrays-2026-12-06-utc)
+
+On a synthetic 16-by-128-by-128 float64 Hessian batch, peak incremental
+traced allocation after the eigenvalue solve fell from 12,786,776 to
+3,352,704 bytes. Median warm Hessian-to-spectrum time over eleven
+alternating trials was 60.27 ms before and 58.97 ms after. All 55
+additional spectrum comparisons and the dense, tiled, and streamed
+outputs of both filters matched byte for byte. Peak traced allocations
+for the complete synthetic CT filters stayed within 2,821 bytes of
+the baseline. Native GPU execution, GPU allocator peaks, and
+representative CT throughput remain open.
+
+## Bound fiber spectrum norm scratch (2026-12-06 UTC)
+
+On main `70b6edf3`, both responses squared all 262,144 spectrum rows
+at once in the allocation fixture. The shared Frobenius norm now
+squares and reduces up to 65,536 rows at a time. Each row keeps the
+same backend sum and square root. [Response workspace review](#release-fiber-response-scratch-after-each-term-2026-12-04-utc)
+
+For the read-only synthetic 16-by-128-by-128 float64 spectrum, peak
+traced allocation for the norm fell from 8,455,304 to 4,263,552 bytes.
+The complete responses stayed near 8.4 MB. Median warm CPU time over
+eleven alternating trials changed from 9.70 to 10.09 ms for ridges
+and from 11.18 to 11.29 ms for vesselness. All 100 additional response
+comparisons and the dense, tiled, and streamed outputs of both filters
+matched byte for byte. Native GPU execution, GPU allocator peaks, and
+representative CT throughput remain open.
+
+## Bound fiber response scratch in blocks (2026-12-06 UTC)
+
+On main `51017e79`, the spectrum norm was bounded and the remaining
+response terms still used full-volume temporary arrays. The allocation
+fixture reproduced that peak for both filters. The filters now
+compute the complete response in blocks of at most 65,536 rows and
+retain one scalar result per voxel.
+[Spectrum norm review](#bound-fiber-spectrum-norm-scratch-2026-12-06-utc)
+
+For a read-only synthetic 16-by-128-by-128 float64 spectrum, peak
+traced allocation fell from 8,391,269 to 4,264,224 bytes for ridges
+and from 8,390,400 to 4,264,056 bytes for vesselness. Median warm CPU
+times over eleven alternating trials were 9.94 and 9.77 ms for
+ridges and 10.94 and 11.12 ms for vesselness. All 100 additional
+response comparisons and the dense, tiled, and streamed outputs of
+both filters matched byte for byte. Native GPU execution, GPU
+allocator peaks, and representative CT throughput remain open.
+
+## Bound fiber eigenvalue solver scratch (2026-12-06 UTC)
+
+On main `8d35709d`, the shared characteristic cubic still kept its
+coefficient arrays for the full Hessian batch. The strided regression
+reproduced an 11.71 MB traced peak across 131,584 matrices. The solver
+now processes up to 65,536 matrices at a time and gathers their ascending
+eigenvalues into one spectrum. [Eigensolver workspace review](#reuse-the-fiber-eigensolver-scale-buffer-2026-12-06-utc)
+
+On a read-only synthetic 16-by-128-by-128 float64 batch, peak traced
+allocation fell from 23,334,584 to 12,131,664 bytes. Median warm CPU
+time over eleven alternating trials fell from 35.63 to 28.99 ms.
+The separate reversed-stride batch peaked at 8,997,528 bytes, down
+from 11,713,640. Peak traced allocations for dense ridge and vesselness
+filtering on a synthetic CT volume fell from about 42.55 to 31.21 MB.
+All 36 additional spectra, dense and tiled directions, and dense,
+tiled, and streamed filter outputs matched byte for byte. Native GPU
+execution, GPU allocator peaks, and representative CT throughput
+remain open.
+
+## Bound Hessian trace-mask workspace (2026-12-06 UTC)
+
+On main `4fb0136e`, the zero-trace mask built a floating-point trace
+array for the entire scaled Hessian. The test reproduced one trace
+call covering 120 matrices with a 13-matrix block limit. The mask now
+compares traces directly into its Boolean output in blocks of up to
+65,536 matrices. [Hessian scaling review](#scale-the-hessian-in-its-existing-buffer-2026-12-03-utc)
+
+With a read-only synthetic 16-by-128-by-128 float64 Hessian already
+resident, traced mask construction peaked at 922,492 bytes, down
+from 2,360,311. Median warm CPU time across eleven alternating trials
+was 5.01 ms before and 5.04 ms after. Complete synthetic CT filter peaks
+varied by at most 2,210 traced bytes. All 25 additional mask cases,
+three full Hessian and mask cases, and the dense, tiled, and streamed
+outputs of both filters matched. Native GPU execution, GPU allocator
+peaks, and representative CT throughput remain open.
+
+## Normalize only the Hessian stencil after deriving its range (2026-12-06 UTC)
+
+On main `1e572b60`, a Hessian interior call with a derived range still
+normalized every smoothed voxel before cropping the derivative stencil.
+The singleton-face fixture reproduced 35,805 normalized voxels for a
+112-voxel stencil. The builder now derives extrema over the full
+smoothed source and uses them to normalize only the stencil.
+[Supplied-range review](#normalize-only-the-hessian-stencil-when-the-range-is-known-2026-12-04-utc)
+
+For a 32-cubed interior of a synthetic 80-cubed float32 source, the
+number of normalized voxels fell from 512,000 to 46,656. In eleven
+alternating warm CPU trials, median Hessian time was 8.41 ms before
+and 8.13 ms after. Traced peaks were about 5.02 MB on both revisions
+because the full smoothed source stays resident. All 241 additional
+Hessian cases, both filters' dense, tiled, and streamed outputs, and
+tiled directions and validity masks matched byte for byte. Native
+GPU execution and representative CT throughput remain open.

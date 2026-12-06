@@ -85,6 +85,8 @@ Filter scales must be finite and positive (`gauss_sigma` may be zero). A tiled
 run requires a positive integer block size and a halo covering the Gaussian
 support plus two derivative voxels: `int(4 * gauss_sigma + 0.5) + 2`, ten voxels
 at the default smoothing scale. A smaller halo is rejected before filtering.
+The tiled filters use only the context their stencils require, even when the
+requested halo is larger.
 At a physical volume face, two composed one-sided derivatives reach three
 smoothed voxels inward. Source windows include that context even when the core
 has only one voxel. This preserves the accepted minimum halo and the
@@ -113,15 +115,23 @@ on CPU when CuPy or CUDA is unavailable. `--device cpu` avoids probing CUDA;
 usable GPU are reported as failures. Output and preview directories are created
 automatically. Prints the backend, shape, and wall time.
 
+Add `--profile-resources` to write a JSON line to stderr after publication.
+`elapsed_seconds` covers loading the mapped input through publishing the
+response and any preview. `process_lifetime_peak_rss_bytes` is the operating
+system's host-memory high-water mark, including startup, or `null` on
+unsupported platforms. The diagnostic is available in dense and tiled modes.
+
 ### Streaming large NPY volumes
 
 `--tiled` opens the input NPY read-only through a memory map and writes the
 float32 response into a staged NPY memory map. A first pass measures the global
-Gaussian-smoothed range; a second applies the same ridge/vesselness filter and
-writes nonoverlapping core blocks. Only halo blocks cross to the selected
-device, and only core results return to the host. GPU allocation/filter errors
-remain errors; execution does not switch to CPU mid-run. The original in-memory
-Python APIs, filter formulas and CLI float32 output are preserved.
+Gaussian-smoothed range using only the Gaussian radius around each output
+block. The second reads the Gaussian and derivative support, including the
+one-sided stencil at physical faces, and scores the nonoverlapping core
+blocks. Only tile-sized windows cross to the selected
+device, and only core results return to the host. GPU allocation and filter
+errors propagate to the caller. Both in-memory and streaming modes use the same
+filter formulas. The CLI writes float32 scores.
 
 Python callers using `streaming.filter_into` must provide separate writable
 output storage. Memory-mapped input and output must have accessible, identifiable
@@ -134,11 +144,12 @@ check does not synchronize concurrent writers or path replacements. An ordinary
 in-memory copy of a map remains valid output. The CLI already stages its response
 in a separate file.
 
-Choose `--block-size` and `--halo` together: work blocks have at most
-`block_size + 2 * halo` voxels on each axis, clipped to the input. Their Hessian
-and other temporaries must still fit on the device. This is not a hard memory
-cap; device allocators and the OS page cache have their own behavior. A preview
-also needs a host Y×X mean projection and image buffers.
+Choose `--block-size` and `--halo` together. The CLI validates `--halo`
+against the minimum support and transfers only the source window each pass
+requires, up to `block_size + 2 * halo` voxels on each axis. The core Hessian
+and halo derivative temporaries must fit on the device. Device allocators
+and the OS page cache can use additional memory. A preview also needs a
+host Y×X mean projection and image buffers.
 
 Keep enough destination space for the complete temporary float32 response
 alongside any previous output. The CLI checks available space and uses POSIX

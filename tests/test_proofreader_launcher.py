@@ -5,6 +5,7 @@ import math
 import os
 import subprocess
 import sys
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -291,7 +292,7 @@ def test_unrecorded_label_scan_skips_missing_chunks_with_valid_fill(
     probes = []
 
     def track_file(path):
-        if path.is_relative_to(labels):
+        if path.is_relative_to(labels) and path.name != ".zarray":
             probes.append(path)
         return is_file(path)
 
@@ -352,6 +353,58 @@ def test_unrecorded_label_scan_can_read_chunks_without_listing(
         with pytest.raises(ValueError, match="proofreader labels must be in 0..255"):
             launcher._inputs(ct, labels, tmp_path / "out", 8)
     assert len(blocked) == 1
+
+
+@pytest.mark.parametrize("last_label", [255, 256])
+def test_denied_slash_listing_only_probes_that_subtree(
+    tmp_path, monkeypatch, capsys, last_label
+):
+    from volume_cartographer_wrapper.volume import FastLocalVolume
+
+    shape, chunks = (1025, 16, 16), (8, 8, 8)
+    ct, labels = _volumes(tmp_path, shape=shape)
+    array = zarr.open_array(
+        str(labels), mode="w", shape=shape, chunks=chunks, dtype="u2",
+        fill_value=3, dimension_separator="/",
+    )  # fmt: skip
+    array[0, 0, 0] = 42
+    array[-1, -1, -1] = last_label
+    restricted = labels / "128" / "1"
+    scandir, is_file = os.scandir, Path.is_file
+    get_chunk = FastLocalVolume.get_chunk
+    probes, reads = [], []
+
+    def restrict_listing(path):
+        if isinstance(path, int):
+            return scandir(path)
+        current = Path(path)
+        if current == restricted:
+            raise PermissionError("directory listing denied")
+        if current == labels:
+            with scandir(path) as entries:
+                return nullcontext(sorted(entries, key=lambda entry: entry.name))
+        return scandir(path)
+
+    def track_file(path):
+        if path.is_relative_to(labels) and path.name != ".zarray":
+            probes.append(path)
+        return is_file(path)
+
+    def track_read(self, *args):
+        reads.append(args)
+        return get_chunk(self, *args)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "scandir", restrict_listing)
+        patch.setattr(Path, "is_file", track_file)
+        patch.setattr(FastLocalVolume, "get_chunk", track_read)
+        status = launcher.main([*_arguments(ct, labels), "--preflight-only"])
+
+    assert status == int(last_label == 256)
+    if status:
+        assert "proofreader labels must be in 0..255" in capsys.readouterr().err
+    assert reads == [(0, 0, 0, *chunks), (1024, 8, 8, *chunks)]
+    assert probes == [restricted / "0", restricted / "1"]
 
 
 @pytest.mark.parametrize(("recorded", "peak_rss"), [(False, 65536), (True, None)])
@@ -428,6 +481,201 @@ def test_preflight_only_validates_without_launch_or_receipt(
         assert status == 1 and not streams.out
         assert "proofreader labels must be in 0..255" in streams.err
         assert "elapsed_seconds" not in streams.err
+
+
+@pytest.mark.parametrize(
+    ("dtype", "limit", "expected_status", "expected_decodes"),
+    [("u2", 4096, 1, 0), ("u2", 2**21, 0, 2), ("u2", None, 0, 2), ("u1", 4096, 0, 0)],
+)
+def test_regular_preflight_bounds_decoded_label_chunks_when_requested(
+    tmp_path, monkeypatch, capsys, dtype, limit, expected_status, expected_decodes
+):
+    from numcodecs import Zlib
+
+    from volume_cartographer_wrapper.volume import FastLocalVolume
+
+    shape = (17, 128, 128)
+    ct, labels = _volumes(tmp_path, shape=shape)
+    array = zarr.open_array(
+        str(labels),
+        mode="w",
+        shape=shape,
+        chunks=(64, 128, 128),
+        dtype=dtype,
+        compressor=Zlib(level=6),
+    )
+    array[:] = 1
+    assert (labels / "0.0.0").stat().st_size < 4096
+    decode = Zlib.decode
+    get_chunk = FastLocalVolume.get_chunk
+    decodes = []
+
+    def track_decode(self, *args, **kwargs):
+        decodes.append(self)
+        return decode(self, *args, **kwargs)
+
+    def bounded_read(self, *region):
+        assert math.prod(region[3:]) <= 64**3
+        return get_chunk(self, *region)
+
+    monkeypatch.setattr(Zlib, "decode", track_decode)
+    monkeypatch.setattr(FastLocalVolume, "get_chunk", bounded_read)
+    monkeypatch.setattr(
+        launcher.subprocess, "run", lambda *a, **k: pytest.fail("GUI launched")
+    )
+    output = tmp_path / "session"
+    argv = [*_arguments(ct, labels), "--out-dir", str(output), "--preflight-only"]
+    if limit is not None:
+        argv.extend(["--max-file-bytes", str(limit)])
+
+    status = launcher.main(argv)
+    streams = capsys.readouterr()
+    assert (status, len(decodes)) == (expected_status, expected_decodes)
+    assert not output.exists()
+    if expected_status:
+        assert "decoded label chunk exceeds max_file_bytes=4096" in streams.err
+        assert "2097152 bytes" in streams.err
+    else:
+        assert streams.out == "Proofreader preflight passed.\n"
+
+
+@pytest.mark.parametrize("recorded", [False, True])
+def test_decoded_label_budget_is_checked_before_chunk_coverage(
+    tmp_path, monkeypatch, capsys, recorded
+):
+    from vesuvius_autoresearch.core import proofreader_session
+
+    shape = (8, 16, 16)
+    ct, labels = _volumes(tmp_path, shape=shape)
+    volume = zarr.open_array(
+        str(ct), mode="w", shape=shape, chunks=(1, 8, 8), dtype="u1", fill_value=None
+    )
+    volume[:] = 42
+    zarr.open_array(str(labels), mode="w", shape=shape, chunks=(16, 32, 32), dtype="u2")
+    coverage = proofreader_session._check_ct_chunk_coverage
+    checked = []
+
+    def track_coverage(*args, **kwargs):
+        checked.append(True)
+        return coverage(*args, **kwargs)
+
+    monkeypatch.setattr(proofreader_session, "_check_ct_chunk_coverage", track_coverage)
+    output = tmp_path / "session"
+    argv = [
+        *_arguments(ct, labels),
+        "--preflight-only", "--out-dir", str(output),
+        "--max-file-bytes", "4096",
+    ]  # fmt: skip
+    if recorded:
+        argv.append("--record-session")
+
+    assert launcher.main(argv) == 1
+    assert "decoded label chunk exceeds max_file_bytes=4096" in capsys.readouterr().err
+    assert not checked
+    assert not output.exists()
+
+    argv[argv.index("--max-file-bytes") + 1] = "32768"
+    assert launcher.main(argv) == 0
+    assert capsys.readouterr().out == "Proofreader preflight passed.\n"
+    assert checked == [True]
+    assert not output.exists()
+
+
+@pytest.mark.parametrize("recorded", [False, True])
+@pytest.mark.parametrize("separator", [".", "/"])
+@pytest.mark.parametrize(("fill", "missing"), [(None, False), (None, True), (0, True)])
+def test_ct_coverage_requires_defined_values(
+    tmp_path, monkeypatch, capsys, recorded, separator, fill, missing
+):
+    shape = (9, 10, 11)
+    ct, labels = _volumes(tmp_path, shape=shape)
+    array = zarr.open_array(
+        str(ct),
+        mode="w",
+        shape=shape,
+        chunks=(4, 8, 8),
+        dtype="u1",
+        fill_value=fill,
+        dimension_separator=separator,
+    )
+    array[:] = 42
+    key = separator.join(("2", "1", "1"))
+    if missing:
+        (ct / key).unlink()
+        (ct / key).mkdir()
+    output = tmp_path / "session"
+    argv = [*_arguments(ct, labels), "--out-dir", str(output)]
+    if recorded:
+        argv.append("--record-session")
+    launches = []
+
+    def launch(command, **kwargs):
+        launches.append(command)
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(launcher.subprocess, "run", launch)
+    result = launcher.main(argv)
+    if fill is None and missing:
+        assert result == 1 and not launches and not output.exists()
+        diagnostic = capsys.readouterr().err
+        assert "CT Zarr" in diagnostic and "undefined fill_value" in diagnostic
+        assert str(ct) in diagnostic
+        if not recorded:
+            assert f"missing chunk {key}" in diagnostic
+    else:
+        assert result == 0 and len(launches) == 1
+        assert (output / "autoresearch_session.json").is_file() == recorded
+
+
+@pytest.mark.parametrize("recorded", [False, True])
+@pytest.mark.parametrize("separator", [".", "/"])
+def test_label_range_scan_refuses_chunk_removed_after_coverage(
+    tmp_path, monkeypatch, capsys, recorded, separator
+):
+    shape = (8, 16, 16)
+    ct, labels = _volumes(tmp_path, shape=shape)
+    array = zarr.open_array(
+        str(labels),
+        mode="w",
+        shape=shape,
+        chunks=(4, 8, 8),
+        dtype="u2",
+        fill_value=None,
+        dimension_separator=separator,
+    )
+    array[:] = 197
+    key = separator.join(("0", "0", "0"))
+    chunk = labels / key
+    get_selection = zarr.Array._get_selection
+    label_reads = []
+
+    def remove_before_fetch(array, indexer, out=None, fields=None):
+        if array.store.path == str(labels):
+            label_reads.append(indexer.shape)
+            if len(label_reads) == 1:
+                chunk.unlink()
+                # Missing undefined-fill chunks leave the destination untouched.
+                out = np.full(indexer.shape, 197, dtype=array.dtype)
+        return get_selection(array, indexer, out=out, fields=fields)
+
+    launches = []
+
+    def launch(command, **kwargs):
+        launches.append(command)
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(zarr.Array, "_get_selection", remove_before_fetch)
+    monkeypatch.setattr(launcher.subprocess, "run", launch)
+    output = tmp_path / "session"
+    argv = [*_arguments(ct, labels), "--out-dir", str(output)]
+    if recorded:
+        argv.append("--record-session")
+
+    assert launcher.main(argv) == 1
+    assert not chunk.exists()
+    assert label_reads == [(4, 8, 8)]
+    assert not launches and not output.exists()
+    assert f"undefined fill_value and missing chunk {key}" in capsys.readouterr().err
 
 
 def test_help_does_not_load_scientific_or_gui_dependencies(tmp_path):
@@ -545,9 +793,9 @@ def test_only_a_plain_launch_checks_the_arrays_in_its_preflight(tmp_path, monkey
     zarr.open(str(labels), mode="r+")[0, 0, 0] = 300
     original, opened = volume.FastLocalVolume, []
 
-    def open_volume(path):
+    def open_volume(path, **kwargs):
         opened.append(path)
-        return original(path)
+        return original(path, **kwargs)
 
     monkeypatch.setattr(volume, "FastLocalVolume", open_volume)
     output = tmp_path / "out"

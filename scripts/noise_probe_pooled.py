@@ -35,6 +35,15 @@ MIN_LAST_BATCH = 3
 CODE_INPUTS = ("scripts/training/run_noise_probe.py", "scripts/training/train.py")
 
 
+def _stdev(values) -> float:
+    """The sample standard deviation as Python 3.10's statistics.stdev computed it: the float root of the variance.
+
+    3.11's stdev takes a correctly rounded root of the exact variance instead, which differs in the last bit for
+    about one sample in seven. The committed records were computed on 3.10 and are checked bit for bit.
+    """
+    return math.sqrt(statistics.variance(values))
+
+
 def _code_input(path: str) -> str | None:
     """The repository path of a hashed code input, or None for the checkpoint or config file."""
     for code in CODE_INPUTS:
@@ -163,7 +172,7 @@ def analyse(batches: list[list[dict]], incumbent: float, tolerance: float) -> di
         }
     f1 = [[t["val_f1"] for t in b] for b in batches]
     every = [v for b in f1 for v in b]
-    sd = statistics.stdev(every)
+    sd = _stdev(every)
     df = len(every) - 1
     variances = [statistics.variance(b) for b in f1]
     within_df = sum(len(b) - 1 for b in f1)
@@ -176,7 +185,7 @@ def analyse(batches: list[list[dict]], incumbent: float, tolerance: float) -> di
     shifted = abs(diff) > 2 * se
     lead_sd, lead_df = (within, within_df) if shifted else (sd, df)
     lo, hi = sigma_interval(lead_sd, lead_df)
-    centre, spread = statistics.mean(first), statistics.stdev(first)
+    centre, spread = statistics.mean(first), _stdev(first)
     return {
         "status": "OK",
         "incumbent": incumbent,
@@ -185,7 +194,7 @@ def analyse(batches: list[list[dict]], incumbent: float, tolerance: float) -> di
             {
                 "n": len(b),
                 "mean": statistics.mean(b),
-                "sd": statistics.stdev(b),
+                "sd": _stdev(b),
                 "val_f1": b,
             }
             for b in f1

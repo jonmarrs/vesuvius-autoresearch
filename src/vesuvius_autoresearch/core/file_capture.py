@@ -9,6 +9,7 @@ from pathlib import Path
 from tempfile import TemporaryFile
 
 MAX_VALIDATION_IMAGE_BYTES = 512 * 1024**2
+CAPTURE_BLOCK_BYTES = 1 << 20
 _CAPTURE_MEMORY_LIMIT = 8 * 1024**2
 
 
@@ -50,13 +51,18 @@ def capture_bytes(path, limit):
     return path, data
 
 
-def _read_blocks(stream, remaining):
+def _read_blocks(stream, remaining, *, scratch: bytearray | None = None):
+    """Yield borrowed views. Consume each block before advancing the iterator."""
+    block_size = min(CAPTURE_BLOCK_BYTES, remaining)
+    if not scratch:
+        scratch = bytearray(block_size)
+    buffer = memoryview(scratch)[:block_size]
     while remaining:
-        block = stream.read(min(1 << 20, remaining))
-        if not block:
+        size = stream.readinto(buffer[:remaining])
+        if not size:
             return
-        remaining -= len(block)
-        yield block
+        remaining -= size
+        yield buffer[:size]
 
 
 @contextmanager
@@ -65,23 +71,30 @@ def capture_stream(path, limit):
     digest = hashlib.sha256()
     with ExitStack() as cleanup:
         with _open_bounded_file(path, limit) as (resolved, stream, remaining):
-            backing = (
-                TemporaryFile() if remaining - 1 > _CAPTURE_MEMORY_LIMIT else BytesIO()
-            )
-            snapshot = cleanup.enter_context(backing)
-            for block in _read_blocks(stream, remaining):
-                snapshot.write(block)
-                digest.update(block)
-        size = snapshot.tell()
+            if remaining - 1 <= _CAPTURE_MEMORY_LIMIT:
+                data = stream.read(remaining)
+                size = len(data)
+                digest.update(data)
+                snapshot = cleanup.enter_context(BytesIO(data))
+                del data
+            else:
+                snapshot = cleanup.enter_context(TemporaryFile())
+                for block in _read_blocks(stream, remaining):
+                    snapshot.write(block)
+                    digest.update(block)
+                    del block  # Drop the view before yielding the snapshot.
+                size = snapshot.tell()
         snapshot.seek(0)
         yield resolved, snapshot, digest.hexdigest(), size
 
 
-def capture_sha256_and_size(path, limit) -> tuple[str, int]:
-    """Return the SHA-256 and byte count from the same bounded read."""
+def capture_sha256_and_size(
+    path, limit, *, scratch: bytearray | None = None
+) -> tuple[str, int]:
+    """Hash a bounded read, optionally reusing a caller-owned bytearray."""
     digest = hashlib.sha256()
     with _open_bounded_file(path, limit) as (_, stream, remaining):
-        for block in _read_blocks(stream, remaining):
+        for block in _read_blocks(stream, remaining, scratch=scratch):
             digest.update(block)
         size = stream.tell()
     return digest.hexdigest(), size

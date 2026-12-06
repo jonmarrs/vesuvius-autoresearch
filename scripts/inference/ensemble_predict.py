@@ -42,6 +42,7 @@ from vesuvius_autoresearch.core.inference import (
     multitask_inference_recipe,
     multitask_probabilities,
     normalize_blend,
+    plan_normalized_tile_input,
     positive_number,
     prepare_volume_input,
     probability_stats,
@@ -56,7 +57,12 @@ from vesuvius_autoresearch.core.prediction_artifacts import prediction_stem
 from vesuvius_autoresearch.core.regional_memory import RegionalMemoryProfile
 from vesuvius_autoresearch.core.regional_resources import (
     MAX_ACCUMULATOR_BYTES,
+    MAX_CHECKPOINT_BYTES,
+    MAX_DECODED_CHUNK_BYTES,
+    MAX_TILE_INPUT_BYTES,
+    plan_decoded_ct_chunk,
     plan_regional_accumulators,
+    validate_checkpoint_capture_limit,
 )
 from vesuvius_autoresearch.core.vesuvius_loader import FastVesuviusVolume
 
@@ -80,6 +86,9 @@ class EnsembleArgs(Tap):
     part_id: int = 0
     gaussian_blend: bool = True
     max_accumulator_bytes: int = MAX_ACCUMULATOR_BYTES  # Blend-plane budget in bytes
+    max_checkpoint_bytes: int = MAX_CHECKPOINT_BYTES  # Serialized byte limit per member
+    max_decoded_chunk_bytes: int = MAX_DECODED_CHUNK_BYTES  # Byte limit per decoded CT storage chunk
+    max_tile_input_bytes: int = MAX_TILE_INPUT_BYTES  # Byte limit for one normalized tile with ridge context
     profile_memory: bool = False  # Record process RSS and selected-device PyTorch allocator peaks in metadata
 
     def configure(self):
@@ -117,11 +126,11 @@ def _plan_region(args, patch_size, layers, checkpoint_paths):
 
 def ensemble_predict():
     args = EnsembleArgs().parse_args()
+    validate_checkpoint_capture_limit(args.max_checkpoint_bytes)
     prediction_stem("unused", getattr(args, "artifact_stem", None))
     args.inference_recipe = multitask_inference_recipe(
         args.disable_tta, args.gaussian_blend
     )
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     if not args.checkpoints:
         raise ValueError("at least one checkpoint is required")
 
@@ -137,16 +146,17 @@ def ensemble_predict():
 
     models, configs = [], []
     checkpoint_sha256s = []
+    checkpoint_sizes = []
     memory_profile = None
     patch_size, voxel_size_um = args.patch_size, args.voxel_size_um
     ridge_settings: tuple[float, int] | None = None
     max_layers = 0
     for checkpoint_path in checkpoint_paths:
-        with capture_stream(checkpoint_path, sys.maxsize) as (
+        with capture_stream(checkpoint_path, args.max_checkpoint_bytes) as (
             resolved_path,
             snapshot,
             digest,
-            _,
+            checkpoint_size,
         ):
             if resolved_path != checkpoint_path:
                 raise RuntimeError(
@@ -159,6 +169,7 @@ def ensemble_predict():
                 allow_numpy_scalars=True,
             )
         checkpoint_sha256s.append(digest)
+        checkpoint_sizes.append(checkpoint_size)
         if not isinstance(checkpoint, dict) or not isinstance(
             checkpoint.get("config", {}), dict
         ):
@@ -187,6 +198,15 @@ def ensemble_predict():
             patch_size, voxel_size_um = member_patch_size, scale
             artifacts = _plan_region(args, patch_size, layers, checkpoint_paths)
             tiles = region_tiles(args, patch_size)
+            dataset = FastVesuviusVolume(str(artifacts.source_array), strict_reads=True)
+            if dataset.vol.path != artifacts.source_array:
+                raise RuntimeError(
+                    "CT source selection changed while opening the ensemble volume"
+                )
+            artifacts.validate_source_selection(args.uri)
+            args.resource_plan["decoded_ct_chunk"] = plan_decoded_ct_chunk(
+                dataset.vol, args.max_decoded_chunk_bytes
+            )
         max_layers = max(max_layers, layers)
         if use_ridges:
             if ridge_settings is not None and ridge_sigma != ridge_settings[0]:
@@ -200,6 +220,12 @@ def ensemble_predict():
             raise ValueError(
                 "ridge-enabled ensemble num_layers must match the maximum depth; ridge filtering depends on the full depth context"
             )
+        validate_region(args, patch_size, layers, dataset.shape)
+        args.resource_plan["tile_input"] = plan_normalized_tile_input(
+            args, patch_size, max_layers, dataset.shape[0], ridge_settings is not None
+        )
+        if not models:
+            device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         if args.profile_memory and memory_profile is None:
             memory_profile = RegionalMemoryProfile(device)
         model = build_inference_model(
@@ -220,27 +246,26 @@ def ensemble_predict():
 
     # A member without a fiber head returns its ink logits as "fiber"; the
     # ensemble's fiber is exported only when every member has one. Asked before
-    # inference, so a member that declares no heads fails before the volume is read.
+    # inference, so a member that declares no heads fails before any CT voxel reads.
     member_heads = [sorted(task_heads(member[0])) for member in models]
     has_fiber = all("fiber" in heads for heads in member_heads)
     use_ridges_any = ridge_settings is not None
     if memory_profile is not None:
         memory_profile.sample("models_loaded")
     args.inference_recipe["ridge_depth_context"] = ridge_depth_context(use_ridges_any)
+    args.resource_plan["checkpoint_capture"] = {
+        "max_bytes": args.max_checkpoint_bytes,
+        "sizes_bytes": checkpoint_sizes,
+    }
     args.patch_size = patch_size
     args.voxel_size_um = voxel_size_um
     artifacts.validate_source_selection(args.uri)
     base = artifacts.stem
     output_img, output_dir = str(artifacts.image), str(artifacts.directory)
-    dataset = FastVesuviusVolume(
-        str(artifacts.source_array),
-        use_ridges=use_ridges_any,
-        ridge_sigma=ridge_settings[0] if ridge_settings is not None else 2.0,
-        strict_reads=True,
-    )
-    if dataset.vol.path != artifacts.source_array:
-        raise RuntimeError("CT source selection changed while opening the ensemble volume")
-    validate_region(args, patch_size, max_layers, dataset.shape)
+    # Configure the shared reader's ridge preprocessing once all members agree.
+    if ridge_settings is not None:
+        dataset.use_ridges = True
+        dataset.ridge_sigma = ridge_settings[0]
     full_ink = torch.zeros(
         (args.height, args.width), device=device, dtype=torch.float32
     )

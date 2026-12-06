@@ -228,6 +228,8 @@ def test_benchmark_measures_identical_requested_values_and_records_limits(
         == hashlib.sha256(data[1:3, 2:5, 3:7].tobytes()).hexdigest()
     )
     assert report["bytes_per_read"] == 48
+    assert report["decoded_chunk_bytes"] == 48
+    assert report["max_decoded_chunk_bytes"] == 64 * 1024**2
     assert report["backend"] == "volume-cartographer-zarr"
     assert report["native_volume_cartographer_measured"] is False
     for result in report["timings"].values():
@@ -254,6 +256,349 @@ def test_payload_hash_preserves_order_and_raw_bits_across_blocks(monkeypatch):
         assert bench._payload_sha256(value) == expected
 
 
+def test_default_benchmark_chunk_budget_rejects_large_chunks_before_payload_reads(
+    tmp_path, monkeypatch, capsys
+):
+    path = tmp_path / "sparse.zarr"
+    zarr.open_array(
+        str(path), mode="w", shape=(1, 1, 1), chunks=(72, 1024, 1024), dtype="u1"
+    )
+    reads = []
+    getitem = zarr.Array.__getitem__
+
+    def record_read(array, selection):
+        reads.append(selection)
+        return getitem(array, selection)
+
+    monkeypatch.setattr(zarr.Array, "__getitem__", record_read)
+    output = tmp_path / "timings.json"
+    args = [
+        "--input", str(path),
+        "--shape-zyx", "1", "1", "1",
+        "--iterations", "2",
+        "--warmup", "0",
+        "--output", str(output),
+    ]  # fmt: skip
+    assert bench.main(args) == 1
+    captured = capsys.readouterr()
+    assert "75497472 bytes" in captured.err
+    assert "max_decoded_chunk_bytes=67108864" in captured.err
+    assert captured.out == "" and not output.exists() and reads == []
+
+
+def test_benchmark_chunk_budget_accepts_exact_chunk_size_with_small_payload_limit(
+    tmp_path, capsys
+):
+    path, data = volume(tmp_path)
+    output = tmp_path / "timings.json"
+    options = [
+        "--input", str(path),
+        "--shape-zyx", "1", "1", "1",
+        "--iterations", "2",
+        "--warmup", "0",
+        "--max-read-bytes", "2",
+        "--output", str(output),
+    ]  # fmt: skip
+    assert bench.main([*options, "--max-decoded-chunk-bytes", "47"]) == 1
+    assert "48 bytes" in capsys.readouterr().err
+    assert not output.exists()
+
+    assert bench.main([*options, "--max-decoded-chunk-bytes", "48"]) == 0
+    report = json.loads(output.read_bytes())
+    assert report["bytes_per_read"] == 2
+    assert report["decoded_chunk_bytes"] == report["max_decoded_chunk_bytes"] == 48
+    assert (
+        report["payload_sha256"]
+        == hashlib.sha256(data[:1, :1, :1].tobytes()).hexdigest()
+    )
+
+
+@pytest.mark.parametrize(
+    ("field", "replacement"),
+    [
+        ("shape", [8, 6, 8]),
+        ("chunks", [1, 3, 4]),
+        ("dtype", "|u1"),
+        ("dimension_separator", "/"),
+        ("order", "F"),
+        ("compressor", {"id": "zlib", "level": 1}),
+        ("filters", [{"id": "shuffle", "elementsize": 2}]),
+        ("fill_value", 9),
+    ],
+)
+def test_benchmark_rejects_schema_changes_between_reader_opens(
+    tmp_path, monkeypatch, capsys, field, replacement
+):
+    path = tmp_path / "sparse.zarr"
+    array = zarr.open_array(
+        str(path),
+        mode="w",
+        shape=(4, 6, 8),
+        chunks=(2, 3, 4),
+        dtype="u2",
+        fill_value=7,
+        dimension_separator=".",
+    )
+    if field == "fill_value":
+        # The timed region is stored and will return the same bytes with either fill.
+        array[:2, :3, :4] = 8
+    metadata = path / ".zarray"
+    open_wrapper = bench.FastLocalVolume
+    getitem = zarr.Array.__getitem__
+    reads = []
+
+    def open_then_change(*args, **kwargs):
+        wrapper = open_wrapper(*args, **kwargs)
+        parsed = json.loads(metadata.read_bytes())
+        parsed[field] = replacement
+        metadata.write_text(json.dumps(parsed))
+        return wrapper
+
+    def record_read(array, selection):
+        reads.append(selection)
+        return getitem(array, selection)
+
+    monkeypatch.setattr(bench, "FastLocalVolume", open_then_change)
+    monkeypatch.setattr(zarr.Array, "__getitem__", record_read)
+    output = tmp_path / "timings.json"
+    args = [
+        "--input", str(path),
+        "--shape-zyx", "1", "2", "3",
+        "--iterations", "2",
+        "--warmup", "0",
+        "--output", str(output),
+    ]  # fmt: skip
+    assert bench.main(args) == 1
+    captured = capsys.readouterr()
+    assert f"benchmark readers opened different array metadata: {path}" in captured.err
+    assert captured.out == ""
+    assert reads == []
+    assert not output.exists()
+
+
+def test_benchmark_distinguishes_signed_zero_in_codec_settings(
+    tmp_path, monkeypatch, capsys
+):
+    from numcodecs import FixedScaleOffset
+
+    path = tmp_path / "sparse.zarr"
+    zarr.open_array(
+        str(path),
+        mode="w",
+        shape=(2, 3, 4),
+        chunks=(2, 3, 4),
+        dtype="f4",
+        fill_value=7,
+        filters=[FixedScaleOffset(offset=0.0, scale=1, dtype="f4")],
+    )
+    open_wrapper = bench.FastLocalVolume
+
+    def open_then_change(*args, **kwargs):
+        wrapper = open_wrapper(*args, **kwargs)
+        metadata = path / ".zarray"
+        parsed = json.loads(metadata.read_bytes())
+        parsed["filters"][0]["offset"] = -0.0
+        metadata.write_text(json.dumps(parsed))
+        return wrapper
+
+    def unexpected_read(*args, **kwargs):
+        pytest.fail("a reader decoded voxels despite mismatched codec settings")
+
+    monkeypatch.setattr(bench, "FastLocalVolume", open_then_change)
+    monkeypatch.setattr(zarr.Array, "__getitem__", unexpected_read)
+    output = tmp_path / "timings.json"
+    assert bench.main(cli_args(path, output)) == 1
+    captured = capsys.readouterr()
+    assert f"benchmark readers opened different array metadata: {path}" in captured.err
+    assert captured.out == "" and not output.exists()
+
+
+@pytest.mark.parametrize("invalid", ["{}", "null", "{not JSON"])
+def test_benchmark_reports_unreadable_second_open_without_reading_voxels(
+    tmp_path, monkeypatch, capsys, invalid
+):
+    source = tmp_path / "multiscale.zarr"
+    group = zarr.open_group(str(source), mode="w")
+    group.create_dataset("0", shape=(4, 6, 8), chunks=(2, 3, 4), dtype="u2")
+    selected = source / "0"
+    open_wrapper = bench.FastLocalVolume
+
+    def open_then_corrupt(*args, **kwargs):
+        wrapper = open_wrapper(*args, **kwargs)
+        (selected / ".zarray").write_text(invalid)
+        return wrapper
+
+    def unexpected_read(*args, **kwargs):
+        pytest.fail("a reader decoded voxels despite invalid second-open metadata")
+
+    monkeypatch.setattr(bench, "FastLocalVolume", open_then_corrupt)
+    monkeypatch.setattr(zarr.Array, "__getitem__", unexpected_read)
+    output = tmp_path / "timings.json"
+    assert bench.main(cli_args(source, output)) == 1
+    captured = capsys.readouterr()
+    assert captured.err.startswith(
+        f"Volume-read benchmark failed: cannot open local Zarr volume {selected}:"
+    )
+    assert captured.out == "" and not output.exists()
+
+
+def test_reports_distinguish_storage_settings_for_identical_voxels(
+    tmp_path, monkeypatch, capsys
+):
+    path = tmp_path / "ct.zarr"
+    shape = (2, 3, 4)
+    values = np.arange(24, dtype="u2").reshape(shape)
+    monkeypatch.setattr(bench, "timed", lambda read: (read(), 10))
+    records = []
+    for order, compressor, filters, fill in (
+        ("C", zarr.Zlib(level=1), None, 0),
+        ("F", zarr.Zlib(level=4), [zarr.Shuffle(elementsize=2)], 3),
+    ):
+        array = zarr.open_array(
+            str(path), mode="w", shape=shape, chunks=shape, dtype=values.dtype,
+            order=order, compressor=compressor, filters=filters, fill_value=fill,
+        )  # fmt: skip
+        array[:] = values
+        output = tmp_path / f"{order}.json"
+        assert bench.main(cli_args(path, output)) == 0
+        captured = capsys.readouterr()
+        assert captured.err == "" and captured.out == output.read_text()
+        records.append(json.loads(captured.out))
+
+    assert records[0].pop("decode_settings") == {
+        "order": "C",
+        "compressor": {"id": "zlib", "level": 1},
+        "filters": [],
+        "fill_value": 0,
+    }
+    assert records[1].pop("decode_settings") == {
+        "order": "F",
+        "compressor": {"id": "zlib", "level": 4},
+        "filters": [{"id": "shuffle", "elementsize": 2}],
+        "fill_value": 3,
+    }
+    assert records[0] == records[1]
+
+
+@pytest.mark.parametrize(
+    ("fill", "recorded_fill"),
+    [(float("nan"), "NaN"), (float("inf"), "Infinity"),
+     (float("-inf"), "-Infinity"), (-0.0, -0.0)],
+)  # fmt: skip
+def test_benchmark_accepts_equal_special_fill_values(tmp_path, fill, recorded_fill):
+    path = tmp_path / "sparse.zarr"
+    dtype = np.dtype(">f4")
+    array = zarr.open_array(
+        str(path),
+        mode="w",
+        shape=(4, 6, 8),
+        chunks=(2, 3, 4),
+        dtype=dtype,
+        fill_value=fill,
+    )
+    if fill == 0:
+        # Zarr's writer normalizes signed zero. Declare it explicitly for this read.
+        metadata = path / ".zarray"
+        header = json.loads(metadata.read_text())
+        header["fill_value"] = fill
+        metadata.write_text(json.dumps(header))
+        array = zarr.open_array(str(path), mode="r")
+    shape = (1, 2, 3)
+    report = bench.benchmark(
+        path, origin_zyx=(0, 0, 0), shape_zyx=shape, iterations=2, warmup=0
+    )
+    expected = array[:1, :2, :3]
+    assert report["payload_sha256"] == hashlib.sha256(expected.tobytes()).hexdigest()
+    settings = json.loads(json.dumps(report, allow_nan=False))["decode_settings"]
+    assert settings["fill_value"] == recorded_fill
+    if fill == 0:
+        assert np.signbit(settings["fill_value"])
+
+
+@pytest.mark.parametrize(
+    ("offset", "reported_offset"),
+    [(float("inf"), "Infinity"), (float("nan"), "NaN"), (-0.0, -0.0)],
+)
+def test_benchmark_serializes_special_codec_settings(
+    tmp_path, capsys, offset, reported_offset
+):
+    from numcodecs import FixedScaleOffset
+
+    path = tmp_path / "sparse.zarr"
+    zarr.open_array(
+        str(path),
+        mode="w",
+        shape=(2, 3, 4),
+        chunks=(2, 3, 4),
+        dtype="f4",
+        compressor=None,
+        filters=[FixedScaleOffset(offset=offset, scale=1, dtype="f4")],
+    )
+    output = tmp_path / "timings.json"
+    assert bench.main(cli_args(path, output)) == 0
+    captured = capsys.readouterr()
+    assert captured.err == "" and captured.out == output.read_text()
+    settings = json.loads(captured.out)["decode_settings"]
+    assert settings["compressor"] is None
+    assert json.dumps(settings["filters"][0]["offset"]) == json.dumps(reported_offset)
+
+
+@pytest.mark.parametrize("separator", [".", "/"])
+@pytest.mark.parametrize("remove_after", [0, 1])
+def test_benchmark_refuses_missing_undefined_chunks_during_either_read(
+    tmp_path, monkeypatch, capsys, separator, remove_after
+):
+    source = tmp_path / "ct.zarr"
+    group = zarr.open_group(str(source), mode="w")
+    array = group.create_dataset(
+        "0",
+        shape=(5, 9, 9),
+        chunks=(2, 4, 4),
+        dtype="u1",
+        fill_value=None,
+        dimension_separator=separator,
+    )
+    array[:] = 197
+    selected = source / "0"
+    key = separator.join(("2", "2", "2"))
+    get_selection = zarr.Array._get_selection
+    requests = []
+
+    def read_into_seeded_buffer(array, indexer, out=None, fields=None):
+        if len(requests) == remove_after:
+            (selected / key).unlink()
+        requests.append(indexer.shape)
+        # A permissive read can leave a missing voxel equal to the same buffer seed.
+        return get_selection(
+            array,
+            indexer,
+            out=np.full(indexer.shape, 197, dtype=array.dtype),
+            fields=fields,
+        )
+
+    monkeypatch.setattr(zarr.Array, "_get_selection", read_into_seeded_buffer)
+    report = tmp_path / "timings.json"
+    args = [
+        "--input", source.as_uri(),
+        "--origin-zyx", "1", "3", "3",
+        "--shape-zyx", "4", "6", "6",
+        "--warmup", "0",
+        "--iterations", "2",
+        "--output", str(report),
+    ]  # fmt: skip
+    assert bench.main(args) == 1
+    output = capsys.readouterr()
+    assert output.out == "" and not report.exists()
+    assert f"{selected}: undefined fill_value and missing chunk {key}" in output.err
+    assert requests == [(4, 6, 6)] * (remove_after + 1)
+
+    result = bench.benchmark(
+        source, origin_zyx=(0, 0, 0), shape_zyx=(1, 1, 1), iterations=2, warmup=0
+    )
+    assert result["payload_sha256"] == hashlib.sha256(bytes([197])).hexdigest()
+    assert result["decode_settings"]["fill_value"] is None
+
+
 @pytest.mark.parametrize(
     "change",
     [
@@ -270,6 +615,8 @@ def test_payload_hash_preserves_order_and_raw_bits_across_blocks(monkeypatch):
         {"warmup": 1001},
         {"max_read_bytes": 47},
         {"max_read_bytes": False},
+        {"max_decoded_chunk_bytes": 0},
+        {"max_decoded_chunk_bytes": True},
     ],
 )
 def test_invalid_benchmark_settings_never_read_payload(tmp_path, monkeypatch, change):
@@ -439,6 +786,59 @@ def test_actual_cli_runs_outside_checkout_and_publishes_a_real_report(tmp_path):
     assert json.loads(output.read_text())["source"] == str(path)
 
 
+@pytest.mark.parametrize("peak_rss", [65536, None])
+def test_resource_profile_leaves_the_timing_report_intact(
+    tmp_path, monkeypatch, capsys, peak_rss
+):
+    from vesuvius_autoresearch.core import regional_memory
+
+    path, _ = volume(tmp_path)
+    plain = tmp_path / "plain.json"
+    profiled = tmp_path / "profiled.json"
+    ticks = iter(range(100))
+    wall_times = iter((100.0, 100.25))
+    rss_observations = []
+
+    def peak():
+        rss_observations.append(peak_rss)
+        return peak_rss
+
+    monkeypatch.setattr(bench.time, "perf_counter_ns", lambda: next(ticks))
+    monkeypatch.setattr(bench.time, "perf_counter", lambda: next(wall_times))
+    monkeypatch.setattr(regional_memory, "process_lifetime_peak_rss_bytes", peak)
+
+    assert bench.main(cli_args(path, plain)) == 0
+    original = capsys.readouterr()
+    assert original.err == ""
+    assert rss_observations == []
+
+    assert bench.main([*cli_args(path, profiled), "--profile-resources"]) == 0
+    observed = capsys.readouterr()
+    assert original.out == observed.out == profiled.read_text() == plain.read_text()
+    assert rss_observations == [peak_rss]
+    assert json.loads(observed.err) == {
+        "elapsed_seconds": 0.25,
+        "process_lifetime_peak_rss_bytes": peak_rss,
+    }
+
+
+def test_invalid_profiled_benchmark_prints_only_the_diagnostic(tmp_path, capsys):
+    path, _ = volume(tmp_path)
+    output = tmp_path / "timings.json"
+    assert (
+        bench.main(
+            [*cli_args(path, output), "--profile-resources", "--iterations", "3"]
+        )
+        == 1
+    )
+    observed = capsys.readouterr()
+    assert observed.out == ""
+    assert observed.err.splitlines() == [
+        "Volume-read benchmark failed: iterations must be even to balance the first-read order"
+    ]
+    assert not output.exists()
+
+
 def test_report_is_refused_inside_linked_level_zero(tmp_path, capsys):
     selected, _ = volume(tmp_path, name="selected array.zarr")
     group = tmp_path / "input group.zarr"
@@ -511,7 +911,8 @@ def test_invalid_report_destinations_are_preserved(tmp_path, where):
         assert not output.exists()
 
 
-def test_failed_report_write_cleans_up_staging(tmp_path, monkeypatch):
+@pytest.mark.parametrize("profile", [False, True])
+def test_failed_report_write_cleans_up_staging(tmp_path, monkeypatch, capsys, profile):
     path, _ = volume(tmp_path)
     output = tmp_path / "timings.json"
 
@@ -519,7 +920,15 @@ def test_failed_report_write_cleans_up_staging(tmp_path, monkeypatch):
         raise OSError("controlled publication failure")
 
     monkeypatch.setattr(Path, "write_text", fail)
-    assert bench.main(cli_args(path, output)) == 1
+    args = cli_args(path, output)
+    if profile:
+        args.append("--profile-resources")
+    assert bench.main(args) == 1
+    stdout, stderr = capsys.readouterr()
+    assert stdout == ""
+    assert stderr.splitlines() == [
+        "Volume-read benchmark failed: controlled publication failure"
+    ]
     assert not output.exists()
     assert not list(tmp_path.glob(".timings-*"))
 

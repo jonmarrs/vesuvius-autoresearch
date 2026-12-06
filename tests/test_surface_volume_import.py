@@ -6,6 +6,8 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
@@ -268,6 +270,44 @@ def test_write_failure_removes_staging_without_publishing(
     assert not (tmp_path / "out").exists() and not list(tmp_path.glob(".out-*"))
 
 
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ("missing", r"missing CT chunk: .*0\.1\.1"),
+        ("short", r"incomplete CT chunk: .*0\.1\.1"),
+        ("voxel", r"CT readback differs at output slice 0"),
+    ],
+)
+def test_build_checks_stored_partial_edge_chunk_before_publishing(
+    tmp_path, monkeypatch, change, message
+):
+    values = np.zeros((131, 139), dtype=np.uint16)
+    Image.fromarray(values).save(tmp_path / "00.tif")
+    labels = tmp_path / "inklabels.png"
+    Image.fromarray(values.astype(np.uint8)).save(labels)
+    manifest = tmp_path / "plan.json"
+    importer.write_plan(
+        importer.plan_import(tmp_path, labels, 0, 1, aligned_labels=True), manifest
+    )
+    write = zarr.Array.__setitem__
+
+    def change_edge(array, key, value):
+        write(array, key, value)
+        store, chunk = array.chunk_store, "0.1.1"
+        if change == "missing":
+            del store[chunk]
+        elif change == "short":
+            store[chunk] = store[chunk][:-2]
+        else:
+            store[chunk] = b"\x01\x00" + store[chunk][2:]
+
+    monkeypatch.setattr(zarr.Array, "__setitem__", change_edge)
+    output = tmp_path / "out"
+    with pytest.raises(ValueError, match=message):
+        importer.build_import(manifest, output)
+    assert not output.exists() and not list(tmp_path.glob(".out-*"))
+
+
 @pytest.mark.parametrize("changed", ["manifest", "labels"])
 def test_changes_after_capture_prevent_publication(
     source, tmp_path, monkeypatch, changed
@@ -286,12 +326,24 @@ def test_changes_after_capture_prevent_publication(
     assert not (tmp_path / "out").exists() and not list(tmp_path.glob(".out-*"))
 
 
-def test_big_endian_tiff_values_survive_import(source, tmp_path):
+def test_big_endian_tiff_values_survive_import(source, tmp_path, monkeypatch):
     values = np.arange(80, dtype=np.uint16).reshape(8, 10) * 811
     values[0, 0], values[-1, -1] = 0, 65535
     Image.fromarray(values.astype(">u2")).save(source / "16.tif")
     manifest = pin(source, tmp_path)
+    digest = Mock(wraps=hashlib.sha256())
+
+    def observe_sha256(data=None):
+        return digest if data is None else hashlib.sha256(data)
+
+    monkeypatch.setattr(importer, "hashlib", SimpleNamespace(sha256=observe_sha256))
     result = importer.build_import(manifest, tmp_path / "out")
+    assert digest.update.call_count == 3
+    for call in digest.update.call_args_list:
+        buffer = call.args[0]
+        assert isinstance(buffer, memoryview)
+        assert buffer.format == "B" and buffer.nbytes == values.nbytes
+        assert buffer.obj.dtype.str == "<u2" and buffer.obj.flags.c_contiguous
     array = zarr.open(str(result / "surface_volume.zarr"), mode="r")
     np.testing.assert_array_equal(array[0], values)
 
@@ -481,7 +533,7 @@ def test_verify_refuses_changes_to_prepared_fragment(source, tmp_path, change, m
 def test_verify_detects_chunk_changed_after_capture(source, tmp_path, monkeypatch):
     dest = importer.build_import(pin(source, tmp_path), tmp_path / "out")
     target = dest / "surface_volume.zarr/0.0.0"
-    capture = importer._capture
+    capture = importer._capture_stable
 
     def change_after_capture(path, limit):
         result = capture(path, limit)
@@ -490,7 +542,7 @@ def test_verify_detects_chunk_changed_after_capture(source, tmp_path, monkeypatc
             target.write_bytes(bytes([data[0] ^ 1]) + data[1:])
         return result
 
-    monkeypatch.setattr(importer, "_capture", change_after_capture)
+    monkeypatch.setattr(importer, "_capture_stable", change_after_capture)
     with pytest.raises(ValueError, match="changed during verification"):
         importer.verify_import(dest)
 
@@ -656,9 +708,18 @@ def _sha256(path):
 
 
 def test_verify_reports_the_fragment_s_geometry_and_the_digests_it_checked(
-    source, tmp_path
+    source, tmp_path, monkeypatch
 ):
     dest = _prepared(source, tmp_path)
+    file_hash_inputs = []
+
+    def record_sha256(data=None):
+        if data is None:
+            return hashlib.sha256()
+        file_hash_inputs.append(data)
+        return hashlib.sha256(data)
+
+    monkeypatch.setattr(importer, "hashlib", SimpleNamespace(sha256=record_sha256))
     report = importer.verify_import(dest)
     assert report["shape_zyx"] == [3, 8, 10]
     assert report["ct_chunk_count"] == 3
@@ -666,6 +727,10 @@ def test_verify_reports_the_fragment_s_geometry_and_the_digests_it_checked(
     assert report["image_sha256"] == {
         name: _sha256(dest / name) for name in ("inklabels.png", "mask.png")
     }
+    assert file_hash_inputs == [
+        (dest / name).read_bytes()
+        for name in ("import.json", "inklabels.png", "mask.png")
+    ]
 
 
 @pytest.mark.parametrize(

@@ -7,12 +7,15 @@ validity mask must be False rather than the code emitting an arbitrary unit
 vector, because a tracer would follow such a vector straight off a fiber.
 """
 
+import tracemalloc
+
 import numpy as np
 import pytest
 
 from vesuvius_autoresearch.fibers import (
     compute_eigenvalues_3x3_batch,
     compute_eigenvectors_3x3_batch,
+    detection,
     fiber_direction,
     hessian,
     symmetrize_upper,
@@ -37,6 +40,114 @@ def test_eigenvectors_match_numpy_up_to_sign():
         # Eigenvectors are defined up to sign; compare |cos| to 1.
         cos = np.abs(np.sum(ours * ref, axis=-1))
         np.testing.assert_allclose(cos, np.ones_like(cos), rtol=0, atol=1e-5)
+
+
+def test_eigenvectors_bound_workspace(monkeypatch):
+    rng = np.random.default_rng(4090)
+    upper = np.triu(_sym_batch(262_146, rng))[::2]
+    upper.flags.writeable = False
+    eigenvalues = compute_eigenvalues_3x3_batch(upper)
+    cross_rows = detection._cross_hessian_rows
+    sqrt = np.sqrt
+    candidate_sizes = []
+    normalization_sizes = []
+
+    def record_cross(left, right, cross, product, xp):
+        candidate_sizes.append(cross.size // 3)
+        cross_rows(left, right, cross, product, xp)
+
+    def record_sqrt(norms, *, out):
+        normalization_sizes.append(norms.size)
+        return sqrt(norms, out=out)
+
+    monkeypatch.setattr(detection, "_cross_hessian_rows", record_cross)
+    monkeypatch.setattr(detection.np, "sqrt", record_sqrt)
+
+    tracemalloc.start()
+    try:
+        vectors, valid = compute_eigenvectors_3x3_batch(upper, eigenvalues, 1)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    assert max(normalization_sizes) <= 65_536
+    assert sum(normalization_sizes) == len(upper)
+    # Allow the output arrays and block scratch for candidates and reductions.
+    assert peak < 93 * len(upper)
+    assert max(candidate_sizes) <= 65_536
+    assert sum(candidate_sizes) == 3 * len(upper)
+    # Compare the block boundaries and the one-vector tail to a small solve.
+    sample = [0, 65_535, 65_536, 131_071, 131_072]
+    expected_vectors, expected_valid = compute_eigenvectors_3x3_batch(
+        upper[sample], eigenvalues[sample], 1
+    )
+    np.testing.assert_array_equal(vectors[sample], expected_vectors, strict=True)
+    np.testing.assert_array_equal(valid[sample], expected_valid, strict=True)
+
+
+def test_eigenvector_normalization_bounds_workspace(monkeypatch):
+    hessians = np.broadcast_to(np.diag([1.0, 2.0, 3.0]), (32768, 3, 3)).copy()
+    hessians[0] = np.eye(3)
+    eigenvalues = compute_eigenvalues_3x3_batch(hessians)
+    select_candidate = detection._select_cross_candidate
+    selections = 0
+
+    def trace_normalization(vectors, best_norm, candidate, xp):
+        nonlocal selections
+        select_candidate(vectors, best_norm, candidate, xp)
+        selections += 1
+        if selections == 2:
+            tracemalloc.start()
+
+    monkeypatch.setattr(detection, "_select_cross_candidate", trace_normalization)
+    try:
+        vectors, valid = compute_eigenvectors_3x3_batch(hessians, eigenvalues, 1)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    assert selections == 2
+    # Allow the masks and iterator scratch after candidate selection.
+    assert peak < 8 * len(hessians)
+    assert not valid[0] and valid[1:].all()
+    np.testing.assert_array_equal(vectors[0], [0, 0, 0])
+    np.testing.assert_array_equal(vectors[1:], np.broadcast_to([0, 1, 0], vectors[1:].shape))
+
+
+def test_integer_eigenvector_normalization_preserves_float_promotion(monkeypatch):
+    hessian = np.diag([1, 3, 4]).astype(np.int16)
+    eigenvalues = np.array([1, 3, 4], dtype=np.int16)
+
+    vector, valid = compute_eigenvectors_3x3_batch(hessian, eigenvalues, 1)
+
+    assert valid
+    assert vector.dtype == np.float64
+    np.testing.assert_array_equal(vector, [0, 1, 0])
+
+    monkeypatch.setattr(detection, "_CROSS_BLOCK_SIZE", 2)
+    hessians = np.broadcast_to(hessian, (3, 3, 3))
+    vectors, valid = compute_eigenvectors_3x3_batch(hessians, eigenvalues, 1)
+
+    assert valid.all()
+    np.testing.assert_array_equal(vectors, np.broadcast_to(vector, (3, 3)), strict=True)
+
+    vectors, valid = compute_eigenvectors_3x3_batch(hessians, eigenvalues, 1, eps=[0, 100, 0])
+    np.testing.assert_array_equal(valid, [True, False, True])
+    np.testing.assert_array_equal(vectors, [vector, np.zeros_like(vector), vector])
+
+
+def test_candidate_norm_selection_preserves_ties_and_invalidates_nan():
+    matrix = np.array([[2.0, -1.0, 0.0], [-1.0, 2.0, 0.0], [0.0, 0.0, 3.0]])
+    hessians = np.stack([matrix, matrix])
+    hessians[1, 0, 0] = np.nan
+    eigenvalues = np.broadcast_to([1.0, 3.0, 3.0], (2, 3))
+
+    vectors, valid = compute_eigenvectors_3x3_batch(hessians, eigenvalues, 0)
+
+    # The second and third candidates tie with opposite signs in the first row.
+    np.testing.assert_array_equal(valid, [True, False])
+    np.testing.assert_allclose(vectors[0], [-1 / np.sqrt(2), -1 / np.sqrt(2), 0])
+    np.testing.assert_array_equal(vectors[1], [0, 0, 0])
 
 
 def test_eigenvectors_are_unit_and_orthogonal():
@@ -141,6 +252,37 @@ def test_fiber_direction_returns_zyx_order():
     )
     chosen = np.take_along_axis(raw, idx[..., None, None], axis=-2)[..., 0, :]
     np.testing.assert_allclose(dirs[sel], chosen[sel][:, ::-1], atol=1e-12)
+
+
+def test_fiber_direction_solves_once_for_mixed_eigenvalue_indices(monkeypatch):
+    diagonal = np.array([[1, 2, 3], [-4, -1, 3], [-5, -2, -1], [-2, 2, 3], [1, 1, 1]])
+    hessians = diagonal[..., None] * np.eye(3)
+    original = detection._eigenvectors_for_values
+    argmin = np.argmin
+    calls = []
+    selection_sizes = []
+
+    def record_solve(J, values, eps):
+        calls.append(values.copy())
+        return original(J, values, eps)
+
+    def record_argmin(magnitudes, *, axis):
+        selection_sizes.append(magnitudes.size // 3)
+        return argmin(magnitudes, axis=axis)
+
+    monkeypatch.setattr(detection, "_CROSS_BLOCK_SIZE", 2)
+    monkeypatch.setattr(detection, "_eigenvectors_for_values", record_solve)
+    monkeypatch.setattr(detection.np, "argmin", record_argmin)
+    directions, valid = fiber_direction(hessians)
+
+    assert selection_sizes == [2, 2, 1]
+    assert len(calls) == 1
+    np.testing.assert_array_equal(calls[0], [1, -1, -1, -2, 1])
+    np.testing.assert_array_equal(valid, [True, True, True, True, False])
+    np.testing.assert_array_equal(
+        np.abs(directions),
+        [[0, 0, 1], [0, 1, 0], [1, 0, 0], [0, 0, 1], [0, 0, 0]],
+    )
 
 
 def test_fiber_direction_recovers_a_synthetic_tube_axis():

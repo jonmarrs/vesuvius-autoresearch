@@ -804,6 +804,21 @@ class ResBlock3D(nn.Module):
 # ---------------------------------------------------------------------------
 
 
+def test_multitask_integrity(model, device):
+    """The three heads answer one input: ink as an (H, W) map, fiber as the input's volume, QC as one score."""
+    x = torch.randn((1, 1, 16, 32, 32), device=device)
+    with torch.no_grad():
+        outputs = model(x, return_fiber=True, return_qc=True)
+    shapes = tuple(tuple(t.shape) for t in outputs)
+    expected = ((1, 1, *x.shape[-2:]), tuple(x.shape), (1, 1))
+    finite = all(bool(torch.isfinite(t).all()) for t in outputs)
+    if shapes == expected and finite:
+        print("[PASS]")
+        return True
+    print(f"[FAIL] (shapes {shapes}, expected {expected}, finite {finite})")
+    return False
+
+
 def test_geometric_rotation(model, config, device):
     model.eval()
     x = torch.randn((1, 1, config.num_layers, 64, 64), device=device)
@@ -914,9 +929,7 @@ def mission_critical_audit():
     )
 
     print("\n[1/4] Multi-task Integrity Check...", end=" ", flush=True)
-    x = torch.randn((1, 1, 16, 32, 32), device=device)
-    out = model(x, return_fiber=True, return_qc=True)
-    print("DONE")
+    test_multitask_integrity(model, device)
 
     print("[2/4] Geometric Rotation...", end=" ", flush=True)
     test_geometric_rotation(model, config, device)

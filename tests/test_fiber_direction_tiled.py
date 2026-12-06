@@ -7,9 +7,12 @@ ScrollGT cubes can only be traced in blocks (the dense path needs ~30 GB), and t
 
 from __future__ import annotations
 
+from itertools import product
+
 import numpy as np
 import pytest
 
+from vesuvius_autoresearch.fibers import detection
 from vesuvius_autoresearch.fibers.detection import (
     detect_ridges,
     detect_ridges_tiled,
@@ -41,6 +44,50 @@ def test_tiled_directions_equal_dense_exactly(shape, block):
     assert d_tiled.shape == d_dense.shape and d_tiled.dtype == d_dense.dtype
     assert np.array_equal(ok_tiled, ok_dense)
     assert np.array_equal(d_tiled, d_dense, equal_nan=True)
+
+
+@pytest.mark.parametrize(
+    ("tiled", "solver_name"),
+    [
+        (fiber_direction_tiled, "fiber_direction"),
+        (detect_ridges_tiled, "compute_eigenvalues_3x3_batch"),
+        (detect_vesselness_tiled, "compute_eigenvalues_3x3_batch"),
+    ],
+    ids=["direction", "ridges", "vesselness"],
+)
+def test_tiled_limits_source_and_hessian_shapes(monkeypatch, tiled, solver_name):
+    volume = _volume((17, 20, 23))
+    build = detection._hessian_matrix
+    solve = getattr(detection, solver_name)
+    zeros = np.zeros
+    source_shapes = []
+    hessian_shapes = []
+    solver_shapes = []
+
+    def record_source_shape(source, *args, **kwargs):
+        source_shapes.append(source.shape)
+        return build(source, *args, **kwargs)
+
+    def record_hessian_shape(shape, *args, **kwargs):
+        if isinstance(shape, tuple) and len(shape) == 5 and shape[-2:] == (3, 3):
+            hessian_shapes.append(shape[:-2])
+        return zeros(shape, *args, **kwargs)
+
+    def record_solver_shape(matrix):
+        solver_shapes.append(matrix.shape[:-2])
+        return solve(matrix)
+
+    monkeypatch.setattr(np, "zeros", record_hessian_shape)
+    monkeypatch.setattr(detection, "_hessian_matrix", record_source_shape)
+    monkeypatch.setattr(detection, solver_name, record_solver_shape)
+    tiled(volume, gauss_sigma=1, block_size=8, halo=24)
+
+    # Four Gaussian voxels and two derivative voxels, plus the one-sided
+    # extension on the singleton Z tail.
+    assert source_shapes == list(product((14, 15, 8), (14, 18, 10), (14, 20, 13)))
+    expected_shapes = sorted(product((8, 8, 1), (8, 8, 4), (8, 8, 7)))
+    assert sorted(hessian_shapes) == expected_shapes
+    assert sorted(solver_shapes) == expected_shapes
 
 
 def test_the_trace_paths_vesselness_settings_tile_exactly_too():

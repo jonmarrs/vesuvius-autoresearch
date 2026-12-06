@@ -15,6 +15,7 @@ from scipy import ndimage
 
 # 1: uncentered cubic with absolute epsilon; 2: scaled, centered cubic.
 EIGENSOLVER_VERSION = 2
+_CROSS_BLOCK_SIZE = 65_536
 
 try:
     import cupy as cp
@@ -31,17 +32,26 @@ def get_backend(volume):
     return np, ndimage
 
 
-def _volume(volume):
+def _volume(volume, *, promote=True):
+    """Validate CT input and optionally prepare its dtype for filtering."""
     xp, _ = get_backend(volume)
     volume = xp.asarray(volume)
     if volume.ndim != 3 or any(s < 3 for s in volume.shape):
         raise ValueError("volume must have shape (Z, Y, X), each axis at least 3")
-    if volume.dtype.kind not in "uif" or not bool(xp.isfinite(volume).all()):
+    kind = volume.dtype.kind
+    # The extrema propagate NaN and expose either infinity without a voxel mask.
+    if kind not in "uif" or (
+        kind == "f" and not bool(xp.isfinite(volume.min()) & xp.isfinite(volume.max()))
+    ):
         raise ValueError("volume must contain finite real CT values")
+    return _float_volume(volume) if promote else volume
+
+
+def _float_volume(volume):
     # Gaussian filtering preserves input dtype. Integer CT would round away
-    # derivatives, and integer tiled outputs would truncate probabilities.
+    # derivatives, and SciPy does not support float16 smoothing.
     if volume.dtype.kind != "f" or volume.dtype.itemsize < 4:
-        volume = volume.astype(xp.float32)
+        return volume.astype(np.float32)
     return volume
 
 
@@ -64,12 +74,14 @@ def _filter_settings(gauss_sigma, sigma, gamma=1.5, beta1=0.5, beta2=0.5):
             )
 
 
-def divide_nonzero(array1, array2, eps=1e-10):
-    """
-    Divides two arrays. Returns zero when dividing by zero.
+def divide_nonzero(array1, array2, eps=1e-10, *, copy_denominator=True):
+    """Divide arrays after replacing exact zero denominators with eps.
+
+    Pass copy_denominator=False only for a writable denominator whose values
+    are no longer needed.
     """
     xp, _ = get_backend(array1)
-    denominator = xp.copy(array2)
+    denominator = xp.copy(array2) if copy_denominator else array2
     denominator[denominator == 0] = eps
     return xp.divide(array1, denominator)
 
@@ -88,6 +100,10 @@ def normalize(volume, norm_range=None):
         minim, maxim = norm_range
         if not math.isfinite(minim) or not math.isfinite(maxim) or maxim < minim:
             raise ValueError("norm_range must contain finite ordered extrema")
+    return _normalize_with_extrema(volume, minim, maxim)
+
+
+def _normalize_with_extrema(volume, minim, maxim):
     volume -= minim
     denom = maxim - minim
     # Constant input (e.g. blank CT regions outside the mask) would divide by
@@ -99,41 +115,91 @@ def normalize(volume, norm_range=None):
 
 
 def hessian(volume, gauss_sigma=2, sigma=6, norm_range=None):
-    volume = _volume(volume)
+    return _hessian_with_mask(volume, gauss_sigma, sigma, norm_range)
+
+
+def _hessian_with_mask(volume, gauss_sigma, sigma, norm_range, *, interior=np.s_[:, :, :]):
+    joint_hessian = _hessian_matrix(
+        volume, gauss_sigma, sigma, norm_range, interior=interior
+    )
+    xp, _ = get_backend(joint_hessian)
+    shape = joint_hessian.shape[:-2]
+    zero_mask = xp.empty(shape, dtype=bool)
+    for index in _cross_blocks(shape):
+        trace = xp.trace(joint_hessian[index], axis1=-2, axis2=-1)
+        xp.equal(trace, 0, out=zero_mask[index])
+        del trace
+    return joint_hessian, zero_mask
+
+
+def _hessian_matrix(volume, gauss_sigma, sigma, norm_range, *, interior):
+    """Build the Hessian for a contiguous interior with source context."""
+    volume = _volume(volume, promote=False)
     _filter_settings(gauss_sigma, sigma)
     xp, xndimage = get_backend(volume)
-    # N.B. this only returns the upper triangular matrix to save time
-    volume = xndimage.gaussian_filter(volume, sigma=gauss_sigma)
-    volume = normalize(volume, norm_range=norm_range)
 
-    joint_hessian = xp.zeros(
-        (volume.shape[0], volume.shape[1], volume.shape[2], 3, 3), dtype=float
-    )
+    core_shape = volume[interior].shape
+    # A derived range needs the extrema of the entire smoothed source.
+    # With a known range, only the Gaussian support of the stencil is needed.
+    radius = None if norm_range is None else _gaussian_radius(gauss_sigma)
+    source = []
+    stencil = []
+    local_interior = []
+    for extent, core in zip(volume.shape, interior, strict=True):
+        start, stop, _ = core.indices(extent)
+        lo, hi = _block_bounds(start, extent, stop - start, halo=2, gauss_sigma=0)
+        source_lo, source_hi = 0, extent
+        if radius is not None:
+            source_lo, source_hi = max(0, lo - radius), min(extent, hi + radius)
+        source.append(slice(source_lo, source_hi))
+        stencil.append(slice(lo - source_lo, hi - source_lo))
+        local_interior.append(slice(start - lo, stop - lo))
 
-    Dz = xp.gradient(volume, axis=0, edge_order=2)
-    joint_hessian[:, :, :, 2, 2] = xp.gradient(Dz, axis=0, edge_order=2)
+    smoothed = xndimage.gaussian_filter(_float_volume(volume[tuple(source)]), sigma=gauss_sigma)
+    volume = smoothed[tuple(stencil)]
+    if norm_range is None:
+        volume = _normalize_with_extrema(volume, xp.min(smoothed), xp.max(smoothed))
+    else:
+        volume = normalize(volume, norm_range=norm_range)
+    del smoothed
+    # The eigensolver consumes the upper triangle.
+    joint_hessian = xp.zeros(core_shape + (3, 3), dtype=float)
+    z, y, x = local_interior
+
+    # Each gradient needs the stencil along its own axis. Keep it on
+    # any axis used by a subsequent gradient and crop the others early.
+    Dz = xp.gradient(volume[:, y, x], axis=0, edge_order=2)
+    joint_hessian[..., 2, 2] = xp.gradient(Dz, axis=0, edge_order=2)[z]
     del Dz
 
-    Dy = xp.gradient(volume, axis=1, edge_order=2)
-    joint_hessian[:, :, :, 1, 1] = xp.gradient(Dy, axis=1, edge_order=2)
-    joint_hessian[:, :, :, 1, 2] = xp.gradient(Dy, axis=0, edge_order=2)
-    # joint_hessian[:, :, :, 2, 1] = joint_hessian[:, :, :, 1, 2]
+    Dy = xp.gradient(volume[:, :, x], axis=1, edge_order=2)
+    joint_hessian[..., 1, 1] = xp.gradient(Dy[z], axis=1, edge_order=2)[:, y]
+    joint_hessian[..., 1, 2] = xp.gradient(Dy[:, y], axis=0, edge_order=2)[z]
     del Dy
 
     Dx = xp.gradient(volume, axis=2, edge_order=2)
-    joint_hessian[:, :, :, 0, 0] = xp.gradient(Dx, axis=2, edge_order=2)
-    joint_hessian[:, :, :, 0, 1] = xp.gradient(Dx, axis=1, edge_order=2)
-    # joint_hessian[:, :, :, 1, 0] = joint_hessian[:, :, :, 0, 1]
-    joint_hessian[:, :, :, 0, 2] = xp.gradient(Dx, axis=0, edge_order=2)
-    # joint_hessian[:, :, :, 2, 0] = joint_hessian[:, :, :, 0, 2]
+    joint_hessian[..., 0, 0] = xp.gradient(Dx[z, y], axis=2, edge_order=2)[..., x]
+    joint_hessian[..., 0, 1] = xp.gradient(Dx[z, :, x], axis=1, edge_order=2)[:, y]
+    joint_hessian[..., 0, 2] = xp.gradient(Dx[:, y, x], axis=0, edge_order=2)[z]
     del Dx
 
-    joint_hessian = xp.multiply(sigma**2, joint_hessian)
+    scale = sigma**2
+    # Preserve dtype promotion for scales such as a NumPy long double.
+    if xp.result_type(scale, joint_hessian) == joint_hessian.dtype:
+        xp.multiply(scale, joint_hessian, out=joint_hessian)
+    else:
+        joint_hessian = xp.multiply(scale, joint_hessian)
 
-    # zero_mask = (Dxx + Dyy + Dzz) == 0
-    zero_mask = xp.trace(joint_hessian, axis1=3, axis2=4) == 0
+    return joint_hessian
 
-    return joint_hessian, zero_mask
+
+def _safe_hessian_scale(xp, components):
+    """Find the maximum magnitude and replace nonpositive or NaN scales with one."""
+    scale = xp.asarray(xp.abs(components[0]))
+    for component in components[1:]:
+        xp.maximum(scale, xp.abs(component), out=scale)
+    xp.copyto(scale, scale.dtype.type(1), where=~(scale > 0))
+    return scale
 
 
 def compute_eigenvalues_3x3_batch(J):
@@ -147,48 +213,81 @@ def compute_eigenvalues_3x3_batch(J):
     inputs. No batched eigvalsh/cuSolver call is required.
     """
     xp, _ = get_backend(J)
+    batch_shape = J.shape[:-2]
+    spectrum_shape = batch_shape + (3,)
+    spectrum = None
+    for index in _cross_blocks(batch_shape):
+        block = _solve_eigenvalues_3x3(J[index], xp)
+        if spectrum is None:
+            if block.shape == spectrum_shape:
+                return block
+            spectrum = xp.empty(spectrum_shape, dtype=block.dtype)
+        spectrum[index] = block
+        del block
+    return spectrum
+
+
+def _solve_eigenvalues_3x3(J, xp):
     a11, a22, a33 = J[..., 0, 0], J[..., 1, 1], J[..., 2, 2]
     a12, a13, a23 = J[..., 0, 1], J[..., 0, 2], J[..., 1, 2]
     diagonal = (a12 == 0) & (a13 == 0) & (a23 == 0)
 
     # Bound the six independent components before squaring or taking a
     # determinant. A uniform rescaling must rescale the spectrum, not change it.
-    scale = xp.maximum(xp.maximum(xp.abs(a11), xp.abs(a22)), xp.abs(a33))
-    scale = xp.maximum(
-        scale, xp.maximum(xp.maximum(xp.abs(a12), xp.abs(a13)), xp.abs(a23))
-    )
-    safe_scale = xp.where(scale > 0, scale, xp.ones_like(scale))
+    safe_scale = _safe_hessian_scale(xp, (a11, a22, a33, a12, a13, a23))
     d1, d2, d3 = a11 / safe_scale, a22 / safe_scale, a33 / safe_scale
     o1, o2, o3 = a12 / safe_scale, a13 / safe_scale, a23 / safe_scale
     mean = (d1 + d2 + d3) / 3.0
-    c1, c2, c3 = d1 - mean, d2 - mean, d3 - mean
-    p = xp.sqrt((c1 * c1 + c2 * c2 + c3 * c3 + 2 * (o1 * o1 + o2 * o2 + o3 * o3)) / 6.0)
-    safe_p = xp.where(p > 0, p, xp.ones_like(p))
-    b1, b2, b3 = c1 / safe_p, c2 / safe_p, c3 / safe_p
-    b12, b13, b23 = o1 / safe_p, o2 / safe_p, o3 / safe_p
-    determinant = (
-        b1 * (b2 * b3 - b23 * b23)
-        - b12 * (b12 * b3 - b13 * b23)
-        + b13 * (b12 * b23 - b13 * b2)
-    )
+    # The scaled coefficients own their storage and can be reused for the cubic.
+    d1 -= mean
+    d2 -= mean
+    d3 -= mean
+    p = xp.sqrt((d1 * d1 + d2 * d2 + d3 * d3 + 2 * (o1 * o1 + o2 * o2 + o3 * o3)) / 6.0)
+    safe_p = xp.where(p > 0, p, p.dtype.type(1))
+    d1 /= safe_p
+    d2 /= safe_p
+    d3 /= safe_p
+    o1 /= safe_p
+    o2 /= safe_p
+    o3 /= safe_p
+    del safe_p
+    # No later cofactor needs d1, so its buffer can hold the determinant.
+    determinant = d1
+    determinant *= d2 * d3 - o3 * o3
+    determinant -= o1 * (o1 * d3 - o2 * o3)
+    determinant += o2 * (o1 * o3 - o2 * d2)
+    del d1, d2, d3, o1, o2, o3
     phi = xp.arccos(xp.clip(determinant / 2.0, -1.0, 1.0)) / 3.0
+    del determinant
     largest = mean + 2.0 * p * xp.cos(phi)
     smallest = mean + 2.0 * p * xp.cos(phi + 2.0 * math.pi / 3.0)
     middle = 3.0 * mean - largest - smallest
-    values = xp.stack([smallest, middle, largest], axis=-1) * safe_scale[..., None]
-    exact = xp.stack([a11, a22, a33], axis=-1)
-    return xp.sort(xp.where(diagonal[..., None], exact, values), axis=-1)
+    del mean, p, phi
+    values = xp.stack([smallest, middle, largest], axis=-1)
+    del smallest, middle, largest
+    scale = safe_scale[..., None]
+    # Rescale the stacked spectrum in place when multiplication keeps its dtype.
+    out = values if xp.result_type(values, scale) == values.dtype else None
+    values = xp.multiply(values, scale, out=out)
+    del scale, safe_scale
+    # Restore exact diagonal entries directly in the calculated spectrum.
+    for index, entry in enumerate((a11, a22, a33)):
+        xp.copyto(values[..., index], entry, where=diagonal)
+    # CuPy's in-place sort requires C-contiguous storage.
+    if not values.flags.c_contiguous:
+        return xp.sort(values, axis=-1)
+    values.sort(axis=-1)
+    return values
 
 
 def symmetrize_upper(J):
     """
     Mirror the upper triangle of a batched 3x3 into a full symmetric matrix.
 
-    `hessian()` fills only the upper triangle (the lower entries are left at
-    zero, see the commented-out assignments there) because
-    `compute_eigenvalues_3x3_batch` reads only a11/a22/a33/a12/a13/a23. Anything
-    that needs real matrix algebra -- eigenvectors, matrix-vector products --
-    must mirror it first or it silently operates on a non-symmetric matrix.
+    `hessian()` fills only the upper triangle because
+    the eigensolvers read only the diagonal and upper triangle. Callers using
+    general matrix operations must mirror it first or they operate on a
+    non-symmetric matrix.
     """
     xp, _ = get_backend(J)
     A = xp.copy(J)
@@ -233,41 +332,137 @@ def compute_eigenvectors_3x3_batch(J, eigenvalues, index, eps=1e-8):
         silent-zero and NaN bugs before, and an arbitrary "direction" is exactly
         the kind of value a tracer would follow off a fiber.
     """
-    xp, _ = get_backend(J)
-    A = symmetrize_upper(J)
-    L = eigenvalues[..., index]
+    return _eigenvectors_for_values(J, eigenvalues[..., index], eps)
 
-    # A - L*I
-    M = xp.copy(A)
-    M[..., 0, 0] -= L
-    M[..., 1, 1] -= L
-    M[..., 2, 2] -= L
 
-    r0 = M[..., 0, :]
-    r1 = M[..., 1, :]
-    r2 = M[..., 2, :]
+def _cross_hessian_rows(left, right, cross, product, xp):
+    """Write a cross product from two tuples of Hessian components."""
+    for axis, (j, k) in enumerate(((1, 2), (2, 0), (0, 1))):
+        component = cross[..., axis]
+        xp.multiply(left[j], right[k], out=component)
+        xp.multiply(left[k], right[j], out=product)
+        component -= product
 
-    c0 = xp.cross(r0, r1)
-    c1 = xp.cross(r0, r2)
-    c2 = xp.cross(r1, r2)
 
-    n0 = xp.sum(c0 * c0, axis=-1)
-    n1 = xp.sum(c1 * c1, axis=-1)
-    n2 = xp.sum(c2 * c2, axis=-1)
+def _select_cross_candidate(vectors, best_norm, candidate, xp):
+    norm = xp.sum(candidate * candidate, axis=-1)
+    # Keep the first candidate on ties and propagate NaN to the validity check.
+    xp.copyto(vectors, candidate, where=(norm > best_norm)[..., None])
+    xp.maximum(best_norm, norm, out=best_norm)
 
-    norms = xp.stack([n0, n1, n2], axis=-1)
-    best = xp.argmax(norms, axis=-1)
-    best_norm = xp.max(norms, axis=-1)
 
-    cand = xp.stack([c0, c1, c2], axis=-2)  # (..., 3, 3)
-    vectors = xp.take_along_axis(cand, best[..., None, None], axis=-2)[..., 0, :]
+def _cross_blocks(shape):
+    """Slice a batch into bounded blocks with basic indexing."""
+    if math.prod(shape) <= _CROSS_BLOCK_SIZE:
+        yield (...,)
+        return
+    tail_size = 1
+    for axis in range(len(shape) - 1, -1, -1):
+        extent = shape[axis]
+        if extent * tail_size > _CROSS_BLOCK_SIZE:
+            step = _CROSS_BLOCK_SIZE // tail_size
+            for prefix in np.ndindex(shape[:axis]):
+                for start in range(0, extent, step):
+                    yield (*prefix, slice(start, start + step))
+            return
+        tail_size *= extent
 
+
+def _normalize_cross_vectors(vectors, best_norm, eps, xp):
     valid = best_norm > eps
-    # Normalize only where valid; elsewhere emit an explicit zero vector.
-    denom = xp.sqrt(xp.where(valid, best_norm, xp.ones_like(best_norm)))
-    vectors = vectors / denom[..., None]
-    vectors = xp.where(valid[..., None], vectors, xp.zeros_like(vectors))
+    invalid = ~valid
+    # Use a safe denominator for directions that will be zeroed.
+    xp.copyto(best_norm, best_norm.dtype.type(1), where=invalid)
+    norm_out = best_norm if best_norm.dtype.kind in "fc" else None
+    denom = xp.sqrt(best_norm, out=norm_out)
+    # Integral candidates need a floating result.
+    out = vectors if vectors.dtype == denom.dtype else None
+    vectors = xp.divide(vectors, denom[..., None], out=out)
+    xp.copyto(vectors, vectors.dtype.type(0), where=invalid[..., None])
     return vectors, valid
+
+
+def _eigenvectors_for_values(J, L, eps):
+    xp, _ = get_backend(J)
+    J = xp.asarray(J)
+    if J.shape[-1] != 3:
+        raise ValueError("Hessian rows must have three components")
+
+    shape = J.shape[:-2]
+    eigenvalues = xp.broadcast_to(L, shape)
+    thresholds = None
+    if not np.isscalar(eps):
+        eps = xp.asarray(eps)
+        if eps.ndim:
+            thresholds = xp.broadcast_to(eps, shape)
+    capacity = min(math.prod(shape), _CROSS_BLOCK_SIZE)
+    candidate_buffer = xp.empty((capacity, 3), dtype=J.dtype)
+    product_buffer = xp.empty(capacity, dtype=J.dtype)
+    selected_buffer = xp.empty_like(candidate_buffer)
+    vectors = valid = None
+
+    for index in _cross_blocks(shape):
+        matrices = J[index]
+        values = eigenvalues[index]
+        # Shift only the diagonal of A - L*I within this block.
+        d0, d1, d2 = (matrices[..., idx, idx].copy() for idx in range(3))
+        d0 -= values
+        d1 -= values
+        d2 -= values
+        row0 = (d0, matrices[..., 0, 1], matrices[..., 0, 2])
+        row1 = (row0[1], d1, matrices[..., 1, 2])
+        row2 = (row0[2], row1[2], d2)
+        block_shape = matrices.shape[:-2]
+        vector_shape = block_shape + (3,)
+        size = d0.size
+        if selected_buffer is None:
+            selected = vectors[index]
+        else:
+            selected = selected_buffer[:size].reshape(vector_shape)
+        candidate = candidate_buffer[:size].reshape(vector_shape)
+        product = product_buffer[:size].reshape(block_shape)
+        _cross_hessian_rows(row0, row1, selected, product, xp)
+        flat = selected.reshape(-1, 3)
+        best = xp.sum(flat * flat, axis=-1).reshape(block_shape)
+        _cross_hessian_rows(row0, row2, candidate, product, xp)
+        _select_cross_candidate(selected, best, candidate, xp)
+        _cross_hessian_rows(row1, row2, candidate, product, xp)
+        _select_cross_candidate(selected, best, candidate, xp)
+        del row0, row1, row2, d0, d1, d2
+
+        block_eps = eps if thresholds is None else thresholds[index]
+        normalized, block_valid = _normalize_cross_vectors(selected, best, block_eps, xp)
+        if vectors is None:
+            if block_shape == shape:
+                return normalized, block_valid
+            vectors = xp.empty(shape + (3,), dtype=normalized.dtype)
+            valid = xp.empty(shape, dtype=block_valid.dtype)
+        if selected_buffer is not None:
+            vectors[index] = normalized
+            # Later blocks can select directly into the result at matching precision.
+            if vectors.dtype == J.dtype:
+                selected_buffer = None
+        valid[index] = block_valid
+        del selected, flat, best, normalized, block_valid
+
+    return vectors, valid
+
+
+def _select_direction_eigenvalues(eigenvalues, xp):
+    """Gather the signed eigenvalue of least magnitude for each Hessian."""
+    shape = eigenvalues.shape[:-1]
+    selected = None
+    for index in _cross_blocks(shape):
+        block = eigenvalues[index]
+        indices = xp.argmin(xp.abs(block), axis=-1)
+        values = xp.take_along_axis(block, indices[..., None], axis=-1)[..., 0]
+        if selected is None:
+            if values.shape == shape:
+                return values
+            selected = xp.empty(shape, dtype=values.dtype)
+        selected[index] = values
+        del indices, values
+    return selected
 
 
 def fiber_direction(J, eigenvalues=None, eps=1e-8):
@@ -297,22 +492,10 @@ def fiber_direction(J, eigenvalues=None, eps=1e-8):
     xp, _ = get_backend(J)
     if eigenvalues is None:
         eigenvalues = compute_eigenvalues_3x3_batch(J)
-    idx = xp.argmin(xp.abs(eigenvalues), axis=-1)
+    selected = _select_direction_eigenvalues(eigenvalues, xp)
+    del eigenvalues
+    directions, valid = _eigenvectors_for_values(J, selected, eps)
 
-    # Gather per-voxel: solve for each of the three indices, then select. The
-    # volumes here are tiled to at most block_size^3, so three passes is a
-    # reasonable trade for keeping the closed form simple and branch-free.
-    vecs = []
-    valids = []
-    for k in range(3):
-        v, ok = compute_eigenvectors_3x3_batch(J, eigenvalues, k, eps=eps)
-        vecs.append(v)
-        valids.append(ok)
-    vecs = xp.stack(vecs, axis=-2)  # (..., 3, 3)
-    valids = xp.stack(valids, axis=-1)  # (..., 3)
-
-    directions = xp.take_along_axis(vecs, idx[..., None, None], axis=-2)[..., 0, :]
-    valid = xp.take_along_axis(valids, idx[..., None], axis=-1)[..., 0]
     # (x, y, z) from hessian()'s matrix convention -> (z, y, x) to match volume
     # indexing. See the note in this function's docstring; getting this wrong
     # makes a tracer walk along the wrong axis while still looking plausible.
@@ -320,35 +503,73 @@ def fiber_direction(J, eigenvalues=None, eps=1e-8):
     return directions, valid
 
 
+def _filter_eigenvalues(volume, gauss_sigma, sigma, norm_range, *, interior=np.s_[:, :, :]):
+    joint_hessian, zero_mask = _hessian_with_mask(
+        volume, gauss_sigma, sigma, norm_range, interior=interior
+    )
+    xp, _ = get_backend(joint_hessian)
+    eigvals = compute_eigenvalues_3x3_batch(joint_hessian)
+    del joint_hessian
+    # The eigensolver owns this spectrum. Reorder signed values in place.
+    for index in _cross_blocks(eigvals.shape[:-1]):
+        values = eigvals[index]
+        indices = xp.argsort(xp.abs(values), axis=-1)
+        values[...] = xp.take_along_axis(values, indices, axis=-1)
+        del indices
+    xp.copyto(eigvals, eigvals.dtype.type(0), where=zero_mask[..., None])
+    return eigvals
+
+
+def _score_spectrum_blocks(eigvals, score, gamma, beta1, beta2):
+    """Score the spectrum in blocks and assemble the voxel response."""
+    xp, _ = get_backend(eigvals)
+    shape = eigvals.shape[:-1]
+    response = None
+    for index in _cross_blocks(shape):
+        block = score(eigvals[index], gamma, beta1, beta2, xp)
+        if response is None:
+            if block.shape == shape:
+                return block
+            response = xp.empty(shape, dtype=block.dtype)
+        response[index] = block
+        del block
+    return response
+
+
 def detect_ridges(
     volume, gamma=1.5, beta1=0.5, beta2=0.5, gauss_sigma=2, sigma=6, norm_range=None
 ):
     _filter_settings(gauss_sigma, sigma, gamma, beta1, beta2)
-    xp, _ = get_backend(volume)
-    joint_hessian, zero_mask = hessian(
-        volume, gauss_sigma, sigma, norm_range=norm_range
-    )
-    eigvals = compute_eigenvalues_3x3_batch(joint_hessian)
-    # Sort in increasing size of the absolute value of the eigenvalues
-    idxs = xp.argsort(xp.abs(eigvals), axis=-1)
-    eigvals = xp.take_along_axis(eigvals, idxs, axis=-1)
-    eigvals[zero_mask, :] = 0
+    eigvals = _filter_eigenvalues(volume, gauss_sigma, sigma, norm_range)
+    return _ridge_response(eigvals, gamma, beta1, beta2)
 
-    L1 = xp.abs(eigvals[:, :, :, 0])
-    L2 = xp.abs(eigvals[:, :, :, 1])
-    L3 = eigvals[:, :, :, 2]
-    L3abs = xp.abs(L3)
 
+def _ridge_response(eigvals, gamma, beta1, beta2):
+    return _score_spectrum_blocks(eigvals, _ridge_response_block, gamma, beta1, beta2)
+
+
+def _ridge_response_block(eigvals, gamma, beta1, beta2, xp):
     S = xp.sqrt(xp.square(eigvals).sum(axis=-1))
     background_term = 1 - xp.exp(-(0.5 * xp.square(S / gamma)))
+    del S
 
-    Ra = divide_nonzero(L2, L3abs)
+    L2 = eigvals[..., 1]
+    L3 = eigvals[..., 2]
+    Ra = divide_nonzero(xp.abs(L2), xp.abs(L3), copy_denominator=False)
     planar_term = xp.exp(-(0.5 * xp.square(Ra / beta1)))
+    del Ra
+    ridges = background_term * planar_term
+    del background_term, planar_term
 
-    Rb = divide_nonzero(L1, xp.sqrt(xp.multiply(L2, L3abs)))
+    # Use fresh magnitudes after the planarity division replaced zeros.
+    denominator = xp.sqrt(xp.multiply(xp.abs(L2), xp.abs(L3)))
+    Rb = divide_nonzero(xp.abs(eigvals[..., 0]), denominator, copy_denominator=False)
+    del denominator
     blob_term = xp.exp(-(0.5 * xp.square(Rb / beta2)))
+    del Rb
 
-    ridges = background_term * planar_term * blob_term
+    ridges = ridges * blob_term
+    del blob_term
     ridges[L3 > 0] = 0
 
     return ridges
@@ -372,39 +593,49 @@ def detect_vesselness(
     - vesselness: 3D array representing vesselness probability at each voxel.
     """
     _filter_settings(gauss_sigma, sigma, gamma, beta1, beta2)
-    xp, _ = get_backend(volume)
-    joint_hessian, zero_mask = hessian(
-        volume, gauss_sigma, sigma, norm_range=norm_range
-    )
-    eigvals = compute_eigenvalues_3x3_batch(joint_hessian)
-    # Sort eigenvalues by magnitude (ascending order)
-    idxs = xp.argsort(xp.abs(eigvals), axis=-1)
-    eigvals = xp.take_along_axis(eigvals, idxs, axis=-1)
-    eigvals[zero_mask, :] = 0  # Ignore zero regions
+    eigvals = _filter_eigenvalues(volume, gauss_sigma, sigma, norm_range)
+    return _vesselness_response(eigvals, gamma, beta1, beta2)
 
+
+def _vesselness_response(eigvals, gamma, beta1, beta2):
+    return _score_spectrum_blocks(eigvals, _vesselness_response_block, gamma, beta1, beta2)
+
+
+def _vesselness_response_block(eigvals, gamma, beta1, beta2, xp):
     # Extract eigenvalues
-    L1 = eigvals[:, :, :, 0]
-    L2 = eigvals[:, :, :, 1]
-    L3 = eigvals[:, :, :, 2]
+    L1 = eigvals[..., 0]
+    L2 = eigvals[..., 1]
+    L3 = eigvals[..., 2]
 
-    # Compute terms for Frangi filter
-    Ra = divide_nonzero(xp.abs(L2), xp.abs(L3))  # Tubularity ratio
-    Rb = divide_nonzero(xp.abs(L1), xp.sqrt(xp.abs(L2 * L3)))  # Blobness ratio
-    S = xp.sqrt(xp.square(eigvals).sum(axis=-1))  # Frobenius norm
-
-    # Frangi vesselness components
-    planar_term = 1 - xp.exp(-0.5 * xp.square(Ra / beta1))
-    blob_term = xp.exp(-0.5 * xp.square(Rb / beta2))
+    # Compute each Frangi term before allocating scratch for the next.
+    S = xp.sqrt(xp.square(eigvals).sum(axis=-1))
     background_term = 1 - xp.exp(-0.5 * xp.square(S / gamma))
+    del S
 
-    # Combine terms
-    vesselness = background_term * planar_term * blob_term
+    # Tubularity ratio
+    Ra = divide_nonzero(xp.abs(L2), xp.abs(L3), copy_denominator=False)
+    planar_term = 1 - xp.exp(-0.5 * xp.square(Ra / beta1))
+    del Ra
+    vesselness = background_term * planar_term
+    del background_term, planar_term
+
+    # Blobness ratio
+    Rb = divide_nonzero(xp.abs(L1), xp.sqrt(xp.abs(L2 * L3)), copy_denominator=False)
+    blob_term = xp.exp(-0.5 * xp.square(Rb / beta2))
+    del Rb
+
+    vesselness = vesselness * blob_term
+    del blob_term
 
     # Suppress areas where L2 or L3 are positive (non-tubular regions)
     vesselness[L2 > 0] = 0
     vesselness[L3 > 0] = 0
 
     return vesselness
+
+
+def _gaussian_radius(gauss_sigma):
+    return int(4 * float(gauss_sigma) + 0.5)
 
 
 def _block_bounds(start, extent, block_size, halo, gauss_sigma):
@@ -416,7 +647,7 @@ def _block_bounds(start, extent, block_size, halo, gauss_sigma):
     """
     stop = min(extent, start + block_size)
     lower, upper = max(0, start - halo), min(extent, stop + halo)
-    face_support = int(4 * gauss_sigma + 0.5) + 4
+    face_support = _gaussian_radius(gauss_sigma) + 4
     if start == 0:
         upper = max(upper, min(extent, face_support))
     if stop == extent:
@@ -424,65 +655,86 @@ def _block_bounds(start, extent, block_size, halo, gauss_sigma):
     return lower, upper
 
 
-def _smoothed_global_range(volume, gauss_sigma, block_size, halo):
-    """
-    Min/max of the Gaussian-smoothed volume, computed tile-by-tile.
-    Matches the dense path exactly when halo covers the filter support
-    (truncate * gauss_sigma, i.e. 8 voxels for the default gauss_sigma=2).
-    """
-    xp, xndimage = get_backend(volume)
-    Z, Y, X = volume.shape
-    gmin, gmax = xp.inf, -xp.inf
+def _gaussian_range_blocks(shape, gauss_sigma, block_size):
+    """Yield source and interior slices for the smoothed range pass."""
+    radius = _gaussian_radius(gauss_sigma)
+    Z, Y, X = shape
     for z in range(0, Z, block_size):
         for y in range(0, Y, block_size):
             for x in range(0, X, block_size):
-                z0, z1 = max(0, z - halo), min(Z, z + block_size + halo)
-                y0, y1 = max(0, y - halo), min(Y, y + block_size + halo)
-                x0, x1 = max(0, x - halo), min(X, x + block_size + halo)
-                smoothed = xndimage.gaussian_filter(
-                    volume[z0:z1, y0:y1, x0:x1], sigma=gauss_sigma
-                )
-                interior = smoothed[
+                z0, z1 = max(0, z - radius), min(Z, z + block_size + radius)
+                y0, y1 = max(0, y - radius), min(Y, y + block_size + radius)
+                x0, x1 = max(0, x - radius), min(X, x + block_size + radius)
+                source = np.s_[z0:z1, y0:y1, x0:x1]
+                interior = np.s_[
                     z - z0 : z - z0 + min(block_size, Z - z),
                     y - y0 : y - y0 + min(block_size, Y - y),
                     x - x0 : x - x0 + min(block_size, X - x),
                 ]
-                gmin = min(gmin, float(interior.min()))
-                gmax = max(gmax, float(interior.max()))
-                if HAS_CUPY and isinstance(volume, cp.ndarray):
-                    del smoothed
-                    cp.get_default_memory_pool().free_all_blocks()
+                yield source, interior
+
+
+def _smoothed_global_range(volume, gauss_sigma, block_size):
+    """Find the Gaussian-smoothed volume's extrema from its tile interiors."""
+    xp, xndimage = get_backend(volume)
+    gmin, gmax = xp.inf, -xp.inf
+    for source, interior in _gaussian_range_blocks(volume.shape, gauss_sigma, block_size):
+        smoothed = xndimage.gaussian_filter(_float_volume(volume[source]), sigma=gauss_sigma)
+        core = smoothed[interior]
+        gmin = min(gmin, float(core.min()))
+        gmax = max(gmax, float(core.max()))
+        # The core view also keeps the smoothed buffer alive.
+        del core, smoothed
+        if HAS_CUPY and isinstance(volume, cp.ndarray):
+            cp.get_default_memory_pool().free_all_blocks()
     return gmin, gmax
 
 
-def _detect_tiled(volume, filter_fn, block_size=128, halo=16, **kwargs):
+def _score_filter_block(
+    volume,
+    response,
+    gauss_sigma,
+    norm_range,
+    *,
+    interior,
+    sigma=6,
+    gamma=1.5,
+    beta1=0.5,
+    beta2=0.5,
+):
+    """Score the requested interior using derivatives from the full source block."""
+    eigvals = _filter_eigenvalues(volume, gauss_sigma, sigma, norm_range, interior=interior)
+    return response(eigvals, gamma, beta1, beta2)
+
+
+def _detect_tiled(
+    volume,
+    response,
+    block_size,
+    halo,
+    *,
+    gamma=1.5,
+    beta1=0.5,
+    beta2=0.5,
+    gauss_sigma=2,
+    sigma=6,
+    norm_range=None,
+):
     """
     Run a volumetric filter in blocks with a halo to fit in GPU memory.
-    Each block is processed with `halo` voxels of context on every side,
-    then cropped back to the interior before write-back. A first pass
-    computes the global normalization range of the smoothed volume so
-    per-block normalization matches the dense path.
+    Source blocks include the Gaussian and derivative support. Hessians,
+    eigenvalues and scores are computed for the interior. A first pass computes
+    the global smoothed range when the caller does not supply one.
     """
-    volume = _volume(volume)
-    _filter_settings(
-        **{
-            k: kwargs.get(k, default)
-            for k, default in [
-                ("gauss_sigma", 2),
-                ("sigma", 6),
-                ("gamma", 1.5),
-                ("beta1", 0.5),
-                ("beta2", 0.5),
-            ]
-        }
-    )
+    volume = _volume(volume, promote=False)
+    _filter_settings(gauss_sigma, sigma, gamma, beta1, beta2)
     if (
         isinstance(block_size, (bool, np.bool_))
         or not isinstance(block_size, (int, np.integer))
         or block_size <= 0
     ):
         raise ValueError("block_size must be a positive integer")
-    required_halo = int(4 * kwargs.get("gauss_sigma", 2) + 0.5) + 2
+    required_halo = _gaussian_radius(gauss_sigma) + 2
     if (
         isinstance(halo, (bool, np.bool_))
         or not isinstance(halo, (int, np.integer))
@@ -498,40 +750,39 @@ def _detect_tiled(volume, filter_fn, block_size=128, halo=16, **kwargs):
     # path in ~20% of voxels), enough to reorder seeds at a percentile cut.
     result = None
 
-    gauss_sigma = kwargs.get("gauss_sigma", 2)
-    if kwargs.get("norm_range") is None:
-        kwargs["norm_range"] = _smoothed_global_range(
-            volume, gauss_sigma, block_size, halo
-        )
+    if norm_range is None:
+        norm_range = _smoothed_global_range(volume, gauss_sigma, block_size)
 
     for z in range(0, Z, block_size):
         for y in range(0, Y, block_size):
             for x in range(0, X, block_size):
-                # Block coordinates with halo
-                z0, z1 = _block_bounds(z, Z, block_size, halo, gauss_sigma)
-                y0, y1 = _block_bounds(y, Y, block_size, halo, gauss_sigma)
-                x0, x1 = _block_bounds(x, X, block_size, halo, gauss_sigma)
+                z0, z1 = _block_bounds(z, Z, block_size, required_halo, gauss_sigma)
+                y0, y1 = _block_bounds(y, Y, block_size, required_halo, gauss_sigma)
+                x0, x1 = _block_bounds(x, X, block_size, required_halo, gauss_sigma)
 
-                block = volume[z0:z1, y0:y1, x0:x1]
-                block_res = filter_fn(block, **kwargs)
+                bz, by, bx = z - z0, y - y0, x - x0
+                nz, ny, nx = (
+                    min(block_size, Z - z),
+                    min(block_size, Y - y),
+                    min(block_size, X - x),
+                )
+                block_res = _score_filter_block(
+                    volume[z0:z1, y0:y1, x0:x1],
+                    response,
+                    gauss_sigma,
+                    norm_range,
+                    interior=np.s_[bz : bz + nz, by : by + ny, bx : bx + nx],
+                    sigma=sigma,
+                    gamma=gamma,
+                    beta1=beta1,
+                    beta2=beta2,
+                )
                 if result is None:
                     result = xp.zeros((Z, Y, X), dtype=block_res.dtype)
 
-                # Crop the halo off and write back the interior
-                bz0 = z - z0
-                bz1 = bz0 + min(block_size, Z - z)
-                by0 = y - y0
-                by1 = by0 + min(block_size, Y - y)
-                bx0 = x - x0
-                bx1 = bx0 + min(block_size, X - x)
-                result[z : z + bz1 - bz0, y : y + by1 - by0, x : x + bx1 - bx0] = (
-                    block_res[bz0:bz1, by0:by1, bx0:bx1]
-                )
-
-                # Free memory aggressively inside loop if using CuPy
+                result[z : z + nz, y : y + ny, x : x + nx] = block_res
+                del block_res
                 if HAS_CUPY and isinstance(volume, cp.ndarray):
-                    del block
-                    del block_res
                     cp.get_default_memory_pool().free_all_blocks()
 
     return result
@@ -541,24 +792,24 @@ def detect_ridges_tiled(volume, block_size=128, halo=16, **kwargs):
     """
     Run detect_ridges in blocks to fit in GPU memory.
     """
-    return _detect_tiled(volume, detect_ridges, block_size, halo, **kwargs)
+    return _detect_tiled(volume, _ridge_response, block_size, halo, **kwargs)
 
 
 def fiber_direction_tiled(volume, gauss_sigma=2, sigma=6, block_size=128, halo=16):
     """`fiber_direction(hessian(volume, gauss_sigma, sigma)[0])`, computed in blocks.
 
-    The dense path holds a 9-component float64 Hessian and three eigenvector passes for the
-    whole volume: about 30 GB at 512^3, which the OOM killer stopped three times on
-    2026-10-05. Here only one block is live at a time. It is exact, by the same argument as
-    `_detect_tiled`: each block carries `halo` voxels of context, at least the Gaussian support
-    plus two derivatives (with extra source context for one-sided physical-face
-    stencils), and is normalized against the global smoothed range. Every interior
-    voxel therefore sees exactly the dense path's smoothed values, and the eigen-solve is per
-    voxel. `tests/test_fiber_direction_tiled.py` checks equality with the dense path.
+    The original dense path used about 30 GB at 512^3, which the OOM killer
+    stopped three times on 2026-10-05. Here only one block is live at a time.
+    As in `_detect_tiled`, each block carries the Gaussian and derivative support,
+    including extra context for one-sided physical-face stencils. Each block
+    uses the global smoothed range for normalization. The interior sees the
+    same smoothed values as the dense path. Hessian storage and the per-voxel
+    eigensolve cover the interior.
+    `tests/test_fiber_direction_tiled.py` checks exact parity with the dense path.
 
     Returns (directions (Z, Y, X, 3) in (z, y, x) order, valid (Z, Y, X)), as `fiber_direction`.
     """
-    volume = _volume(volume)
+    volume = _volume(volume, promote=False)
     _filter_settings(gauss_sigma, sigma)
     if (
         isinstance(block_size, (bool, np.bool_))
@@ -566,7 +817,7 @@ def fiber_direction_tiled(volume, gauss_sigma=2, sigma=6, block_size=128, halo=1
         or block_size <= 0
     ):
         raise ValueError("block_size must be a positive integer")
-    required_halo = int(4 * gauss_sigma + 0.5) + 2
+    required_halo = _gaussian_radius(gauss_sigma) + 2
     if (
         isinstance(halo, (bool, np.bool_))
         or not isinstance(halo, (int, np.integer))
@@ -577,37 +828,35 @@ def fiber_direction_tiled(volume, gauss_sigma=2, sigma=6, block_size=128, halo=1
         )
     xp, _ = get_backend(volume)
     Z, Y, X = volume.shape
-    norm_range = _smoothed_global_range(volume, gauss_sigma, block_size, halo)
+    norm_range = _smoothed_global_range(volume, gauss_sigma, block_size)
     directions = None
     valid = xp.zeros((Z, Y, X), dtype=bool)
     for z in range(0, Z, block_size):
         for y in range(0, Y, block_size):
             for x in range(0, X, block_size):
-                z0, z1 = _block_bounds(z, Z, block_size, halo, gauss_sigma)
-                y0, y1 = _block_bounds(y, Y, block_size, halo, gauss_sigma)
-                x0, x1 = _block_bounds(x, X, block_size, halo, gauss_sigma)
-                J, _ = hessian(
-                    volume[z0:z1, y0:y1, x0:x1],
-                    gauss_sigma=gauss_sigma,
-                    sigma=sigma,
-                    norm_range=norm_range,
-                )
-                d, v = fiber_direction(J)
-                if directions is None:
-                    directions = xp.zeros((Z, Y, X, 3), dtype=d.dtype)
+                z0, z1 = _block_bounds(z, Z, block_size, required_halo, gauss_sigma)
+                y0, y1 = _block_bounds(y, Y, block_size, required_halo, gauss_sigma)
+                x0, x1 = _block_bounds(x, X, block_size, required_halo, gauss_sigma)
                 bz, by, bx = z - z0, y - y0, x - x0
                 nz, ny, nx = (
                     min(block_size, Z - z),
                     min(block_size, Y - y),
                     min(block_size, X - x),
                 )
-                directions[z : z + nz, y : y + ny, x : x + nx] = d[
-                    bz : bz + nz, by : by + ny, bx : bx + nx
-                ]
-                valid[z : z + nz, y : y + ny, x : x + nx] = v[
-                    bz : bz + nz, by : by + ny, bx : bx + nx
-                ]
-                del J, d, v
+                J = _hessian_matrix(
+                    volume[z0:z1, y0:y1, x0:x1],
+                    gauss_sigma,
+                    sigma,
+                    norm_range,
+                    interior=np.s_[bz : bz + nz, by : by + ny, bx : bx + nx],
+                )
+                d, v = fiber_direction(J)
+                del J
+                if directions is None:
+                    directions = xp.zeros((Z, Y, X, 3), dtype=d.dtype)
+                directions[z : z + nz, y : y + ny, x : x + nx] = d
+                valid[z : z + nz, y : y + ny, x : x + nx] = v
+                del d, v
                 if HAS_CUPY and isinstance(volume, cp.ndarray):
                     cp.get_default_memory_pool().free_all_blocks()
     return directions, valid
@@ -617,4 +866,4 @@ def detect_vesselness_tiled(volume, block_size=128, halo=16, **kwargs):
     """
     Run detect_vesselness in blocks to fit in GPU memory.
     """
-    return _detect_tiled(volume, detect_vesselness, block_size, halo, **kwargs)
+    return _detect_tiled(volume, _vesselness_response, block_size, halo, **kwargs)

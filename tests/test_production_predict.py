@@ -83,13 +83,30 @@ def production_fixture(tmp_path, monkeypatch):
 
 
 def test_production_checkpoint_volume_edges_and_metadata(tmp_path, monkeypatch):
-    out, _, model = production_fixture(tmp_path, monkeypatch)
+    out, argv, model = production_fixture(tmp_path, monkeypatch)
+    argv.extend(
+        [
+            "--max-accumulator-bytes",
+            str(13 * 11 * 8),
+            "--max-decoded-chunk-bytes",
+            "128",
+        ]
+    )
+    read_model_block = production.read_model_block
+    origins = []
+
+    def track_block(volume, z, y, x, depth, size):
+        origins.append((z, y, x))
+        return read_model_block(volume, z, y, x, depth, size)
+
+    monkeypatch.setattr(production, "read_model_block", track_block)
     production.production_predict()
     dest = next(out.glob("*.zarr"))
     result = zarr.open(str(dest / "0"), mode="r")[:]
     assert result.shape == (1, 11, 13)
     np.testing.assert_array_equal(result, np.full((1, 11, 13), 127, np.uint8))
     assert model.batches == [4, 2]  # six tiles, including the remainder batch
+    assert origins == [(1, y, x) for y in (2, 5) for x in (3, 7, 8)]
     attrs = json.loads((dest / ".zattrs").read_text())
     transforms = attrs["multiscales"][0]["datasets"][0]["coordinateTransformations"]
     assert transforms[0]["scale"] == [2.0, 2.0, 2.0]
@@ -99,6 +116,16 @@ def test_production_checkpoint_volume_edges_and_metadata(tmp_path, monkeypatch):
     assert metadata["position_xyz"] == [3, 2, 1]
     assert metadata["output_image_path"] is None
     assert metadata["scale_bar_cm"] is False
+    resources = metadata["resource_plan"]
+    assert resources["accumulator_dtype"] == "float32"
+    assert resources["accumulator_arrays"] == 2
+    assert resources["accumulator_bytes"] == resources["max_accumulator_bytes"] == 1144
+    assert resources["decoded_ct_chunk"] == {
+        "shape_zyx": [2, 8, 8],
+        "dtype": "|u1",
+        "bytes": 128,
+        "max_bytes": 128,
+    }
 
 
 @pytest.mark.parametrize("batch_size, expected_batches", [(4, [4, 2]), (32, [6])])
@@ -107,6 +134,8 @@ def test_production_reuses_host_batch_without_retaining_tiles(
 ):
     out, argv, model = production_fixture(tmp_path, monkeypatch)
     argv[argv.index("--batch-size") + 1] = str(batch_size)
+    batch_bytes = max(expected_batches) * 2 * 8 * 8 * 4
+    argv.extend(["--max-batch-input-bytes", str(batch_bytes)])
     prepare = production.prepare_volume_input
     normalize = production.normalize_blend
     tiles = []
@@ -144,6 +173,14 @@ def test_production_reuses_host_batch_without_retaining_tiles(
 
     assert model.batches == expected_batches
     assert observed == [(0, max(expected_batches), True)] * len(expected_batches)
+    metadata = json.loads(next(out.glob("*_meta.json")).read_text())
+    assert metadata["resource_plan"]["batch_input"] == {
+        "capacity": max(expected_batches),
+        "channels": 1,
+        "dtype": "float32",
+        "bytes": batch_bytes,
+        "max_bytes": batch_bytes,
+    }
     store = next(out.glob("*.zarr"))
     pixels = zarr.open_group(str(store), mode="r")["0"][:]
     np.testing.assert_array_equal(pixels, np.full((1, 11, 13), 127, np.uint8))
@@ -322,11 +359,20 @@ def test_production_memory_profile_is_opt_in_and_preserves_pixels(
 
 @pytest.mark.parametrize(
     "option,value",
-    [("--width", "4"), ("--stride", "9"), ("--batch-size", "0"), ("--x", "-1")],
+    [
+        ("--width", "4"),
+        ("--stride", "9"),
+        ("--batch-size", "0"),
+        ("--x", "-1"),
+        ("--max-decoded-chunk-bytes", "0"),
+    ],
 )
 def test_invalid_prediction_geometry_fails_early(tmp_path, monkeypatch, option, value):
     out, argv, model = production_fixture(tmp_path, monkeypatch)
-    argv[argv.index(option) + 1] = value
+    if option in argv:
+        argv[argv.index(option) + 1] = value
+    else:
+        argv.extend([option, value])
     with pytest.raises((ValueError, SystemExit)):
         production.production_predict()
     assert model.batches == []
@@ -473,10 +519,11 @@ def test_production_uses_checkpoint_ridge_sigma(tmp_path, monkeypatch):
     checkpoint = torch.load(checkpoint_path, weights_only=False)
     checkpoint["config"].update(use_ridges=True, ridge_sigma=3.0, num_layers=3)
     torch.save(checkpoint, checkpoint_path)
+    argv.extend(["--max-tile-input-bytes", "2560"])
     seen = []
 
     def ridges(ct, *, sigma):
-        seen.append(sigma)
+        seen.append((ct.shape, sigma))
         return np.ones_like(ct)
 
     def forward(x):
@@ -488,8 +535,21 @@ def test_production_uses_checkpoint_ridge_sigma(tmp_path, monkeypatch):
     monkeypatch.setattr(vesuvius_loader, "detect_ridges", ridges)
     monkeypatch.setattr(model, "forward", forward)
     production.production_predict()
-    assert seen and set(seen) == {3.0}
+    assert seen and set(seen) == {((5, 8, 8), 3.0)}
     assert next(out.glob("*.zarr")).exists()
+    metadata = json.loads(next(out.glob("*_meta.json")).read_text())
+    batch_input = metadata["resource_plan"]["batch_input"]
+    assert batch_input["channels"] == 2
+    assert batch_input["bytes"] == 4 * 2 * 3 * 8 * 8 * 4
+    assert metadata["resource_plan"]["tile_input"] == {
+        "patch_size": 8,
+        "model_layers": 3,
+        "context_layers": 5,
+        "channels": 2,
+        "dtype": "float32",
+        "bytes": 2560,
+        "max_bytes": 2560,
+    }
 
 
 def test_failed_production_metadata_install_leaves_no_previous_record(

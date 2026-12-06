@@ -3,12 +3,12 @@
 import hashlib
 import io
 import json
+import math
 import os
 import subprocess
 import sys
 from contextlib import contextmanager
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 import torch
@@ -111,11 +111,18 @@ def test_dry_run_is_json_without_model_voxel_reads_or_writes(
     monkeypatch.setattr(torch.cuda, "is_available", forbidden)
     monkeypatch.setattr(production.FastVesuviusVolume, "read_ct", forbidden)
     monkeypatch.setattr(production.FastVesuviusVolume, "get_raw_patch", forbidden)
-    monkeypatch.setattr(production, "tile_starts", forbidden)
+    monkeypatch.setattr(production, "iter_tile_starts", forbidden)
     before = _tree(tmp_path)
     result = production.production_predict()
     assert json.loads(capsys.readouterr().out) == result
     assert result["tiles_total"] == 6
+    assert result["resource_plan"]["accumulator_bytes"] == 13 * 11 * 8
+    selected = zarr.open_array(result["source_array_path"], mode="r")
+    chunk = result["resource_plan"]["decoded_ct_chunk"]
+    assert chunk["shape_zyx"] == list(selected.chunks)
+    assert chunk["dtype"] == "|u1"
+    assert chunk["bytes"] == math.prod(selected.chunks)
+    assert chunk["max_bytes"] == 64 * 1024**2
     assert result["artifact_stem"] == "comparison"
     assert result["outputs"] == {
         "ink_zarr": str(out / "comparison.zarr"),
@@ -132,22 +139,164 @@ def test_dry_run_is_json_without_model_voxel_reads_or_writes(
     assert not out.exists()
 
 
-def test_dry_run_large_geometry_does_not_allocate_tile_lists(tmp_path, monkeypatch):
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_accumulator_budget_is_checked_before_opening_ct(
+    tmp_path, monkeypatch, capsys, dry_run
+):
+    out, argv, model = production_fixture(tmp_path, monkeypatch)
+    _set(argv, "--width", 8193)
+    _set(argv, "--height", 8193)
+    if dry_run:
+        argv.append("--dry-run")
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("over-budget geometry reached CT open, CUDA or model construction")
+
+    monkeypatch.setattr(production, "FastVesuviusVolume", forbidden)
+    monkeypatch.setattr(production, "build_prediction_model", forbidden)
+    monkeypatch.setattr(torch.cuda, "is_available", forbidden)
+    with pytest.raises(SystemExit) as exc:
+        production.production_predict()
+    assert exc.value.code == 2
+    captured = capsys.readouterr()
+    assert "537001992" in captured.err and "536870912" in captured.err
+    assert "--max-accumulator-bytes" in captured.err
+    assert captured.out == "" and not out.exists() and not model.batches
+
+
+def test_dry_run_large_geometry_does_not_enumerate_tile_starts(tmp_path, monkeypatch):
     _, argv, _ = production_fixture(tmp_path, monkeypatch)
     _set(argv, "--width", 10**10)
     _set(argv, "--height", 10**10)
-    argv.append("--dry-run")
-
-    class MetadataOnly:
-        shape = (5, 10**11, 10**11)
-
-        def __init__(self, volume_uri, **kwargs):
-            self.vol = SimpleNamespace(path=Path(volume_uri))
-
-    monkeypatch.setattr(production, "FastVesuviusVolume", MetadataOnly)
-    monkeypatch.setattr(production, "tile_starts", lambda *a: pytest.fail("tile list"))
+    argv.extend(["--dry-run", "--max-accumulator-bytes", str(8 * 10**20)])
+    source = Path(argv[argv.index("--uri") + 1])
+    zarr.open_array(
+        str(source), mode="w", shape=(5, 10**11, 10**11), chunks=(2, 8, 8), dtype="u1"
+    )
+    monkeypatch.setattr(
+        production, "iter_tile_starts", lambda *a: pytest.fail("tile starts")
+    )
     result = production.production_predict()
     assert result["tiles_total"] == (2_499_999_999) ** 2
+    assert result["resource_plan"]["accumulator_bytes"] == 8 * 10**20
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_input_batch_budget_rejects_over_budget_before_ct_open(
+    tmp_path, monkeypatch, capsys, dry_run
+):
+    out, argv, model = production_fixture(tmp_path, monkeypatch)
+    checkpoint = tmp_path / "trained.pt"
+    record = torch.load(checkpoint, weights_only=True)
+    record["config"].update(patch_size=256, num_layers=64)
+    torch.save(record, checkpoint)
+    _set(argv, "--width", 1024)
+    _set(argv, "--height", 1024)
+    _set(argv, "--stride", 128)
+    _set(argv, "--batch-size", 64)
+    if dry_run:
+        argv.append("--dry-run")
+
+    def forbidden(*args, **kwargs):
+        pytest.fail(
+            "over-budget input batch reached CT open, CUDA or model construction"
+        )
+
+    monkeypatch.setattr(production, "FastVesuviusVolume", forbidden)
+    monkeypatch.setattr(production, "build_prediction_model", forbidden)
+    monkeypatch.setattr(torch.cuda, "is_available", forbidden)
+    with pytest.raises(SystemExit) as exc:
+        production.production_predict()
+    assert exc.value.code == 2
+    captured = capsys.readouterr()
+    assert "822083584" in captured.err and "536870912" in captured.err
+    assert "--max-batch-input-bytes" in captured.err
+    assert captured.out == "" and not out.exists() and not model.batches
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_decoded_ct_chunk_budget_rejects_before_model_or_read(
+    tmp_path, monkeypatch, capsys, dry_run
+):
+    out, argv, _ = production_fixture(tmp_path, monkeypatch)
+    source = tmp_path / "ome.zarr"
+    group = zarr.open_group(str(source), mode="w")
+    # The padded chunk needs 72 MiB even though the entire volume has 4,800 bytes.
+    group.create_dataset("0", shape=(5, 20, 24), chunks=(2, 3072, 6144), dtype=">u2")
+    _set(argv, "--uri", source.as_uri())
+    if dry_run:
+        argv.append("--dry-run")
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("oversized chunk reached CUDA, model construction or voxel reads")
+
+    monkeypatch.setattr(torch.cuda, "is_available", forbidden)
+    monkeypatch.setattr(production, "build_prediction_model", forbidden)
+    monkeypatch.setattr(zarr.Array, "__getitem__", forbidden)
+    with pytest.raises(SystemExit) as exc:
+        production.production_predict()
+    assert exc.value.code == 2
+    captured = capsys.readouterr()
+    assert "75497472" in captured.err
+    assert "--max-decoded-chunk-bytes=67108864" in captured.err
+    assert str(source / "0") in captured.err
+    assert captured.out == "" and not out.exists()
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_production_tile_limit_counts_ridge_context_separately(
+    tmp_path, monkeypatch, capsys, dry_run
+):
+    out, argv, _ = production_fixture(tmp_path, monkeypatch)
+    source = argv[argv.index("--uri") + 1]
+    zarr.open_array(
+        source, mode="w", shape=(72, 1024, 1024), chunks=(2, 8, 8), dtype="u1"
+    )
+    checkpoint = tmp_path / "trained.pt"
+    record = torch.load(checkpoint, weights_only=True)
+    record["config"].update(patch_size=1024, num_layers=64, use_ridges=True)
+    torch.save(record, checkpoint)
+    for option, value in (
+        ("--width", 1024),
+        ("--height", 1024),
+        ("--x", 0),
+        ("--y", 0),
+        ("--z", 0),
+    ):
+        _set(argv, option, value)
+    if dry_run:
+        argv.append("--dry-run")
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("oversized tile reached CUDA, model construction or voxel reads")
+
+    monkeypatch.setattr(torch.cuda, "is_available", forbidden)
+    monkeypatch.setattr(production, "build_prediction_model", forbidden)
+    monkeypatch.setattr(zarr.Array, "__getitem__", forbidden)
+    with pytest.raises(SystemExit) as exc:
+        production.production_predict()
+    assert exc.value.code == 2
+    captured = capsys.readouterr()
+    assert "603979776" in captured.err
+    assert "--max-tile-input-bytes=536870912" in captured.err
+    assert captured.out == "" and not out.exists()
+
+    if dry_run:
+        argv.extend(["--max-tile-input-bytes", "603979776"])
+        plan = production.production_predict()
+        assert plan["tiles_total"] == 1
+        resources = plan["resource_plan"]
+        assert resources["batch_input"]["bytes"] == 536870912
+        assert resources["tile_input"] == {
+            "patch_size": 1024,
+            "model_layers": 64,
+            "context_layers": 72,
+            "channels": 2,
+            "dtype": "float32",
+            "bytes": 603979776,
+            "max_bytes": 603979776,
+        }
+        assert not out.exists()
 
 
 def test_artifact_stems_keep_comparisons_separate(tmp_path, monkeypatch):

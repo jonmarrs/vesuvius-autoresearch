@@ -5,11 +5,14 @@ import os
 import stat
 import subprocess
 import sys
+import tracemalloc
+from io import BytesIO
 from pathlib import Path
 
 import pytest
 
 from scripts.text_snapshot import Snapshot, capture_bytes
+from vesuvius_autoresearch.core import file_capture
 from vesuvius_autoresearch.core.file_capture import capture_sha256, capture_stream
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -18,6 +21,56 @@ ROOT = Path(__file__).resolve().parents[1]
 def capture_stream_to_completion(path, limit):
     with capture_stream(path, limit):
         pass
+
+
+@pytest.mark.parametrize(
+    ("scratch_size", "expected_sizes"),
+    [(None, [11, 8, 5, 2]), (5, [5, 5, 5, 2]), (40, [11, 8, 5, 2])],
+)
+def test_streaming_capture_reuses_its_buffer_for_bounded_short_reads(
+    scratch_size, expected_sizes
+):
+    buffers, sizes = [], []
+    scratch = None if scratch_size is None else bytearray(scratch_size)
+
+    class ShortReads(BytesIO):
+        def readinto(self, target):
+            buffers.append(target.obj)
+            sizes.append(len(target))
+            return super().readinto(target[:3])
+
+    with ShortReads(b"abcdefghijklmnopq") as stream:
+        payload = b"".join(
+            bytes(block) for block in file_capture._read_blocks(stream, 11, scratch=scratch)
+        )
+        assert stream.tell() == 11
+    assert payload == b"abcdefghijk"
+    assert sizes == expected_sizes
+    assert all(buffer is buffers[0] for buffer in buffers)
+    if scratch is not None:
+        assert buffers[0] is scratch
+
+
+def test_in_memory_snapshot_bounds_allocations(tmp_path):
+    path = tmp_path / "encoded.bin"
+    raw = b"a" * ((8 << 20) - 17) + b"z" * 17
+    path.write_bytes(raw)
+    digest = hashlib.sha256(raw).hexdigest()
+
+    tracemalloc.start()
+    try:
+        with capture_stream(path, len(raw)) as (resolved, snapshot, captured, size):
+            _, peak = tracemalloc.get_traced_memory()
+            tracemalloc.stop()
+            assert isinstance(snapshot, BytesIO)
+            assert snapshot.tell() == 0
+            assert snapshot.read() == raw
+    finally:
+        tracemalloc.stop()
+
+    assert (resolved, captured, size) == (path.resolve(), digest, len(raw))
+    assert snapshot.closed
+    assert peak < len(raw) + (1 << 19)
 
 
 @pytest.mark.parametrize("limit", [-2, 0, True, 1.5, "128"])

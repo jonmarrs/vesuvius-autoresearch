@@ -74,9 +74,9 @@ def _instant(value: str, naive_zone=PACIFIC, *, after=None) -> dt.datetime:
         stamp = stamp.replace(tzinfo=naive_zone)
         # A legacy journal rolls its wall clock back in November. Its record
         # order distinguishes the second occurrence after the first has ended.
-        if after is not None and stamp.astimezone(dt.timezone.utc) < after:
+        if after is not None and stamp.astimezone(dt.UTC) < after:
             stamp = stamp.replace(fold=1)
-    return stamp.astimezone(dt.timezone.utc)
+    return stamp.astimezone(dt.UTC)
 
 
 def _scored(record: dict) -> bool:
@@ -294,7 +294,7 @@ def main(argv=None):
                 args.out.exists() and source.exists() and args.out.samefile(source)
             ):
                 ap.error("output must not overwrite a source file")
-    now = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+    now = dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
     records, raw = _records(args.cycles)
     if args.cmd == "status":
         print(json.dumps(status(records, now=now), indent=1))

@@ -14,6 +14,9 @@
 # Run Python there with UV_NO_SYNC=1 (or `uv run --no-sync`). A syncing
 # `uv run` re-points the shared .venv's editable install at the worktree, and
 # the loop's spawned DataLoader workers would then import the worktree's code.
+# Worse, it replaces a venv whose Python the branch's requires-python excludes,
+# and through the link that deletes the main checkout's .venv: so add links
+# .venv only where its Python fits (venv_fits, below).
 set -euo pipefail
 
 usage() {
@@ -44,6 +47,90 @@ LINKS=".venv local_data checkpoints models" # the main checkout's, linked
 # worktree. Git reads extensions.* from the repository's own config only.
 villa_needs_own_worktree() {
     [ "$(git -C "$MAIN/villa" config --local --bool extensions.worktreeConfig || true)" = true ]
+}
+
+# uv replaces an environment whose Python the project's requires-python
+# excludes (uv run, uv sync, make), and when .venv is this script's link it
+# deletes the link's target: the main checkout's .venv, the loop's, which holds
+# villa's vesuvius and vesuvius-c-python, installed by hand and declared by no
+# lockfile. Seen 2026-12-02, once main required 3.11 and that .venv was 3.10;
+# it bites the other way for older branches once the .venv moves to 3.11.
+# Fails, saying why, where the worktree's requires-python excludes the .venv's
+# Python or cannot be read. Older interpreters need an installed TOML reader.
+venv_fits() {
+    local python="$MAIN/.venv/bin/python"
+    # An absent or broken shared interpreter is not safe to link.
+    [ -x "$python" ] || {
+        echo "cannot check requires-python: no executable shared interpreter" >&2
+        return 1
+    }
+    [ -f "$WT/pyproject.toml" ] || {
+        echo "cannot check requires-python: missing or non-regular pyproject.toml" >&2
+        return 1
+    }
+    "$python" -I - "$WT/pyproject.toml" <<'PY'
+import re
+import sys
+
+try:
+    import tomllib as toml
+except ImportError:
+    try:
+        import tomli as toml
+    except ImportError:
+        sys.exit("cannot check requires-python: no installed TOML parser")
+
+try:
+    with open(sys.argv[1], "rb") as metadata:
+        project = toml.load(metadata).get("project", {})
+except (OSError, ValueError):
+    sys.exit("cannot check requires-python: could not read valid TOML")
+if not isinstance(project, dict):
+    sys.exit("cannot check requires-python: [project] must be a table")
+if "requires-python" not in project:
+    sys.exit(0)
+spec = project["requires-python"]
+if not isinstance(spec, str):
+    sys.exit("cannot check requires-python: [project].requires-python must be a string")
+if not spec.strip():
+    sys.exit("cannot check requires-python: [project].requires-python is empty")
+if sys.version_info[3] != "final":
+    sys.exit("cannot check requires-python: shared interpreter is not a final release")
+have = tuple(sys.version_info[:3])
+
+
+def holds(clause):
+    """One PEP 440 clause, for a final release's version."""
+    m = re.fullmatch(r"\s*(~=|==|!=|<=|>=|<|>)\s*(\d+(?:\.\d+)*)(\.\*)?\s*", clause)
+    if not m:
+        raise ValueError
+    op, release, star = m.groups()
+    want = tuple(int(part) for part in release.split("."))
+    # In a final release, omitted release components are zeros before matching prefixes.
+    prefix = (have + (0,) * len(want))[: len(want)]
+    if star:
+        if op not in ("==", "!="):
+            raise ValueError
+        return (prefix == want) == (op == "==")
+    if op == "~=":
+        if len(want) < 2:
+            raise ValueError
+        return holds(">=" + release) and prefix[:-1] == want[:-1]
+    n = max(len(want), len(have))
+    v, w = have + (0,) * (n - len(have)), want + (0,) * (n - len(want))
+    return {"==": v == w, "!=": v != w, "<=": v <= w, ">=": v >= w, "<": v < w}.get(
+        op, v > w
+    )
+
+
+try:
+    fits = all(holds(clause) for clause in spec.split(","))
+except ValueError:
+    sys.exit(f"cannot check requires-python {spec!r}")
+if not fits:
+    version = ".".join(map(str, have))
+    sys.exit(f"the main checkout's .venv is Python {version}, and {spec!r} excludes it")
+PY
 }
 
 case "$cmd" in
@@ -80,6 +167,12 @@ add)
     trap undo_add EXIT
     git -C "$MAIN" worktree add -b "$name" "$WT" "${3:-origin/main}"
     for link in $LINKS; do
+        if [ "$link" = .venv ] && ! why="$(venv_fits 2>&1)"; then
+            echo "Not linking .venv: $why. A syncing uv run here would replace" \
+                "it through the link, deleting the main checkout's .venv. Link a" \
+                "venv that fits at $WT/.venv, or let uv sync build one there." >&2
+            continue
+        fi
         ln -s "$MAIN/$link" "$WT/$link"
     done
     pin="$(git -C "$WT" ls-tree HEAD villa | awk '{print $3}')"
