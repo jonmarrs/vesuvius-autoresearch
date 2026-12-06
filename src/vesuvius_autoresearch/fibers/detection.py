@@ -318,25 +318,6 @@ def _cross_hessian_rows(left, right, cross, product, xp):
         component -= product
 
 
-def _cross_squared_norm(vectors, xp):
-    """Sum squared components in blocks to bound the product scratch."""
-    flat = vectors.reshape(-1, 3)
-    block_size = _CROSS_BLOCK_SIZE
-    block = flat[:block_size]
-    first_norms = xp.sum(block * block, axis=-1)
-    if len(flat) <= block_size:
-        return first_norms.reshape(vectors.shape[:-1])
-
-    norms = xp.empty(len(flat), dtype=first_norms.dtype)
-    norms[:block_size] = first_norms
-    del first_norms
-    for start in range(block_size, len(flat), block_size):
-        stop = start + block_size
-        block = flat[start:stop]
-        norms[start:stop] = xp.sum(block * block, axis=-1)
-    return norms.reshape(vectors.shape[:-1])
-
-
 def _select_cross_candidate(vectors, best_norm, candidate, xp):
     norm = xp.sum(candidate * candidate, axis=-1)
     # Keep the first candidate on ties and propagate NaN to the validity check.
@@ -346,6 +327,9 @@ def _select_cross_candidate(vectors, best_norm, candidate, xp):
 
 def _cross_blocks(shape):
     """Slice a batch into bounded blocks without flattening its Hessian views."""
+    if math.prod(shape) <= _CROSS_BLOCK_SIZE:
+        yield (...,)
+        return
     tail_size = 1
     for axis in range(len(shape) - 1, -1, -1):
         extent = shape[axis]
@@ -356,24 +340,50 @@ def _cross_blocks(shape):
                     yield (*prefix, slice(start, start + step))
             return
         tail_size *= extent
-    yield (...,)
 
 
-def _select_remaining_crosses(rows, vectors, best_norm, xp):
-    capacity = min(best_norm.size, _CROSS_BLOCK_SIZE)
-    candidate_buffer = xp.empty((capacity, 3), dtype=vectors.dtype)
-    product_buffer = xp.empty(capacity, dtype=vectors.dtype)
+def _select_hessian_crosses(J, L, xp):
+    shape = J.shape[:-2]
+    eigenvalues = xp.broadcast_to(L, shape)
+    vectors = xp.empty(shape + (3,), dtype=J.dtype)
+    capacity = min(math.prod(shape), _CROSS_BLOCK_SIZE)
+    candidate_buffer = xp.empty((capacity, 3), dtype=J.dtype)
+    product_buffer = xp.empty(capacity, dtype=J.dtype)
+    norms = None
 
-    for index in _cross_blocks(best_norm.shape):
-        best = best_norm[index]
+    for index in _cross_blocks(shape):
+        matrices = J[index]
+        values = eigenvalues[index]
+        # Shift only the diagonal of A - L*I within this block.
+        d0, d1, d2 = (matrices[..., idx, idx].copy() for idx in range(3))
+        d0 -= values
+        d1 -= values
+        d2 -= values
+        row0 = (d0, matrices[..., 0, 1], matrices[..., 0, 2])
+        row1 = (row0[1], d1, matrices[..., 1, 2])
+        row2 = (row0[2], row1[2], d2)
         selected = vectors[index]
-        candidate = candidate_buffer[:best.size].reshape(selected.shape)
-        product = product_buffer[:best.size].reshape(best.shape)
-        row0, row1, row2 = (tuple(component[index] for component in row) for row in rows)
+        block_shape = selected.shape[:-1]
+        size = selected.size // 3
+        candidate = candidate_buffer[:size].reshape(selected.shape)
+        product = product_buffer[:size].reshape(block_shape)
+        _cross_hessian_rows(row0, row1, selected, product, xp)
+        flat = selected.reshape(-1, 3)
+        best = xp.sum(flat * flat, axis=-1).reshape(block_shape)
         _cross_hessian_rows(row0, row2, candidate, product, xp)
         _select_cross_candidate(selected, best, candidate, xp)
         _cross_hessian_rows(row1, row2, candidate, product, xp)
         _select_cross_candidate(selected, best, candidate, xp)
+        del row0, row1, row2, d0, d1, d2
+
+        if norms is None:
+            if block_shape == shape:
+                return vectors, best
+            norms = xp.empty(shape, dtype=best.dtype)
+        norms[index] = best
+        del best
+
+    return vectors, norms
 
 
 def _eigenvectors_for_values(J, L, eps):
@@ -382,23 +392,7 @@ def _eigenvectors_for_values(J, L, eps):
     if J.shape[-1] != 3:
         raise ValueError("Hessian rows must have three components")
 
-    # Only the diagonal changes in A - L*I. Reuse the upper-triangle views.
-    d0, d1, d2 = (J[..., idx, idx].copy() for idx in range(3))
-    d0 -= L
-    d1 -= L
-    d2 -= L
-    r0 = (d0, J[..., 0, 1], J[..., 0, 2])
-    r1 = (r0[1], d1, J[..., 1, 2])
-    r2 = (r0[2], r1[2], d2)
-    del d0, d1, d2
-
-    vectors = xp.empty(J.shape[:-2] + (3,), dtype=J.dtype)
-    product = xp.empty(J.shape[:-2], dtype=J.dtype)
-    _cross_hessian_rows(r0, r1, vectors, product, xp)
-    del product
-    best_norm = _cross_squared_norm(vectors, xp)
-    _select_remaining_crosses((r0, r1, r2), vectors, best_norm, xp)
-    del r0, r1, r2
+    vectors, best_norm = _select_hessian_crosses(J, L, xp)
 
     valid = best_norm > eps
     invalid = ~valid

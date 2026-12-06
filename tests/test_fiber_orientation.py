@@ -63,12 +63,11 @@ def test_eigenvectors_bound_workspace(monkeypatch):
     finally:
         tracemalloc.stop()
 
-    # Inputs are already resident. Allow the selected vectors, one scratch
-    # candidate, shifted coefficients, and a bounded block of squared components.
+    # Inputs are already resident. Allow full selected vectors and norms
+    # alongside block scratch for candidates, shifted diagonals, and reductions.
     assert peak < 93 * len(upper)
-    assert candidate_sizes[0] == len(upper)
-    assert max(candidate_sizes[1:]) <= 65_536
-    assert sum(candidate_sizes[1:]) == 2 * len(upper)
+    assert max(candidate_sizes) <= 65_536
+    assert sum(candidate_sizes) == 3 * len(upper)
     # Compare the block boundaries and the one-vector tail to a small solve.
     sample = [0, 65_535, 65_536, 131_071, 131_072]
     expected_vectors, expected_valid = compute_eigenvectors_3x3_batch(
