@@ -5998,3 +5998,20 @@ All 36 additional spectra, dense and tiled directions, and dense,
 tiled, and streamed filter outputs matched byte for byte. Native GPU
 execution, GPU allocator peaks, and representative CT throughput
 remain open.
+
+## Bound Hessian trace-mask workspace (2026-12-06 UTC)
+
+On main `4fb0136e`, the zero-trace mask built a floating-point trace
+array for the entire scaled Hessian. The test reproduced one trace
+call covering 120 matrices with a 13-matrix block limit. The mask now
+compares traces directly into its Boolean output in blocks of up to
+65,536 matrices. [Hessian scaling review](#scale-the-hessian-in-its-existing-buffer-2026-12-03-utc)
+
+With a read-only synthetic 16-by-128-by-128 float64 Hessian already
+resident, traced mask construction peaked at 922,492 bytes, down
+from 2,360,311. Median warm CPU time across eleven alternating trials
+was 5.01 ms before and 5.04 ms after. Complete synthetic CT filter peaks
+varied by at most 2,210 traced bytes. All 25 additional mask cases,
+three full Hessian and mask cases, and the dense, tiled, and streamed
+outputs of both filters matched. Native GPU execution, GPU allocator
+peaks, and representative CT throughput remain open.
