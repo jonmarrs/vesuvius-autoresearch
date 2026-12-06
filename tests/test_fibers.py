@@ -129,8 +129,21 @@ def test_hessian_bounds_smoothing_and_normalization(
     assert normalization_shapes == [normalization_shape]
 
 
-def test_hessian_scaling_reuses_the_float64_buffer():
-    volume = np.random.default_rng(4090).random((8, 64, 64), dtype=np.float32)
+@pytest.mark.parametrize(
+    ("shape", "block_size", "gradient_limit"),
+    [((8, 64, 64), 65_536, 32_768), ((17, 128, 128), 65_536, 131_072), ((7, 8, 9), 7, 225)],
+)
+def test_hessian_scaling_reuses_the_float64_buffer(monkeypatch, shape, block_size, gradient_limit):
+    volume = np.random.default_rng(4090).random(shape, dtype=np.float32)
+    gradient = np.gradient
+    gradient_sizes = []
+
+    def record_gradient(array, *, axis, edge_order):
+        gradient_sizes.append(array.size)
+        return gradient(array, axis=axis, edge_order=edge_order)
+
+    monkeypatch.setattr(np, "gradient", record_gradient)
+    monkeypatch.setattr(detection, "_CROSS_BLOCK_SIZE", block_size)
 
     tracemalloc.start()
     try:
@@ -140,7 +153,10 @@ def test_hessian_scaling_reuses_the_float64_buffer():
         tracemalloc.stop()
 
     assert peak < 2 * actual.nbytes
-    unscaled, _ = hessian(volume, sigma=1)
+    assert max(gradient_sizes) <= gradient_limit
+    with monkeypatch.context() as patch:
+        patch.setattr(detection, "_CROSS_BLOCK_SIZE", volume.size)
+        unscaled, _ = hessian(volume, sigma=1)
     expected = np.multiply(6**2, unscaled)
     np.testing.assert_array_equal(actual, expected, strict=True)
     np.testing.assert_array_equal(zero_mask, np.trace(expected, axis1=-2, axis2=-1) == 0)
