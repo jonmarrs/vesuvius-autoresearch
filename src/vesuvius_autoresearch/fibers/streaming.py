@@ -153,10 +153,7 @@ def filter_into(
     for source, interior in _gaussian_range_blocks(volume.shape, GAUSS_SIGMA, block_size):
         block = to_device(_volume(volume[source], promote=not builtin_cpu))
         _, ndimage = get_backend(block)
-        if builtin_cpu:
-            smoothed = _smooth_volume(block, GAUSS_SIGMA, ndimage)
-        else:
-            smoothed = ndimage.gaussian_filter(block, sigma=GAUSS_SIGMA)
+        smoothed = _smooth_volume(block, GAUSS_SIGMA, ndimage, promote=builtin_cpu)
         del block
         core = smoothed[interior]
         block_low, block_high = float(core.min()), float(core.max())

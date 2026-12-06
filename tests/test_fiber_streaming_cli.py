@@ -241,6 +241,28 @@ def test_streaming_matches_existing_tiled_filter(tmp_path, filter_name, dtype):
     assert source.read_bytes() == before
 
 
+@pytest.mark.parametrize("to_device", [np.asarray, np.copy], ids=["default", "copy"])
+def test_wide_float64_ct_smooths_in_dense_and_streamed_modes(to_device):
+    reference = np.ones((19, 21, 33), dtype=np.float64)
+    reference[..., :15] = -1
+    reference[..., 15] = 0
+    reference[8:11, 8:11, 5:8] = 0
+    volume = reference * np.ldexp(1.0, 1023)
+    volume.flags.writeable = False
+    expected = detection.detect_ridges(reference)
+    output = np.empty(volume.shape, dtype=np.float32)
+
+    with np.errstate(over="raise", invalid="raise"):
+        dense = detection.detect_ridges(volume)
+        np.testing.assert_array_equal(dense, expected)
+        tiled = detection.detect_ridges_tiled(volume, block_size=12, halo=10)
+        np.testing.assert_array_equal(tiled, expected)
+        streaming.filter_into(
+            volume, output, filter_name="ridges", block_size=12, halo=10, to_device=to_device
+        )
+    np.testing.assert_array_equal(output, expected.astype(np.float32))
+
+
 def test_tiled_transfer_is_bounded_by_halo_blocks(source, tmp_path, monkeypatch):
     shape = (29, 31, 33)
     np.save(source, np.ones(shape, np.float32))
