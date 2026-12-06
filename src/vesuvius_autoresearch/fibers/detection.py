@@ -202,6 +202,21 @@ def compute_eigenvalues_3x3_batch(J):
     inputs. No batched eigvalsh/cuSolver call is required.
     """
     xp, _ = get_backend(J)
+    batch_shape = J.shape[:-2]
+    spectrum_shape = batch_shape + (3,)
+    spectrum = None
+    for index in _cross_blocks(batch_shape):
+        block = _solve_eigenvalues_3x3(J[index], xp)
+        if spectrum is None:
+            if block.shape == spectrum_shape:
+                return block
+            spectrum = xp.empty(spectrum_shape, dtype=block.dtype)
+        spectrum[index] = block
+        del block
+    return spectrum
+
+
+def _solve_eigenvalues_3x3(J, xp):
     a11, a22, a33 = J[..., 0, 0], J[..., 1, 1], J[..., 2, 2]
     a12, a13, a23 = J[..., 0, 1], J[..., 0, 2], J[..., 1, 2]
     diagonal = (a12 == 0) & (a13 == 0) & (a23 == 0)
