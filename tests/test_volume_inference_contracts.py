@@ -2181,3 +2181,36 @@ def test_complete_coverage_is_reported_without_counting_the_weights(monkeypatch)
     monkeypatch.setattr(torch, "count_nonzero", no_count)
     weights = torch.full((11, 13), 0.5)
     assert inference_helpers.blend_coverage_fraction(weights, complete=True) == 1.0
+
+
+# --- review of #594: quantizing any other dtype, and an empty array ---
+@pytest.mark.parametrize("strided", [False, True])
+def test_other_dtypes_quantize_at_their_own_precision(monkeypatch, strided):
+    """Only float32 shares the float32 scratch: a float64 value just under 1 stays 254,
+    where rounding it to float32 first would make it 255."""
+    values = np.linspace(-0.25, 1.25, 4096, dtype=np.float64)
+    values[:3] = [1 - 1e-10, 0.5, 254.5 / 255]
+    values = values.reshape(64, 64)
+    if strided:
+        values = values[::2, ::-1]
+    expected = (np.clip(values, 0, 1) * 255).astype(np.uint8)
+    clip = np.clip
+    outs = []
+
+    def track_blocks(block, *args, **kwargs):
+        outs.append(kwargs.get("out"))
+        return clip(block, *args, **kwargs)
+
+    monkeypatch.setattr(np, "clip", track_blocks)
+    actual = inference_helpers.quantize_probabilities(values)
+
+    np.testing.assert_array_equal(actual, expected)
+    assert actual.dtype == np.uint8 and actual.shape == values.shape
+    assert inference_helpers.quantize_probabilities(np.array([1 - 1e-10]))[0] == 254
+    assert outs and all(out is None for out in outs)
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_an_empty_array_quantizes_to_an_empty_image(dtype):
+    image = inference_helpers.quantize_probabilities(np.empty((0, 7), dtype=dtype))
+    assert image.shape == (0, 7) and image.dtype == np.uint8
