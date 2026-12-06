@@ -122,7 +122,7 @@ GH_PR = {
     "author": {"login": "jonmarrs", "name": "Jon"},
     "createdAt": "2026-11-25T17:36:03Z",
     "mergedAt": "2026-12-01T00:00:00Z",
-    "closedAt": "2026-12-01T00:00:00Z",
+    "closedAt": "2026-12-02T00:00:00Z",
     "headRefOid": "b" * 40,
     "commits": [
         {
@@ -180,7 +180,7 @@ def test_the_recorder_writes_what_gh_reports(tmp_path, monkeypatch, capsys):
         "author": "jonmarrs",
         "created_at": "2026-11-25T17:36:03Z",
         "merged_at": "2026-12-01T00:00:00Z",
-        "closed_at": "2026-12-01T00:00:00Z",
+        "closed_at": "2026-12-02T00:00:00Z",
         "head": "b" * 40,
         "commits": [
             {"oid": "a" * 40, "committed_at": "2026-11-25T17:26:53Z"},
