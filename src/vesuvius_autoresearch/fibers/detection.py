@@ -342,14 +342,38 @@ def _cross_blocks(shape):
         tail_size *= extent
 
 
-def _select_hessian_crosses(J, L, xp):
+def _normalize_cross_vectors(vectors, best_norm, eps, xp):
+    valid = best_norm > eps
+    invalid = ~valid
+    # Use a safe denominator for directions that will be zeroed.
+    xp.copyto(best_norm, best_norm.dtype.type(1), where=invalid)
+    norm_out = best_norm if best_norm.dtype.kind in "fc" else None
+    denom = xp.sqrt(best_norm, out=norm_out)
+    # Integral candidates need a floating result.
+    out = vectors if vectors.dtype == denom.dtype else None
+    vectors = xp.divide(vectors, denom[..., None], out=out)
+    xp.copyto(vectors, vectors.dtype.type(0), where=invalid[..., None])
+    return vectors, valid
+
+
+def _eigenvectors_for_values(J, L, eps):
+    xp, _ = get_backend(J)
+    J = xp.asarray(J)
+    if J.shape[-1] != 3:
+        raise ValueError("Hessian rows must have three components")
+
     shape = J.shape[:-2]
     eigenvalues = xp.broadcast_to(L, shape)
-    vectors = xp.empty(shape + (3,), dtype=J.dtype)
+    thresholds = None
+    if not np.isscalar(eps):
+        eps = xp.asarray(eps)
+        if eps.ndim:
+            thresholds = xp.broadcast_to(eps, shape)
     capacity = min(math.prod(shape), _CROSS_BLOCK_SIZE)
     candidate_buffer = xp.empty((capacity, 3), dtype=J.dtype)
     product_buffer = xp.empty(capacity, dtype=J.dtype)
-    norms = None
+    selected_buffer = xp.empty_like(candidate_buffer)
+    vectors = valid = None
 
     for index in _cross_blocks(shape):
         matrices = J[index]
@@ -362,10 +386,14 @@ def _select_hessian_crosses(J, L, xp):
         row0 = (d0, matrices[..., 0, 1], matrices[..., 0, 2])
         row1 = (row0[1], d1, matrices[..., 1, 2])
         row2 = (row0[2], row1[2], d2)
-        selected = vectors[index]
-        block_shape = selected.shape[:-1]
-        size = selected.size // 3
-        candidate = candidate_buffer[:size].reshape(selected.shape)
+        block_shape = matrices.shape[:-2]
+        vector_shape = block_shape + (3,)
+        size = d0.size
+        if selected_buffer is None:
+            selected = vectors[index]
+        else:
+            selected = selected_buffer[:size].reshape(vector_shape)
+        candidate = candidate_buffer[:size].reshape(vector_shape)
         product = product_buffer[:size].reshape(block_shape)
         _cross_hessian_rows(row0, row1, selected, product, xp)
         flat = selected.reshape(-1, 3)
@@ -376,34 +404,21 @@ def _select_hessian_crosses(J, L, xp):
         _select_cross_candidate(selected, best, candidate, xp)
         del row0, row1, row2, d0, d1, d2
 
-        if norms is None:
+        block_eps = eps if thresholds is None else thresholds[index]
+        normalized, block_valid = _normalize_cross_vectors(selected, best, block_eps, xp)
+        if vectors is None:
             if block_shape == shape:
-                return vectors, best
-            norms = xp.empty(shape, dtype=best.dtype)
-        norms[index] = best
-        del best
+                return normalized, block_valid
+            vectors = xp.empty(shape + (3,), dtype=normalized.dtype)
+            valid = xp.empty(shape, dtype=block_valid.dtype)
+        if selected_buffer is not None:
+            vectors[index] = normalized
+            # Later blocks can select directly into the result at matching precision.
+            if vectors.dtype == J.dtype:
+                selected_buffer = None
+        valid[index] = block_valid
+        del selected, flat, best, normalized, block_valid
 
-    return vectors, norms
-
-
-def _eigenvectors_for_values(J, L, eps):
-    xp, _ = get_backend(J)
-    J = xp.asarray(J)
-    if J.shape[-1] != 3:
-        raise ValueError("Hessian rows must have three components")
-
-    vectors, best_norm = _select_hessian_crosses(J, L, xp)
-
-    valid = best_norm > eps
-    invalid = ~valid
-    # Use a safe denominator for directions that will be zeroed.
-    xp.copyto(best_norm, best_norm.dtype.type(1), where=invalid)
-    norm_out = best_norm if best_norm.dtype.kind in "fc" else None
-    denom = xp.sqrt(best_norm, out=norm_out)
-    # The selected vectors own their storage. Integral candidates need a floating result.
-    out = vectors if vectors.dtype == denom.dtype else None
-    vectors = xp.divide(vectors, denom[..., None], out=out)
-    xp.copyto(vectors, vectors.dtype.type(0), where=invalid[..., None])
     return vectors, valid
 
 

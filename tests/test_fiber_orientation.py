@@ -48,13 +48,20 @@ def test_eigenvectors_bound_workspace(monkeypatch):
     upper.flags.writeable = False
     eigenvalues = compute_eigenvalues_3x3_batch(upper)
     cross_rows = detection._cross_hessian_rows
+    sqrt = np.sqrt
     candidate_sizes = []
+    normalization_sizes = []
 
     def record_cross(left, right, cross, product, xp):
         candidate_sizes.append(cross.size // 3)
         cross_rows(left, right, cross, product, xp)
 
+    def record_sqrt(norms, *, out):
+        normalization_sizes.append(norms.size)
+        return sqrt(norms, out=out)
+
     monkeypatch.setattr(detection, "_cross_hessian_rows", record_cross)
+    monkeypatch.setattr(detection.np, "sqrt", record_sqrt)
 
     tracemalloc.start()
     try:
@@ -63,8 +70,9 @@ def test_eigenvectors_bound_workspace(monkeypatch):
     finally:
         tracemalloc.stop()
 
-    # Inputs are already resident. Allow full selected vectors and norms
-    # alongside block scratch for candidates, shifted diagonals, and reductions.
+    assert max(normalization_sizes) <= 65_536
+    assert sum(normalization_sizes) == len(upper)
+    # Allow the output arrays and block scratch for candidates and reductions.
     assert peak < 93 * len(upper)
     assert max(candidate_sizes) <= 65_536
     assert sum(candidate_sizes) == 3 * len(upper)
@@ -106,7 +114,7 @@ def test_eigenvector_normalization_bounds_workspace(monkeypatch):
     np.testing.assert_array_equal(vectors[1:], np.broadcast_to([0, 1, 0], vectors[1:].shape))
 
 
-def test_integer_eigenvector_normalization_preserves_float_promotion():
+def test_integer_eigenvector_normalization_preserves_float_promotion(monkeypatch):
     hessian = np.diag([1, 3, 4]).astype(np.int16)
     eigenvalues = np.array([1, 3, 4], dtype=np.int16)
 
@@ -115,6 +123,17 @@ def test_integer_eigenvector_normalization_preserves_float_promotion():
     assert valid
     assert vector.dtype == np.float64
     np.testing.assert_array_equal(vector, [0, 1, 0])
+
+    monkeypatch.setattr(detection, "_CROSS_BLOCK_SIZE", 2)
+    hessians = np.broadcast_to(hessian, (3, 3, 3))
+    vectors, valid = compute_eigenvectors_3x3_batch(hessians, eigenvalues, 1)
+
+    assert valid.all()
+    np.testing.assert_array_equal(vectors, np.broadcast_to(vector, (3, 3)), strict=True)
+
+    vectors, valid = compute_eigenvectors_3x3_batch(hessians, eigenvalues, 1, eps=[0, 100, 0])
+    np.testing.assert_array_equal(valid, [True, False, True])
+    np.testing.assert_array_equal(vectors, [vector, np.zeros_like(vector), vector])
 
 
 def test_candidate_norm_selection_preserves_ties_and_invalidates_nan():
