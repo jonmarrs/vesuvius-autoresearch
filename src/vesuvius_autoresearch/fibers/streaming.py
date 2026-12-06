@@ -148,12 +148,12 @@ def filter_into(
 
     # The built-in CPU transfer is an array view. Leave promotion to the
     # smoother so it can reuse its own buffer. Other callbacks receive float CT.
-    cpu_range = to_device is np.asarray
+    builtin_cpu = to_device is np.asarray
     low, high = math.inf, -math.inf
     for source, interior in _gaussian_range_blocks(volume.shape, GAUSS_SIGMA, block_size):
-        block = to_device(_volume(volume[source], promote=not cpu_range))
+        block = to_device(_volume(volume[source], promote=not builtin_cpu))
         _, ndimage = get_backend(block)
-        if cpu_range:
+        if builtin_cpu:
             smoothed = _smooth_volume(block, GAUSS_SIGMA, ndimage)
         else:
             smoothed = ndimage.gaussian_filter(block, sigma=GAUSS_SIGMA)
@@ -169,7 +169,7 @@ def filter_into(
 
     score_halo = _gaussian_radius(GAUSS_SIGMA) + 2
     for source, interior, destination in blocks(volume.shape, block_size, score_halo):
-        block = to_device(_volume(volume[source]))
+        block = to_device(_volume(volume[source], promote=not builtin_cpu))
         result = _score_filter_block(
             block, response, GAUSS_SIGMA, (low, high), interior=interior
         )

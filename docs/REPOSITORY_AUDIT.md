@@ -6124,3 +6124,21 @@ matched byte for byte. Warm ridge CLI median time varied between runs
 and was 157.92 ms before and 155.17 ms after in the isolated replay.
 Representative throughput, process RSS, and native GPU validation
 remain open.
+
+## Defer streamed CPU score tile promotion to smoothing (2026-12-06 UTC)
+
+On main `e15109bf`, the streamed CPU scorer still held a float32
+copy of the CT tile throughout scoring. The new regression reproduced
+the early copy for read-only uint16 and float16 inputs. The built-in
+CPU path now passes the source tile in its original dtype so the shared
+smoother owns its promotion buffer. Custom transfers still receive
+promoted CT. [Streamed score tile review](#release-streamed-ct-tiles-before-returning-scores-to-host-2026-12-04-utc)
+
+On a reversed synthetic 80-cubed uint16 input with block size 64,
+complete streamed peak traced allocations fell from 32,892,678 to
+31,271,628 bytes for ridges and from 32,892,414 to 31,271,405 bytes for
+vesselness. Across eleven alternating warm CPU runs, median ridge
+filter time was 174.36 ms before and 172.81 ms after. Both measured
+outputs, 20 additional CPU cases, and both custom-transfer cases
+matched byte for byte. Representative CT throughput, process RSS,
+and native GPU validation remain open.

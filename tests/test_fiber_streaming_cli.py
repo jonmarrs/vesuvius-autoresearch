@@ -326,6 +326,26 @@ def test_streaming_releases_range_input_after_smoothing(monkeypatch):
     np.testing.assert_array_equal(output, detection.detect_ridges(volume).astype(np.float32))
 
 
+@pytest.mark.parametrize("dtype", [np.uint16, np.float16])
+def test_streaming_cpu_scores_from_the_original_tile(monkeypatch, dtype):
+    volume = np.zeros((17, 20, 23), dtype=dtype)[..., ::-1]
+    volume.flags.writeable = False
+    output = np.empty(volume.shape, dtype=np.float32)
+
+    class ReachedScoring(Exception):
+        pass
+
+    def stop_at_scoring(block, *args, **kwargs):
+        assert block.shape == (17, 18, 18)
+        assert block.dtype == dtype
+        assert not block.flags.writeable and np.shares_memory(block, volume)
+        raise ReachedScoring
+
+    monkeypatch.setattr(streaming, "_score_filter_block", stop_at_scoring)
+    with pytest.raises(ReachedScoring):
+        streaming.filter_into(volume, output, filter_name="ridges", block_size=8, halo=10)
+
+
 @pytest.mark.parametrize("filter_name", ["ridges", "vesselness"])
 def test_streaming_allocates_hessians_only_for_output_voxels(monkeypatch, filter_name):
     volume = np.random.default_rng(4090).random((17, 20, 23), dtype=np.float32)
