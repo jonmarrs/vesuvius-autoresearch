@@ -155,6 +155,7 @@ def test_complete_manifest_matches_exact_published_selection(
     world, monkeypatch, module
 ):
     root, source, reference, _ = world
+    before = set(root.iterdir())
     assert build(world, module, monkeypatch) == 0
     manifest = json.loads((root / "output" / artifacts.MANIFEST).read_text())
     ids = sorted(p.name for p in (root / "output/verified_patches").iterdir())
@@ -173,7 +174,7 @@ def test_complete_manifest_matches_exact_published_selection(
         path = root / "output/verified_patches" / pid
         assert path.is_symlink() and path.resolve() == source / "verified_patches" / pid
         assert Path(os.readlink(path)).is_absolute()
-    assert not list(root.glob(".output-*"))
+    assert set(root.iterdir()) == before | {root / "output"}
 
 
 def test_random_arm_preserves_the_original_seeded_area_draw(world, monkeypatch):
@@ -321,6 +322,7 @@ def test_stripmatch_requires_complete_input_population(
 @pytest.mark.parametrize("changed", ["reference", "geometry", "bootstrap"])
 def test_input_drift_aborts_staged_publication(world, monkeypatch, changed):
     root, source, reference, bootstrap = world
+    before = set(root.iterdir())
     original = os.symlink
     modified = False
 
@@ -340,8 +342,7 @@ def test_input_drift_aborts_staged_publication(world, monkeypatch, changed):
 
     monkeypatch.setattr(os, "symlink", mutate)
     assert build(world, strip, monkeypatch) != 0
-    assert not (root / "output").exists()
-    assert not list(root.glob(".output-*"))
+    assert set(root.iterdir()) == before
 
 
 def test_appearing_destination_is_preserved(world, monkeypatch):
@@ -373,10 +374,17 @@ def test_stability_reports_without_building_a_dataset(world, monkeypatch, capsys
 
 
 @pytest.mark.parametrize("module", [filtered, strip])
-def test_real_cli_runs_from_another_directory(world, module):
+@pytest.mark.parametrize(
+    "name",
+    ["output", "o" * 255, "out" + "\U0001f9ea" * 63],
+    ids=["short", "ascii-limit", "multibyte-limit"],
+)
+def test_real_cli_runs_from_another_directory(world, module, name):
     root, source, reference, bootstrap = world
+    output = root / name
     elsewhere = root / "caller"
     elsewhere.mkdir()
+    before = set(root.iterdir())
     arguments = (
         ["--source", source, "--satisfied", reference, "--mode", "bootstrap"]
         if module is filtered
@@ -388,7 +396,7 @@ def test_real_cli_runs_from_another_directory(world, module):
             module.__file__,
             *map(str, arguments),
             "--out",
-            str(root / "output"),
+            str(output),
         ],
         cwd=elsewhere,
         capture_output=True,
@@ -396,4 +404,5 @@ def test_real_cli_runs_from_another_directory(world, module):
         timeout=30,
     )
     assert result.returncode == 0, result.stderr
-    assert (root / "output" / artifacts.MANIFEST).is_file()
+    assert (output / artifacts.MANIFEST).is_file()
+    assert set(root.iterdir()) == before | {output}

@@ -6209,3 +6209,17 @@ The four CLI cases publish at the requested paths and leave no staging
 entries. A separate replay compared short and long destinations for both
 filters in dense and tiled modes. All four NPY and PNG pairs matched byte
 for byte. Native Windows and network filesystem coverage remain open.
+
+## Bound patch dataset staging directory names (2026-12-06 UTC)
+
+On main `69a149c9`, the filtered and STRIPMATCH builders failed at
+temporary directory creation for valid 255-byte ASCII and multibyte
+destination names. Their shared publisher now uses a short fixed prefix
+for the sibling workspace. [Patch dataset publication review](DESIGN_ARCHITECTURE_REVIEW_2026-10-28_PATCH_DATASETS.md)
+
+Both commands now publish the selection manifest at the requested path.
+The Linux regressions exercise both commands from a separate working
+directory and check workspace cleanup after success and rejected input
+drift. Real corpus rebuilds and network filesystem behavior remain open.
+The worklist publisher and tracing-context builders still derive their
+temporary names from the full destination basename.

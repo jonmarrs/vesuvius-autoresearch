@@ -211,7 +211,7 @@ def publish_dataset(links, output, selected, manifest, *, inputs=(), verify):
     manifest = {**manifest, **facts}
     encoded = json.dumps(manifest, indent=2, allow_nan=False) + "\n"
     output.parent.mkdir(parents=True, exist_ok=True)
-    workspace = Path(tempfile.mkdtemp(prefix=f".{output.name}-", dir=output.parent))
+    workspace = Path(tempfile.mkdtemp(prefix=".patch-dataset-", dir=output.parent))
     staging = workspace / "dataset"
     try:
         (staging / "verified_patches").mkdir(parents=True)
