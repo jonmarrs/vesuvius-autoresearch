@@ -630,3 +630,42 @@ def test_failed_production_preparation_preserves_the_previous_run(
 
     assert snapshot() == before
     assert not list(out.glob(".*-*"))
+
+
+# --- review of #597: the completion record is installed after the store ---
+def test_a_failed_store_install_restores_the_store_and_publishes_no_record(
+    tmp_path, monkeypatch
+):
+    """The record is staged before the store is installed, but published after it:
+    installed first, a store rollback would leave it describing a store it is not."""
+    out, argv, _ = production_fixture(tmp_path, monkeypatch)
+    production.production_predict()
+    store = next(out.glob("*.zarr"))
+    metadata = next(out.glob("*_meta.json"))
+    previous_store = {
+        path.relative_to(store): path.read_bytes()
+        for path in store.rglob("*")
+        if path.is_file()
+    }
+    checkpoint_path = argv[argv.index("--checkpoint") + 1]
+    checkpoint = torch.load(checkpoint_path, weights_only=True)
+    checkpoint["model_state_dict"]["bias"].fill_(2)
+    torch.save(checkpoint, checkpoint_path)
+    rename = Path.rename
+
+    def fail_store_install(path, target):
+        if Path(target) == store and path.name == "new.zarr":
+            raise OSError("stopped during store installation")
+        return rename(path, target)
+
+    monkeypatch.setattr(Path, "rename", fail_store_install)
+    with pytest.raises(OSError, match="stopped during store installation"):
+        production.production_predict()
+
+    assert not metadata.exists()
+    assert {
+        path.relative_to(store): path.read_bytes()
+        for path in store.rglob("*")
+        if path.is_file()
+    } == previous_store
+    assert not list(out.glob(".*-*"))
