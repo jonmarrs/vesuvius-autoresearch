@@ -103,19 +103,20 @@ def test_the_near_axis_record_is_the_pages_and_its_mark_is_quoted():
     )
 
 
-def test_the_near_axis_prediction_is_reported_as_failed():
+def test_the_near_axis_prediction_holds_by_area_and_the_correction_is_stated():
     assert (
         "the median excess of the raw windings within 1,000 voxels of the estimated axis below that"
         in REG
     )
     split = DESCRIBED["raw_windings_by_axis_distance"]
+    assert "area-weighted" in split["measure"] and split["threshold_voxels"] == 1000.0
     near, far = split["near"], split["far"]
     assert (
-        split["near_excess_median_below_far"] is False
-        and near["excess_median"] > far["excess_median"]
+        split["near_excess_median_below_far"] is True
+        and near["excess_median"] < far["excess_median"]
     )
     assert (
-        "**The registered prediction that the marked windings follow the sheets worse does not hold.**"
+        "**The registered prediction that the marked windings follow the sheets worse holds**, narrowly"
         in REPORT
     )
     assert (
@@ -127,30 +128,81 @@ def test_the_near_axis_prediction_is_reported_as_failed():
         f"| {far['positive_share']} |" in REPORT
     )
     rows = split["windings"]
-    quality_excess = {w: r["excess"] for w, r in rows.items()}
     assert len(rows) == near["windings"] + far["windings"] == 120
+    assert all(
+        r["near"] == (r["area_weighted_median_r"] < 1000.0) for r in rows.values()
+    )
     assert near["excess_median"] == round(
-        statistics.median(quality_excess[w] for w, r in rows.items() if r["near"]), 4
+        statistics.median(r["excess"] for r in rows.values() if r["near"]), 4
     )
-    inner = sorted(w for w, r in rows.items() if r["distance_voxels"] < 500)
-    inner_median = round(statistics.median(rows[w]["excess"] for w in inner), 4)
-    assert (
-        f"the {len(inner)} raw windings {inner[0]} to {inner[-1]} have a median excess of {inner_median}"
-        in FLAT
-    )
-    shift = [
-        NEAR["windings"][w]["distance_voxels"] - rows[w]["distance_voxels"]
+    # the line falls where the page's does: the read windings near by area are the page's marked ones
+    page = sorted(w for w, v in NEAR["windings"].items() if v["near"])
+    assert sorted(w for w, r in rows.items() if r["near"] and r["read"]) == page
+    assert {w for w, r in rows.items() if r["read"]} == set(NEAR["windings"])
+    diff = [
+        NEAR["windings"][w]["distance_voxels"] - rows[w]["area_weighted_median_r"]
         for w in NEAR["windings"]
     ]
+    d = split["final_node_median_minus_raw_area_weighted"]
+    assert (d["median"], d["min"], d["max"]) == (
+        round(statistics.median(diff), 1),
+        round(min(diff), 1),
+        round(max(diff), 1),
+    )
     assert (
-        f"a median {round(statistics.median(shift), 1)} voxels ({round(min(shift), 1)} to {round(max(shift), 1)}) "
-        f"farther from the axis" in FLAT
+        f"lie a median {d['median']} voxels ({d['min']} to {d['max']}) from the raw fit's"
+        in FLAT
     )
-    disagree = sorted(
-        w for w in NEAR["windings"] if NEAR["windings"][w]["near"] != rows[w]["near"]
+    outer = RECORD["fit"]["full_by_index"][2]
+    assert (outer["first"], outer["last"]) == (90, 129)
+    assert f"w090 to w129 have a median excess of {outer['excess_median']}" in FLAT
+    inner = sorted(w for w, r in rows.items() if r["area_weighted_median_r"] < 500)
+    i500 = split["within_500"]
+    assert (i500["windings"], i500["first"], i500["last"]) == (
+        len(inner),
+        inner[0],
+        inner[-1],
     )
-    assert disagree == [f"w0{i}" for i in range(55, 61)]
-    assert "The page's mark is the registered one and was not changed." in FLAT
+    assert (
+        f"the {i500['windings']} raw windings {i500['first']} to {i500['last']} have a median excess of "
+        f"{i500['excess_median']}" in FLAT
+    )
+
+
+def test_the_correction_names_what_the_first_version_said_and_why():
+    assert (
+        "### Correction, 2026-12-05: the first version split the raw windings by counting nodes"
+        in REPORT
+    )
+    old = DESCRIBED["raw_windings_by_axis_distance"]["superseded_node_median_split"]
+    assert old["near_excess_median_below_far"] is False and "#849" in old["note"]
+    n, f = old["near"], old["far"]
+    assert (
+        f"{n['windings']} raw windings ({n['first']} to {n['last']}) within 1,000 voxels at a median excess of "
+        f"{n['excess_median']}, against {f['windings']} farther out at {f['excess_median']}"
+        in FLAT
+    )
+    w050 = DESCRIBED["raw_windings_by_axis_distance"]["stages_example"]["w050"]
+    r = [w050[s]["area_weighted_median_r"] for s in ("raw", "snapped", "final")]
+    assert max(r) - min(r) < 5
+    assert f"{r[0]} voxels raw, {r[1]} snapped and {r[2]} flattened" in FLAT
+    areas = [round(w050[s]["area_vx2"] / 1e6, 1) for s in ("raw", "snapped", "final")]
+    assert (
+        f"its area {areas[0]}, {areas[1]} and {areas[2]} million square voxels" in FLAT
+    )
+    meta = w050["raw"]["meta_area_vx2"]
+    assert f"The {meta / 1e6:.1f} million came from the raw fit's `meta.json`" in FLAT
+    # the fit's meta.json area is its valid cells times 20 x 20 voxels, for every winding
+    assert all(
+        r["meta_area_vx2"] % 400 == 0 and r["meta_area_vx2"] < r["area_vx2"]
+        for r in DESCRIBED["raw_windings_by_axis_distance"]["windings"].values()
+    )
+    # the node median sits nearer the axis than the area-weighted one on every raw winding
+    assert all(
+        r["node_median_r"] <= r["area_weighted_median_r"]
+        for r in DESCRIBED["raw_windings_by_axis_distance"]["windings"].values()
+    )
+    assert "The page's mark and every other number here are unchanged." in FLAT
 
 
 def test_the_fit_is_finding_112s_table_and_the_selection_its_positive_windings():
@@ -409,8 +461,8 @@ def test_the_strategy_carries_the_finding_after_finding_141():
     )
     split = DESCRIBED["raw_windings_by_axis_distance"]
     assert (
-        f"(median excess {split['near']['excess_median']} against {split['far']['excess_median']})"
-        in STRATEGY
+        f"(median excess {split['near']['excess_median']} against {split['far']['excess_median']}, "
+        "distances weighted by area; corrected on December 5" in STRATEGY
     )
     near = sum(v["near"] for v in NEAR["windings"].values())
     assert (

@@ -530,8 +530,9 @@ the windings within 1,000 voxels of it marked unreliable in advance. It waits fo
 ([report](../reports/first_letters_0257_studio_band.md), finding 142). Nothing measures the axis, and the score cannot
 see a winding step between sheets. The 104 windings with positive excess were read by Studio with no failure, in 8 h
 38 min. The 38 read windings within 1,000 voxels of the estimated axis are marked unreliable on both pages, as
-registered; against the registered prediction, the raw windings there follow the sheets no worse than those farther
-out (median excess 0.0986 against 0.0873). At the band's middle slice the papyrus ends near w100 to w105. No automatic
+registered; as predicted, the raw windings there follow the sheets less well than those farther out, narrowly (median
+excess 0.0832 against 0.1028, distances weighted by area; corrected on December 5 from a split that counted nodes and
+reversed it). At the band's middle slice the papyrus ends near w100 to w105. No automatic
 verdict was registered: the images stay on this machine and the owner reads them, now six eligible bands.
 
 **Kill criterion.** If three scrolls show nothing by the end of February 2027 with the positive control

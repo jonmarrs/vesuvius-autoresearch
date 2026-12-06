@@ -82,24 +82,34 @@ a median 17 voxels from it:
 
 ## The windings near the estimated axis
 
-**The registered prediction that the marked windings follow the sheets worse does not hold.** It was described, with
-moderate confidence, and decides nothing. Splitting the 120 raw fitted windings by the same rule (median distance from
-the estimated axis in the slice plane, `band_index.py`'s own function at the registered commit):
+**The registered prediction that the marked windings follow the sheets worse holds**, narrowly. It was described,
+with moderate confidence, and decides nothing. Splitting the 120 raw fitted windings by the same 1,000-voxel rule,
+with each winding's median distance from the estimated axis weighted by area:
 
 | raw fitted windings | windings | median excess | positive |
 |---|---|---|---|
-| within 1,000 voxels of the estimated axis (w010 to w060) | 51 | 0.0986 | 0.8627 |
-| farther out (w061 to w129) | 69 | 0.0873 | 0.8696 |
+| within 1,000 voxels of the estimated axis (w010 to w054) | 45 | 0.0832 | 0.8444 |
+| farther out (w055 to w129) | 75 | 0.1028 | 0.88 |
 
-- **The far group holds the windings past the papyrus** (below), whose excess is low; the near group's is not.
-- **Within 500 voxels** of the estimated axis, the 23 raw windings w010 to w032 have a median excess of 0.0767.
+- **The line falls where the page's does.** Weighted by area, the raw windings within 1,000 voxels are w010 to w054,
+  and those of them read are the ones the page marks (38 of 104 read). The page's distances (the median over the
+  flattened winding's nodes) lie a median -3.1 voxels (-13.3 to 1.3) from the raw fit's area-weighted ones.
+- **The far group mixes the band's best windings with those past the papyrus.** By index, w050 to w089 are all
+  positive and w090 to w129 have a median excess of 0.0164, so the comparison is not of like with like.
+- **Within 500 voxels** of the estimated axis, the 18 raw windings w010 to w027 have a median excess of 0.0854.
   Finding 141's windings within 500 voxels of the true centre, fitted on an axis moved 15 sheets, did not follow the
   sheets. These do, by the score; whether each stays on one sheet the score cannot say.
-- **The page marks fewer windings than the raw split.** The read windings, as flattened, lie a median 68.6 voxels
-  (26.3 to 122.7) farther from the axis than their raw fitted windings, and their meshes cover about twice the raw
-  area (w050: 11.5 million against 6.1 million square voxels). So the page's mark falls at w054 (38 of 104 read) and the
-  raw split's at w060. Why the flattened windings lie farther out was not examined. The page's mark is the registered
-  one and was not changed.
+
+### Correction, 2026-12-05: the first version split the raw windings by counting nodes
+
+The first version of this report (#849) said this prediction did not hold: 51 raw windings (w010 to w060) within
+1,000 voxels at a median excess of 0.0986, against 69 farther out at 0.0873. It took the plain median over the raw fit's
+nodes, and the fit's nodes lie closer together near the axis, so that median sits nearer the axis than the surface
+does. It also said the flattened windings lie a median 68.6 voxels farther from the axis than their raw fits, on about
+twice the area. Neither holds. Followed through the read, w050's area-weighted median distance is 918.1 voxels raw,
+917.2 snapped and 919.1 flattened, and its area 11.8, 11.9 and 11.4 million square voxels. The 6.1 million came from
+the raw fit's `meta.json`, which counts its valid grid cells times 20 by 20 voxels, though the fit's nodes lie 23 by 26
+to 29 voxels apart. The page's mark and every other number here are unchanged.
 
 ## The registered numbers of the read
 
