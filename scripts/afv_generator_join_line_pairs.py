@@ -253,7 +253,10 @@ def main() -> None:
     test_file = args.villa / "tests/fiber_spline_generator/test_stitch.py"
     if sha(stitch_file) != LINE_STITCH_SHA256:
         raise SystemExit(f"gate failed: {stitch_file} is not {LINE_COMMIT}'s")
-    stubs = Path(tempfile.mkdtemp(prefix="native_stubs_"))
+    held = tempfile.TemporaryDirectory(
+        prefix="native_stubs_"
+    )  # removed at exit, never moved
+    stubs = Path(held.name)
     for name, text in STUBS.items():
         (stubs / name).parent.mkdir(parents=True, exist_ok=True)
         (stubs / name).write_text(text)
