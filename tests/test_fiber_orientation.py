@@ -44,20 +44,27 @@ def test_eigenvectors_match_numpy_up_to_sign():
 
 def test_eigenvectors_bound_workspace():
     rng = np.random.default_rng(4090)
-    upper = np.triu(_sym_batch(65536, rng))[::2]
+    upper = np.triu(_sym_batch(262_146, rng))[::2]
     upper.flags.writeable = False
     eigenvalues = compute_eigenvalues_3x3_batch(upper)
 
     tracemalloc.start()
     try:
-        compute_eigenvectors_3x3_batch(upper, eigenvalues, 1)
+        vectors, valid = compute_eigenvectors_3x3_batch(upper, eigenvalues, 1)
         _, peak = tracemalloc.get_traced_memory()
     finally:
         tracemalloc.stop()
 
     # Inputs are already resident. Allow the selected vectors, one scratch
-    # candidate, shifted coefficients, and reduction scratch.
-    assert peak < 109 * len(upper)
+    # candidate, shifted coefficients, and a bounded block of squared components.
+    assert peak < 101 * len(upper)
+    # Compare the block boundaries and the one-vector tail to a small solve.
+    sample = [0, 65_535, 65_536, 131_071, 131_072]
+    expected_vectors, expected_valid = compute_eigenvectors_3x3_batch(
+        upper[sample], eigenvalues[sample], 1
+    )
+    np.testing.assert_array_equal(vectors[sample], expected_vectors, strict=True)
+    np.testing.assert_array_equal(valid[sample], expected_valid, strict=True)
 
 
 def test_eigenvector_normalization_bounds_workspace(monkeypatch):

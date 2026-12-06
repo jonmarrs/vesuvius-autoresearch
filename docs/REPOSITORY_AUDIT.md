@@ -5823,3 +5823,21 @@ covered empty and scalar inputs, strided and Fortran layouts, integer
 and floating dtypes, signed zeros, and nonfinite values. Native GPU
 execution, device allocator peaks, and representative CT throughput
 remain open.
+
+## Bound scratch for fiber candidate norms (2026-12-06 UTC)
+
+This pass starts from main `4646a9d8` and follows up on the
+[candidate buffer review](#reuse-one-scratch-vector-for-fiber-direction-candidates-2026-12-05-utc).
+The solver squared all components of each cross-product candidate
+before summing them. It now reduces at most 65,536 vectors at a time
+and retains one scalar norm per voxel. Each row still uses the
+backend's same three-component sum and dtype promotion.
+
+For the synthetic 16-by-128-by-128 float64 Hessian batch, the full
+indexed solve peaked at 23,137,704 traced bytes, down from 27,331,632.
+Median warm CPU time over eleven alternating trials was 43.86 ms on
+main and 43.99 ms after the change. All 93 indexed comparisons and
+the dense and tiled direction outputs matched byte for byte, including
+validity masks. The regression checks the block boundaries and
+one-vector tail. Native GPU execution, GPU allocator peaks, and
+representative CT throughput remain open.
