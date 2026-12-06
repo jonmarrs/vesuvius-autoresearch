@@ -6033,3 +6033,22 @@ because the full smoothed source stays resident. All 241 additional
 Hessian cases, both filters' dense, tiled, and streamed outputs, and
 tiled directions and validity masks matched byte for byte. Native
 GPU execution and representative CT throughput remain open.
+
+## Bound Hessian gradient workspace (2026-12-06 UTC)
+
+On main `8ad7bc30`, a large Hessian still evaluated each gradient over
+the full smoothed stencil. The Hessian builder now writes derivative
+blocks of up to 65,536 output voxels, using adjacent voxels and the
+existing one-sided support at physical faces. Each block reads the
+same smoothed and normalized source.
+[Smoothed-stencil review](#bound-all-hessian-derivatives-to-the-smoothed-stencil-2026-12-04-utc)
+
+On a synthetic 17-by-128-by-128 float32 volume, the largest gradient
+input fell from 278,528 to 131,072 voxels. Peak traced allocation
+for the dense Hessian and mask fell from 25,595,791 to 23,011,206
+bytes. Gradient calls increased from 9 to 45, and warm median CPU
+time across eleven alternating trials rose from 19.62 to 20.29 ms.
+All 648 additional Hessian comparisons and the tested masks,
+directions, and dense, tiled, and streamed filter outputs matched
+byte for byte. Native GPU execution, GPU allocator peaks, and
+representative CT throughput remain open.

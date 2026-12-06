@@ -164,7 +164,42 @@ def _hessian_matrix(volume, gauss_sigma, sigma, norm_range, *, interior):
     del smoothed
     # The eigensolver consumes the upper triangle.
     joint_hessian = xp.zeros(core_shape + (3, 3), dtype=float)
-    z, y, x = local_interior
+    _fill_hessian_blocks(volume, joint_hessian, local_interior, xp)
+
+    scale = sigma**2
+    # Preserve dtype promotion for scales such as a NumPy long double.
+    if xp.result_type(scale, joint_hessian) == joint_hessian.dtype:
+        xp.multiply(scale, joint_hessian, out=joint_hessian)
+    else:
+        joint_hessian = xp.multiply(scale, joint_hessian)
+
+    return joint_hessian
+
+
+def _fill_hessian_blocks(volume, joint_hessian, interior, xp):
+    """Write derivative blocks from the shared smoothed stencil."""
+    shape = joint_hessian.shape[:-2]
+    for index in _cross_blocks(shape):
+        if index == (...,):
+            _fill_hessian_derivatives(volume, joint_hessian, interior, xp)
+            return
+
+        # Gradient axes must stay present even when a block uses one plane.
+        target = tuple(part if isinstance(part, slice) else slice(part, part + 1) for part in index)
+        target += (slice(None),) * (len(shape) - len(target))
+        source = []
+        local_core = []
+        for extent, core, size, window in zip(volume.shape, interior, shape, target, strict=True):
+            start, stop, _ = window.indices(size)
+            start, stop = core.start + start, core.start + stop
+            lo, hi = _block_bounds(start, extent, stop - start, halo=2, gauss_sigma=0)
+            source.append(slice(lo, hi))
+            local_core.append(slice(start - lo, stop - lo))
+        _fill_hessian_derivatives(volume[tuple(source)], joint_hessian[target], local_core, xp)
+
+
+def _fill_hessian_derivatives(volume, joint_hessian, interior, xp):
+    z, y, x = interior
 
     # Each gradient needs the stencil along its own axis. Keep it on
     # any axis used by a subsequent gradient and crop the others early.
@@ -181,16 +216,6 @@ def _hessian_matrix(volume, gauss_sigma, sigma, norm_range, *, interior):
     joint_hessian[..., 0, 0] = xp.gradient(Dx[z, y], axis=2, edge_order=2)[..., x]
     joint_hessian[..., 0, 1] = xp.gradient(Dx[z, :, x], axis=1, edge_order=2)[:, y]
     joint_hessian[..., 0, 2] = xp.gradient(Dx[:, y, x], axis=0, edge_order=2)[z]
-    del Dx
-
-    scale = sigma**2
-    # Preserve dtype promotion for scales such as a NumPy long double.
-    if xp.result_type(scale, joint_hessian) == joint_hessian.dtype:
-        xp.multiply(scale, joint_hessian, out=joint_hessian)
-    else:
-        joint_hessian = xp.multiply(scale, joint_hessian)
-
-    return joint_hessian
 
 
 def _safe_hessian_scale(xp, components):
