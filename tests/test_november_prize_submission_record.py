@@ -121,3 +121,90 @@ def test_no_email_address_is_published():
     email = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
     for text in (RECORD_PATH.read_text(encoding="utf-8"), FILED):
         assert not email.search(text)
+
+
+# --- review of #633: the filed entry's own statements are the record's ---
+README = (ROOT / "README.md").read_text(encoding="utf-8")
+
+
+def flat(text):
+    return " ".join(text.split())
+
+
+def clock(moment, seconds=True):
+    """'7:39:52 a.m.' as the filed entry writes a time of day."""
+    hour = moment.hour % 12 or 12
+    rest = f"{moment:%M:%S}" if seconds else f"{moment:%M}"
+    return f"{hour}:{rest} {'a.m.' if moment.hour < 12 else 'p.m.'}"
+
+
+def test_the_filed_entry_states_the_recorded_receipt_and_deadline():
+    receipt = RECORD["receipt"]
+    pacific = datetime.fromisoformat(receipt["date_pacific"])
+    utc = datetime.fromisoformat(receipt["date_utc"])
+    deadline = datetime.fromisoformat(RECORD["deadline_pacific"])
+    assert (
+        f"The emailed copy is dated **{pacific:%B} {pacific.day}, {pacific.year} at "
+        f"{clock(pacific)} Pacific** (**{utc:%B} {utc.day} at {utc:%H:%M:%S} UTC**), "
+        f"before the {deadline:%B} {deadline.day}, {clock(deadline, seconds=False)} "
+        "Pacific deadline."
+    ) in flat(FILED)
+    assert receipt["emailed_copy_received"] is True
+    verified = datetime.fromisoformat(receipt["verified_at_utc"])
+    assert utc < verified < datetime.fromisoformat(RECORD["deadline_utc"])
+    filed_on = f"{pacific:%B} {pacific.day}"
+    assert f"**November Progress Prize: entry filed** on {filed_on}." in flat(README)
+
+
+def test_the_form_and_month_are_the_filed_entry_s():
+    month = datetime.strptime(RECORD["month"], "%Y-%m")
+    assert RECORD["form"]["title"] == f"{month:%B %Y} Progress Prizes"
+    assert FILED.startswith(f"# {month:%B %Y} Progress Prize — filed entry\n")
+
+
+def test_the_filed_entry_and_readme_name_the_recorded_prs_and_scrolls():
+    merged = " and ".join(f"#{n}" for n in RECORD["merged_villa_prs"])
+    first, second = re.fullmatch(
+        r".* checked at PHerc\. (\d+) and (\d+)", RECORD["entry"]
+    ).groups()
+    route = (
+        "the First Letters route on one RTX 4090, checked at "
+        f"PHerc. {first} and PHerc. {second}."
+    )
+    assert f"the two November villa merges, **{merged}**, and {route}" in flat(FILED)
+    assert f"record one bundle: villa {merged}, and {route}" in flat(README)
+    *others, last = (f"#{n}" for n in RECORD["open_villa_prs_at_filing"])
+    assert (
+        f"Villa {', '.join(others)} and {last} were open at filing and are not claimed."
+    ) in flat(FILED)
+
+
+def test_the_filing_day_merge_dates_are_the_answer_s():
+    claims = RECORD["preparation"]["filing_day_checks"]["upstream_claims"]
+    dates = dict(re.findall(r"#(\d+) merged (\d{4}-\d\d-\d\d)", claims))
+    assert claims.startswith("scripts/check_filing_upstream_claims.py --month ")
+    assert sorted(map(int, dates)) == sorted(RECORD["merged_villa_prs"])
+    for number, day in dates.items():
+        assert f"villa #{number}, merged on {day}" in CONTRIBUTION
+
+
+def test_the_filed_entry_quotes_the_two_recorded_edits():
+    text = flat(FILED)
+    removed, reworded = RECORD["preparation"]["edits_from_draft"]
+    assert removed["to"] == ""
+    label = removed["from"].strip().split(":", 1)[0]
+    assert "**Two changes from the draft.**" in text
+    assert f'* the "{label}" paragraph is removed:' in text
+    before, after = (
+        reworded[key].removeprefix("are ").removesuffix(".") for key in ("from", "to")
+    )
+    assert f'* "{before}" became "{after}":' in text
+
+
+def test_the_record_claims_verification_only_with_every_field_matched():
+    assert RECORD["status"] == "SUBMITTED_VERIFIED"
+    assert RECORD["verification"]["all_prepared_fields_match"] is True
+    assert (
+        "The received URL and contribution answers are byte-identical to the prepared "
+        "text"
+    ) in flat(FILED)
