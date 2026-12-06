@@ -6195,3 +6195,17 @@ rollback checks also pass. The candidate crop command produced matching
 voxel digests at short, long ASCII, and long multibyte directory names.
 Explicit caller prefixes take precedence. Native Windows and network
 filesystem coverage remain open.
+
+## Bound fiber CLI staging prefixes for long artifact names (2026-12-06 UTC)
+
+On main `7837c505`, the fiber CLI used the full destination basename
+when staging a response or preview. A 255-byte ASCII NPY name and a
+253-byte multibyte PNG name each failed with `ENAMETOOLONG` in dense
+and tiled modes. The CLI now uses the shared filesystem-byte limit for
+its temporary prefixes while preparing both artifacts before publication.
+[Shared staging prefix review](#bound-local-artifact-staging-prefixes-in-filesystem-bytes-2026-12-06-utc)
+
+The four CLI cases publish at the requested paths and leave no staging
+entries. A separate replay compared short and long destinations for both
+filters in dense and tiled modes. All four NPY and PNG pairs matched byte
+for byte. Native Windows and network filesystem coverage remain open.

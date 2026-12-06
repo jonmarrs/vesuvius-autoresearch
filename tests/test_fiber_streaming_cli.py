@@ -69,6 +69,26 @@ def test_exact_output_name_does_not_get_a_hidden_numpy_suffix(source, tmp_path):
     )
 
 
+@pytest.mark.parametrize("tiled", [False, True], ids=["dense", "tiled"])
+@pytest.mark.parametrize("long_name", ["response", "preview"])
+def test_long_artifact_names_publish_at_requested_paths(
+    source, tmp_path, tiled, long_name
+):
+    output = tmp_path / (
+        "r" * 251 + ".npy" if long_name == "response" else "response.npy"
+    )
+    preview = tmp_path / (
+        "p" + "🧪" * 62 + ".png" if long_name == "preview" else "preview.png"
+    )
+    extra = ["--tiled", "--block-size", "16"] if tiled else []
+
+    assert cli.main(arguments(source, output, "--preview", str(preview), *extra)) == 0
+    expected = detection.detect_vesselness(np.load(source)).astype(np.float32)
+    np.testing.assert_array_equal(np.load(output), expected)
+    assert preview.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
+    assert set(tmp_path.iterdir()) == {source, output, preview}
+
+
 @pytest.mark.parametrize(
     ("extra", "peak_rss"),
     [([], 125_829_120), (["--tiled", "--block-size", "16"], None)],
