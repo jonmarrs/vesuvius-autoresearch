@@ -1,0 +1,352 @@
+"""Finding 140, addendum 10: the trim's join line at 0.8 voxels, measured against main and addendum 9's crossing gate.
+
+The owner's local villa branch `fiber-trim-join-identity` at `a3ada154c` (on `b8b66c13d`, the crossing gate) lowers
+`JOIN_MEDIAN` from 1 voxel to 0.8 and changes nothing else in `stitch.py`. Two arms on addendum 2's cached fields, as
+addendum 9's stage 2 ran its three: `main` (must equal addendum 9's main row, its switch count included) and `line`.
+The gate's rows are addendum 9's, not rerun. Described beside the verdict: the written fibers that switch annotated
+fibers, as addendum 9 counts them.
+
+Usage (the generator's venv, CPU), with ARGS = --out DIR --pr PKG_2434 --pr1934 PR_SRC --line LINE_STITCH --a9 RECORD:
+  python -I scripts/afv_generator_join_line.py cube SET CUBE --fields DIR ARGS
+  python -I scripts/afv_generator_join_line.py zone --work F107_WORK ARGS
+  python -I scripts/afv_generator_join_line.py record --out DIR --a9 RECORD --record RECORD
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import statistics
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import afv_generator_block_seams as bs  # noqa: E402
+import afv_generator_cross_block_duplicates as xd  # noqa: E402
+import afv_generator_join_identity as ji  # noqa: E402
+import afv_generator_join_identity_gate as jg  # noqa: E402
+import afv_generator_seam_confirmation as sc  # noqa: E402
+import afv_generator_seam_repair as sr  # noqa: E402
+
+LINE_COMMIT = "a3ada154c"  # the owner's villa branch fiber-trim-join-identity (local), on b8b66c13d
+LINE_STITCH_SHA256 = "12e1560b87dbfcbfafdadc357d2b440df9dd1bf6a16f8773990447516f71eb21"
+JOIN_MEDIAN = 0.8
+ARMS = ("main", "line")
+
+
+def load(args):
+    """Gate the #2434 package and the pinned file, put the package on the path, and load the line's stitch."""
+    problems = sr.package_problems(args.pr1934, args.pr)
+    if sr.sha(args.line) != LINE_STITCH_SHA256:
+        problems.append(
+            f"{args.line.name} sha256 {sr.sha(args.line)[:16]}, not {LINE_COMMIT}'s"
+        )
+    if problems:
+        raise SystemExit("gate failed: " + "; ".join(problems))
+    bs.load(args.pr, args.line)
+    sc.scrollgt_on_path()
+    if not sr.joins_a_shared_end():
+        raise SystemExit(
+            "gate failed: the loaded stitcher does not join at a shared end point"
+        )
+    line = sr.module(args.line, "stitch_line")
+    if line.JOIN_MEDIAN != JOIN_MEDIAN or line.JOIN_CROSSING != 0.7:
+        raise SystemExit(
+            f"gate failed: JOIN_MEDIAN {line.JOIN_MEDIAN}, JOIN_CROSSING {line.JOIN_CROSSING}"
+        )
+    return line
+
+
+def arms(blocks, line, reach_low, reach_high, row_of, annotation, label: str):
+    """main and the line, each written and scored, with the line's check, how many trimmed splines it restored each
+    time it stitched, and the fibers each arm writes that switch annotated fibers."""
+    from vesuvius.afv_spline_generator.cleanup import ExteriorBlack
+    from vesuvius.afv_spline_generator.extend.catalog import Catalog
+
+    written, seconds = {}, {}
+    start = time.perf_counter()
+    written["main"] = xd.stitch_blocks(blocks, sc.untrimmed, reach_low, reach_high,
+                                       ExteriorBlack(reach_low, reach_high), Catalog)  # fmt: skip
+    seconds["main"] = round(time.perf_counter() - start, 1)
+    restored: list[int] = []
+    own = line._distant_joins
+
+    def counted(*a, **k):
+        found = own(*a, **k)
+        restored.append(len(found))
+        return found
+
+    line._distant_joins = counted
+    try:
+        inner, written["line"], check = sr.stitch_joins(blocks, line, reach_low, reach_high,
+                                                        ExteriorBlack(reach_low, reach_high))  # fmt: skip
+    finally:
+        line._distant_joins = own
+    seconds["line"] = check["seconds"]["total"]
+    check["main_identical"] = sr.digest(inner) == sr.digest(written["main"])
+    check["restored_by_stitch"] = restored
+    pairs = {
+        arm: [(np.asarray(t["points"], np.float64), int(t["family"])) for t in w]
+        for arm, w in written.items()
+    }
+    rows = {
+        arm: row_of([p for p, _f in v], [f for _p, f in v]) for arm, v in pairs.items()
+    }
+    for arm, v in pairs.items():
+        rows[arm]["switches"] = jg.switches([p for p, _f in v], annotation)
+    kept = {"line": sr.kept_main(pairs["main"], pairs["line"], copies=True)}
+    k = kept["line"]
+    print(f"{label} line written {len(pairs['line']):5d} {seconds['line']:7.1f}s lost {k['lost']} absorbed "
+          f"{k['absorbed']} restored {restored} switches {[rows[a]['switches'] for a in ARMS]}", flush=True)  # fmt: skip
+    return rows, kept, {"line": check}, seconds
+
+
+def gated_problems(rows: dict, checks: dict, a9_main: dict) -> list[str]:
+    """main must be addendum 9's main row, switch count included, and the line's own stitch of main must be main."""
+    out = (
+        []
+        if json.loads(json.dumps(rows["main"])) == a9_main
+        else ["main does not reproduce addendum 9's row"]
+    )
+    out += (
+        []
+        if checks["line"]["main_identical"]
+        else ["the line arm's own main stitch differs from main"]
+    )
+    return out
+
+
+def _result(args, extra: dict, rows, kept, checks, seconds, problems) -> dict:
+    return {"finding": 140, "addendum": 10, **extra, "rows": rows, "kept": kept, "checks": checks,
+            "seconds": seconds, "reproduced": not problems, "problems": problems,
+            "sha256": {"line_stitch": sr.sha(args.line), **sr.PACKAGE_2434_SHA256}}  # fmt: skip
+
+
+def cube(args) -> None:
+    cubes, _key = sr.SETS[args.set]
+    if args.cube not in cubes:
+        raise SystemExit(f"{args.cube} is not in set {args.set}")
+    out_file = args.out / args.set / args.cube / "result.json"
+    if out_file.exists():
+        raise SystemExit(f"{out_file} exists: each cube runs once")
+    a9 = json.loads(args.a9.read_text())["cubes"][args.set][args.cube]["rows"]
+    line = load(args)
+    from scrollgt.fibers.target import load_fiber_target
+    from vesuvius.afv_spline_generator import cli
+
+    if args.set == "scroll3":
+        import zarr
+
+        ct = np.asarray(zarr.open(str(bs.CT / f"{args.cube}.zarr"), mode="r")[:])
+        skel, _, _ = load_fiber_target(bs.SG / "data" / f"fibers_{args.cube}")
+    else:
+        ct, skel = sc.cube_image(args.cube), sc.ground_truth(args.cube)
+    n = ct.shape[0]
+    fields = args.fields / args.cube
+    blocks = sc.blocks_of(
+        cli, "real", ct, lambda arm, i, sl: np.load(fields / f"prob_real_{i}.npy")
+    )
+    blocks = [(lo, hi, o, s, c, (lambda i=i: np.load(fields / f"prob_real_{i}.npy")))
+              for i, (lo, hi, o, s, c, _f) in enumerate(blocks)]  # fmt: skip
+    ref = np.load(fields / "one_main_fibers.npz")
+    reference = ([ref["points"][a:b] for a, b in zip(ref["offsets"][:-1], ref["offsets"][1:], strict=True)],
+                 [int(f) for f in ref["family"]])  # fmt: skip
+    annotation = ji.annotation_of(args.set, args.cube)
+    rows, kept, checks, seconds = arms(
+        blocks, line, np.zeros(3, int), np.asarray(ct.shape[::-1]),
+        lambda fibers, families: sr.score(fibers, families, skel, reference, n), annotation, args.cube)  # fmt: skip
+    problems = gated_problems(rows, checks, a9["main"])
+    out = _result(args, {"set": args.set, "cube": args.cube, "size": n, "block": n // 2},
+                  rows, kept, checks, seconds, problems)  # fmt: skip
+    out_file.parent.mkdir(parents=True, exist_ok=True)
+    out_file.write_text(json.dumps(out, indent=1))
+    print(f"{args.cube}: {problems or 'reproduced'}", flush=True)
+
+
+def zone(args) -> None:
+    import afv_generator_default_zone as dz
+
+    out_file = args.out / "zone" / "result.json"
+    if out_file.exists():
+        raise SystemExit(f"{out_file} exists: the zone runs once")
+    work = args.work
+    recorded = json.loads((work / "result.json").read_text())
+    missing = [i for i in range(8) if not (work / f"prob_block_{i}.npy").exists()]
+    if missing or recorded["identity_problems"]:
+        raise SystemExit(
+            f"gate failed: fields missing {missing}, identity {recorded['identity_problems']}"
+        )
+    a9 = json.loads(args.a9.read_text())["zone"]["rows"]
+    line = load(args)
+    from scrollgt.fibers.target import load_fiber_target
+    from vesuvius.afv_spline_generator import cli
+
+    ct = np.load(work / "context.npy", mmap_mode="r")
+    if dz.file_sha256(work / "context.npy") != recorded["context_sha256"]:
+        raise SystemExit("gate failed: the scan is not finding 107's")
+    shape_xyz = np.asarray(ct.shape[::-1])
+    reach_low, reach_high = dz.read_box(shape_xyz)
+    blocks = []
+    for i, (origin, size, low, high) in enumerate(dz.block_crops(cli, shape_xyz)):
+        sl = tuple(
+            slice(int(a), int(b)) for a, b in zip(low[::-1], high[::-1], strict=True)
+        )
+        blocks.append(
+            (
+                low,
+                high,
+                origin,
+                size,
+                np.asarray(ct[sl]),
+                (lambda i=i: np.load(work / f"prob_block_{i}.npy")),
+            )
+        )
+    skel, _, _ = load_fiber_target(bs.SG / "data" / f"fibers_{dz.CUBE}")
+    annotation = ji.annotation_of("scroll3", dz.CUBE, (dz.PAD,) * 3)
+    rows, kept, checks, seconds = arms(
+        blocks, line, reach_low, reach_high,
+        lambda fibers, families: sr.zone_row(fibers, families, skel, dz), annotation, "zone")  # fmt: skip
+    problems = gated_problems(rows, checks, a9["main"])
+    out = _result(args, {"cube": dz.CUBE}, rows, kept, checks, seconds, problems)
+    out["sha256"]["context"] = recorded["context_sha256"]
+    out_file.parent.mkdir(parents=True, exist_ok=True)
+    out_file.write_text(json.dumps(out, indent=1))
+    print(f"zone: {problems or 'reproduced'}", flush=True)
+
+
+def _plain(row: dict) -> dict:
+    return {k: v for k, v in row.items() if k != "switches"}
+
+
+def summary(results: dict, a9_cubes: dict) -> dict:
+    """The line over main, with addendum 9's gate beside it, over one set's cubes."""
+    g = {c: sr.gain(r["rows"]["line"], r["rows"]["main"]) for c, r in results.items()}
+    g2 = {
+        c: sr.gain(r["rows"]["line"], r["rows"]["main"], "tol2")
+        for c, r in results.items()
+    }
+    g_gate = {
+        c: sr.gain(a9_cubes[c]["rows"]["gate"], r["rows"]["main"])
+        for c, r in results.items()
+    }
+    restored = {
+        c: sum(r["checks"]["line"]["restored_by_stitch"]) for c, r in results.items()
+    }
+    gate_rows = {c: a9_cubes[c]["rows"]["gate"] for c in results}
+    return {
+        "cubes": len(results),
+        "up_tol4": sum(v > 0 for v in g.values()),
+        "median_gain_tol4": round(statistics.median(g.values()), 4),
+        "gain_tol4_range": [round(min(g.values()), 4), round(max(g.values()), 4)],
+        "median_gain_tol2": round(statistics.median(g2.values()), 4),
+        "gate_median_gain_tol4": round(statistics.median(g_gate.values()), 4),
+        "same_as_gate": sum(_plain(r["rows"]["line"]) == _plain(gate_rows[c]) for c, r in results.items()),
+        "same_as_gate_cubes": sorted(c for c, r in results.items() if _plain(r["rows"]["line"]) == _plain(gate_rows[c])),
+        "merges_tol2": {"main": sum(r["rows"]["main"]["tol2"]["merges"] for r in results.values()),
+                        "gate": sum(v["tol2"]["merges"] for v in gate_rows.values()),
+                        "line": sum(r["rows"]["line"]["tol2"]["merges"] for r in results.values())},
+        "lost_crossings": {"main": sum(r["rows"]["main"]["crossings"]["lost"] for r in results.values()),
+                           "gate": sum(v["crossings"]["lost"] for v in gate_rows.values()),
+                           "line": sum(r["rows"]["line"]["crossings"]["lost"] for r in results.values())},
+        "switches": {"main": sum(r["rows"]["main"]["switches"] for r in results.values()),
+                     "gate": sum(v["switches"] for v in gate_rows.values()),
+                     "line": sum(r["rows"]["line"]["switches"] for r in results.values())},
+        "kept": {k: sum(r["kept"]["line"][k] for r in results.values()) for k in ("lost", "absorbed", "copies")},
+        "restored": sum(restored.values()),
+        "cubes_with_restored": sum(v > 0 for v in restored.values()),
+        "line_over_main_seconds_median": round(statistics.median(r["seconds"]["line"] / r["seconds"]["main"]
+                                                                 for r in results.values()), 2),
+        "by_cube_gain_tol4": {c: round(v, 4) for c, v in g.items()},
+        "by_cube_gate_gain_tol4": {c: round(v, 4) for c, v in g_gate.items()},
+    }  # fmt: skip
+
+
+def verdict(s3: dict, not_kept_anywhere: int) -> str:
+    """Up on 7 of 8, within half a point of the gate's median gain, and within addendum 3's line on lost crossings;
+    any fiber lost or absorbed fails."""
+    if not_kept_anywhere:
+        return "LINE_CHECK_DOES_NOT_HOLD"
+    lost = s3["lost_crossings"]
+    if (
+        s3["up_tol4"] >= sr.UP_LINE
+        and s3["median_gain_tol4"] >= s3["gate_median_gain_tol4"] - sr.GUARD_MARGIN
+        and lost["line"] <= lost["main"] + sr.LOST_MARGIN
+    ):
+        return "LINE_KEEPS_THE_GAIN"
+    return "LINE_COSTS_THE_GAIN"
+
+
+def record(args) -> None:
+    if args.record.exists():
+        raise SystemExit(f"{args.record} exists: the record is written once")
+    a9 = json.loads(args.a9.read_text())
+    results = {s: {p.parent.name: json.loads(p.read_text()) for p in sorted((args.out / s).glob("*/result.json"))}
+               for s in sr.SETS}  # fmt: skip
+    zone_file = args.out / "zone" / "result.json"
+    zone_result = json.loads(zone_file.read_text()) if zone_file.exists() else None
+    missing = [
+        f"{s}/{c}"
+        for s, (cubes, _k) in sr.SETS.items()
+        for c in cubes
+        if c not in results[s]
+    ]
+    missing += [] if zone_result else ["zone"]
+    problems = [
+        f"{s}/{c}: {p}"
+        for s, rs in results.items()
+        for c, r in rs.items()
+        for p in r["problems"]
+    ]
+    problems += [f"zone: {p}" for p in zone_result["problems"]] if zone_result else []
+    complete = len(results["scroll3"]) == len(sr.SETS["scroll3"][0])
+    s3 = summary(results["scroll3"], a9["cubes"]["scroll3"]) if complete else None
+    anywhere = sum(
+        r["kept"]["line"]["not_kept"] for rs in results.values() for r in rs.values()
+    )
+    anywhere += zone_result["kept"]["line"]["not_kept"] if zone_result else 0
+    zone_out = None
+    if zone_result:
+        zone_out = {k: zone_result[k] for k in ("rows", "kept", "checks", "seconds")}
+        zone_out["gate_row"] = a9["zone"]["rows"]["gate"]
+        zone_out["same_as_gate"] = _plain(zone_result["rows"]["line"]) == _plain(
+            a9["zone"]["rows"]["gate"]
+        )
+    out = {"finding": 140, "addendum": 10,
+           "verdict": "DOES_NOT_RUN" if problems or missing or s3 is None else verdict(s3, anywhere),
+           "problems": problems, "missing": missing, "not_kept_with_line_anywhere": anywhere, "scroll3": s3,
+           "confirm": summary(results["confirm"], a9["cubes"]["confirm"]) if results["confirm"] else None,
+           "zone": zone_out,
+           "lines": {"join_median": JOIN_MEDIAN, "up": sr.UP_LINE, "gate_margin": sr.GUARD_MARGIN,
+                     "lost_margin": sr.LOST_MARGIN, "switch_run": jg.SWITCH_RUN},
+           "sha256": {"line_stitch": LINE_STITCH_SHA256, **sr.PACKAGE_2434_SHA256},
+           "cubes": results}  # fmt: skip
+    args.record.write_text(json.dumps(out, indent=1) + "\n")
+    print(json.dumps({k: out[k] for k in ("verdict", "problems", "missing", "not_kept_with_line_anywhere", "scroll3",
+                                          "confirm")}, indent=1))  # fmt: skip
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    common = ("--out", "--pr", "--pr1934", "--line", "--a9")
+    c = sub.add_parser("cube")
+    c.add_argument("set", choices=sorted(sr.SETS))
+    c.add_argument("cube")
+    for name in ("--fields", *common):
+        c.add_argument(name, type=Path, required=True)
+    z = sub.add_parser("zone")
+    for name in ("--work", *common):
+        z.add_argument(name, type=Path, required=True)
+    r = sub.add_parser("record")
+    for name in ("--out", "--a9", "--record"):
+        r.add_argument(name, type=Path, required=True)
+    args = ap.parse_args()
+    {"cube": cube, "zone": zone, "record": record}[args.cmd](args)
+
+
+if __name__ == "__main__":
+    main()
