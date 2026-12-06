@@ -186,6 +186,22 @@ _CLAIMS = [
         # not "nearest-neighbour": the uncorrected report used that word itself
         r"0\.2[3-6]\s*vx|same surface|re-?parametri[sz]",
     ),
+    # 2026-12-05: finding 142's raw windings were split by the median over the fit's
+    # nodes, which crowd towards the axis; weighted by area the prediction holds.
+    # reports/first_letters_0257_studio_band.md, its correction
+    (
+        r"follow\w*\s+the\s+sheets\s+no\s+worse\s+than\s+those\s+farther"
+        r"|marked\s+windings\s+follow\s+the\s+sheets\s+worse\s+does\s+not\s+hold",
+        "finding 142's windings near the estimated axis follow the sheets no worse",
+        "weighted by area, 0.0832 near against 0.1028 farther out: the prediction holds",
+        r"weighted\s+by\s+area|area-weighted",
+    ),
+    (
+        r"(flattened|read)\s+windings,?\s+(as\s+flattened,\s+)?lie\s+a\s+median\s+68\.6\s+voxels",
+        "finding 142's flattened windings lie 68.6 voxels farther from the axis than their fits",
+        "the same surface: area-weighted, w050 is 918.1 voxels out raw and 919.1 flattened",
+        r"weighted\s+by\s+area|area-weighted|same\s+surface",
+    ),
 ]
 
 
@@ -356,3 +372,20 @@ def test_a_marker_is_the_figure_not_its_digits():
     assert not re.search(_claim("2.6x")[0], "a 12.6x wider window", re.I)
     for figure in ("resolves 60%", "resolves 16%", "sees 6.5%"):
         assert not re.search(_claim("about 6%")[0], figure, re.I)
+
+
+def test_finding_142s_node_counted_split_stays_withdrawn():
+    pattern, _, _, required = _claim("no worse")
+    rx = re.compile(pattern, re.I)
+    for live in (
+        "against the registered prediction, the raw windings there follow the sheets no worse than those farther\nout",
+        "**The registered prediction that the marked windings follow the sheets worse does not hold.**",
+    ):
+        assert rx.search(live) and not _cleared(live, required), live
+    assert not rx.search("the marked windings follow the sheets worse holds, narrowly")
+    pattern, _, _, required = _claim("68.6 voxels")
+    rx = re.compile(pattern, re.I)
+    stale = "The read windings, as flattened, lie a median 68.6 voxels (26.3 to 122.7) farther from the axis"
+    assert rx.search(stale) and not _cleared(stale, required)
+    fixed = "It also said the flattened windings lie a median 68.6 voxels farther; w050's area-weighted median is 918.1"
+    assert rx.search(fixed) and _cleared(fixed, required)
