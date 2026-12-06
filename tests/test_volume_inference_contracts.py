@@ -2214,3 +2214,35 @@ def test_other_dtypes_quantize_at_their_own_precision(monkeypatch, strided):
 def test_an_empty_array_quantizes_to_an_empty_image(dtype):
     image = inference_helpers.quantize_probabilities(np.empty((0, 7), dtype=dtype))
     assert image.shape == (0, 7) and image.dtype == np.uint8
+
+
+# --- review of #595: the fiber plane follows the fiber head, not any head ---
+@pytest.mark.parametrize("mode", ["single", "ensemble"])
+@pytest.mark.parametrize(
+    "heads",
+    [frozenset({"qc", "st"}), frozenset({"fiber", "qc"})],
+    ids=["qc-st", "fiber-qc"],
+)
+def test_only_a_declared_fiber_head_allocates_and_exports_a_fiber_plane(
+    tmp_path, monkeypatch, zeroed_region_plane_copies, tile_sigmoid_calls, mode, heads
+):
+    """Other heads do not make the placeholder "fiber" (the ink logits) a fiber
+    prediction; the TimeSformer's fiber and QC heads export one."""
+    runner, argv, models, _, _ = setup_prediction(tmp_path, monkeypatch, mode)
+    argv.append("--disable_tta")
+    _without_heads(monkeypatch, [heads])
+    runner()
+    has_fiber = "fiber" in heads
+    planes = 2 if has_fiber else 1
+    assert zeroed_region_plane_copies == [11 * 13 * 4] * planes
+    assert len(tile_sigmoid_calls) == planes * len(models[0].inputs)
+    output = tmp_path / "out"
+    metadata = json.loads(next(output.glob("*_meta.json")).read_text())
+    key = "task_heads" if mode == "single" else "ensemble_task_heads"
+    assert metadata[key] == (sorted(heads) if mode == "single" else [sorted(heads)])
+    fibers = list(output.glob("*_fiber.npy"))
+    assert bool(fibers) is has_fiber
+    assert (metadata["fiber_vc3d_zarr_path"] is not None) is has_fiber
+    assert bool(metadata["fiber_stats"]) is has_fiber
+    if has_fiber:
+        np.testing.assert_allclose(np.load(fibers[0]), 0.5, atol=1e-6)
