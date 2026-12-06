@@ -162,26 +162,29 @@ def _hessian_matrix(volume, gauss_sigma, sigma, norm_range, *, interior):
     else:
         volume = normalize(volume, norm_range=norm_range)
     del smoothed
-    # The eigensolver consumes the upper triangle.
-    joint_hessian = xp.zeros(core_shape + (3, 3), dtype=float)
-    _fill_hessian_blocks(volume, joint_hessian, local_interior, xp)
 
     scale = sigma**2
-    # Preserve dtype promotion for scales such as a NumPy long double.
-    if xp.result_type(scale, joint_hessian) == joint_hessian.dtype:
-        xp.multiply(scale, joint_hessian, out=joint_hessian)
-    else:
-        joint_hessian = xp.multiply(scale, joint_hessian)
+    hessian_shape = core_shape + (3, 3)
+    raw_dtype = xp.dtype(float)
+    result_dtype = xp.result_type(scale, raw_dtype)
+    if result_dtype != raw_dtype and math.prod(core_shape) > _CROSS_BLOCK_SIZE:
+        joint_hessian = xp.empty(hessian_shape, dtype=result_dtype)
+        _fill_hessian_blocks(volume, joint_hessian, local_interior, xp, promoted_scale=scale)
+        return joint_hessian
 
-    return joint_hessian
+    # The eigensolver consumes the upper triangle.
+    joint_hessian = xp.zeros(hessian_shape, dtype=raw_dtype)
+    _fill_hessian_blocks(volume, joint_hessian, local_interior, xp)
+    out = joint_hessian if result_dtype == raw_dtype else None
+    return xp.multiply(scale, joint_hessian, out=out)
 
 
-def _fill_hessian_blocks(volume, joint_hessian, interior, xp):
+def _fill_hessian_blocks(volume, joint_hessian, interior, xp, *, promoted_scale=None):
     """Write derivative blocks from the shared smoothed stencil."""
     shape = joint_hessian.shape[:-2]
     for index in _cross_blocks(shape):
         if index == (...,):
-            _fill_hessian_derivatives(volume, joint_hessian, interior, xp)
+            _fill_hessian_derivatives(volume, joint_hessian, interior, xp, promoted_scale)
             return
 
         # Gradient axes must stay present even when a block uses one plane.
@@ -195,10 +198,14 @@ def _fill_hessian_blocks(volume, joint_hessian, interior, xp):
             lo, hi = _block_bounds(start, extent, stop - start, halo=2, gauss_sigma=0)
             source.append(slice(lo, hi))
             local_core.append(slice(start - lo, stop - lo))
-        _fill_hessian_derivatives(volume[tuple(source)], joint_hessian[target], local_core, xp)
+        _fill_hessian_derivatives(
+            volume[tuple(source)], joint_hessian[target], local_core, xp, promoted_scale
+        )
 
 
-def _fill_hessian_derivatives(volume, joint_hessian, interior, xp):
+def _fill_hessian_derivatives(volume, output, interior, xp, promoted_scale):
+    # Round derivatives to float64 before applying an extended-precision scale.
+    joint_hessian = output if promoted_scale is None else xp.zeros(output.shape, dtype=float)
     z, y, x = interior
 
     # Each gradient needs the stencil along its own axis. Keep it on
@@ -216,6 +223,9 @@ def _fill_hessian_derivatives(volume, joint_hessian, interior, xp):
     joint_hessian[..., 0, 0] = xp.gradient(Dx[z, y], axis=2, edge_order=2)[..., x]
     joint_hessian[..., 0, 1] = xp.gradient(Dx[z, :, x], axis=1, edge_order=2)[:, y]
     joint_hessian[..., 0, 2] = xp.gradient(Dx[:, y, x], axis=0, edge_order=2)[z]
+    if promoted_scale is not None:
+        del Dx
+        xp.multiply(promoted_scale, joint_hessian, out=output)
 
 
 def _safe_hessian_scale(xp, components):

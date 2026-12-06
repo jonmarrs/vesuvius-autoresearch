@@ -6052,3 +6052,20 @@ All 648 additional Hessian comparisons and the tested masks,
 directions, and dense, tiled, and streamed filter outputs matched
 byte for byte. Native GPU execution, GPU allocator peaks, and
 representative CT throughput remain open.
+
+## Bound promoted Hessian scaling workspace (2026-12-06 UTC)
+
+On main `c0dbf309`, a scale that promoted the Hessian dtype retained
+the full float64 matrix while allocating the promoted result. Large
+promoted results now receive scaled blocks from at most 65,536
+unscaled matrices at a time. Derivatives still round to float64 before
+scaling, including with an extended-precision source.
+[Hessian scaling review](#scale-the-hessian-in-its-existing-buffer-2026-12-03-utc)
+
+On a synthetic 17-by-128-by-128 float32 volume with a NumPy long double
+scale, the full Hessian and mask peaked at 47,784,198 traced bytes,
+down from 61,545,827. Warm median CPU times over eleven alternating
+trials were 48.77 ms before and 46.42 ms after. All 150 additional
+Hessian and mask comparisons matched exactly. Promoted dense and tiled
+filter outputs and default-scale streamed outputs matched too.
+Native GPU execution and representative CT throughput remain open.

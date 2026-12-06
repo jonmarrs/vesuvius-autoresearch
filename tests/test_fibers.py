@@ -184,6 +184,27 @@ def test_hessian_scaling_preserves_dtype_and_mask(sigma, monkeypatch):
     np.testing.assert_array_equal(zero_mask, trace(expected, axis1=-2, axis2=-1) == 0, strict=True)
 
 
+@pytest.mark.skipif(np.dtype(np.longdouble) == np.dtype(np.float64), reason="requires promoted dtype")
+def test_promoted_hessian_scaling_bounds_workspace():
+    volume = np.random.default_rng(4090).random((17, 128, 128), dtype=np.float32)
+    volume.flags.writeable = False
+    sigma = np.nextafter(np.longdouble(2), np.longdouble(3))
+
+    tracemalloc.start()
+    try:
+        actual, zero_mask = hessian(volume, sigma=sigma)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    # Allow the promoted result, smoothed source, and one raw derivative block.
+    assert peak < actual.nbytes + 10 * 1024**2
+    unscaled, _ = hessian(volume, sigma=1)
+    expected = np.multiply(sigma**2, unscaled)
+    np.testing.assert_array_equal(actual, expected, strict=True)
+    np.testing.assert_array_equal(zero_mask, np.trace(expected, axis1=-2, axis2=-1) == 0)
+
+
 @pytest.mark.parametrize("detect", [detect_ridges, detect_vesselness])
 def test_dense_filter_peak_releases_the_hessian(detect):
     volume = np.random.default_rng(4090).random((16, 64, 64), dtype=np.float32)
