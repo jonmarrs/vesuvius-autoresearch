@@ -421,3 +421,49 @@ def test_the_other_scrolls_section_is_finding_109s_record():
     body = t.split("## On other scrolls (finding 109)", 1)[0]
     assert "One hand tracing per cube, and eight cubes, all Scroll 3." in body
     assert "- [ ] I personally verified" in body and "- [x]" not in t
+
+
+# --- review of #593: this draft and the prize draft record the same posting --------------------------------------
+
+PRIZE = ROOT / "docs/PRIZE_FILING_2026-11_DRAFT.md"
+
+
+def _finding(document: str, report: str) -> str:
+    """The finding number a document links to the named report, the same in every link."""
+    numbers = set(
+        re.findall(rf"\[finding (\d+)\]\(\.\./reports/{re.escape(report)}\)", document)
+    )
+    assert len(numbers) == 1, (report, numbers)
+    return numbers.pop()
+
+
+def test_the_prize_draft_records_the_same_posting_as_this_draft():
+    """This draft's header names the villa PR the trim was posted as, its date and what was posted: the trim alone,
+    with the Scroll 1 and 5 figures of the confirmation finding, and without the cross-block finding's change. The
+    prize draft's entry for that PR and its seam-trim item state the same, and each link opens the PR it names."""
+    text, prize = DRAFT.read_text(), PRIZE.read_text()
+    posted = re.search(
+        r"\*\*POSTED (\d{4}-\d\d-\d\d) as \[villa #(\d+)\]\(https://github\.com/ScrollPrize/villa/pull/(\d+)\)\*\*",
+        text,
+    )
+    assert posted, "this draft names no posted PR"
+    day, number, linked = posted.groups()
+    assert linked == number
+    confirmation = _finding(text, "afv_generator_seam_confirmation.md")
+    cross_block = _finding(text, "afv_generator_cross_block_duplicates.md")
+    assert _finding(prize, "afv_generator_seam_confirmation.md") == confirmation
+    assert _finding(prize, "afv_generator_cross_block_duplicates.md") == cross_block
+    assert (
+        f"trim alone (finding {cross_block}'s change not bundled), with finding {confirmation}'s Scroll 1 and 5 "
+        "figures added to the proof"
+    ) in flat()
+    prize_flat = " ".join(prize.split())
+    assert f"**Open, posted {day}," in prize
+    assert (
+        f"* [villa #{number}](https://github.com/ScrollPrize/villa/pull/{number}): "
+        in prize
+    )
+    assert (
+        f"**Posted {day} as villa #{number}** (above), on the owner's decision: the trim alone, with finding "
+        f"{confirmation}'s Scroll 1 and 5 figures."
+    ) in prize_flat
