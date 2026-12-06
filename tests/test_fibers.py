@@ -144,15 +144,25 @@ def test_hessian_scaling_reuses_the_float64_buffer():
 
 
 @pytest.mark.parametrize("sigma", [np.nextafter(np.longdouble(2), np.longdouble(3)), 1e-170])
-def test_hessian_scaling_preserves_dtype_and_mask(sigma):
+def test_hessian_scaling_preserves_dtype_and_mask(sigma, monkeypatch):
     volume = np.random.default_rng(4090).random((4, 5, 6), dtype=np.float32)
     unscaled, _ = hessian(volume, sigma=1)
     expected = np.multiply(sigma**2, unscaled)
+    trace = np.trace
+    trace_sizes = []
 
+    def record_trace(matrices, *, axis1, axis2):
+        trace_sizes.append(matrices.size // 9)
+        return trace(matrices, axis1=axis1, axis2=axis2)
+
+    monkeypatch.setattr(detection, "_CROSS_BLOCK_SIZE", 13)
+    monkeypatch.setattr(np, "trace", record_trace)
     actual, zero_mask = hessian(volume, sigma=sigma)
 
+    assert max(trace_sizes) <= 13
+    assert sum(trace_sizes) == volume.size
     np.testing.assert_array_equal(actual, expected, strict=True)
-    np.testing.assert_array_equal(zero_mask, np.trace(expected, axis1=-2, axis2=-1) == 0)
+    np.testing.assert_array_equal(zero_mask, trace(expected, axis1=-2, axis2=-1) == 0, strict=True)
 
 
 @pytest.mark.parametrize("detect", [detect_ridges, detect_vesselness])

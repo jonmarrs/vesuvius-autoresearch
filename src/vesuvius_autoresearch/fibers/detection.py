@@ -119,7 +119,12 @@ def _hessian_with_mask(volume, gauss_sigma, sigma, norm_range, *, interior=np.s_
         volume, gauss_sigma, sigma, norm_range, interior=interior
     )
     xp, _ = get_backend(joint_hessian)
-    zero_mask = xp.trace(joint_hessian, axis1=3, axis2=4) == 0
+    shape = joint_hessian.shape[:-2]
+    zero_mask = xp.empty(shape, dtype=bool)
+    for index in _cross_blocks(shape):
+        trace = xp.trace(joint_hessian[index], axis1=-2, axis2=-1)
+        xp.equal(trace, 0, out=zero_mask[index])
+        del trace
     return joint_hessian, zero_mask
 
 
