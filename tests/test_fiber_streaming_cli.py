@@ -201,7 +201,7 @@ def test_failed_numpy_serialization_preserves_previous_output(
 
 
 @pytest.mark.parametrize("filter_name", ["ridges", "vesselness"])
-@pytest.mark.parametrize("dtype", [np.uint16, np.float32, np.float64])
+@pytest.mark.parametrize("dtype", [np.uint16, np.float16, np.float32, np.float64])
 def test_streaming_matches_existing_tiled_filter(tmp_path, filter_name, dtype):
     rng = np.random.default_rng(42)
     raw = rng.integers(0, 60000, (21, 25, 29)).astype(dtype)
@@ -279,6 +279,27 @@ def test_tiled_transfer_is_bounded_by_halo_blocks(source, tmp_path, monkeypatch)
     assert calls[tile_count] == (18, 18, 18)
     assert shape not in calls
     np.testing.assert_array_equal(np.load(output), np.zeros(shape, np.float32))
+
+
+@pytest.mark.parametrize("dtype", [np.uint16, np.float16])
+def test_streaming_cpu_range_reuses_promoted_tile(monkeypatch, dtype):
+    volume = np.zeros((17, 20, 23), dtype=dtype)[..., ::-1]
+    volume.flags.writeable = False
+    output = np.empty(volume.shape, dtype=np.float32)
+
+    class ReachedSmoothing(Exception):
+        pass
+
+    def stop_at_smoothing(block, *, sigma, output=None):
+        assert block.shape == (16, 16, 16)
+        assert block.dtype == np.float32
+        assert block.flags.writeable and not np.shares_memory(block, volume)
+        assert output is block
+        raise ReachedSmoothing
+
+    monkeypatch.setattr(detection.ndimage, "gaussian_filter", stop_at_smoothing)
+    with pytest.raises(ReachedSmoothing):
+        streaming.filter_into(volume, output, filter_name="ridges", block_size=8, halo=10)
 
 
 def test_streaming_releases_range_input_after_smoothing(monkeypatch):

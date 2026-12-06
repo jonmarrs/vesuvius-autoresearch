@@ -6087,3 +6087,21 @@ All 45 smoothing and range cases, 180 Hessian cases, and the
 tested filter and direction outputs matched. Complete synthetic
 filter peaks stayed within 2,256 bytes of baseline. Native GPU
 execution and representative CT throughput remain open.
+
+## Reuse promoted buffers in the streamed CPU fiber range (2026-12-06 UTC)
+
+On main `17880fd5`, the streamed CPU range pass still promoted a CT
+tile before requesting a separate Gaussian output. The new read-only
+uint16 and float16 fixtures reproduced the default output call. The
+built-in CPU transfer now leaves promotion to the shared smoother,
+which can reuse its float32 copy. Custom transfers still receive
+promoted CT. [In-memory smoothing review](#reuse-promoted-ct-buffers-during-fiber-smoothing-2026-12-06-utc)
+
+For the first range tile of a reversed 80-cubed synthetic uint16 input
+with block size 64, peak traced allocation fell from 2,990,602 to
+1,497,512 bytes. Median warm time over eleven alternating CPU trials
+was 8.11 ms before and 7.36 ms after. All 20 CPU output comparisons
+and both custom-transfer comparisons matched byte for byte. Complete
+streamed filter peaks stayed within 502 traced bytes of baseline.
+Representative CT throughput, process RSS, and native GPU validation
+remain open.
