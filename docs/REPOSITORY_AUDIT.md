@@ -5979,3 +5979,22 @@ ridges and 10.94 and 11.12 ms for vesselness. All 100 additional
 response comparisons and the dense, tiled, and streamed outputs of
 both filters matched byte for byte. Native GPU execution, GPU
 allocator peaks, and representative CT throughput remain open.
+
+## Bound fiber eigenvalue solver scratch (2026-12-06 UTC)
+
+On main `8d35709d`, the shared characteristic cubic still kept its
+coefficient arrays for the full Hessian batch. The strided regression
+reproduced an 11.71 MB traced peak across 131,584 matrices. The solver
+now processes up to 65,536 matrices at a time and gathers their ascending
+eigenvalues into one spectrum. [Eigensolver workspace review](#reuse-the-fiber-eigensolver-scale-buffer-2026-12-06-utc)
+
+On a read-only synthetic 16-by-128-by-128 float64 batch, peak traced
+allocation fell from 23,334,584 to 12,131,664 bytes. Median warm CPU
+time over eleven alternating trials fell from 35.63 to 28.99 ms.
+The separate reversed-stride batch peaked at 8,997,528 bytes, down
+from 11,713,640. Peak traced allocations for dense ridge and vesselness
+filtering on a synthetic CT volume fell from about 42.55 to 31.21 MB.
+All 36 additional spectra, dense and tiled directions, and dense,
+tiled, and streamed filter outputs matched byte for byte. Native GPU
+execution, GPU allocator peaks, and representative CT throughput
+remain open.

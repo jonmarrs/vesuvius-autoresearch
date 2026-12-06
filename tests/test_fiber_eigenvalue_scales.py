@@ -27,8 +27,9 @@ def test_maximum_component_scale_bounds_workspace():
     np.testing.assert_array_equal(safe_scale, expected, strict=True)
 
 
-def test_eigensolver_reuses_scratch_between_stages():
-    matrices = np.random.default_rng(4090).normal(size=(128, 256, 3, 3))
+@pytest.mark.parametrize(("rows", "scratch_arrays"), [(128, 11.2), (514, 9)])
+def test_eigensolver_reuses_scratch_between_stages(rows, scratch_arrays):
+    matrices = np.random.default_rng(4090).normal(size=(rows, 256, 3, 3))
     matrices[::2] *= np.eye(3)
     matrices = matrices[::-1]
     matrices.flags.writeable = False
@@ -41,8 +42,8 @@ def test_eigensolver_reuses_scratch_between_stages():
     finally:
         tracemalloc.stop()
 
-    # The scaled coefficient buffers fit without full arrays of fallback ones.
-    assert peak < 11.2 * component_bytes
+    # Allow the retained spectrum and workspace for one block of coefficients.
+    assert peak < scratch_arrays * component_bytes
     reference = np.linalg.eigvalsh(matrices, UPLO="U")
     np.testing.assert_allclose(eigenvalues, reference, atol=1e-12, rtol=1e-12)
     diagonal = matrices[1::2].diagonal(axis1=-2, axis2=-1)
