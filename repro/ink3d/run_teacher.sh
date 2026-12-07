@@ -30,10 +30,18 @@ while read -r W; do
   echo '{"zarr_format": 2}' > "$T/l0.zarr/.zgroup"
   ln -s "$R/0" "$T/l0.zarr/0"
   t1=$(date +%s)
-  (cd "$T" && env -u PYTHONPATH PYTHONNOUSERSITE=1 TMPDIR="$T" "$B/venv/bin/python" \
-      -m vesuvius.ink_detection.inference.infer "$T/l0.zarr" "$CK" "$T/out.tif" \
-      --overlap 0.5 --blend-mode hann --batch-size 4 --direction both \
-      --layer-start "$LAYER_START" --layer-end "$LAYER_END") > "$OUT/logs/$W.log" 2>&1
+  # The loop's training process can hold most of the GPU in PyTorch's cache, which only that process can release;
+  # a winding that runs out of GPU memory is retried after a minute (at most 90 times), with the same command.
+  for attempt in $(seq 1 90); do
+    rm -f "$T/out.tif" "$T/out_reverse.tif"
+    (cd "$T" && env -u PYTHONPATH PYTHONNOUSERSITE=1 TMPDIR="$T" "$B/venv/bin/python" \
+        -m vesuvius.ink_detection.inference.infer "$T/l0.zarr" "$CK" "$T/out.tif" \
+        --overlap 0.5 --blend-mode hann --batch-size 4 --direction both \
+        --layer-start "$LAYER_START" --layer-end "$LAYER_END") > "$OUT/logs/$W.log" 2>&1
+    grep -q 'OutOfMemoryError' "$OUT/logs/$W.log" || break
+    echo "$W: out of GPU memory (attempt $attempt), retrying in 60 s" >> "$OUT/logs/oom.log"
+    sleep 60
+  done
   if [ -s "$T/out.tif" ] && [ -s "$T/out_reverse.tif" ]; then
     mv -f "$T/out.tif" "$OUT/${W}__reader_v3.tif"
     mv -f "$T/out_reverse.tif" "$OUT/${W}__reader_v3_reverse.tif"
