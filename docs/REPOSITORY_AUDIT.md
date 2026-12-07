@@ -6249,3 +6249,17 @@ leftover staging entries. The existing preparation and resume tests
 exercise ordinary names and output modes. Registered GPU runs and network
 filesystems remain outside this validation. The cube-pitch resampler
 still derives temporary names from the full destination basename.
+
+## Bound cube-pitch resampler staging prefixes (2026-12-07 UTC)
+
+On main `8ba53b15`, the resampler failed at staging for a 255-byte
+multibyte CT directory name or a 255-byte ASCII probability filename.
+Both writers now use fixed prefixes for temporary paths beside their
+destinations. The copied script continues to run with its existing
+dependencies. [Tracing-context staging review](#bound-tracing-context-staging-prefixes-2026-12-07-utc)
+
+The synthetic cases check decoded values, staging cleanup, and resume at
+the exact requested paths. Work directories with frozen script copies
+still require their matching checkout. Registered GPU runs and network
+filesystem coverage remain open. The tracer presence builder also
+derives its temporary name from the full destination basename.

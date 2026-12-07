@@ -55,6 +55,7 @@ def test_written_ct_and_probability(tmp_path):
         ...
     ] = 7
     np.save(tmp_path / "p.npy", np.full((24, 24, 24), 0.25, np.float32))
+    before = set(tmp_path.iterdir())
     shape = rcp.write_ct(src, tmp_path / "out.zarr", R)
     assert shape == (20, 20, 20)
     meta = json.loads((tmp_path / "out.zarr" / "0" / ".zarray").read_text())
@@ -71,12 +72,22 @@ def test_written_ct_and_probability(tmp_path):
         rcp.write_ct(src, tmp_path / "out.zarr", R)
     with pytest.raises(FileExistsError):
         rcp.write_prob(tmp_path / "p.npy", tmp_path / "q.npy", R)
-    assert not list(tmp_path.glob(".out.zarr.building-*")) and not list(
-        tmp_path.glob(".q.npy.*")
-    )
+    assert set(tmp_path.iterdir()) == before | {
+        tmp_path / "out.zarr",
+        tmp_path / "q.npy",
+    }
 
 
-def test_a_resumed_run_keeps_what_is_written(tmp_path):
+@pytest.mark.parametrize(
+    ("ct_name", "prob_name"),
+    [
+        ("o.zarr", "o.npy"),
+        ("\U0001f9ea" * 62 + "ct.zarr", "o.npy"),
+        ("o.zarr", "p" * 251 + ".npy"),
+    ],
+    ids=["short", "multibyte-ct-limit", "ascii-probability-limit"],
+)
+def test_a_resumed_run_keeps_what_is_written(tmp_path, ct_name, prob_name):
     """The chain reruns the script for a cube whose outputs exist: it keeps them rather than refusing or rewriting."""
     zarr = pytest.importorskip("zarr")
     src = tmp_path / "src.zarr"
@@ -84,9 +95,15 @@ def test_a_resumed_run_keeps_what_is_written(tmp_path):
         ...
     ] = 7
     np.save(tmp_path / "p.npy", np.full((24, 24, 24), 0.25, np.float32))
-    args = ["--ct", str(src), "--prob", str(tmp_path / "p.npy"), "--out-ct", str(tmp_path / "o.zarr"),
-            "--out-prob", str(tmp_path / "o.npy")]  # fmt: skip
+    out_ct, out_prob = tmp_path / ct_name, tmp_path / prob_name
+    args = ["--ct", str(src), "--prob", str(tmp_path / "p.npy"), "--out-ct", str(out_ct),
+            "--out-prob", str(out_prob)]  # fmt: skip
+    before = set(tmp_path.iterdir())
     assert rcp.main(args) == 0
-    before = (tmp_path / "o.npy").stat().st_mtime_ns
+    assert np.all(zarr.open(str(out_ct / "0"), mode="r")[...] == 7)
+    assert np.all(np.load(out_prob) == 0.25)
+    published = [out_ct / "0" / ".zarray", out_prob]
+    write_times = [path.stat().st_mtime_ns for path in published]
     assert rcp.main(args) == 0
-    assert (tmp_path / "o.npy").stat().st_mtime_ns == before
+    assert [path.stat().st_mtime_ns for path in published] == write_times
+    assert set(tmp_path.iterdir()) == before | {out_ct, out_prob}

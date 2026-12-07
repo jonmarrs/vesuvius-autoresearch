@@ -84,7 +84,7 @@ def write_ct(src: Path, out: Path, r: float) -> tuple[int, ...]:
         )
     level = resample(ct[...], r)
     out.parent.mkdir(parents=True, exist_ok=True)
-    build = Path(tempfile.mkdtemp(prefix=f".{out.name}.building-", dir=out.parent))
+    build = Path(tempfile.mkdtemp(prefix=".cube-pitch-ct-", dir=out.parent))
     try:
         arr = zarr.open(str(build / "0"), mode="w-", shape=level.shape, chunks=(128, 128, 128), dtype="u1",
                         compressor=Blosc(cname="lz4", clevel=5, shuffle=Blosc.SHUFFLE))  # fmt: skip
@@ -103,7 +103,9 @@ def write_prob(src: Path, out: Path, r: float) -> tuple[int, ...]:
     prob = resample(np.load(src, mmap_mode="r"), r)
     np.clip(prob, 0.0, 1.0, out=prob)
     out.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(prefix=f".{out.name}.", suffix=".npy", dir=out.parent)
+    fd, tmp = tempfile.mkstemp(
+        prefix=".cube-pitch-prob-", suffix=".npy", dir=out.parent
+    )
     try:
         with open(fd, "wb") as fh:
             np.save(fh, prob)
