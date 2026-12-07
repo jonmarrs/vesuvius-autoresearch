@@ -459,20 +459,29 @@ def test_preflight_only_validates_without_launch_or_receipt(
     if recorded:
         argv.append("--record-session")
 
-    fingerprint_source = proofreader_session._fingerprint_source
-    captures = []
+    fingerprint_inventory = proofreader_session._fingerprint_inventory
+    hash_source_files = proofreader_session._hash_source_files
+    inventoried, hashed = [], []
 
-    def observe_capture(path, budget):
-        captures.append(path)
-        return fingerprint_source(path, budget)
+    def observe_inventory(path, budget):
+        inventoried.append(path)
+        return fingerprint_inventory(path, budget)
 
-    monkeypatch.setattr(proofreader_session, "_fingerprint_source", observe_capture)
+    def observe_hash(path, *args):
+        hashed.append(path)
+        return hash_source_files(path, *args)
+
+    monkeypatch.setattr(
+        proofreader_session, "_fingerprint_inventory", observe_inventory
+    )
+    monkeypatch.setattr(proofreader_session, "_hash_source_files", observe_hash)
     monkeypatch.setattr(
         launcher.subprocess, "run", lambda *a, **k: pytest.fail("GUI launched")
     )
     status = launcher.main(argv)
     streams = capsys.readouterr()
-    assert captures == ([ct, labels] if recorded else [])
+    assert inventoried == ([ct, labels] if recorded else [])
+    assert hashed == ([ct, labels] if recorded and last_label == 255 else [])
     assert not output.exists()
     if last_label == 255:
         assert status == 0 and streams.out == "Proofreader preflight passed.\n"
