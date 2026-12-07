@@ -105,6 +105,42 @@ def test_capture_preserves_raw_utf8_bom_bytes_and_existing_verification(tmp_path
         source.verify()
 
 
+def test_text_snapshot_validates_large_utf8_without_full_decode(tmp_path):
+    path = tmp_path / "source.txt"
+    # A four-byte character straddles the 2 MiB boundary.
+    raw = b"\xef\xbb\xbf" + b"a" * ((2 << 20) - 4) + "🗞".encode()
+    path.write_bytes(raw)
+
+    tracemalloc.start()
+    try:
+        source = Snapshot.read(path, len(raw))
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    assert source.data == raw
+    assert peak < len(raw) + (1 << 20), f"capture allocated {peak:,} bytes at peak"
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        b"\xef",
+        b"\xef\xbb",
+        b"a" * ((1 << 16) - 1) + b"\xf0!",
+        b"\xef\xbb\xbf" + b"a" * (1 << 16) + b"\xe2\x82",
+    ],
+)
+def test_text_snapshot_preserves_utf8_errors(tmp_path, raw):
+    path = tmp_path / "source.txt"
+    path.write_bytes(raw)
+    with pytest.raises(UnicodeDecodeError) as expected:
+        raw.decode("utf-8-sig")
+    with pytest.raises(UnicodeDecodeError) as captured:
+        Snapshot.read(path, len(raw))
+    assert captured.value.args == expected.value.args
+
+
 def test_growth_after_descriptor_size_check_cannot_exceed_the_capture_limit(
     tmp_path, monkeypatch
 ):
