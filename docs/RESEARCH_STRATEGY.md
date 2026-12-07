@@ -681,7 +681,22 @@ Not verified for this review: how PHerc. 306B was won, and the organizers' First
   spline the catalogue joins more than 1.0 voxel apart and keeps the review's pair as two fibers in a test:
   `GUARD_KEEPS_THE_GAIN`. With it, no fiber main writes was lost or absorbed anywhere. ERLpen at τ = 4 rose on 8 of 8
   Scroll-3 cubes by a median +4.01% (joins only: +4.02%), with 155 crossings lost; it restored 12 trimmed splines on 5
-  of the 8 cubes. Offering it on #2711 is the owner's decision.
+  of the 8 cubes. `cfd5ae0cf` went to #2711 on 12-01. villa's sixth and seventh reviews then blocked on ScrollGT fibers
+  777 and 261: two distinct traces that the trimmed catalogue joins 0.86 voxels apart at the median, crossing over the
+  overlap. Addendum 9 (registered) chose the overlap statistic that tells such a pair from two blocks' copies of one
+  fiber, on the trim's joins labelled by the hand traces: `GATE_SEPARATES`, by crossing (bound 0.7 voxels; the replay:
+  1.03). Of Scroll 3's 566 labelled trim joins, 4 are `different`, and none of those crosses. The gate (`b8b66c13d`)
+  also restores a trimmed spline joined over an overlap whose ends cross by more than the bound: `GATE_KEEPS_THE_GAIN`.
+  ERLpen at τ = 4 rose on 8 of 8 Scroll-3 cubes by a median +4.01% (the guard: +4.01%), with 155 crossings lost, and
+  the gate wrote the guard's row on 14 of the eighteen cubes. On these cubes it refuses copies and unlabelled joins
+  only; the review's case is a test on the branch. `b8b66c13d` went to #2711 on 12-05, with a reply to both reviews.
+  villa's eighth review moved the 777/261 seam to x 347, where the traces do not cross and lie 0.87 voxels apart.
+  Addendum 10 (registered) lowered the distance line to 0.8 voxels (`a3ada154c`, local): `LINE_KEEPS_THE_GAIN`. ERLpen
+  at τ = 4 rose on 8 of 8 Scroll-3 cubes by a median +4.01% (the gate: +4.01%), with 155 crossings lost, and the line
+  wrote the gate's row on 10 of the eighteen cubes. Swept over every pair of distinct ScrollGT fibers within 1 voxel
+  (8 pairs, 2,236 placements), the review's construction splices 777/261 at 4 placements at 1 voxel and at none at
+  0.8; at 0.8 only five pairs in one Scroll-1 cube, most likely one fiber traced twice, still join. The owner decided
+  this is the last revision: if villa's review blocks it, #2711 is closed.
 - [Finding 103](../reports/seed_heading_confirmation.md) (2026-11-03, registered) traced the queued seed-heading fix
   on the ten fiber-skeletons cubes that ScrollGT does not ship. None skipped 20% of its dots (the most, 0.167), so
   the coverage gain went untested and still rests on finding 100's two Scroll-5 cubes. The fix cost at most 0.013

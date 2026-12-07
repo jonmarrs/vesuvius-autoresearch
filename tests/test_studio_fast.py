@@ -358,3 +358,64 @@ def test_the_run_test_does_not_leak_inference(tmp_path):
         mp.undo()
     leaked = sys.modules.get("inference")
     assert leaked is None, f"leaked: {leaked}"
+
+
+# --- review of #598: the crop is clipped at the image's own edges, not only at the CT block's -----------------------
+
+CORNERS = {
+    "top-left": (0, 0),
+    "top-right": (0, 499),
+    "bottom-left": (399, 0),
+    "bottom-right": (399, 499),
+}
+
+
+def _corner_volume(*pixels):
+    """A 400-by-500 volume, the size of _volume's, with CT in the given pixels only, in every plane."""
+    v = np.zeros((16, 400, 500), np.uint8)
+    for y, x in pixels:
+        v[:, y, x] = 120
+    return v
+
+
+@pytest.mark.parametrize("corner", CORNERS, ids=list(CORNERS))
+def test_a_window_flush_with_the_image_edges_has_the_ct_in_its_corner(corner):
+    """The crop of a window at an edge runs past the image. Clipped there, it still holds the edge's own row and
+    column: the integral image's first and last."""
+    y, x = CORNERS[corner]
+    v = _corner_volume((y, x))
+    window = (0 if y == 0 else 400 - 96, 0 if x == 0 else 500 - 96)
+    assert sf.has_ct(sf.integral(v), 400, 500, *window)
+
+
+@pytest.mark.parametrize(("stride", "blend"), [(64, "hann"), (96, "none")])
+def test_skipping_empty_windows_keeps_the_ct_in_the_image_corners(
+    tmp_path, stride, blend
+):
+    """Each corner pixel is in the central 96 pixels only of windows at that corner, so skipping them would leave
+    it 0."""
+    v = _corner_volume(*CORNERS.values())
+    maps, counts = [], []
+    for name, skip in (("full", False), ("skip", True)):
+        counts.append(
+            sf.predict(
+                _toy_inf(),
+                _toy_model,
+                v,
+                tmp_path / f"{name}.npy",
+                "cpu",
+                32,
+                "fp32",
+                stride,
+                blend,
+                skip,
+            )
+        )
+        maps.append(np.load(tmp_path / f"{name}.npy"))
+    full, skip = maps
+    assert np.array_equal(full, skip)
+    assert all(full[y, x] > 0.5 for y, x in CORNERS.values())
+    assert (
+        counts[1]["windows"] == counts[0]["windows"]
+        and counts[1]["run"] < counts[0]["run"]
+    )
