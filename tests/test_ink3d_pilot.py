@@ -324,3 +324,44 @@ def test_the_record_is_assembled_from_the_pilot_outputs(tmp_path):
         and "pilot_done" in rec["events"]
     )
     assert rec["events"]["teacher_seconds_last_launch"] == "99"
+
+
+def test_the_record_and_its_page_agree():
+    root = Path(__file__).resolve().parents[1]
+    rec = json.loads((root / "reports" / "ink3d_v3_student.json").read_text())
+    page = (root / "reports" / "ink3d_v3_student.md").read_text()
+    assert (
+        rec["verdict"]
+        == report.verdict(rec["student_mean_at_point"])
+        == "STUDENT_BELOW"
+    )
+    assert rec["registered_at"] == "feff7e31" and rec["kill_line"] == 0.65
+    assert f"`{rec['verdict']}`" in page
+    assert f"{rec['student_mean_at_point']:.3f} for the student" in page
+    assert f"against {rec['stos_mean_at_point']:.3f} for stos" in page
+    assert (
+        f"| **{rec['student']['mean_at_point']:.4f}** | **{rec['stos']['mean_at_point']:.4f}** |"
+        in page
+    )
+    for name, seg in rec["student"]["segments"].items():
+        stos = rec["stos"]["segments"][name]
+        row = (
+            f"| {name} | {seg['points']:,} | {seg['at_point']:.4f} | {stos['at_point']:.4f} "
+            f"| {seg['band_max']:.4f} | {stos['band_max']:.4f} |"
+        )
+        assert row in page, row
+    held = rec["heldout_agreement"]
+    assert (
+        f"**{held['student']['auc_vs_teacher']}**" in page
+        and str(held["student"]["pearson_r"]) in page
+    )
+    assert f"{held['stos']['auc_vs_teacher']} and r {held['stos']['pearson_r']}" in page
+    assert f"{rec['labels']['train']['points']:,} points" in page
+    assert f"{rec['labels']['heldout']['points']:,} points" in page
+    assert (
+        rec["student"]["file_sha256"].startswith("8db9a4fa") and "`8db9a4fa…`" in page
+    )
+    assert f"{rec['student_minus_stos_at_point']}" in page
+    assert rec["events"]["loop_paused"].startswith("2026-12-07T03:05:32")
+    assert rec["events"]["loop_pause_lifted"].startswith("2026-12-07T05:22:37")
+    assert "03:05:32 to 05:22:37" in page

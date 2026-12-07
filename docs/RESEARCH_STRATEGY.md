@@ -535,6 +535,14 @@ excess 0.0832 against 0.1028, distances weighted by area; corrected on December 
 reversed it). At the band's middle slice the papyrus ends near w100 to w105. No automatic
 verdict was registered: the images stay on this machine and the owner reads them, now six eligible bands.
 
+**A 3D ink model taught at 9 µm by Reader V3 on PHerc. 0125's windings does not clear the kill line on PHerc0841
+(December 7).** For villa's 3D Ink Detection prize, villa's `stos` was fine-tuned on 2.77 million points of Reader
+V3's reading of five boxes of PHerc. 0125's band, then scored on #2877's PHerc0841 benchmark at 9.366 µm. Its mean AUC
+at the mesh point is 0.588, against stos's 0.550 and the registered line of 0.65: `STUDENT_BELOW`
+([report](../reports/ink3d_v3_student.md), finding 143). On a held-out sixth box of PHerc. 0125 it agrees with its
+teacher at AUC 0.837, so it learned the teacher's reading of that scroll, but it gains little on another. As
+registered, nothing further on this route without a new decision. The loop was paused for 2 h 17 min.
+
 **Kill criterion.** If three scrolls show nothing by the end of February 2027 with the positive control
 reproduced, stop, publish the nulls and meshes, and reassess.
 
