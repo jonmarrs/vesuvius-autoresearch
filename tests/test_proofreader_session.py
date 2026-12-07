@@ -1073,7 +1073,15 @@ def test_recorded_sparse_label_scan_uses_the_declared_fill(
         reads.append(args)
         return get_chunk(self, *args)
 
+    capture = sessions.capture_sha256_and_size
+    hashed = []
+
+    def track_hash(path, *args, **kwargs):
+        hashed.append(path)
+        return capture(path, *args, **kwargs)
+
     monkeypatch.setattr(FastLocalVolume, "get_chunk", track_read)
+    monkeypatch.setattr(sessions, "capture_sha256_and_size", track_hash)
     status, configs = _launch(inputs, monkeypatch)
     expected_reads = [(origin, 0, 0, *chunks) for origin in expected]
     if last_label > 255:
@@ -1082,8 +1090,15 @@ def test_recorded_sparse_label_scan_uses_the_declared_fill(
         assert sorted(reads) == expected_reads
     if 0 <= fill <= 255 and last_label <= 255:
         assert status == 0 and configs and (output / sessions.RECORD_NAME).is_file()
+        assert set(hashed) == {
+            path
+            for source in (ct, labels)
+            for path in source.rglob("*")
+            if path.is_file()
+        }
     else:
         assert status == 1 and not configs and not output.exists()
+        assert hashed == []
         diagnostic = capsys.readouterr().err
         assert "proofreader labels must be in 0..255" in diagnostic
         if not expected:
@@ -3103,8 +3118,7 @@ def test_receipt_creation_opens_no_array_until_both_sources_are_within_their_lim
 def test_receipt_creation_refuses_an_input_changed_while_the_arrays_are_checked(
     tmp_path, monkeypatch, changed, message
 ):
-    """Each source's inventory and the pinned source are checked again after the array checks, so a change made
-    between hashing and publication leaves no receipt."""
+    """A source change during array validation leaves no receipt."""
     ct, labels, proofreader, root = _receipt_inputs(tmp_path)
     original = sessions.validate_input_arrays
 

@@ -6332,3 +6332,16 @@ The fixtures exercise the CLI report, exact suffix preservation, cleanup
 after an interrupted write, and refusal when a destination appears.
 Ordinary suffixes still use sibling staging files. Native Windows and
 network filesystem behavior remain open.
+
+## Validate proofreader receipt inputs before hashing (2026-12-07 UTC)
+
+On main `2bd71509`, each of three recorded launch fixtures hashed five
+source files before rejecting an out-of-range label value or fill.
+Receipt preparation now inventories both stores, validates the arrays,
+then hashes the inventoried files and rechecks both sources before
+serializing the receipt. [Recorded label fill review](#reject-known-out-of-range-proofreader-fill-before-voxel-reads-2026-12-01-utc)
+
+The rejected fixtures now make zero encoded-source hash reads. The valid
+fixtures still hash every inventoried file, including noncanonical chunk
+names, and source-change checks retain their rejection behavior.
+Representative real-scroll timing, process RSS, and GUI behavior remain open.
