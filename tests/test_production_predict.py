@@ -761,3 +761,40 @@ def test_both_blend_planes_are_released_before_inference_complete_is_sampled(
     store = next(out.glob("*.zarr"))
     pixels = zarr.open_group(str(store), mode="r")["0"][:]
     np.testing.assert_array_equal(pixels, np.full((1, 11, 13), 127, np.uint8))
+
+
+# --- review of #606: the model is released when no partial batch is left ---
+@pytest.mark.parametrize("batch_size", [3, 16])
+def test_production_releases_the_model_when_the_last_batch_is_full(
+    tmp_path, monkeypatch, batch_size
+):
+    """#606's test runs four tiles and then two, so the model is always released after a partial flush.
+    Six tiles in batches of three, or in one batch clamped to the six tiles, leave no partial batch."""
+    out, argv, _ = production_fixture(tmp_path, monkeypatch)
+    argv[argv.index("--batch-size") + 1] = str(batch_size)
+    normalize = production.normalize_blend
+    model_refs = []
+    batch_sizes = []
+    observed = []
+
+    def build_model(*args, **kwargs):
+        model = ConstantModel()
+        model_refs.extend((ref(model), ref(model.bias.untyped_storage())))
+        model.register_forward_pre_hook(
+            lambda _module, inputs: batch_sizes.append(len(inputs[0]))
+        )
+        return model
+
+    def observe_normalization(*args, **kwargs):
+        observed.append([value() is None for value in model_refs])
+        return normalize(*args, **kwargs)
+
+    monkeypatch.setattr(production, "build_prediction_model", build_model)
+    monkeypatch.setattr(production, "normalize_blend", observe_normalization)
+    production.production_predict()
+
+    assert batch_sizes == ([3, 3] if batch_size == 3 else [6])
+    assert observed == [[True, True]]
+    store = next(out.glob("*.zarr"))
+    pixels = zarr.open_group(str(store), mode="r")["0"][:]
+    np.testing.assert_array_equal(pixels, np.full((1, 11, 13), 127, np.uint8))
