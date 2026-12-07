@@ -1,0 +1,118 @@
+{
+  "checked_at_utc": "2026-12-06T16:00:15Z",
+  "how": "scripts/record_villa_pr.py: gh pr view (read-only)",
+  "repo": "ScrollPrize/villa",
+  "number": 2711,
+  "url": "https://github.com/ScrollPrize/villa/pull/2711",
+  "title": "fiber_spline_generator: trim the spline ends a block border cuts, so neighbouring blocks' copies chain",
+  "state": "OPEN",
+  "author": "jonmarrs",
+  "created_at": "2026-11-25T17:36:03Z",
+  "merged_at": null,
+  "closed_at": null,
+  "head": "b8b66c13d3cb9731d4fc2e76255901ba1017a2a2",
+  "commits": [
+    {
+      "oid": "c5089a9abd13d1c193de9c079cf831ca129bd4e5",
+      "committed_at": "2026-11-25T17:26:53Z"
+    },
+    {
+      "oid": "accc6d59cfdb398e3b38ab1f208b4012df0a7dfa",
+      "committed_at": "2026-11-27T17:55:33Z"
+    },
+    {
+      "oid": "53baea280aee31379507888a76e6107d3a4e40f9",
+      "committed_at": "2026-11-27T20:44:50Z"
+    },
+    {
+      "oid": "8a7f768031014f944b008f61660e030f78e5d44a",
+      "committed_at": "2026-11-28T05:30:51Z"
+    },
+    {
+      "oid": "c8c642293a5e149c484bba0c1fa443721de00a3b",
+      "committed_at": "2026-11-29T19:42:01Z"
+    },
+    {
+      "oid": "a18fa07c1935247cf31e25c08d63e8fd1c1ebcb0",
+      "committed_at": "2026-11-30T03:49:12Z"
+    },
+    {
+      "oid": "6be48f2eae08b90411b830efaa0a1aa9efd696c1",
+      "committed_at": "2026-11-30T06:34:40Z"
+    },
+    {
+      "oid": "3abdfe78ec251a5d743905483e1232683f02586e",
+      "committed_at": "2026-11-30T19:22:34Z"
+    },
+    {
+      "oid": "cfd5ae0cfd985882919fe429c01da71af8cc8432",
+      "committed_at": "2026-12-01T07:31:59Z"
+    },
+    {
+      "oid": "05369de89299d2ff46e1e11e35895bdc4693eefb",
+      "committed_at": "2026-12-02T05:25:21Z"
+    },
+    {
+      "oid": "b8b66c13d3cb9731d4fc2e76255901ba1017a2a2",
+      "committed_at": "2026-12-05T21:13:08Z"
+    }
+  ],
+  "comments": [
+    {
+      "author": "vercel",
+      "created_at": "2026-11-25T17:36:11Z"
+    },
+    {
+      "author": "villa-review",
+      "created_at": "2026-11-25T18:15:09Z"
+    },
+    {
+      "author": "jonmarrs",
+      "created_at": "2026-11-28T05:37:00Z"
+    },
+    {
+      "author": "villa-review",
+      "created_at": "2026-11-28T06:21:14Z"
+    },
+    {
+      "author": "villa-review",
+      "created_at": "2026-11-29T11:49:03Z"
+    },
+    {
+      "author": "jonmarrs",
+      "created_at": "2026-11-30T02:21:55Z"
+    },
+    {
+      "author": "villa-review",
+      "created_at": "2026-11-30T03:09:21Z"
+    },
+    {
+      "author": "jonmarrs",
+      "created_at": "2026-11-30T16:33:17Z"
+    },
+    {
+      "author": "villa-review",
+      "created_at": "2026-11-30T16:53:37Z"
+    },
+    {
+      "author": "jonmarrs",
+      "created_at": "2026-12-02T04:15:48Z"
+    },
+    {
+      "author": "villa-review",
+      "created_at": "2026-12-02T04:31:56Z"
+    },
+    {
+      "author": "villa-review",
+      "created_at": "2026-12-02T04:43:46Z"
+    },
+    {
+      "author": "jonmarrs",
+      "created_at": "2026-12-06T06:50:15Z"
+    },
+    {
+      "author": "villa-review",
+      "created_at": "2026-12-06T07:03:55Z"
+    }
+  ]
+}
