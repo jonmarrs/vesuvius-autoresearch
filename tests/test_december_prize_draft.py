@@ -1,0 +1,185 @@
+"""Bind the December filing draft to the round's rollover record, the villa PR record it quotes, and the measured
+records of the work it names."""
+
+import datetime as dt
+import json
+import re
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+ROOT = Path(__file__).resolve().parents[1]
+DRAFT = (ROOT / "docs/PRIZE_FILING_2026-12_DRAFT.md").read_text()
+TEXT = " ".join(DRAFT.split())
+ROLLOVER = json.loads(
+    (ROOT / "reports/evidence/december_form_rollover_2026-12-07.json").read_text()
+)
+VILLA = json.loads(
+    (ROOT / "reports/evidence/villa_open_prs_2026-12-07.json").read_text()
+)
+PRS = {pr["number"]: pr for pr in VILLA["prs"]}
+PACIFIC = ZoneInfo("America/Los_Angeles")
+OPENED = "6d96303ad"  # villa #2858's merge, the rollover
+# Still-eligible First Letters scrolls (PHerc. 211 and 846 have been awarded): nothing made from them is claimed.
+ELIGIBLE = ("0125", "0175", "0191", "0257", "0268", "0358", "0483", "0490", "0800", "0813", "0826", "1203", "1218", "1545")  # fmt: skip
+
+
+def _utc(stamp: str) -> dt.datetime:
+    return dt.datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+
+
+def _pacific_day(stamp: str) -> str:
+    return f"{_utc(stamp).astimezone(PACIFIC):%Y-%m-%d}"
+
+
+def _section(heading: str) -> str:
+    return DRAFT.split(f"\n## {heading}\n", 1)[1].split("\n## ", 1)[0]
+
+
+def _url_field() -> list:
+    block = _section("URL field").split("```", 2)[1]
+    return [line.strip() for line in block.splitlines()[1:] if line.strip()]
+
+
+def _record(stem: str) -> dict:
+    return json.loads((ROOT / f"reports/{stem}.json").read_text())
+
+
+def test_the_round_s_deadline_and_form_are_the_rollover_s():
+    row = {r["number"]: r for r in ROLLOVER["rollover_prs"]}[2858]
+    assert row["state"] == "MERGED"
+    opened = row["merged_at"]
+    assert (f"opened {_utc(opened):%Y-%m-%d %H:%M} UTC ({_pacific_day(opened)} Pacific)** with villa "
+            f"[#2858](https://github.com/ScrollPrize/villa/pull/2858) (merge `{OPENED}`)") in TEXT  # fmt: skip
+    assert f"**deadline {row['deadline_after']}**" in TEXT
+    form = ROLLOVER["filing_form"]
+    assert form["url"] == row["form_after"]
+    assert DRAFT.count(form["url"]) == 2  # the round's form and the filing-day check
+    assert ROLLOVER["expected_form_title"] == form["title"] == "December 2026 Progress Prizes"  # fmt: skip
+    assert form["accepting_responses"] and ROLLOVER["filing_form_title_matches"]
+    assert (f"the form is titled “{form['title']}”, answers HTTP {form['http_status']} and accepts "
+            "responses") in TEXT  # fmt: skip
+    checked = _utc(ROLLOVER["checked_at_utc"])
+    assert f"passed on {checked:%Y-%m-%d} at {checked:%H:%M} UTC" in TEXT
+    assert "--expected-title 'December 2026 Progress Prizes'" in DRAFT
+    assert "--month 2026-12 --filing docs/PRIZE_FILING_2026-12_DRAFT.md" in TEXT
+
+
+def test_the_url_field_is_exactly_the_december_merges():
+    """Each merge in "Merged in December" is cited once in the URL field, with its Pacific date; with none, it says so."""
+    section = " ".join(_section("Merged in December").split())
+    merged = re.findall(
+        r"\[villa #(\d+)\]\((\S+?)\) \(merged (\d{4}-\d\d-\d\d) Pacific", section
+    )
+    assert _url_field() == [url for _, url, _ in merged]
+    record = {
+        row["number"]: row["mergedAt"] for row in VILLA["merged_since_2026_12_01"]
+    }
+    assert {int(number) for number, _, _ in merged} == set(record)
+    for number, url, day in merged:
+        assert url == f"https://github.com/ScrollPrize/villa/pull/{number}"
+        assert day == _pacific_day(record[int(number)])
+    if not merged:
+        assert f"None as of {_utc(VILLA['checked_at_utc']):%Y-%m-%d}." in section
+
+
+def test_the_open_prs_and_their_time_limits_are_the_record_s():
+    lines = " ".join(VILLA["time_limits"]["lines"])
+    assert '"0 0 * * *"' in lines and "14 days ago" in lines and "28 days ago" in lines
+    assert ("close a PR after 14 days without activity or once it is 28 days old, at a daily run scheduled for "
+            "00:00 UTC") in TEXT  # fmt: skip
+    section = " ".join(
+        _section("Open, recommended for merging by villa's review").split()
+    )
+    for number in (2711, 2501, 2880):
+        pr = PRS[number]
+        assert pr["state"] == "OPEN" and pr["mergedAt"] is None and "keep-open" not in pr["labels"]  # fmt: skip
+        latest = pr["villa_review_comments"][-1]
+        assert any(
+            s.startswith("I recommend merging") for s in latest["recommendation"]
+        )
+        assert (
+            f"[villa #{number}](https://github.com/ScrollPrize/villa/pull/{number})"
+            in section
+        )
+    review = PRS[2711]["villa_review_comments"][-1]
+    assert (
+        f"recommended {_pacific_day(review['at'])} Pacific at head `a3ada154c`"
+        in section
+    )
+    assert "a3ada154c".startswith(review["reviewed_head"])
+    assert f"recommended {_pacific_day(PRS[2501]['villa_review_comments'][-1]['at'])} Pacific" in section  # fmt: skip
+    assert _pacific_day(PRS[2880]["createdAt"]) == _pacific_day(PRS[2880]["villa_review_comments"][-1]["at"])  # fmt: skip
+    assert f"opened and recommended {_pacific_day(PRS[2880]['createdAt'])} Pacific" in section  # fmt: skip
+    idle = _utc(PRS[2711]["updatedAt"]) + dt.timedelta(days=14)
+    old = _utc(PRS[2711]["createdAt"]) + dt.timedelta(days=28)
+    assert idle < old
+    assert (f"first daily run after {idle:%Y-%m-%d %H:%M} UTC (14 days idle), and in any case after "
+            f"{old:%Y-%m-%d %H:%M} UTC (28 days)") in section  # fmt: skip
+    old = _utc(PRS[2501]["createdAt"]) + dt.timedelta(days=28)
+    assert old < _utc(PRS[2501]["updatedAt"]) + dt.timedelta(days=14)
+    assert f"28 days old after {old:%Y-%m-%d %H:%M} UTC" in section
+    closed = PRS[2465]
+    assert closed["state"] == "CLOSED" and closed["mergedAt"] is None
+    assert "no activity for 14 days" in closed["closing_comment"][0]
+    assert f"closed unmerged on {_pacific_day(closed['closedAt'])} by villa's PR time limits after 14 days" in TEXT  # fmt: skip
+
+
+def test_the_2501_community_test_is_quoted_as_posted():
+    test = PRS[2501]["community_test"]
+    body = " ".join(test["body"].split())
+    assert "opened all 32 current ink/ surface volumes" in body
+    refused = re.search(r"The (\d+) folders that still have the #2107 defect", body)
+    declared = re.search(r"The (\d+) folders that declare z-scale", body)
+    paris = re.search(r"the (\d+) phercparis4 folders", body)
+    assert refused and declared and paris
+    others = int(declared.group(1)) + int(paris.group(1))
+    assert int(refused.group(1)) + others == 32
+    assert "refused at levels 1-5" in body and "level 0 opens" in body and "no false positives" in body  # fmt: skip
+    assert (f"on {_pacific_day(test['at'])} a community member tested it against the real bucket and opened all 32 "
+            f"current `ink/` surface volumes. The {refused.group(1)} that still have #2107's defect are refused at "
+            f"levels 1 to 5 and open at level 0; the other {others} open at every level, so no false "
+            "positives") in TEXT  # fmt: skip
+
+
+def test_the_2711_figures_are_finding_140_s():
+    record = _record("afv_generator_join_line")
+    assert (record["finding"], record["addendum"]) == (140, 10)
+    assert f"addendum {record['addendum']}" in TEXT and f"`{record['verdict']}`" in TEXT
+    zone = record["zone"]
+    before = zone["rows"]["main"]["zone"]["duplicated_share"]
+    after = zone["rows"]["line"]["zone"]["duplicated_share"]
+    assert f"written-twice share falls from {before:.4f} to {after:.4f}" in TEXT
+    s3 = record["scroll3"]
+    assert (f"rises on {s3['up_tol4']} of {s3['cubes']} (median +{100 * s3['median_gain_tol4']:.2f}%)") in TEXT  # fmt: skip
+    ratio = zone["seconds"]["line"] / zone["seconds"]["main"]
+    assert f"{ratio:.2f} times main's run time on the zone" in TEXT
+
+
+def test_the_finding_141_figures_are_its_record_s():
+    record = _record("first_letters_0211_axis_tolerance")
+    assert record["finding"] == 141 and f"`{record['verdict']}`" in TEXT
+    arms = record["summary"]["arms"]
+    right = arms["long"]["registered"]["right"]
+    assert right == arms["cross"]["registered"]["right"]
+    along = arms["long"]["registered"]["wrong"]
+    across = arms["cross"]["registered"]["wrong"]
+    assert (f"r {along['r']:.4f} on {along['cell_share']:.4f} of the mask cells along the crush and r "
+            f"{across['r']:.4f} on {across['cell_share']:.4f} across it, against r {right['r']:.4f} on "
+            f"{right['cell_share']:.4f} with the published axis") in TEXT  # fmt: skip
+
+
+def test_the_finding_143_figures_are_its_record_s():
+    record = _record("ink3d_v3_student")
+    assert record["finding"] == 143 and record["verdict"] == "STUDENT_BELOW"
+    student = record["student_mean_at_point_unrounded"]
+    assert student < record["kill_line"]
+    assert (f"scores {student:.3f} mean AUC on villa #2877's public PHerc0841 benchmark at 9.366 µm, against "
+            f"{record['stos']['mean_at_point']:.3f} for `stos`. That is below the {record['kill_line']} line") in TEXT  # fmt: skip
+
+
+def test_nothing_made_from_an_eligible_scroll_is_claimed_or_linked():
+    """The contribution and the URL field name no still-eligible scroll; finding 143 waits for the owner."""
+    claimed = _section('"What is your contribution?"') + "\n".join(_url_field())
+    assert not [s for s in ELIGIBLE if s in claimed]
+    assert "**For the owner to decide: villa's 3D Ink Detection prize pilot**" in DRAFT
+    assert "Not for this filing: anything made from a still-eligible scroll." in TEXT
