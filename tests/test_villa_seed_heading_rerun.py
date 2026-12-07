@@ -170,7 +170,14 @@ def test_main_refuses_failed_latest_attempt_before_loading_scorer(
     assert not output.exists()
 
 
-def test_main_compares_closed_tile_runs_and_publishes_record(tmp_path, monkeypatch):
+@pytest.mark.parametrize(
+    "name",
+    ["comparison.json", "\U0001f9ea" * 62 + "ab.json"],
+    ids=["short", "multibyte-limit"],
+)
+def test_main_compares_closed_tile_runs_and_publishes_record(
+    tmp_path, monkeypatch, name
+):
     from types import ModuleType, SimpleNamespace
 
     refs = {side: tmp_path / "reference" / side for side in rr.SOURCE}
@@ -202,7 +209,8 @@ def test_main_compares_closed_tile_runs_and_publishes_record(tmp_path, monkeypat
     monkeypatch.setitem(sys.modules, "scrollgt.fibers.eval_trace", scorer)
     monkeypatch.setitem(sys.modules, "scrollgt.fibers.target", targets)
     monkeypatch.setattr(cc, "labels_of_fibers", lambda *args: None)
-    output = tmp_path / "comparison.json"
+    output = tmp_path / name
+    before = set(tmp_path.iterdir())
     assert rr.main(["--work", str(tmp_path), "--out", str(output)]) == 0
     report = json.loads(output.read_text())
     assert report["status"] == "IDENTICAL" and report["fibers_from"] == "tiles"
@@ -212,12 +220,16 @@ def test_main_compares_closed_tile_runs_and_publishes_record(tmp_path, monkeypat
         for side in report["runs"].values()
         for row in side.values()
     )
+    assert set(tmp_path.iterdir()) == before | {output}
 
 
+@pytest.mark.parametrize(
+    "name", ["record.json", "r" * 250 + ".json"], ids=["short", "ascii-limit"]
+)
 def test_record_publication_does_not_overwrite_a_concurrent_record(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, name
 ):
-    output = tmp_path / "record.json"
+    output = tmp_path / name
     original = rr.os.link
 
     def competing_writer(source, target):

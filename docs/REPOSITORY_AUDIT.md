@@ -6290,3 +6290,17 @@ The fixtures check the expected score report, the prior report after an
 encoding failure, and staging cleanup. The Villa seed-heading rerun
 report still uses its full destination basename as the staging prefix.
 Network filesystem coverage remains open.
+
+## Bound Villa seed-heading report staging prefixes (2026-12-07 UTC)
+
+On main `3fa8c2ae`, the comparison failed at temporary file creation
+for a valid 255-byte multibyte `--out` name. A 255-byte ASCII name also
+failed before the concurrent-destination check. The publisher now uses
+the shared byte limit for sibling staging.
+[Fiber provenance staging review](#bound-fiber-provenance-staging-prefixes-2026-12-07-utc)
+
+Synthetic comparison fixtures verify the report and temporary-file
+cleanup. The existing no-overwrite check retains a record published by
+another writer, including at the long ASCII path. Real comparison inputs
+and network filesystem behavior remain outside this validation. Fragment
+conversion still derives its staging and backup names from the full ID.
