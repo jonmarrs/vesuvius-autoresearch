@@ -668,7 +668,14 @@ Not verified for this review: how PHerc. 306B was won, and the organizers' First
   annotated length (`ANNOTATED_FIBERS_NEVER_THAT_CLOSE`). By the annotation's standard the review's 2.83-voxel pair
   is one fiber written twice, and at 4 voxels the checked trim's folds covered no annotation its other fibers did not.
   Within 6 voxels 3.0% of the length runs alongside a distinct fiber, so a trim may fold one of main's fibers only into
-  another lying within 3 voxels of it along its whole length. Offering villa such a trim is the owner's decision.
+  another lying within 3 voxels of it along its whole length. Addendum 6 (registered) ran that fold-copies trim
+  (`a82e0db02`): `COPIES_KEEPS_THE_GAIN`. With it, no fiber main writes was lost or absorbed anywhere. ERLpen at τ = 4
+  rose on 8 of 8 Scroll-3 cubes by a median +6.1% (joins only: +4.0%; checked: +6.3%), clearing the +6% line by 0.14
+  points, with 155 crossings lost; on Scrolls 1 and 5, +5.7% (10 of 10 up). It folded 134 of main's fibers on Scroll 3
+  as copies. villa's fifth review of #2711, posted before addendum 6 was registered, blocks on a different case: two
+  traces 1.4 voxels apart with staggered ends, joined by the catalogue's own 1.5-voxel median distance once the trim
+  drops the bent ends. `a82e0db02` does not change that case. Offering it, and answering the review, are the owner's
+  decisions.
 - [Finding 103](../reports/seed_heading_confirmation.md) (2026-11-03, registered) traced the queued seed-heading fix
   on the ten fiber-skeletons cubes that ScrollGT does not ship. None skipped 20% of its dots (the most, 0.167), so
   the coverage gain went untested and still rests on finding 100's two Scroll-5 cubes. The fix cost at most 0.013
