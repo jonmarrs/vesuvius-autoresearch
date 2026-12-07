@@ -6505,3 +6505,19 @@ character went from 100,664,154 to 17,171,010 bytes. Source digests
 matched in all three cases. The captured bytes stay resident, and
 callers that request the full text still allocate it. Process RSS and
 real-source throughput remain unverified.
+
+## Parse experiment results from captured TSV bytes (2026-12-07 UTC)
+
+On main `c363f1a3`, the experiment report reader decoded the whole
+captured results TSV before parsing it. It now reads TSV records from
+a UTF-8 text stream over the captured bytes. BOM handling, LF-based
+source line numbers, and strict validation across the full table are
+preserved. [Snapshot validation review](#validate-utf-8-snapshots-in-chunks-2026-12-07-utc)
+
+A synthetic 10,000-record, 10,570,066-byte fixture produced identical
+source bytes and report manifests. Peak traced allocations for the
+last 50 rows fell from 95,131,319 to 14,130,562 bytes. Reading all rows
+went from 95,131,375 to 14,277,777 bytes. The report still retains the
+raw capture and builds a record for every row before applying
+`--last-rows`. Process RSS and throughput on real journals remain
+unverified.

@@ -85,7 +85,15 @@ def read_results(path, *, last_rows=None):
     if last_rows is not None and (type(last_rows) is not int or last_rows <= 0):
         raise ValueError("--last-rows must be a positive integer")
     source = Snapshot.read(path, MAX_RESULTS_BYTES)
-    reader = csv.reader(io.StringIO(source.text()), delimiter="\t", strict=True)
+    # Match StringIO's LF line boundaries and leave quoted CR characters intact.
+    with io.TextIOWrapper(
+        io.BytesIO(source.data), encoding="utf-8-sig", newline="\n"
+    ) as stream:
+        return _parse_results(source, stream, last_rows)
+
+
+def _parse_results(source, stream, last_rows):
+    reader = csv.reader(stream, delimiter="\t", strict=True)
     try:
         columns = next(reader)
     except StopIteration as exc:
