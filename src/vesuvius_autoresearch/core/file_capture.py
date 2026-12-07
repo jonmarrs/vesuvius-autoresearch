@@ -51,6 +51,25 @@ def capture_bytes(path, limit):
     return path, data
 
 
+def stream_matches_bytes(stream, data: bytes) -> bool:
+    """Compare a binary stream to the expected bytes through EOF."""
+    for offset in range(0, len(data), CAPTURE_BLOCK_BYTES):
+        expected = data[offset : offset + CAPTURE_BLOCK_BYTES]
+        if stream.read(len(expected)) != expected:
+            return False
+    return not stream.read(1)
+
+
+def capture_changed_bytes(path, limit, previous: bytes) -> bytes | None:
+    """Return a checked capture on mismatch, or None for identical bytes."""
+    with _open_bounded_file(path, limit) as (_, stream, read_limit):
+        if read_limit == len(previous) + 1:
+            if stream_matches_bytes(stream, previous):
+                return None
+            stream.seek(0)
+        return stream.read(read_limit)
+
+
 def _read_blocks(stream, remaining, *, scratch: bytearray | None = None):
     """Yield borrowed views. Consume each block before advancing the iterator."""
     block_size = min(CAPTURE_BLOCK_BYTES, remaining)

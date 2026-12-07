@@ -6605,3 +6605,19 @@ capture fell from 16,782,004 to 2,102,348 bytes. The 8 MiB plus 17-byte,
 4 KiB, and empty inputs also produced identical staged bytes and
 SHA-256 records. Original-source rechecks still make a fresh capture.
 Whole-process RSS and end-to-end bundle timing remain unmeasured.
+
+## Bound memory during text snapshot source rechecks (2026-12-07 UTC)
+
+On main `530f876b`, a successful original-source recheck allocated
+another full capture before comparing its bytes. Rechecks now compare
+1 MiB blocks inside the existing bounded descriptor checks. A mismatch
+captures the current bytes on the same descriptor so malformed UTF-8
+still reports its original diagnostic and byte positions.
+[Staged snapshot verification review](#bound-memory-during-text-snapshot-copy-verification-2026-12-07-utc)
+
+On a synthetic 16 MiB source, peak traced allocations after capture
+fell from 16,908,823 to 2,103,418 bytes. Empty, 4 KiB, and partial-block
+fixtures retained matching provenance and rejected changes. The tests
+also cover descriptor changes while the bytes still match. The failure
+path can allocate a complete bounded capture for the diagnostic.
+Whole-process RSS and bundle timing remain unmeasured.

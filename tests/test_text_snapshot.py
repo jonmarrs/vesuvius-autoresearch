@@ -144,6 +144,65 @@ def test_snapshot_copy_rejects_changed_readback(tmp_path, monkeypatch, replaceme
         source.copy_into(tmp_path / "bundle", path.name)
 
 
+def test_snapshot_recheck_bounds_allocations(tmp_path):
+    path = tmp_path / "source.txt"
+    raw = b"a" * (8 << 20) + b"z" * 17
+    path.write_bytes(raw)
+    source = Snapshot.read(path, len(raw))
+
+    tracemalloc.start()
+    try:
+        source.verify()
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    assert peak < (3 << 20), f"source recheck allocated {peak:,} bytes at peak"
+
+
+@pytest.mark.parametrize("replacement", [b"sourc", b"sourcf", b"source!"])
+def test_snapshot_recheck_rejects_changed_sources(tmp_path, replacement):
+    path = tmp_path / "source.txt"
+    path.write_bytes(b"source")
+    source = Snapshot.read(path, 16)
+    path.write_bytes(replacement)
+    with pytest.raises(ValueError, match="input changed before publication"):
+        source.verify()
+
+
+def test_snapshot_recheck_preserves_utf8_diagnostic(tmp_path):
+    path = tmp_path / "source.txt"
+    raw = b"\xef\xbb\xbf" + b"a" * (1 << 16)
+    path.write_bytes(raw)
+    source = Snapshot.read(path, len(raw))
+    malformed = raw[:-1] + b"\xff"
+    path.write_bytes(malformed)
+
+    with pytest.raises(UnicodeDecodeError) as expected:
+        malformed.decode("utf-8-sig")
+    with pytest.raises(UnicodeDecodeError) as caught:
+        source.verify()
+    assert caught.value.args == expected.value.args
+
+
+def test_snapshot_recheck_rejects_descriptor_change_even_if_bytes_match(
+    tmp_path, monkeypatch
+):
+    path = tmp_path / "source.txt"
+    path.write_bytes(b"source")
+    source = Snapshot.read(path, 16)
+    fstat = os.fstat
+
+    def inspect(descriptor):
+        info = fstat(descriptor)
+        os.utime(path, ns=(info.st_atime_ns, info.st_mtime_ns + 1_000_000))
+        return info
+
+    monkeypatch.setattr(os, "fstat", inspect)
+    with pytest.raises(ValueError, match="changed while capturing"):
+        source.verify()
+
+
 def test_text_snapshot_validates_large_utf8_without_full_decode(tmp_path):
     path = tmp_path / "source.txt"
     # A four-byte character straddles the 2 MiB boundary.
