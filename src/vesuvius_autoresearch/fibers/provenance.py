@@ -12,6 +12,7 @@ from pathlib import Path
 import numpy as np
 
 from vesuvius_autoresearch.core.file_modes import replacement_mode
+from vesuvius_autoresearch.core.new_artifacts import staging_prefix
 
 # Bump when normalization, tiling, class collapse, or connectivity scoring changes.
 INFERENCE_VERSION = 1
@@ -71,7 +72,9 @@ def atomic_file(path, mode="w", *, permissions=None):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     permissions = replacement_mode(path) if permissions is None else permissions
-    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    fd, tmp = tempfile.mkstemp(
+        prefix=staging_prefix(path, include_suffix=True), dir=path.parent
+    )
     try:
         with os.fdopen(fd, mode) as f:
             os.fchmod(f.fileno(), permissions)
