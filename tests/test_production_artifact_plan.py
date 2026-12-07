@@ -777,3 +777,60 @@ def test_a_ct_group_retargeted_to_one_with_the_same_level_0_is_refused(
     assert production_artifacts.local_volume_array_path(link) == array
     assert _tree(out) == before
     assert not list(out.glob(".*-*"))
+
+
+def test_a_checkpoint_from_another_path_is_refused_before_it_is_decoded(
+    tmp_path, monkeypatch
+):
+    """#600 compares the captured checkpoint path before decoding. Bytes captured from another file never reach the
+    checkpoint loader."""
+    out, argv, model = production_fixture(tmp_path, monkeypatch)
+    production.production_predict()
+    before = _tree(out)
+    model.batches.clear()
+    checkpoint = Path(argv[argv.index("--checkpoint") + 1])
+    other = tmp_path / "other.pt"
+    other.write_bytes(checkpoint.read_bytes())
+    capture, load = production.capture_stream, production.load_checkpoint
+    decoded = []
+
+    def capture_other(requested, limit):
+        return capture(other, limit)
+
+    def record_decoding(*args, **kwargs):
+        decoded.append(args)
+        return load(*args, **kwargs)
+
+    monkeypatch.setattr(production, "capture_stream", capture_other)
+    monkeypatch.setattr(production, "load_checkpoint", record_decoding)
+    with pytest.raises(RuntimeError, match="checkpoint path changed while capturing"):
+        production.production_predict()
+    assert not decoded
+    assert not model.batches
+    assert _tree(out) == before
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_a_reader_for_a_smaller_ct_array_is_refused_before_its_shape_is_used(
+    tmp_path, monkeypatch, dry_run
+):
+    """#600 checks the opened CT array before its geometry. A reader for an array too small for the requested region
+    reports the changed selection, not that array's shape."""
+    out, argv, model = production_fixture(tmp_path, monkeypatch)
+    production.production_predict()
+    before = _tree(out)
+    model.batches.clear()
+    other = tmp_path / "other.zarr"
+    zarr.open(str(other), mode="w", shape=(5, 12, 15), dtype="u1")[:] = 128
+    open_volume = production.FastVesuviusVolume
+
+    def open_other(requested, **kwargs):
+        return open_volume(other, **kwargs)
+
+    monkeypatch.setattr(production, "FastVesuviusVolume", open_other)
+    if dry_run:
+        argv.append("--dry-run")
+    with pytest.raises(RuntimeError, match="CT source selection changed while opening"):
+        production.production_predict()
+    assert not model.batches
+    assert _tree(out) == before
