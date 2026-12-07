@@ -2246,3 +2246,35 @@ def test_only_a_declared_fiber_head_allocates_and_exports_a_fiber_plane(
     assert bool(metadata["fiber_stats"]) is has_fiber
     if has_fiber:
         np.testing.assert_allclose(np.load(fibers[0]), 0.5, atol=1e-6)
+
+
+# --- review of #607: a successful run closes its preview figure, which held the rendered panels ---
+@pytest.mark.parametrize("mode", ["single", "ensemble"])
+def test_successful_preview_render_closes_its_figure(tmp_path, monkeypatch, mode):
+    """#607's preview context clears the figure after rendering and closes it on success and failure. The failure
+    test checks the close only when rendering raises, so a context that closed the figure only then would keep each
+    successful run's figure registered with pyplot. At the save, the figure holds the CT, fiber and overlay panels."""
+    import matplotlib.figure
+    import matplotlib.pyplot as plt
+
+    runner, argv, _, _, _ = setup_prediction(tmp_path, monkeypatch, mode)
+    argv.append("--disable_tta")
+    save = matplotlib.figure.Figure.savefig
+    rendered = []
+
+    def record_render(self, *args, **kwargs):
+        rendered.append((self.number, [len(axis.images) for axis in self.axes]))
+        return save(self, *args, **kwargs)
+
+    monkeypatch.setattr(matplotlib.figure.Figure, "savefig", record_render)
+    existing = plt.figure()
+    figures_before = set(plt.get_fignums())
+    try:
+        runner()
+        assert set(plt.get_fignums()) == figures_before
+    finally:
+        for number in set(plt.get_fignums()) - figures_before:
+            plt.close(number)
+        plt.close(existing)
+    [(number, images)] = rendered
+    assert number not in figures_before and images == [1, 1, 2]
