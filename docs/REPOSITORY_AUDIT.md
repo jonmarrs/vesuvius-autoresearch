@@ -6345,3 +6345,17 @@ The rejected fixtures now make zero encoded-source hash reads. The valid
 fixtures still hash every inventoried file, including noncanonical chunk
 names, and source-change checks retain their rejection behavior.
 Representative real-scroll timing, process RSS, and GUI behavior remain open.
+
+## Defer proofreader file ordering until hashing (2026-12-07 UTC)
+
+On main `6bccb584`, receipt preparation sorted both inventories before
+validating the arrays. The bounded inventory now collects filenames in
+walk order. The hash step sorts each list in the existing path component
+order after validation passes.
+[Receipt preflight review](#validate-proofreader-receipt-inputs-before-hashing-2026-12-07-utc)
+
+On a slash-key fixture with 2,051 encoded source files, a rejected label
+fill went from 2,051 sort keys to zero. The valid case prepared the same
+number of keys after validation and produced identical receipt bytes.
+The inventory and pending directory queue still scale with source size.
+Representative real-scroll timing, process RSS, and GUI behavior remain open.

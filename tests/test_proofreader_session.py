@@ -770,16 +770,24 @@ def test_source_fingerprint_rechecks_without_retaining_duplicate_states(
     assert all(state() is None for state in states)
 
 
-def test_source_fingerprint_shares_inventory_names(tmp_path):
+def test_source_fingerprint_shares_inventory_names_in_walk_order(tmp_path, monkeypatch):
     (tmp_path / "chunks").mkdir()
     (tmp_path / "chunks" / "0").write_bytes(b"a")
     (tmp_path / "chunks.0").write_bytes(b"b")
 
+    source_entries = sessions._source_entries
+
+    def reverse_entries(root, budget):
+        return sorted(
+            source_entries(root, budget), key=lambda item: Path(item[0]), reverse=True
+        )
+
+    monkeypatch.setattr(sessions, "_source_entries", reverse_entries)
     files, states, size, largest_file = sessions._fingerprint_inventory(
         tmp_path, sessions.DEFAULT_LIMITS
     )
 
-    assert files == ["chunks/0", "chunks.0"]
+    assert files == ["chunks.0", "chunks/0"]
     names = {name: name for name in states}
     assert all(name is names[name] for name in files)
     assert size == 2

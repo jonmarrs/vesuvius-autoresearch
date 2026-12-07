@@ -105,11 +105,6 @@ def _fingerprint_inventory(root, budget):
             files.append(relative)
             size += info.st_size
             largest_file_size = max(largest_file_size, info.st_size)
-    # Preserve Path component order. NUL sorts before every filename character.
-    if os.name == "posix":
-        files.sort(key=lambda name: name.replace("/", "\0"))
-    else:
-        files.sort(key=Path)
     return files, states, size, largest_file_size
 
 
@@ -139,6 +134,11 @@ def _source_directory(path):
 
 
 def _hash_source_files(root, budget, files, size, largest_file_size):
+    # Preserve Path component order. NUL sorts before every filename character.
+    if os.name == "posix":
+        files.sort(key=lambda name: name.replace("/", "\0"))
+    else:
+        files.sort(key=Path)
     digest = hashlib.sha256()
     scratch = bytearray(min(CAPTURE_BLOCK_BYTES, largest_file_size + 1))
     for relative in files:
