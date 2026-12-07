@@ -669,3 +669,55 @@ def test_a_failed_store_install_restores_the_store_and_publishes_no_record(
         if path.is_file()
     } == previous_store
     assert not list(out.glob(".*-*"))
+
+
+# --- review of #601: each memory observation follows the work its phase names ---
+def test_memory_observations_follow_the_work_their_phases_name(tmp_path, monkeypatch):
+    """The profile's record says it starts before the first model construction. `models_loaded` follows the weights
+    and the move to the device. `inference_complete` follows the last batch and the blend. `metadata_ready` follows the
+    store's preparation, which the cleanup test checks."""
+    _, argv, model = production_fixture(tmp_path, monkeypatch)
+    events = []
+
+    def record(name, call):
+        def recorded(*args, **kwargs):
+            events.append(name)
+            return call(*args, **kwargs)
+
+        return recorded
+
+    sample = production.RegionalMemoryProfile.sample
+
+    def record_sample(self, phase):
+        events.append(phase)
+        sample(self, phase)
+
+    monkeypatch.setattr(production.RegionalMemoryProfile, "sample", record_sample)
+    monkeypatch.setattr(
+        production,
+        "build_prediction_model",
+        record("build", production.build_prediction_model),
+    )
+    monkeypatch.setattr(
+        production, "normalize_blend", record("blend", production.normalize_blend)
+    )
+    monkeypatch.setattr(
+        model, "load_state_dict", record("weights", model.load_state_dict)
+    )
+    monkeypatch.setattr(model, "to", record("to_device", model.to))
+    monkeypatch.setattr(model, "forward", record("batch", model.forward))
+    argv.append("--profile-memory")
+    production.production_predict()
+
+    assert events == [
+        "before_models",
+        "build",
+        "weights",
+        "to_device",
+        "models_loaded",
+        "batch",
+        "batch",
+        "blend",
+        "inference_complete",
+        "metadata_ready",
+    ]
