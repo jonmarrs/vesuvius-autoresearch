@@ -6486,3 +6486,22 @@ identical commands. Peak traced Python allocations during planning
 fell from 46,758,085 to 15,578,601 bytes. The raw bytes stay resident,
 and capture still validates the full UTF-8 input before parsing.
 Process RSS and live inference remain unverified.
+
+## Validate UTF-8 snapshots in chunks (2026-12-07 UTC)
+
+On main `22274276`, snapshot capture allocated a decoded copy of the
+whole file to validate its encoding. Validation now feeds the decoder
+64 KiB blocks and discards each block's decoded text. The decoder checks
+sequences that cross block boundaries
+and rejects incomplete sequences at EOF. Invalid input still takes the
+full decode path to preserve its error and byte position.
+[Ranked table streaming review](#parse-ranked-tsvs-from-captured-bytes-2026-12-07-utc)
+
+On a 2,097,155-byte fixture with a four-byte character across a block
+boundary, peak traced Python allocations fell from 12,583,790 to
+2,360,005 bytes. A 16 MiB ASCII fixture went from 33,555,103 to
+16,908,816 bytes, and a 16 MiB fixture with a BOM and a final four-byte
+character went from 100,664,154 to 17,171,010 bytes. Source digests
+matched in all three cases. The captured bytes stay resident, and
+callers that request the full text still allocate it. Process RSS and
+real-source throughput remain unverified.

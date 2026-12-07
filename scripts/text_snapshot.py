@@ -1,5 +1,6 @@
 """Bounded file captures and UTF-8 source snapshots for reports and planners."""
 
+import codecs
 import hashlib
 import sys
 from dataclasses import dataclass
@@ -12,6 +13,8 @@ if SOURCE_ROOT not in sys.path:
 
 from vesuvius_autoresearch.core.file_capture import capture_bytes
 
+_UTF8_BLOCK_BYTES = 64 * 1024
+
 
 @dataclass(frozen=True)
 class Snapshot:
@@ -22,7 +25,15 @@ class Snapshot:
     @classmethod
     def read(cls, path, limit):
         path, data = capture_bytes(path, limit)
-        data.decode("utf-8-sig")
+        # A BOM is valid UTF-8. Only text() needs to strip it from the result.
+        decoder = codecs.getincrementaldecoder("utf-8")()
+        try:
+            for offset in range(0, len(data), _UTF8_BLOCK_BYTES):
+                decoder.decode(data[offset : offset + _UTF8_BLOCK_BYTES])
+            decoder.decode(b"", final=True)
+        except UnicodeDecodeError:
+            # Preserve the full-input error and byte positions for invalid input.
+            data.decode("utf-8-sig")
         return cls(path, data, limit)
 
     def text(self):
