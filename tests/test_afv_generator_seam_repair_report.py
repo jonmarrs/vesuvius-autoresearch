@@ -2037,3 +2037,496 @@ def test_the_strategy_paragraph_states_addendum_8():
             f"(joins only: +{100 * j:.2f}%), with {d['scroll3']['lost_crossings']['guard']} crossings lost; it "
             f"restored {sum(restored)} trimmed splines on {sum(x > 0 for x in restored)} of the 8 cubes") in t  # fmt: skip
     assert "## Addendum 8: the join-distance guard (decided)" in REPORT.read_text()
+
+
+IDENTITY = ROOT / "reports/afv_generator_join_identity.json"
+_ji_spec = importlib.util.spec_from_file_location(
+    "afv_generator_join_identity", ROOT / "scripts/afv_generator_join_identity.py"
+)
+assert _ji_spec and _ji_spec.loader
+ji = importlib.util.module_from_spec(_ji_spec)
+_ji_spec.loader.exec_module(ji)
+LABELS = ("same", "different", "unassigned")
+
+
+def identity_record() -> dict:
+    return json.loads(IDENTITY.read_text())
+
+
+def addendum9() -> str:
+    return flat().split("## Addendum 9", 1)[1]
+
+
+def a9_stage1() -> str:
+    return addendum9().split("### Stage 2", 1)[0]
+
+
+def a9_joins(cubes: dict, kind: str = "trim_overlaps") -> list[dict]:
+    return [j for r in cubes.values() for j in r[kind]]
+
+
+def a9_stage1_line(name: str, cubes: dict, bound: float) -> str:
+    trim, main = a9_joins(cubes), a9_joins(cubes, "main_overlaps")
+    by = [str(sum(j["label"] == lab for j in trim)) for lab in LABELS]
+    over = [j for j in trim if j["crossing"] > bound + 1e-9]
+    within = sum(j["median"] <= ji.tjd.LINE for j in over)
+    different = sum(j["label"] == "different" for j in main)
+    return (f"| {name} | {len(trim)} | {' | '.join(by)} | {len(over)} | {within} | {len(main)} | "
+            f"{different} |")  # fmt: skip
+
+
+def test_addendum_9_stage_1_verdict_is_the_registered_rule_applied_to_its_record():
+    d, t, reg = identity_record(), a9_stage1(), flat(REGISTRATION)
+    assert (d["finding"], d["addendum"]) == (140, 9)
+    assert d["problems"] == [] and d["missing"] == []
+    assert d["zone_run"]["reproduced"] and all(
+        r["reproduced"] for cs in d["cubes"].values() for r in cs.values()
+    )
+    assert {s: set(cs) for s, cs in d["cubes"].items()} == {
+        s: set(sr.SETS[s][0]) for s in ("scroll3", "confirm")
+    }
+    same = [j for j in a9_joins(d["cubes"]["scroll3"]) if j["label"] == "same"]
+    assert d["gate"] == ji.choose(same)
+    assert d["verdict"] == ji.verdict(d["gate"]) == "GATE_SEPARATES"
+    for s in ("scroll3", "confirm"):
+        assert d[s] == ji.summary(d["cubes"][s], d["gate"])
+    assert d["zone"] == ji.summary({"zone": d["zone_run"]}, d["gate"])
+    assert d["sha256"] == {
+        "joins_stitch": sr.JOINS_STITCH_SHA256,
+        **sr.PACKAGE_2434_SHA256,
+    }
+    lines = d["lines"]
+    assert (lines["step"], lines["end"], lines["budget"], lines["grid"]) == (
+        1.0,
+        4.0,
+        0.01,
+        0.05,
+    )
+    assert (lines["floor"], lines["margin"], lines["side"]) == (0.25, 1.25, 48.0)
+    assert (lines["gt_radius"], lines["gt_margin"], lines["side_share"], lines["side_min"]) == (2.0, 0.5, 0.6, 8)  # fmt: skip
+    r = lines["replay"]
+    assert (f"On the replay's join: max {r['max']}, drift {r['drift']} and crossing {r['crossing']}") in reg  # fmt: skip
+    assert ("its bound is the smallest multiple of 0.05 voxels, at least 0.25 (the catalogue's own quarter-voxel "
+            "jitter tolerance), that at most 1% of Scroll 3's `same` trim joins exceed") in reg  # fmt: skip
+    assert "where the replay's value is at least 1.25 times its bound" in reg
+    for s, v in d["gate"]["by_statistic"].items():
+        word = ("yes, chosen" if s == d["gate"]["chosen"] else "yes") if v["separates"] else "no"  # fmt: skip
+        assert (f"| {s} | {v['bound']:.2f} | {v['replay']:.2f} | {v['ratio']:.2f} | {word} |") in t, s  # fmt: skip
+    assert (f"at most 1% of Scroll 3's {len(same)} `same` trim joins above it") in t
+    chosen = d["gate"]["by_statistic"][d["gate"]["chosen"]]
+    assert f"**Decision `{d['verdict']}`.**" in t
+    assert f"an overlap whose ends cross by more than {chosen['bound']:g} voxels" in t
+    trim = a9_joins(d["cubes"]["scroll3"])
+    labelled = [j for j in trim if j["label"] != "unassigned"]
+    different = sum(j["label"] == "different" for j in labelled)
+    assert (f"Of Scroll 3's {len(trim)} trim joins, {len(labelled)} are labelled "
+            f"({100 * len(labelled) / len(trim):.1f}%), and {different} of those are `different` "
+            f"({100 * different / len(labelled):.2f}%)") in t  # fmt: skip
+
+
+def test_addendum_9_stage_1_per_cube_table_is_the_record():
+    d, t = identity_record(), a9_stage1()
+    b = d["gate"]["by_statistic"]["crossing"]["bound"]
+    for c, r in d["cubes"]["scroll3"].items():
+        name = f"`{c}` (the review's cube)" if c == "s3_03494_01494_00494_512" else f"`{c}`"  # fmt: skip
+        assert a9_stage1_line(name, {c: r}, b) in t, c
+    assert a9_stage1_line("Scrolls 1 and 5, ten cubes", d["cubes"]["confirm"], b) in t
+    assert a9_stage1_line("finding 107's zone", {"zone": d["zone_run"]}, b) in t
+    # The per-cube counts are the record's own summary of what the gate refuses.
+    for s, cs in d["cubes"].items():
+        assert d[s]["refused"]["by_cube"] == {c: sum(j["crossing"] > b + 1e-9 for j in r["trim_overlaps"]) for c, r in cs.items()}  # fmt: skip
+
+
+def test_addendum_9_stage_1_text_is_the_record():
+    d, t = identity_record(), a9_stage1()
+    s3 = d["scroll3"]
+    ref = s3["refused"]
+    assert ref["trim"]["different"] == 0
+    total = sum(ref["trim"].values())
+    assert (f"crossing over 0.7 refuses {total} of the {len(a9_joins(d['cubes']['scroll3']))} trim joins "
+            f"({ref['trim']['same']} `same`, {ref['trim']['unassigned']} `unassigned`, no `different`); the median "
+            f"guard already refuses {total - ref['trim_not_by_median']} of them") in t  # fmt: skip
+    cr, mx = s3["trim"]["same"]["crossing"], s3["trim"]["same"]["max"]
+    assert cr["q50"] == 0
+    assert (f"The `same` joins' crossing is 0 at the median, {cr['q90']:.2f} at the 90th percentile and "
+            f"{cr['q99']:.2f} at the 99th; their max distance reaches {mx['q95']:.2f} at the 95th percentile and "
+            f"{mx['max']:.2f} at most") in t  # fmt: skip
+    diff = s3["different_trim"] + d["zone"]["different_trim"]
+    assert len(s3["different_trim"]) == 4 and len(d["zone"]["different_trim"]) == 1
+    assert d["confirm"]["different_trim"] == []
+    assert all(j["crossing"] == 0 for j in diff)
+
+    def span(k):
+        return f"{min(j[k] for j in diff):.2f} to {max(j[k] for j in diff):.2f}"
+
+    assert (f"their crossing is 0, their median {span('median')} voxels, their max {span('max')}") in t  # fmt: skip
+    in_main = sum(j["in_main"] for j in s3["different_trim"])
+    assert in_main == 2 and "main makes two of the four Scroll-3 joins itself" in t
+    m = s3["main"]
+    labelled = m["same"]["n"] + m["different"]["n"]
+    assert (f"({m['different']['n']} of {labelled} labelled on Scroll 3, "
+            f"{100 * m['different']['n'] / labelled:.2f}%)") in t  # fmt: skip
+    assert f"the unassigned joins ({s3['trim']['unassigned']['n']} on Scroll 3)" in t
+
+
+GATE = ROOT / "reports/afv_generator_join_identity_gate.json"
+_jg_spec = importlib.util.spec_from_file_location(
+    "afv_generator_join_identity_gate",
+    ROOT / "scripts/afv_generator_join_identity_gate.py",
+)
+assert _jg_spec and _jg_spec.loader
+jg = importlib.util.module_from_spec(_jg_spec)
+_jg_spec.loader.exec_module(jg)
+A9 = ("main", "guard", "gate")
+
+
+def gate_record() -> dict:
+    return json.loads(GATE.read_text())
+
+
+def a9_stage2() -> str:
+    return addendum9().split("### Stage 2", 1)[1]
+
+
+def a9_plain(row: dict) -> dict:
+    """A row without the switching-fiber count, which addenda 6 and 8 did not measure."""
+    return {k: v for k, v in row.items() if k != "switches"}
+
+
+def a9_runs(d: dict) -> dict:
+    """Each stage-2 run, the zone's included, by cube."""
+    return {
+        **{c: r for cs in d["cubes"].values() for c, r in cs.items()},
+        "zone": d["zone"],
+    }
+
+
+def a9_beyond_guard(joins: list[dict], bound: float) -> list[dict]:
+    """Stage 1's trim joins that cross by more than the bound within the guard's 1 voxel: the gate refuses them and the
+    guard does not."""
+    return [j for j in joins if j["crossing"] > bound + 1e-9 and j["median"] <= ji.tjd.LINE]  # fmt: skip
+
+
+def a9_stage1_joins(d1: dict, s: str, c: str) -> list[dict]:
+    return (d1["zone_run"] if c == "zone" else d1["cubes"][s][c])["trim_overlaps"]
+
+
+def a9_restored(r: dict, arm: str) -> int:
+    return sum(r["checks"][arm]["restored_by_stitch"])
+
+
+def a9_cube_line(cube: str, r: dict, beyond: int) -> str:
+    rows, ck = r["rows"], r["checks"]
+    erl = [str(rows["main"]["tol4"]["erl_merge_penalized"])] + [
+        f"{rows[a]['tol4']['erl_merge_penalized']} ({pct(gain(rows, a, 'main'))})"
+        for a in ("guard", "gate")
+    ]
+
+    def both(k):
+        return " / ".join(", ".join(map(str, ck[a][k])) for a in ("guard", "gate"))
+
+    same = a9_plain(rows["gate"]) == a9_plain(rows["guard"])
+    dup = " / ".join(f"{rows[a]['duplicated_share']:.3f}" for a in A9)
+    lost = " / ".join(str(rows[a]["crossings"]["lost"]) for a in A9)
+    switching = " / ".join(str(rows[a]["switches"]) for a in A9)
+    seconds = " / ".join(f"{r['seconds'][a]:.1f}" for a in A9)
+    return (f"| `{cube}` | {' | '.join(erl)} | {beyond} | {both('restored_by_stitch')} | {'yes' if same else 'no'} | "
+            f"{both('failed_by_round')} | {dup} | {lost} | {switching} | {seconds} |")  # fmt: skip
+
+
+def a9_predictions(d1: dict, d: dict) -> list[tuple[str, str, bool]]:
+    trim = a9_joins(d1["cubes"]["scroll3"])
+    labelled = [j for j in trim if j["label"] != "unassigned"]
+    different = sum(j["label"] == "different" for j in labelled)
+    sw = d["scroll3"]["switches"]
+    return [
+        ("P1", f"`{d1['verdict']}`", d1["verdict"] == "GATE_SEPARATES"),
+        ("P2", d1["gate"]["chosen"], d1["gate"]["chosen"] in ("drift", "crossing")),
+        ("P3", f"{100 * different / len(labelled):.2f}% ({different} of {len(labelled)})",
+         different / len(labelled) <= 0.02),
+        ("P4", f"{100 * len(labelled) / len(trim):.1f}% ({len(labelled)} of {len(trim)})",
+         len(labelled) / len(trim) >= 0.6),
+        ("P5", f"`{d['verdict']}`", d["verdict"] == "GATE_KEEPS_THE_GAIN"),
+        ("P6", f"{sw['gate']} against {sw['main']}", sw["gate"] <= sw["main"]),
+    ]  # fmt: skip
+
+
+def test_addendum_9_stage_2_verdict_is_the_registered_rule_applied_to_its_record():
+    d, t, a8, d1 = gate_record(), a9_stage2(), guard_record(), identity_record()
+    assert (d["finding"], d["addendum"], d["stage"]) == (140, 9, 2)
+    assert d["problems"] == [] and d["missing"] == []
+    runs = a9_runs(d)
+    anywhere = sum(r["kept"]["gate"]["not_kept"] for r in runs.values())
+    assert d["not_kept_with_gate_anywhere"] == anywhere == 0
+    assert all(r["kept"][a]["lost"] == r["kept"][a]["absorbed"] == 0 for r in runs.values() for a in ("guard", "gate"))  # fmt: skip
+    assert d["verdict"] == jg.verdict(d["scroll3"], anywhere) == "GATE_KEEPS_THE_GAIN"
+    for s in ("scroll3", "confirm"):
+        assert set(d["cubes"][s]) == set(sr.SETS[s][0])
+        assert d[s] == jg.summary(d["cubes"][s], a8["cubes"][s])
+    assert d["lines"] == {
+        "up": 7,
+        "guard_margin": 0.005,
+        "lost_margin": 18,
+        "switch_run": 15,
+    }
+    package = {
+        "guard_stitch": sr.GUARD_STITCH_SHA256,
+        "gate_stitch": jg.GATE_STITCH_SHA256,
+        **sr.PACKAGE_2434_SHA256,
+    }
+    assert d["sha256"] == package
+    for s in d["cubes"].values():
+        for r in s.values():
+            assert (r["addendum"], r["stage"]) == (9, 2)
+            assert r["reproduced"] and r["problems"] == [] and r["sha256"] == package
+    assert all(r["checks"][a]["main_identical"] for r in runs.values() for a in ("guard", "gate"))  # fmt: skip
+    assert (
+        f"`{jg.GATE_COMMIT}`" in t and f"(sha256 `{jg.GATE_STITCH_SHA256[:8]}…`)" in t
+    )
+    bound = d1["gate"]["by_statistic"][d1["gate"]["chosen"]]["bound"]
+    assert f"`JOIN_CROSSING` ({bound:g} voxels, stage 1's bound)" in t
+    s3 = d["scroll3"]
+    g, gd = s3["median_gain_tol4"], s3["guard_median_gain_tol4"]
+    assert f"**Decision `{d['verdict']}`.**" in t
+    assert (f"ERLpen at τ = 4 rose over main on {s3['up_tol4']} of 8 cubes, by a median +{100 * g:.2f}% (the guard's: "
+            f"+{100 * gd:.2f}%; the line: +{100 * (gd - sr.GUARD_MARGIN):.2f}%), and {s3['lost_crossings']['gate']} "
+            f"crossings were lost against main's {s3['lost_crossings']['main']} (the line: "
+            f"{s3['lost_crossings']['main'] + sr.LOST_MARGIN})") in t  # fmt: skip
+
+
+def test_addendum_9_stage_2_gates_are_addendum_6s_and_8s_rows():
+    """main is addendum 6's row and the guard addendum 8's on every cube and the zone, so only the gate is new."""
+    d, a6, a8 = gate_record(), copies_record(), guard_record()
+    for s, cubes in d["cubes"].items():
+        for c, r in cubes.items():
+            assert a9_plain(r["rows"]["main"]) == a6["cubes"][s][c]["rows"]["main"], c
+            assert a9_plain(r["rows"]["guard"]) == a8["cubes"][s][c]["rows"]["guard"], c
+    for a, rec in (("main", a6), ("guard", a8)):
+        assert a9_plain(d["zone"]["rows"][a]) == rec["zone"]["rows"][a]
+    assert ("main wrote addendum 6's row and the guard addendum 8's row exactly (the switching-fiber counts aside, "
+            "which neither addendum measured)") in a9_stage2()  # fmt: skip
+
+
+def test_addendum_9_stage_2_per_cube_table_is_the_record():
+    d, t, d1 = gate_record(), a9_stage2(), identity_record()
+    bound = d1["gate"]["by_statistic"]["crossing"]["bound"]
+    for s, cubes in d["cubes"].items():
+        for c, r in cubes.items():
+            beyond = len(a9_beyond_guard(a9_stage1_joins(d1, s, c), bound))
+            assert a9_cube_line(c, r, beyond) in t, c
+            # The table's yes or no is the record's own: the switching-fiber counts are the guard's on every cube.
+            assert r["rows"]["gate"]["switches"] == r["rows"]["guard"]["switches"]
+    assert sum(a9_plain(r["rows"]["gate"]) == a9_plain(r["rows"]["guard"])
+               for r in d["cubes"]["scroll3"].values()) == d["scroll3"]["same_as_guard"]  # fmt: skip
+    z = d["zone"]
+    ck = z["checks"]
+    assert not any(ck["gate"]["restored_by_stitch"][1:]) and not any(ck["guard"]["restored_by_stitch"][1:])  # fmt: skip
+    zb = len(a9_beyond_guard(a9_stage1_joins(d1, "zone", "zone"), bound))
+    assert (f"On the zone, the gate restored {ck['gate']['restored_by_stitch'][0]} trimmed splines at its first stitch "
+            f"and none after (the guard: {ck['guard']['restored_by_stitch'][0]}), where stage 1 found {zb} trim joins "
+            f"crossing over 0.7 within the guard's 1 voxel") in t  # fmt: skip
+    assert (f"Its check's failing fibers went {', '.join(map(str, ck['gate']['failed_by_round']))} (the guard's: "
+            f"{', '.join(map(str, ck['guard']['failed_by_round']))})") in t  # fmt: skip
+    rows = z["rows"]
+    assert z["kept"]["gate"]["not_kept"] == 0 and ck["gate"]["kept"]
+    assert (f"It lost or absorbed none of main's {z['kept']['gate']['fibers']:,} fibers and wrote "
+            f"{rows['gate']['zone']['written']:,} (the guard: {rows['guard']['zone']['written']:,})") in t  # fmt: skip
+    assert rows["gate"]["cube"] == rows["guard"]["cube"]
+    assert rows["gate"]["switches"] == rows["guard"]["switches"]
+    assert (f"Its row on the zone's cube is the guard's, and both write {rows['gate']['switches']} switching fibers "
+            f"there against main's {rows['main']['switches']}") in t  # fmt: skip
+    sec = z["seconds"]
+    assert (f"The gate arm ran {sec['gate']:.1f} s, the guard {sec['guard']:.1f} s and main {sec['main']:.1f} s") in t  # fmt: skip
+
+
+def test_addendum_9_stage_2_figure_table_is_the_record_and_addendum_8s():
+    d, t, a8, a6 = gate_record(), a9_stage2(), guard_record(), copies_record()
+    mine, theirs = a4_figures(d, A9), a4_figures(a8_merged(a8, a6), A8)
+    assert set(mine) == set(theirs)
+    for label, (m, g, x) in mine.items():
+        # main's and the guard's columns are addendum 8's figures: both reproduced.
+        assert (m, g) == (theirs[label][0], theirs[label][2]), label
+        assert f"| {label} | {m} | {g} | {x} |" in t, label
+
+
+def test_addendum_9_predictions_table_is_the_registration_applied_to_the_records():
+    reg, t = flat(REGISTRATION), a9_stage2()
+    for claim in ("1. `GATE_SEPARATES`. Moderate.",
+                  "2. The chosen statistic is drift or crossing, not max. Moderate",
+                  "3. At most 2% of Scroll 3's labelled trim joins are `different`. Moderate",
+                  "4. At least 60% of Scroll 3's trim joins are labelled (`same` or `different`). Low",
+                  "5. Stage 2: `GATE_KEEPS_THE_GAIN`. Moderate.",
+                  "6. Stage 2: on Scroll 3 the gate writes no more switching fibers in total than main. Low."):  # fmt: skip
+        assert claim in reg, claim
+    for name, measured, held in a9_predictions(identity_record(), gate_record()):
+        assert (
+            f"| {name} " in t and f"| {measured} | {'yes' if held else 'no'} |" in t
+        ), name
+
+
+def test_addendum_9_stage_2_what_it_shows_is_the_record():
+    d, t, d1 = gate_record(), a9_stage2(), identity_record()
+    bound = d1["gate"]["by_statistic"]["crossing"]["bound"]
+    med = statistics.median
+    runs = a9_runs(d)
+    where = {c: ("zone" if c == "zone" else s) for s, cs in d["cubes"].items() for c in cs} | {"zone": "zone"}  # fmt: skip
+    beyond = {c: a9_beyond_guard(a9_stage1_joins(d1, where[c], c), bound) for c in runs}  # fmt: skip
+
+    # 1. Where the gate acts: exactly where stage 1 found joins beyond the guard's.
+    acts = {c for c, r in runs.items() if a9_restored(r, "gate") > a9_restored(r, "guard")}  # fmt: skip
+    assert acts == {c for c, b in beyond.items() if b}
+    assert all(a9_restored(r, "gate") >= a9_restored(r, "guard") for r in runs.values())
+    s3, cf = d["cubes"]["scroll3"], d["cubes"]["confirm"]
+
+    def acted(cs):
+        return sum(c in acts for c in cs)
+
+    def total(cs, arm):
+        return sum(a9_restored(r, arm) for r in cs.values())
+
+    z = d["zone"]
+    assert (f"3 on Scroll 3 ({total(s3, 'gate')} restored against the guard's {total(s3, 'guard')}), 5 on Scrolls 1 "
+            f"and 5 ({total(cf, 'gate')} against {total(cf, 'guard')}), and the zone ({a9_restored(z, 'gate')} against "
+            f"{a9_restored(z, 'guard')})") in t and (acted(s3), acted(cf)) == (3, 5)  # fmt: skip
+    rest = [r for c, r in runs.items() if c not in acts]
+    assert len(rest) == 10 and "zone" in acts
+    assert all(r["checks"]["gate"]["restored_by_stitch"] == r["checks"]["guard"]["restored_by_stitch"] for r in rest)  # fmt: skip
+    assert all(r["rows"]["gate"] == r["rows"]["guard"] for r in rest)
+    assert (
+        f"On the other {len(rest)} cubes it restored what the guard restored and wrote the guard's row exactly"
+        in t
+    )
+    assert all(
+        not any(r["checks"]["gate"]["restored_by_stitch"][1:]) for r in runs.values()
+    )
+    assert all(len(r["checks"]["gate"]["failed_by_round"]) == len(r["checks"]["guard"]["failed_by_round"])
+               for r in runs.values())  # fmt: skip
+
+    # 2. What it changes where it acts.
+    cubes = {c: r for c, r in runs.items() if c != "zone"}
+    differ = sorted(c for c in acts - {"zone"} if cubes[c]["rows"]["gate"] != cubes[c]["rows"]["guard"])  # fmt: skip
+    assert len(acts - {"zone"}) == 8 and len(differ) == 4
+    assert z["rows"]["gate"]["cube"] == z["rows"]["guard"]["cube"]
+    assert (
+        "Of the 8 cubes where it acts, its row is the guard's on 4 and on the zone's cube"
+        in t
+    )
+    rows = {c: cubes[c]["rows"] for c in differ}
+    a, b, c5, c6 = differ[0], differ[1], differ[2], differ[3]
+    assert a == "s3_00994_01994_00494_512" and b == "s3_00994_02494_01494_512"
+    assert (c5, c6) == ("s5_08997_02497_04997_256", "s5_11497_05497_03997_256")
+    merges = [rows[a][x]["tol2"]["merges"] for x in ("gate", "guard")]
+    assert merges[0] == merges[1] - 1
+    assert (
+        f"on `{a}` it makes one fewer merge at τ = 2 ({merges[0]} against {merges[1]})"
+        in t
+    )
+
+    def pts(c):
+        return 100 * (gain(rows[c], "gate", "main") - gain(rows[c], "guard", "main"))
+
+    def broke_one(c):
+        g, h = rows[c]["gate"]["crossings"], rows[c]["guard"]["crossings"]
+        return (g["whole"], g["broken"], g["lost"]) == (
+            h["whole"] - 1,
+            h["broken"] + 1,
+            h["lost"],
+        )
+
+    assert (
+        broke_one(b) and rows[b]["gate"]["written"] == rows[b]["guard"]["written"] + 1
+    )
+    assert (f"on `{b}` it writes one more fiber and breaks one face crossing the guard keeps whole, "
+            f"{pts(b):.2f} points at τ = 4").replace("-", "−") in t  # fmt: skip
+    assert broke_one(c5) and rows[c5]["gate"]["written"] == rows[c5]["guard"]["written"]
+    assert (f"on `{c5}` it breaks one crossing the guard keeps whole, {pts(c5):.2f} points at τ = 4 "
+            f"({pct(gain(rows[c5], 'gate', 'main'))} against {pct(gain(rows[c5], 'guard', 'main'))})").replace("-", "−") in t  # fmt: skip
+    t2 = [rows[c6][x]["tol2"]["erl_merge_penalized"] for x in ("gate", "guard")]
+    assert (
+        rows[c6]["gate"]["tol4"]["erl_merge_penalized"]
+        == rows[c6]["guard"]["tol4"]["erl_merge_penalized"]
+    )
+    assert (
+        f"on `{c6}` ERLpen at τ = 2 is {t2[0]} against {t2[1]}, and at τ = 4 unchanged"
+        in t
+    )
+    assert all(r["rows"]["gate"]["crossings"]["lost"] == r["rows"]["guard"]["crossings"]["lost"] for r in cubes.values())  # fmt: skip
+    s3sum = d["scroll3"]
+    assert s3sum["median_gain_tol4"] == s3sum["guard_median_gain_tol4"]
+    assert (
+        f"On Scroll 3 its median gain at τ = 4 is the guard's, +{100 * s3sum['median_gain_tol4']:.2f}%"
+        in t
+    )
+    g2 = {x: {c: gain(r["rows"], x, "main", "tol2") for c, r in s3.items()} for x in ("guard", "gate")}  # fmt: skip
+    middle = {x: sorted(g2[x], key=g2[x].get)[3:5] for x in g2}
+    assert middle["guard"] == middle["gate"] and b in middle["gate"]
+    assert all(g2["gate"][c] == g2["guard"][c] for c in middle["gate"] if c != b)
+    assert (f"At τ = 2 the median fell from +{100 * med(g2['guard'].values()):.2f}% to "
+            f"+{100 * med(g2['gate'].values()):.2f}%: `{b}` is one of the two cubes the median is taken between") in t  # fmt: skip
+
+    def labels(cs):
+        found = [j["label"] for c in cs for j in beyond[c]]
+        return {lab: found.count(lab) for lab in LABELS}
+
+    l3, l15 = labels(s3), labels(cf)
+    assert l3["different"] == l15["different"] == labels(["zone"])["different"] == 0
+    assert (f"on Scroll 3, {l3['same']} `same` and {l3['unassigned']} `unassigned`; on Scrolls 1 and 5, "
+            f"{l15['same']} `same` and {l15['unassigned']} `unassigned`; none `different`") in t  # fmt: skip
+    # Stage 1's own count of what the gate refuses beyond the median guard on Scroll 3.
+    ref = d1["scroll3"]["refused"]
+    assert l3["same"] + l3["unassigned"] == ref["trim_not_by_median"]
+
+    # 3. The time.
+    over_guard = [r["seconds"]["gate"] / r["seconds"]["guard"] for r in cubes.values()]
+    over_main = [r["seconds"]["gate"] / r["seconds"]["main"] for r in cubes.values()]
+    zs = z["seconds"]
+    assert (f"The gate arm took {med(over_guard):.2f} times the guard's time at the median over the eighteen cubes "
+            f"({min(over_guard):.2f} to {max(over_guard):.2f}) and {zs['gate'] / zs['guard']:.2f} times on the zone; "
+            f"against main, {med(over_main):.2f} times ({min(over_main):.2f} to {max(over_main):.2f})") in t  # fmt: skip
+
+    # 4. Switching fibers.
+    assert all(r["rows"]["gate"]["switches"] == r["rows"]["guard"]["switches"] for r in runs.values())  # fmt: skip
+    more = {
+        c
+        for c, r in runs.items()
+        if r["rows"]["gate"]["switches"] > r["rows"]["main"]["switches"]
+    }
+    assert all(
+        runs[c]["rows"]["gate"]["switches"] == runs[c]["rows"]["main"]["switches"] + 1
+        for c in more
+    )
+    assert sum(c in s3 for c in more) == 2 and more - set(s3) == {
+        "s1_08994_02494_03494_512",
+        "zone",
+    }
+    assert all(
+        r["rows"]["gate"]["switches"] >= r["rows"]["main"]["switches"]
+        for r in runs.values()
+    )
+    sw = s3sum["switches"]
+    assert sw["gate"] - sw["main"] == 2 and "So prediction 6 failed by two" in t
+
+
+def test_the_strategy_paragraph_states_addendum_9():
+    d, d1 = gate_record(), identity_record()
+    t = (
+        flat(ROOT / "docs/RESEARCH_STRATEGY.md")
+        .split("[Finding 140]", 1)[1]
+        .split("- [Finding", 1)[0]
+    )
+    chosen = d1["gate"]["by_statistic"][d1["gate"]["chosen"]]
+    assert (f"`{d1['verdict']}`, by {d1['gate']['chosen']} (bound {chosen['bound']:g} voxels; the replay: "
+            f"{chosen['replay']:.2f})") in t  # fmt: skip
+    trim = a9_joins(d1["cubes"]["scroll3"])
+    labelled = [j for j in trim if j["label"] != "unassigned"]
+    different = [j for j in labelled if j["label"] == "different"]
+    assert all(j["crossing"] == 0 for j in different)
+    assert (f"Of Scroll 3's {len(labelled)} labelled trim joins, {len(different)} are `different`, and none of those "
+            "crosses") in t  # fmt: skip
+    s3 = d["scroll3"]
+    same = s3["same_as_guard"] + d["confirm"]["same_as_guard"]
+    assert f"`{jg.GATE_COMMIT}`" in t and f"`{d['verdict']}`" in t
+    assert (f"ERLpen at τ = 4 rose on {s3['up_tol4']} of 8 Scroll-3 cubes by a median +{100 * s3['median_gain_tol4']:.2f}% "
+            f"(the guard: +{100 * s3['guard_median_gain_tol4']:.2f}%), with {s3['lost_crossings']['gate']} crossings "
+            f"lost, and the gate wrote the guard's row on {same} of the eighteen cubes") in t  # fmt: skip
+    assert "### Stage 2 (decided): `GATE_KEEPS_THE_GAIN`" in REPORT.read_text()
