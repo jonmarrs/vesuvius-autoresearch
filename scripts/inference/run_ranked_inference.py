@@ -117,12 +117,18 @@ def build_predict_command(
     ]
 
 
-def read_candidate_table(path, expected_sha256=None):
+def read_candidate_table(
+    path, expected_sha256=None, *, limit=None, require_local=False
+):
+    if limit is not None and (type(limit) is not int or limit <= 0):
+        raise ValueError("limit must be a positive integer")
     source = Snapshot.read(path, MAX_CANDIDATE_BYTES)
     if expected_sha256 is not None and source.provenance()["sha256"] != expected_sha256:
         raise ValueError("ranked candidate table changed; regenerate the worklist")
     try:
-        return source, parse_candidate_table(source.text())
+        return source, parse_candidate_table(
+            source.text(), limit=limit, require_local=require_local
+        )
     except csv.Error as exc:
         raise ValueError(f"invalid candidate TSV: {exc}") from exc
 
@@ -145,7 +151,8 @@ def resolve_candidate_paths(row, base_dir):
     return row
 
 
-def parse_candidate_table(text):
+def parse_candidate_table(text, *, limit=None, require_local=False):
+    """Validate every TSV record and retain the selected rows in input order."""
     reader = csv.reader(io.StringIO(text, newline=""), delimiter="\t", strict=True)
     try:
         columns = next(reader)
@@ -157,28 +164,28 @@ def parse_candidate_table(text):
         or len(set(columns)) != len(columns)
     ):
         raise ValueError("candidate table has empty or duplicate column names")
-    rows = []
+    local_uri_index = columns.index("local_uri") if "local_uri" in columns else None
+    rows, row_count = [], 0
     for cells in reader:
         if not cells:
             continue  # Match DictReader's treatment of genuinely blank lines.
-        if len(rows) >= MAX_CANDIDATE_ROWS:
+        row_count += 1
+        if row_count > MAX_CANDIDATE_ROWS:
             raise ValueError(f"candidate table exceeds {MAX_CANDIDATE_ROWS} rows")
         if len(cells) != len(columns):
             raise ValueError(
                 f"candidate table line {reader.line_num} has wrong column count"
             )
+        if limit is not None and len(rows) == limit:
+            continue
+        if require_local and (local_uri_index is None or not cells[local_uri_index]):
+            continue
         rows.append(dict(zip(columns, cells, strict=True)))
     return rows
 
 
 def load_candidates(path, limit=None, require_local=True):
-    if limit is not None and (type(limit) is not int or limit <= 0):
-        raise ValueError("limit must be a positive integer")
-    _, rows = read_candidate_table(path)
-    if require_local:
-        rows = [row for row in rows if row.get("local_uri")]
-    if limit is not None:
-        rows = rows[:limit]
+    _, rows = read_candidate_table(path, limit=limit, require_local=require_local)
     return rows
 
 

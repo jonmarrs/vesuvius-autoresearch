@@ -209,6 +209,37 @@ def test_invalid_limit_fails_before_reading_table(tmp_path, limit):
         runner.load_candidates(tmp_path / "missing.tsv", limit=limit)
 
 
+@pytest.mark.parametrize(("require_local", "expected_z"), [(True, "2"), (False, "1")])
+def test_limited_candidate_load_builds_only_selected_rows(
+    tmp_path, monkeypatch, require_local, expected_z
+):
+    table = tmp_path / "ranked.tsv"
+    table.write_text("local_uri\tz\n\t1\nct.zarr\t2\n\nother.zarr\t3\n")
+    built = []
+
+    def record_row(items):
+        row = dict(items)
+        built.append(row)
+        return row
+
+    monkeypatch.setattr(runner, "dict", record_row, raising=False)
+    selected = runner.load_candidates(table, limit=1, require_local=require_local)
+    assert [row["z"] for row in selected] == [expected_z]
+    assert built == selected
+
+
+@pytest.mark.parametrize(
+    ("tail", "diagnostic"),
+    [("other.zarr", "wrong column count"), ('"unterminated', "invalid candidate TSV")],
+)
+def test_limit_does_not_skip_invalid_trailing_records(tmp_path, tail, diagnostic):
+    table = tmp_path / "ranked.tsv"
+    table.write_text(f"local_uri\tz\nct.zarr\t1\n{tail}\n")
+
+    with pytest.raises(ValueError, match=diagnostic):
+        runner.load_candidates(table, limit=1)
+
+
 def test_empty_selection_is_actionable_and_does_not_publish(tmp_path, capsys):
     table, output = tmp_path / "ranked.tsv", tmp_path / "plan.sh"
     write_rows(table, [dict(candidate(), local_uri="")])
