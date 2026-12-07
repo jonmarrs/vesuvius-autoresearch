@@ -695,3 +695,99 @@ The gate reads the two traces the catalogue joins; it does not tell copies from 
 **Cost.** CPU, from the cached fields. Stage 1: main's and the joins-only trim's stitches on each cube and the zone,
 with the labels; about 40 minutes (addendum 7 took about half an hour). Stage 2: three arms, about two and a half hours
 (addendum 8's two took about two). Each runs once, after this addendum is committed.
+
+## Addendum 10 (2026-12-06, before any run of the 0.8-voxel join line on data)
+
+**Why.** villa's eighth review of #2711 (2026-12-06, on `b8b66c13d`, the crossing gate) rebuilds ScrollGT fibers 777
+and 261 as the seventh did, with the seam moved from the cube's x 341 to 347. There the overlap is 30.8 voxels long and
+its two ends' offsets point to the same side, so the crossing is 0, and its median, 0.87 voxels, passes the 1-voxel
+line: the trim writes one path, x 433–581, where main writes two. Scratch probes before this addendum, not registered:
+- Rebuilt with the seam at every x from 280 to 410, with both bend orders, the trim splices the pair only at 347–350,
+  with the review's bend order, over joins a median 0.87–0.96 voxels apart that do not cross. At 351 and 352 with that
+  order, main itself writes the pair as one path.
+- Over ScrollGT's 21 fiber cubes, the distinct annotated pairs whose closest 24-voxel stretch lies within 1 voxel are
+  eight. Five are in `s1_00497_02497_02997_256`: by the annotation's names and dates, each is one annotator's trace and
+  a second trace 3 to 11 days later, 55 to 166 voxels of them within 1 voxel of each other, which makes them most
+  likely one fiber traced twice. The other three are 648/1408 (0.575), 137/170 (0.631) and 777/261 (0.712).
+- The review's construction swept across each close pair's closest stretch (both block roles, both bend orders) with
+  the branch's code: among the Scroll-3 pairs, only 777/261 splices, at 4 placements, with the line at 1.0 voxel, and
+  none at 0.8; 137/170 never splices. The Scroll-1 re-traces splice at 204 of 1,358 placements at 1.0, and 48 even
+  at 0.5.
+- On addendum 9's stage-1 record, a 0.8 line refuses 6 of Scroll 3's 562 `same` trim joins (1.07%; the 1-voxel line,
+  5) and 1.5% of Scrolls 1 and 5's. Of the trim joins with a median over 0.8 and at most 1.0 that the gate does not
+  already refuse, Scroll 3 has 6 (1 `same`, 5 `unassigned`, at most 2 a cube) and Scrolls 1 and 5 have 8.
+
+The owner chose (2026-12-06) one more revision, measured here before anything goes to #2711. If villa's review blocks
+it, #2711 is closed.
+
+**The revision.** The owner's villa branch `fiber-trim-join-identity` is at `a3ada154c`, on `b8b66c13d`, and is not
+pushed. It lowers `JOIN_MEDIAN` from 1 voxel to 0.8 and keeps the crossing gate (`JOIN_CROSSING = 0.7`); no other code
+line changes. Its tests: the fifth review's staggered traces join 0, 0.5 and 0.7 voxels apart, and stay two fibers
+0.9, 1.1 and 1.4 apart; at the seventh review's seam, 777 and 261 stay two with either line alone and join with neither; with
+the seam at every x from 341 to 350, bent either way round, main writes two paths and the trim writes main's; with the
+seam at 351, main writes the pair as one path. 36 of the 37 stitch tests pass, the failure being the known stub CT
+reader. With `JOIN_MEDIAN` set back to 1.0, the seam test fails at 347.
+
+**Files.** `extend/stitch.py` at `a3ada154c` (sha256 `12e1560b…`) is `b8b66c13d`'s file (`a69dc16f…`) with the
+`stitch.py` part of `repro/fibers/villa_fiber_generator_join_line_a3ada154c.patch` applied. Script:
+`scripts/afv_generator_join_line.py`. Runner: `repro/fibers/run_afv_generator_join_line.sh`. Record:
+`reports/afv_generator_join_line.json`, written once.
+
+**Arms**, on addendum 2's cached fields and blocks, all with #2434, scored as addendum 3 scored them:
+- `main`: must equal addendum 9's recorded `main` row, its switch count included, on every cube and on the zone;
+- `line`: `a3ada154c`. Its own stitch of main must equal `main`'s written fibers exactly.
+
+The gate is not run again: its rows are addendum 9's. If any gate fails, nothing is reported as a result.
+
+**Measure.** `kept_main` as in addendum 6. Also described: how many trimmed splines the line restores each time it
+stitches; on which cubes its row is exactly the gate's; written fibers that switch annotated fibers, as addendum 9
+counts them; each arm's time.
+
+**Verdict, on the eight Scroll-3 cubes:**
+
+| verdict | rule |
+|---|---|
+| `LINE_CHECK_DOES_NOT_HOLD` | with the line, any fiber main writes is lost or absorbed (not a copy), on any of the eighteen cubes or the zone |
+| `LINE_KEEPS_THE_GAIN` | ERL at tolerance 4 up over main on at least 7 of 8, median gain at least the gate's (addendum 9's rows) less 0.5 points, and lost crossings at most main's plus 18 |
+| `LINE_COSTS_THE_GAIN` | otherwise |
+| `DOES_NOT_RUN` | a gate fails, or a step fails |
+
+**Described, not deciding: the review's construction on every close pair.** `scripts/afv_generator_join_line_pairs.py`,
+record `reports/afv_generator_join_line_pairs.json`, written once. In each of ScrollGT's fiber cubes, every pair of
+distinct annotated fibers whose closest 24-voxel stretch (each fiber's chains resampled every 0.5 voxels and smoothed
+over 2, the median distance from one to the other over 24 voxels of the first) lies within 1.0 voxel is swept: at
+every seam x across that stretch, with both block roles and both bend orders, what main writes and what the trim
+writes at 0.8 and at 1.0, in villa's own package at `a3ada154c` (the script's docstring has the construction). It
+counts the placements where the trim splices the pair (writes fewer paths than main, one of them following a different
+fiber at each end) and those where main itself joins it. This is the scratch sweep made reproducible, with the closest
+chains rather than each fiber's longest; its counts are expected to match the scratch ones, not predicted.
+
+**Predictions.**
+1. With the line, no fiber main writes is lost or absorbed anywhere. High: the check is unchanged.
+2. `LINE_KEEPS_THE_GAIN`. Moderate to high: the joins the line newly refuses are 6 of Scroll 3's 918 trim joins, at
+   most 2 a cube.
+3. The line's median gain at tolerance 4 on Scroll 3 is within 0.2 points of the gate's (+4.01%). Moderate.
+4. The line writes the gate's row exactly on at least the 3 Scroll-3 cubes and the 5 Scroll-1 and 5 cubes where stage 1
+   found no join it newly refuses. Moderate: an earlier round may join differently from the last.
+5. On Scroll 3 the line writes no more switching fibers in total than the gate's 79. Low.
+6. The line takes at most twice `main`'s time at the median over the eighteen cubes. Moderate to high: the gate took
+   1.64 times.
+
+**What each verdict does.**
+- **`LINE_KEEPS_THE_GAIN`:** the numbers and `a3ada154c` go to the owner. A push, a reply to the eighth review and a
+  body edit on #2711 are the owner's decision. This is the last revision: if villa's review blocks it, #2711 is closed.
+- **`LINE_COSTS_THE_GAIN` or `LINE_CHECK_DOES_NOT_HOLD`:** nothing from it goes to #2711. The owner chooses between
+  closing #2711 and answering the review with the evidence alone.
+- **`DOES_NOT_RUN`:** nothing follows from this addendum.
+
+**Limits.** Addendum 9's. The line was chosen after the eighth review and the scratch probes, to refuse the review's
+joins at seams 347 to 350 (medians 0.87 to 0.96) with room to spare. It was not set by addendum 9's rule: the smallest
+multiple of 0.05 that at most 1% of Scroll 3's `same` trim joins exceed is 1.0 itself (0.80 to 0.95 each leave 6 of 562
+over, 1.07%, and 1.0 leaves 5). Two distinct traces lying parallel within 0.8 voxels over the whole overlap, without
+crossing, still join. The sweep tests one construction (one fiber per block, opposing 1.6-voxel bends over the last 4
+voxels, 2-voxel smoothing) on ScrollGT's annotated pairs only; other bends, smoothing and fits are not swept, though the
+trim cuts the bent ends before the catalogue joins. `--extend` is not run.
+
+**Cost.** CPU. The two arms on the eighteen cubes and the zone, from the cached fields: about four hours (addendum 9's
+three took 4 h 40 min). The sweep: under an hour. Each runs once, after this addendum is committed, one after the
+other.

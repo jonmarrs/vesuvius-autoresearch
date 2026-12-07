@@ -1,0 +1,253 @@
+"""Finding 140's addendum 10: the join line's reproduction gate, its registered verdict, its pinned file, and the
+pair sweep's scan and placements."""
+
+import importlib.util
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _load(name):
+    spec = importlib.util.spec_from_file_location(name, ROOT / f"scripts/{name}.py")
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+line = _load("afv_generator_join_line")
+pairs = _load("afv_generator_join_line_pairs")
+REG = " ".join(
+    (ROOT / "docs/preregistration/2026-11-27_afv_generator_seam_repair.md")
+    .read_text()
+    .split()
+)
+GEN = Path("/home/jon/openclaw-workspace/Neo-VM/spiral_out/afv_gen")
+
+
+def test_the_registered_line_and_commit_are_the_scripts():
+    assert "## Addendum 10 (2026-12-06" in REG
+    assert f"`{line.LINE_COMMIT}`" in REG and line.LINE_STITCH_SHA256[:8] in REG
+    assert line.JOIN_MEDIAN == 0.8 and "`JOIN_MEDIAN` from 1 voxel to 0.8" in REG
+    assert (
+        pairs.LINE_COMMIT == line.LINE_COMMIT
+        and pairs.LINE_STITCH_SHA256 == line.LINE_STITCH_SHA256
+    )
+    assert (
+        pairs.PAIR_LINE == 1.0 and pairs.WINDOW == 24.0 and pairs.MEDIANS == (0.8, 1.0)
+    )
+
+
+def test_the_line_keeps_the_gain_on_seven_of_eight_within_half_a_point_of_the_gate():
+    s3 = {"up_tol4": 7, "median_gain_tol4": 0.036, "gate_median_gain_tol4": 0.0401,
+          "lost_crossings": {"main": 172, "gate": 155, "line": 190}}  # fmt: skip
+    assert line.verdict(s3, 0) == "LINE_KEEPS_THE_GAIN"
+    assert line.verdict(dict(s3, median_gain_tol4=0.0350), 0) == "LINE_COSTS_THE_GAIN"
+    assert line.verdict(dict(s3, up_tol4=6), 0) == "LINE_COSTS_THE_GAIN"
+    assert (
+        line.verdict(
+            dict(s3, lost_crossings={"main": 172, "gate": 155, "line": 191}), 0
+        )
+        == "LINE_COSTS_THE_GAIN"
+    )
+    assert line.verdict(s3, 1) == "LINE_CHECK_DOES_NOT_HOLD"
+
+
+def test_main_must_reproduce_addendum_9s_row_switches_and_all():
+    rows = {
+        "main": {"written": 1, "switches": 3},
+        "line": {"written": 2, "switches": 3},
+    }
+    ok = {"line": {"main_identical": True}}
+    assert line.gated_problems(rows, ok, {"written": 1, "switches": 3}) == []
+    assert line.gated_problems(rows, ok, {"written": 1, "switches": 4}) == [
+        "main does not reproduce addendum 9's row"
+    ]
+    assert line.gated_problems(
+        rows, {"line": {"main_identical": False}}, {"written": 1, "switches": 3}
+    ) == ["the line arm's own main stitch differs from main"]
+
+
+def _row(tol4, lost, merges=1, switches=0, extra=0):
+    return {"tol4": {"erl_merge_penalized": tol4}, "tol2": {"erl_merge_penalized": tol4, "merges": merges},
+            "crossings": {"lost": lost}, "switches": switches, "extra": extra}  # fmt: skip
+
+
+def test_the_summary_compares_the_line_with_addendum_9s_gate_rows():
+    results = {
+        "c1": {"rows": {"main": _row(100, 10), "line": _row(104, 9)}, "kept": {"line": {"lost": 0, "absorbed": 0, "copies": 2}},
+               "checks": {"line": {"restored_by_stitch": [2, 0]}}, "seconds": {"main": 10, "line": 16}},
+        "c2": {"rows": {"main": _row(100, 10), "line": _row(102, 10, switches=1)},
+               "kept": {"line": {"lost": 0, "absorbed": 0, "copies": 1}},
+               "checks": {"line": {"restored_by_stitch": [0]}}, "seconds": {"main": 10, "line": 20}},
+    }  # fmt: skip
+    a9 = {
+        "c1": {"rows": {"gate": _row(104, 9, switches=5)}},
+        "c2": {"rows": {"gate": _row(103, 10)}},
+    }
+    s = line.summary(results, a9)
+    assert s["up_tol4"] == 2 and s["same_as_gate_cubes"] == [
+        "c1"
+    ]  # switch counts aside
+    assert s["median_gain_tol4"] == pytest.approx(0.03) and s[
+        "gate_median_gain_tol4"
+    ] == pytest.approx(0.035)
+    assert s["lost_crossings"] == {"main": 20, "gate": 19, "line": 19}
+    assert s["switches"] == {"main": 0, "gate": 5, "line": 1}
+    assert (
+        s["restored"] == 2
+        and s["cubes_with_restored"] == 1
+        and s["line_over_main_seconds_median"] == 1.8
+    )
+
+
+@pytest.mark.skipif(
+    not (GEN / "join_identity_pins/stitch_b8b66c13d.py").exists(),
+    reason="the local pinned files",
+)
+def test_the_patch_turns_the_gate_file_into_the_line(tmp_path):
+    import subprocess
+
+    target = tmp_path / "vesuvius/src/vesuvius/fiber_spline_generator/extend/stitch.py"
+    target.parent.mkdir(parents=True)
+    target.write_bytes((GEN / "join_identity_pins/stitch_b8b66c13d.py").read_bytes())
+    gate = _load("afv_generator_join_identity_gate")
+    assert line.sr.sha(target) == gate.GATE_STITCH_SHA256
+    text = (
+        ROOT / f"repro/fibers/villa_fiber_generator_join_line_{line.LINE_COMMIT}.patch"
+    ).read_text()
+    (section,) = [s for s in text.split("diff --git ")
+                  if s.startswith("a/vesuvius/src/vesuvius/fiber_spline_generator/extend/stitch.py")]  # fmt: skip
+    (tmp_path / "stitch.patch").write_text("diff --git " + section)
+    subprocess.run(
+        ["patch", "-p1", "-s", "-i", str(tmp_path / "stitch.patch")],
+        cwd=tmp_path,
+        check=True,
+    )
+    assert line.sr.sha(target) == line.LINE_STITCH_SHA256
+    code = [
+        s
+        for s in section.splitlines()
+        if s[:1] in "+-" and not s.startswith(("+++", "---", "+#", "-#"))
+    ]
+    assert code == ["-JOIN_MEDIAN = 1.", "+JOIN_MEDIAN = .8"]
+
+
+def _skeleton(fibers):
+    """A ScrollGT-style skeleton of polylines (ZYX node arrays), one fiber each."""
+    coords: list[np.ndarray] = []
+    edges: list[np.ndarray] = []
+    fo, eo = [0], [0]
+    for nodes in fibers:
+        base = sum(len(c) for c in coords)
+        coords.append(nodes)
+        edges.append(np.c_[np.arange(len(nodes) - 1), np.arange(1, len(nodes))] + base)
+        fo.append(fo[-1] + len(nodes))
+        eo.append(eo[-1] + len(nodes) - 1)
+    return {"coords": np.concatenate(coords), "edges": np.concatenate(edges), "fiber_offsets": np.array(fo),
+            "edge_offsets": np.array(eo), "fiber_ids": np.arange(10, 10 + len(fibers))}  # fmt: skip
+
+
+def _straight(y, x0=0.0, x1=200.0, z=100.0):
+    xs = np.arange(x0, x1 + 1, 4.0)
+    return np.stack([np.full_like(xs, z), np.full_like(xs, y), xs], axis=1)
+
+
+def test_the_scan_finds_the_closest_24_voxel_stretch_of_each_pair():
+    near = _straight(50.0) + np.where(
+        np.arange(51)[:, None] < 25, [0, 0.6, 0], [0, 3.0, 0]
+    )
+    found = {
+        tuple(p["pair"]): p
+        for p in pairs.scan(_skeleton([_straight(50.0), near, _straight(80.0)]))
+    }
+    assert set(found) == {(10, 11)}
+    assert found[(10, 11)]["closest"] == pytest.approx(0.6, abs=0.05)
+    assert all(len(r) > 48 for r in found[(10, 11)]["runs"])
+
+
+def test_a_branched_fiber_gives_a_chain_per_branch():
+    d = _skeleton([_straight(50.0, 0, 100)])
+    d["coords"] = np.concatenate(
+        [d["coords"], [[100.0, 60.0, 52.0], [100.0, 70.0, 52.0]]]
+    )
+    d["edges"] = np.concatenate([d["edges"], [[13, 26], [26, 27]]])
+    d["fiber_offsets"], d["edge_offsets"] = np.array([0, 28]), np.array([0, 27])
+    (cs,) = pairs.chains(d).values()
+    assert sorted(len(c) for c in cs) == [3, 13, 14]
+
+
+def test_each_placement_puts_the_seam_on_the_border_with_both_roles_and_bends():
+    a = pairs.fitted(_straight(50.0, 0, 300))
+    b = pairs.fitted(_straight(50.7, 0, 300))
+    seen = list(pairs.placements(a, b))
+    assert {(r, bend) for _s, r, bend, *_ in seen} == {
+        ("a|b", 1.6),
+        ("a|b", -1.6),
+        ("b|a", 1.6),
+        ("b|a", -1.6),
+    }
+    for _seam, _r, _b, ca, cb, (p0, p1) in seen:
+        assert p0[:, 2].max() <= 543 and p1[:, 2].min() >= 480
+        assert np.allclose(
+            np.r_[ca[:, :2], cb[:, :2]].min(0) + np.r_[ca[:, :2], cb[:, :2]].max(0),
+            [320, 160],
+        )
+
+
+def test_a_path_follows_the_chain_nearer_each_end():
+    a, b = _straight(50.0, 0, 100), _straight(60.0, 0, 100)
+    path = np.stack(
+        [
+            np.arange(0, 101.0),
+            np.r_[np.full(50, 50.2), np.full(51, 59.8)],
+            np.full(101, 100.0),
+        ],
+        axis=1,
+    )
+    assert pairs.follows(path, a, b) == ("a", "b")
+    assert pairs.follows(path[:40], a, b) == ("a", "a")
+
+
+VILLA = Path(
+    "/home/jon/openclaw-workspace/Neo-VM/projects/villa-wt-join-identity/vesuvius"
+)
+
+
+@pytest.mark.skipif(
+    not (VILLA / "src/vesuvius/fiber_spline_generator/extend/stitch.py").exists()
+    or pairs.sha(VILLA / "src/vesuvius/fiber_spline_generator/extend/stitch.py")
+    != pairs.LINE_STITCH_SHA256,
+    reason="the owner's villa checkout at a3ada154c",
+)
+def test_the_sweep_stitches_every_placement_of_a_pair_in_villas_package(tmp_path):
+    # In a subprocess: villa's package must not enter this session's modules.
+    import subprocess
+    import sys
+
+    code = f"""
+import importlib.util, json, sys
+from pathlib import Path
+import numpy as np
+spec = importlib.util.spec_from_file_location("p", {str(ROOT / "scripts/afv_generator_join_line_pairs.py")!r})
+p = importlib.util.module_from_spec(spec); spec.loader.exec_module(p)
+held, ts, stitch = p.villa_modules(Path({str(VILLA)!r}))
+xs = np.arange(0.0, 301.0, 4.0)
+line = lambda y: np.stack([np.full_like(xs, 100.0), np.full_like(xs, y), xs], axis=1)
+r = p.sweep(ts, stitch, p.fitted(line(50.0)), p.fitted(line(53.0)), Path({str(tmp_path)!r}))
+print(json.dumps({{k: r[k] for k in ("placements", "main_joins", "spliced")}}))
+"""
+    out = subprocess.run(
+        [sys.executable, "-I", "-c", code], capture_output=True, text=True, check=True
+    ).stdout
+    r = json.loads(out.strip().splitlines()[-1])
+    # Two parallel traces 3 voxels apart, past the catalogue's 1.5: never joined, by main or by the trim.
+    assert (
+        r["placements"] > 4
+        and r["main_joins"] == 0
+        and r["spliced"] == {"0.8": 0, "1.0": 0}
+    )
