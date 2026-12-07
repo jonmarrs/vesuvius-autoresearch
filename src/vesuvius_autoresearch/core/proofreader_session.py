@@ -131,13 +131,14 @@ def fingerprint_source(path, budget):
     return _fingerprint_source(path, budget)[0]
 
 
-def _fingerprint_source(path, budget):
-    budget = limits(**budget)
+def _source_directory(path):
     root = Path(path)
     if not stat.S_ISDIR(root.lstat().st_mode):
         raise ValueError("proofreader source must be a nonsymlink directory")
-    root = root.resolve()
-    files, before, size, largest_file_size = _fingerprint_inventory(root, budget)
+    return root.resolve()
+
+
+def _hash_source_files(root, budget, files, size, largest_file_size):
     digest = hashlib.sha256()
     scratch = bytearray(min(CAPTURE_BLOCK_BYTES, largest_file_size + 1))
     for relative in files:
@@ -146,19 +147,23 @@ def _fingerprint_source(path, budget):
         )
         entry = [relative, file_size, file_digest]
         digest.update(json.dumps(entry, ensure_ascii=True).encode() + b"\n")
-    file_count = len(files)
-    del files, scratch
+    return {
+        "path": str(root),
+        "file_count": len(files),
+        "encoded_bytes": size,
+        "tree_sha256": digest.hexdigest(),
+    }
+
+
+def _fingerprint_source(path, budget):
+    budget = limits(**budget)
+    root = _source_directory(path)
+    files, before, size, largest_file_size = _fingerprint_inventory(root, budget)
+    fingerprint = _hash_source_files(root, budget, files, size, largest_file_size)
+    del files
     if not _inventory_matches(root, budget, before):
         raise ValueError("proofreader source changed while fingerprinting")
-    return (
-        {
-            "path": str(root),
-            "file_count": file_count,
-            "encoded_bytes": size,
-            "tree_sha256": digest.hexdigest(),
-        },
-        before,
-    )
+    return fingerprint, before
 
 
 def _recheck_source_states(source_states, budget, stage):
@@ -523,11 +528,12 @@ def prepare_record(config, proofreader, budget):
     budget = limits(**budget)
     selected = config["volumes"]["Autoresearch_Prediction"]
     proofreader_sha256 = _file_hash(proofreader)
-    sources, source_states = {}, {}
+    source_files, source_states = {}, {}
     for role, key in (("ct", "volume_path"), ("labels", "label_path")):
         path = Path(selected[key])
-        fingerprint, snapshot = _fingerprint_source(path, budget)
-        sources[role] = fingerprint
+        root = _source_directory(path)
+        files, snapshot, size, largest_file_size = _fingerprint_inventory(root, budget)
+        source_files[role] = (root, files, size, largest_file_size)
         source_states[role] = (path, snapshot)
 
     volume = FastLocalVolume(selected["volume_path"])
@@ -549,6 +555,11 @@ def prepare_record(config, proofreader, budget):
         ct_entries=ct_entries,
         ct_entry_prefix=ct_entry_prefix,
     )
+    sources = {}
+    for role in source_states:
+        root, files, size, largest_file_size = source_files.pop(role)
+        sources[role] = _hash_source_files(root, budget, files, size, largest_file_size)
+        del files
     _recheck_source_states(source_states, budget, "receipt creation")
     if _file_hash(proofreader) != proofreader_sha256:
         raise ValueError("pinned proofreader source changed during receipt creation")
