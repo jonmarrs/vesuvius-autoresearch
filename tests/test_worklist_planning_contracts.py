@@ -243,13 +243,25 @@ def test_no_eligible_candidates_preserves_previous_legacy_worklist(workspace):
     assert output.read_text() == "old json" and tsv.read_text() == "old tsv"
 
 
-def test_legacy_pair_success_preserves_modes_and_matches_tsv(workspace):
+@pytest.mark.parametrize(
+    ("json_name", "tsv_name"),
+    [
+        ("plan.json", "plan.tsv"),
+        ("p" * 250 + ".json", "plan.tsv"),
+        ("plan.json", "\U0001f9ea" * 62 + "abc.tsv"),
+    ],
+    ids=["short", "ascii-json-limit", "multibyte-tsv-limit"],
+)
+def test_legacy_pair_success_preserves_modes_and_matches_tsv(
+    workspace, json_name, tsv_name
+):
     root, source, run = workspace
-    output, tsv = root / "plan.json", root / "plan.tsv"
+    output, tsv = root / json_name, root / tsv_name
     output.write_text("old json")
     tsv.write_text("old tsv")
     output.chmod(0o640)
     tsv.chmod(0o664)
+    before = set(root.iterdir())
     run("--out", str(output), "--tsv", str(tsv))
     report = json.loads(output.read_text())
     with tsv.open() as handle:
@@ -262,6 +274,7 @@ def test_legacy_pair_success_preserves_modes_and_matches_tsv(workspace):
     }
     assert output.stat().st_mode & 0o777 == 0o640
     assert tsv.stat().st_mode & 0o777 == 0o664
+    assert set(root.iterdir()) == before
 
 
 def test_bom_quoted_fields_and_blank_lines_keep_source_candidate_order(tmp_path):
