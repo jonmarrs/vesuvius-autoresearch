@@ -85,27 +85,36 @@ def gpu_peaks(tsv: Path) -> dict:
 
 
 def pilot_events(log_text: str) -> dict:
-    """Times of the last launch's steps and the loop pause, from the pilot log."""
-    last = log_text.rfind("STEP boxes")
-    text = log_text[last:] if last >= 0 else log_text
-    ev: dict[str, str] = {}
-    for m in re.finditer(r"^STEP (\w+) (\S+)$", text, re.M):
-        ev.setdefault(f"step_{m.group(1)}", m.group(2))
+    """Every launch's steps, and the loop pause and full training run, from the whole pilot log.
+
+    A launch starts at each "STEP boxes". The pause, the end and the training run are each taken as their last
+    occurrence in the whole log, so a relaunch that skips finished steps does not drop them.
+    """
+    starts = [m.start() for m in re.finditer(r"^STEP boxes ", log_text, re.M)] or [0]
+    launches = []
+    for a, b in zip(starts, starts[1:] + [len(log_text)], strict=True):
+        text = log_text[a:b]
+        launch: dict[str, object] = {}
+        for m in re.finditer(r"^STEP (\w+) (\S+)$", text, re.M):
+            launch.setdefault(f"step_{m.group(1)}", m.group(2))
+        launch["teacher_exits"] = [
+            {"rc": int(m.group(1)), "seconds": int(m.group(2))}
+            for m in re.finditer(r"^TEACHER_EXIT (\d+) (\d+)s", text, re.M)
+        ]
+        launch["failed"] = re.findall(r"^FAILED (.*?) \S+$", text, re.M)
+        launches.append(launch)
+    ev: dict[str, object] = {"launches": launches}
     for key in ("LOOP_PAUSED", "LOOP_PAUSE_LIFTED", "PILOT_DONE"):
-        m = re.search(rf"^{key} (\S+)", text, re.M)
-        if m:
-            ev[key.lower()] = m.group(1)
-    m = re.search(r"^TEACHER_EXIT 0 (\d+)s", text, re.M)
-    if m:
-        ev["teacher_seconds_last_launch"] = m.group(1)
-    m = re.search(
+        found = re.findall(rf"^{key} (\S+)", log_text, re.M)
+        if found:
+            ev[key.lower()] = found[-1]
+    runs = re.findall(
         r"^TRAIN_START \S+ mode=full .*$\n(?:.*\n)*?^TRAIN_EXIT (\d+) (\d+)s",
-        text,
+        log_text,
         re.M,
     )
-    if m:
-        ev["train_exit"] = m.group(1)
-        ev["train_seconds"] = m.group(2)
+    if runs:
+        ev["train_exit"], ev["train_seconds"] = (int(v) for v in runs[-1])
     return ev
 
 
@@ -121,11 +130,12 @@ def teacher_summary(teacher: Path) -> dict:
         for line in oom.read_text().splitlines():
             w = line.split(":", 1)[0]
             retries[w] = retries.get(w, 0) + 1
+    # timings.tsv times each winding from before its retry loop: wall time, including the out-of-memory waits.
     return {
         "windings": len(timings),
         "maps_written": len(list(teacher.glob("*__reader_v3_reverse.tif"))),
-        "seconds_summed": sum(int(t[1]) for t in timings),
-        "slowest_seconds": max(int(t[1]) for t in timings),
+        "wall_seconds_summed": sum(int(t[1]) for t in timings),
+        "slowest_wall_seconds": max(int(t[1]) for t in timings),
         "out_of_memory_retries": retries,
     }
 
@@ -135,7 +145,10 @@ def build(ink3d: Path) -> dict:
     budget = json.loads((p / "budget.json").read_text())
     u = budget["updates"]
     ckpt = p / "run" / f"checkpoint-{u}.pt"
-    student = bench_summary(json.loads((p / "student_9366.json").read_text()))
+    student_bench = json.loads((p / "student_9366.json").read_text())
+    # The verdict reads the benchmark's own mean; the rounded copy is for display.
+    raw_at_point = float(student_bench["mean_over_segments"][AT_POINT])
+    student = bench_summary(student_bench)
     stos = bench_summary(json.loads((ink3d / "bench" / "stos_9366.json").read_text()))
     log = [
         json.loads(line)
@@ -163,12 +176,13 @@ def build(ink3d: Path) -> dict:
         "registration": REGISTRATION,
         "registered_at": REGISTERED_AT,
         "amendment_1": AMENDMENT_1,
-        "verdict": verdict(at_point),
+        "verdict": verdict(raw_at_point),
         "kill_line": KILL_LINE,
         "student_mean_at_point": at_point,
+        "student_mean_at_point_unrounded": raw_at_point,
         "stos_mean_at_point": stos["mean_at_point"],
         "student_minus_stos_at_point": round(at_point - stos["mean_at_point"], 4),
-        "student_at_or_below_stos_registered": at_point <= STOS_REGISTERED,
+        "student_at_or_below_stos_registered": raw_at_point <= STOS_REGISTERED,
         "student": {
             **student,
             "checkpoint": f"pilot/run/checkpoint-{u}.pt",

@@ -103,6 +103,11 @@ def fetch(url: str, out_zarr: Path, keys: np.ndarray, threads: int = 16) -> dict
         or meta.get("zarr_format") != 2
     ):
         raise ValueError(f"{url}/0 is not an uncompressed zarr v2 level with '/' keys")
+    if meta.get("fill_value") not in (0, None):
+        # An absent chunk is written as zeros below, which is the array's value there only for a zero fill.
+        raise ValueError(
+            f"{url}/0 has fill_value {meta.get('fill_value')!r}; absent chunks would be wrong"
+        )
     (level / ".zarray").write_bytes(meta_raw)
     (out_zarr / ".zgroup").write_text('{"zarr_format": 2}')
     chunk = tuple(int(c) for c in meta["chunks"])

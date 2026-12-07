@@ -72,6 +72,24 @@ def test_plan_refuses_the_reserved_region():
     chunks.check_below(np.array([[107, 0, 0]]), 13893)  # last row 13823
 
 
+def test_fetch_writes_zeros_for_absent_chunks_only_under_a_zero_fill(
+    tmp_path, monkeypatch
+):
+    def zarray(fill):
+        meta = {"zarr_format": 2, "chunks": [2, 2, 2], "dtype": "|u1"}
+        meta |= {"compressor": None, "dimension_separator": "/", "fill_value": fill}
+        return json.dumps(meta).encode()
+
+    store = {"u/0/.zarray": zarray(0), "u/0/0/0/0": bytes(range(8))}
+    monkeypatch.setattr(chunks, "_get", lambda url, **kw: store.get(url))
+    chunks.fetch("u", tmp_path / "a.zarr", np.array([[0, 0, 0], [0, 0, 1]]), threads=1)
+    assert (tmp_path / "a.zarr" / "0" / "0" / "0" / "0").read_bytes() == bytes(range(8))
+    assert (tmp_path / "a.zarr" / "0" / "0" / "0" / "1").read_bytes() == bytes(8)
+    store["u/0/.zarray"] = zarray(255)
+    with pytest.raises(ValueError, match="fill_value"):
+        chunks.fetch("u", tmp_path / "b.zarr", np.array([[0, 0, 1]]), threads=1)
+
+
 def plane_grid(H=40, W=30, scale=0.05, z=500.0):
     """A flat tifxyz grid: node (r, c) at x = c / scale, y = r / scale, z constant."""
     r, c = np.meshgrid(np.arange(H), np.arange(W), indexing="ij")
@@ -229,7 +247,7 @@ def test_the_verdict_is_the_registered_kill_line():
     assert report.KILL_LINE == 0.65 and report.STOS_REGISTERED == 0.550
 
 
-def test_the_record_is_assembled_from_the_pilot_outputs(tmp_path):
+def _pilot_tree(tmp_path, student_at_point=0.66):
     ink3d = tmp_path
     p = ink3d / "pilot"
     for d in ("run", "teacher/logs", "smoke_b8", "../bench"):
@@ -242,7 +260,7 @@ def test_the_record_is_assembled_from_the_pilot_outputs(tmp_path):
         {"batch_size": 8, "parts": 2, "updates": 40, "limit_mib": 1, "smoke": {}},
     )
     (p / "run" / "checkpoint-40.pt").write_bytes(b"weights")
-    w(p / "student_9366.json", _bench(0.66, 0.67))
+    w(p / "student_9366.json", _bench(student_at_point, 0.67))
     w(ink3d / "bench" / "stos_9366.json", _bench(0.5504, 0.5456))
     (p / "run" / "log.jsonl").write_text(
         "\n".join(
@@ -287,6 +305,12 @@ def test_the_record_is_assembled_from_the_pilot_outputs(tmp_path):
         "TRAIN_START 2026-12-07T02:01 mode=full B=8 parts=2 updates=40\nTRAIN_EXIT 0 3600s t\n"
         "PILOT_DONE 2026-12-07T04:00\nLOOP_PAUSE_LIFTED 2026-12-07T04:00 (watchdog)\n"
     )
+    return ink3d
+
+
+def test_the_record_is_assembled_from_the_pilot_outputs(tmp_path):
+    ink3d = _pilot_tree(tmp_path)
+    p = ink3d / "pilot"
     rec = report.build(ink3d)
     assert (
         rec["verdict"] == "STUDENT_CLEARS"
@@ -299,8 +323,8 @@ def test_the_record_is_assembled_from_the_pilot_outputs(tmp_path):
     assert rec["teacher"] == {
         "windings": 2,
         "maps_written": 1,
-        "seconds_summed": 40,
-        "slowest_seconds": 30,
+        "wall_seconds_summed": 40,
+        "slowest_wall_seconds": 30,
         "out_of_memory_retries": {"w2": 2},
     }
     assert (
@@ -315,15 +339,44 @@ def test_the_record_is_assembled_from_the_pilot_outputs(tmp_path):
         "own_peak_mib": 6400,
         "others_peak_mib": 5,
     }
+    ev = rec["events"]
+    assert [launch["step_boxes"] for launch in ev["launches"]] == [
+        "old",
+        "2026-12-07T01:00",
+    ]
     assert (
-        rec["events"]["step_boxes"] == "2026-12-07T01:00"
-        and rec["events"]["train_seconds"] == "3600"
+        ev["launches"][0]["failed"] == ["teacher"] and ev["launches"][1]["failed"] == []
     )
-    assert (
-        rec["events"]["loop_paused"] == "2026-12-07T02:00"
-        and "pilot_done" in rec["events"]
+    assert ev["launches"][1]["teacher_exits"] == [{"rc": 0, "seconds": 99}]
+    assert ev["train_exit"] == 0 and ev["train_seconds"] == 3600
+    assert ev["loop_paused"] == "2026-12-07T02:00" and "pilot_done" in ev
+
+
+def test_the_verdict_reads_the_benchmark_s_own_mean_not_the_rounded_one(tmp_path):
+    rec = report.build(_pilot_tree(tmp_path / "a", 0.64996))
+    assert rec["student_mean_at_point"] == 0.65 and rec["verdict"] == "STUDENT_BELOW"
+    assert rec["student_mean_at_point_unrounded"] == 0.64996
+    rec = report.build(_pilot_tree(tmp_path / "b", 0.55004))
+    assert rec["student_mean_at_point"] == 0.55
+    assert rec["student_at_or_below_stos_registered"] is False
+
+
+def test_a_relaunch_after_training_keeps_the_training_run_and_the_pause():
+    log = (
+        "STEP boxes t1\nTEACHER_EXIT 0 13297s t\nLOOP_PAUSED p1\n"
+        "TRAIN_START t mode=full B=8 parts=2 updates=40\nTRAIN_EXIT 0 8002s t\n"
+        "FAILED agree student t\nLOOP_PAUSE_LIFTED l1\n"
+        "STEP boxes t2\nTEACHER_EXIT 0 3s t\nLOOP_PAUSED p2\nSTEP train t\n"
+        "PILOT_DONE d2\nLOOP_PAUSE_LIFTED l2\n"
     )
-    assert rec["events"]["teacher_seconds_last_launch"] == "99"
+    ev = report.pilot_events(log)
+    assert ev["train_exit"] == 0 and ev["train_seconds"] == 8002
+    assert ev["loop_paused"] == "p2" and ev["loop_pause_lifted"] == "l2"
+    assert [launch["teacher_exits"][0]["seconds"] for launch in ev["launches"]] == [
+        13297,
+        3,
+    ]
+    assert ev["launches"][0]["failed"] == ["agree student"]
 
 
 def test_the_record_and_its_page_agree():

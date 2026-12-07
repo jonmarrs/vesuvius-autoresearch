@@ -61,10 +61,13 @@ resumed across three launches:
   edit the script, rather than edit it while bash was reading it.
 - 23:16: this launch ran to the end.
 
+Amendment 1 is headed 22:05 PST, when it was written; it was committed at 23:15:25 (`c51c0415`). The pilot log puts
+the first label step at 02:58:07 on 2026-12-07 and the training at 03:06:34, both after the commit.
+
 | step | numbers |
 |---|---|
 | boxes | 6 cubes of 512 voxels at z 10744 to 11255, drawn from 37 candidates; 19,691 to 26,102 trusted nodes each |
-| teacher | Reader V3 on 98 windings, 98 maps; 19,733 s summed over windings (slowest 919 s); the last launch's teacher step took 13,297 s; w014 needed 10 out-of-memory retries |
+| teacher | Reader V3 on 98 windings, 98 maps; 19,733 s of wall time summed over windings (slowest 919 s), including the minute's wait before each out-of-memory retry; the last launch's teacher step took 13,297 s; w014 needed 10 retries |
 | labels | train 2,774,612 points (490,548 to 652,238 per box, 98 windings), teacher ≥ 0.5 on 2.86%, mean 0.2807; held out 608,528 points (47 windings), 1.8%, mean 0.2744 |
 | CT | 4,119 chunks for training (8.04 GiB planned; 3,510 fetched, 591 absent from the bucket outside the scroll's mask and written as zeros, 18 already here) and 460 for the held-out box; stos's own chunk rule needs 4,119, none outside the plan |
 | smoke | B = 8 (2 parts of 16 crops) completed 20 updates at 1.40 updates/s, peak 6,444 MiB, with nothing else on the GPU |
@@ -78,6 +81,36 @@ watchdog restarts it after the pause is lifted.
 One thing ran outside the registered steps. At about 03:15, beside the training, I checked the agreement step end to
 end on 3,000 held-out points with the 20-update smoke checkpoint (19 s, AUC 0.5732 against the teacher). Its output
 is not used, and it is the 1,540 MiB "other" peak in the training run's GPU samples.
+
+## Training on PHerc. 0125 is allowed by the prize text
+
+The review of this PR asked whether the rule excludes the whole of each Grand Prize volume from training, or only its
+judged top third. The prize text at villa `20d3626e9` (`scrollprize.org/docs/34_prizes.md`) reserves "the highest-z
+third of each 8–9 µm scroll volume listed under the 2027 Grand Prize (the highest 1/3 of that listed volume's z-voxel
+range), plus any other scan, at any resolution, covering the same physical region", and says "All other data, at any
+resolution, is yours to use however you like". PHerc. 0125's listed volume is `20250821151825` (shape 20,840 in z,
+so the reserved third starts at z 13,893.3), the scan trained on here, and nothing was read at or above z 13893.
+
+The same rule bars "any model trained on them, whether as a teacher, an initialisation or a component". The 13 listed
+scrolls are PHerc. 0125, 0191, 0211, 0257, 0268, 0358, 0800, 0813, 0826, 1203, 1218, 1447 and 1545
+(villa's `scrollprize.org/src/data/prizeEligibility.json`). stos's manifest lists PHerc1667, 0139, Paris4, 0814, 0009B and 0500P2, none of
+them listed, so the initialisation is clear. Reader V3's training labels are 70 segments of PHerc. 0139, 0814, 0500P2,
+0009B, 0343P and 0172, none listed either. Reader V3 is Reader v2 trained further on those labels, but Reader v2's own
+starting weights were never checked (finding 120's registration). **So whether the teacher is clear is not
+established.** PHerc0841 is not listed. This matters only if the route is taken up again, and then Reader v2's
+lineage would have to be checked first.
+
+## Changed after the score, in response to review
+
+None of these changes alters this run's outputs, scores or verdict.
+- `report.py` now applies the verdict to the benchmark's unrounded mean (0.58825…) rather than the four-place copy.
+  Before, a mean from 0.64995 to just under 0.65 would have read as `STUDENT_CLEARS`. It also keeps every launch's
+  steps, so a relaunch cannot drop the training run, and names the teacher times as wall time.
+- `run_pilot.sh` now sets the traps that lift the loop pause before calling `stop.sh`. Before, a `stop.sh` that set
+  the flag and then failed would have left the loop paused. It also skips the pause on a machine without the loop
+  checkout.
+- `chunks.py fetch` now refuses a volume whose `fill_value` is not 0. Absent chunks are written as zeros, and both
+  volumes used here have a zero fill.
 
 ## Where to look
 

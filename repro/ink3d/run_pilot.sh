@@ -51,17 +51,20 @@ done
 # of each cycle, so the GPU steps from the smoke runs to the scores run with the loop paused. stop.sh sets
 # .loop_paused and waits for the loop to exit; removing the flag lets the cron watchdog restart it within 5 minutes
 # (starting it from inside this systemd unit would tie it to the unit). The pause is lifted on any exit after this.
+# LOOP is this machine's loop checkout; on a machine without it there is no loop to pause, and the step is skipped.
 LOOP=/home/jon/openclaw-workspace/Neo-VM/projects/vesuvius-autoresearch
 loop_trains() {
   nvidia-smi --query-compute-apps=pid --format=csv,noheader 2>/dev/null | while read -r pid; do
     tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null; echo
   done | grep -q 'training/train.py'
 }
-if [ ! -s "$P/agree_stos.json" ]; then
+if [ ! -s "$P/agree_stos.json" ] && [ -x "$LOOP/stop.sh" ]; then
   step pause_loop
-  bash "$LOOP/stop.sh" || die "stop loop"
+  # The traps go in before stop.sh: it sets .loop_paused first and can then fail (a loop slow to exit), and the
+  # pause it set must still be lifted.
   trap 'rm -f "$LOOP/.loop_paused"; echo "LOOP_PAUSE_LIFTED $(date -Is) (watchdog restarts it within 5 min)"' EXIT
   trap 'exit 143' TERM INT  # so a stopped unit still runs the EXIT trap
+  bash "$LOOP/stop.sh" || die "stop loop"
   for i in $(seq 1 90); do loop_trains || break; sleep 10; done
   loop_trains && die "the loop's train.py still holds the GPU"
   echo "LOOP_PAUSED $(date -Is)"
