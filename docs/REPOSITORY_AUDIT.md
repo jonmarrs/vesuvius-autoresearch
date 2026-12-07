@@ -6223,3 +6223,16 @@ directory and check workspace cleanup after success and rejected input
 drift. Real corpus rebuilds and network filesystem behavior remain open.
 The worklist publisher and tracing-context builders still derive their
 temporary names from the full destination basename.
+
+## Bound legacy worklist staging prefixes (2026-12-07 UTC)
+
+On main `c4d9fd27`, the worklist command failed at temporary directory
+creation for a 255-byte ASCII JSON name or a 255-byte multibyte TSV name.
+The pair publisher now uses the shared filesystem-byte limit for its
+recognizable staging prefixes. [Worklist publication review](DESIGN_ARCHITECTURE_REVIEW_2026-10-28_WORKLISTS.md)
+
+Both long-name cases replace the pair at the requested paths, preserve
+its file modes, and clean up the staging workspaces. The existing rollback
+tests cover restoring both prior files and retaining backups when rollback
+fails. The tracing-context builders remain open for the same filename
+review. Network filesystem coverage remains open.

@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from vesuvius_autoresearch.core.file_modes import replacement_mode
+from vesuvius_autoresearch.core.new_artifacts import staging_prefix
 
 
 @dataclass
@@ -28,7 +29,10 @@ def publish_pair(outputs, render, verify):
         for output in map(Path, outputs):
             output.parent.mkdir(parents=True, exist_ok=True)
             workspace = Path(
-                tempfile.mkdtemp(prefix=f".{output.name}-", dir=output.parent)
+                tempfile.mkdtemp(
+                    prefix=staging_prefix(output, include_suffix=True),
+                    dir=output.parent,
+                )
             )
             entries.append(StagedFile(output, workspace))
         render(*(entry.workspace / "new" for entry in entries))
