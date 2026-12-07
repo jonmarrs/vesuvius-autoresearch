@@ -127,7 +127,7 @@ def write_fragment_artifact(
                 digest.update(block)
         return {"bytes": path.stat().st_size, "sha256": digest.hexdigest()}
 
-    with tempfile.TemporaryDirectory(prefix=f".{frag_id}-", dir=root) as temp:
+    with tempfile.TemporaryDirectory(prefix=".sota-fragment-", dir=root) as temp:
         staged = Path(temp) / frag_id
         (staged / "layers").mkdir(parents=True)
         outputs = {}

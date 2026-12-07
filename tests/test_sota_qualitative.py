@@ -1,5 +1,6 @@
 import os
 import sys
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -21,13 +22,26 @@ def test_region_to_layers_too_few_raises():
         region_to_layers(np.zeros((10, 8, 8), np.uint8), n_layers=26)
 
 
-def test_write_fragment_layout(tmp_path):
+@pytest.mark.parametrize(
+    "seg_id",
+    [
+        "segX",
+        pytest.param("a" * 246, id="ascii"),
+        pytest.param("é" * 123, id="multibyte"),
+    ],
+)
+def test_write_fragment_layout(tmp_path, seg_id):
     layers = (np.random.rand(26, 64, 64) * 255).astype(np.uint8)
-    out = write_fragment(layers, str(tmp_path), "segX")
-    names = sorted(os.listdir(os.path.join(out, "layers")))
+    destination = tmp_path / seg_id
+    assert Path(write_fragment(layers, str(tmp_path), seg_id)) == destination
+    names = sorted(path.name for path in (destination / "layers").iterdir())
     assert names == [f"{i:02d}.tif" for i in range(17, 43)]
-    assert not os.path.exists(os.path.join(out, "segX_inklabels.png"))
-    assert os.path.exists(os.path.join(out, "segX_mask.png"))
+    assert {path.name for path in destination.iterdir()} == {
+        "layers",
+        "fragment.json",
+        f"{seg_id}_mask.png",
+    }
+    assert list(tmp_path.iterdir()) == [destination]
 
 
 def test_write_fragment_scales_uint16(tmp_path):
