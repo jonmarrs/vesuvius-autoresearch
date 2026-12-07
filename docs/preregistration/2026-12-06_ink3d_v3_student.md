@@ -95,6 +95,21 @@ teacher: AUC with teacher ≥ 0.5 as ink, and Pearson r); the training loss curv
   ≤ 2.5 px). Its six default tiles are #2877's choice.
 - stos-init is not tested against training from scratch.
 
+## Amendment 1 (2026-12-06, 22:05 PST, before any label was made and before any training; the owner's decision)
+
+The design assumed training beside the running loop. Measured from 21:29 to 21:49 at 10-second intervals, the loop's
+training process holds about 22 GB of the 24,564 MiB card for most of each cycle (its own recorded peak is about 9 GB;
+the rest is PyTorch's cache, which only that process can release). Memory frees only at a cycle's end. 10 GB or more
+was free in 17% of samples, so no micro-batch could hold for 30 hours. The owner chose to pause the loop for the
+training phase:
+- `run_pilot.sh` stops the loop (`stop.sh`) before the smoke runs, and lifts the pause after the scores, or on any
+  exit after pausing. The cron watchdog then restarts the loop within 5 minutes.
+- The smoke rule keeps its form; "the other processes" are then whatever else is running.
+
+The teacher step runs beside the loop. A winding that runs out of GPU memory is retried with the same command (commit
+`a06ee192`), so its outputs are unchanged. Teacher maps of 39 windings existed when this was written; none has been
+viewed or used.
+
 ## Data handling
 
 PHerc. 0125 is an eligible First Letters scroll. Its teacher maps, labels and the student's predictions on it stay
