@@ -6439,3 +6439,20 @@ Existing regressions cover interrupted writes and staged-output changes.
 The names of final fragment files still determine the usable ID length
 when a label or provenance is supplied. Network filesystems and native
 Windows remain unverified.
+
+## Share parent prefixes in proofreader directory walks (2026-12-07 UTC)
+
+On main `2a37c44d`, the source walk queued a full relative name for each
+pending subdirectory. It now stores sibling basenames beside a shared
+parent prefix and joins each name when visiting the directory.
+[Relative directory queue review](#queue-relative-directories-in-proofreader-source-walks-2026-12-05-utc)
+
+With 12,000 directories under a shared 146-byte prefix and the original
+inventory resident, peak incremental traced allocations during recheck
+fell from 2,511,560 to 1,012,457 bytes. The flat fixture stayed near
+759,000 bytes. Median warm recheck time over nine alternating runs went
+from 142.07 to 136.20 ms on the nested fixture and from 121.76 to
+124.11 ms on the flat fixture. Inventories, tree digests, and detection
+of changed files matched on both fixtures. The queue still retains one
+basename per pending directory. Real-scroll throughput, process RSS,
+and native Windows remain unverified.
