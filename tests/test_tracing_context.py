@@ -172,6 +172,26 @@ def test_prepare_refuses_when_finding_85s_array_differs_from_the_tiff(tmp_path):
                    octants=[(0, 0, 0)], size=4)  # fmt: skip
 
 
+def test_write_image_publishes_at_a_long_name(tmp_path):
+    import tifffile
+
+    image = np.arange(64, dtype=np.uint8).reshape(4, 4, 4)
+    output = tmp_path / ("x" * 251 + ".tif")
+    tc.write_image(output, image)
+    np.testing.assert_array_equal(tifffile.imread(output), image)
+    assert list(tmp_path.iterdir()) == [output]
+
+
+def test_write_ct_publishes_at_a_long_name(tmp_path):
+    import zarr
+
+    image = np.arange(64, dtype=np.uint8).reshape(4, 4, 4)
+    output = tmp_path / ("\U0001f9ea" * 62 + "ct.zarr")
+    tc.write_ct(output, image)
+    np.testing.assert_array_equal(zarr.open(str(output / "0"), mode="r")[...], image)
+    assert list(tmp_path.iterdir()) == [output]
+
+
 def test_smoke_passes_only_when_all_three_match():
     p, lab = np.full((2, 2, 2), 0.5, np.float32), np.ones((2, 2, 2), np.int32)
     assert tc.smoke_problems(p, p.copy(), lab, lab.copy(), True) == []

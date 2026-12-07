@@ -6236,3 +6236,16 @@ its file modes, and clean up the staging workspaces. The existing rollback
 tests cover restoring both prior files and retaining backups when rollback
 fails. The tracing-context builders remain open for the same filename
 review. Network filesystem coverage remains open.
+
+## Bound tracing-context staging prefixes (2026-12-07 UTC)
+
+On main `023f1793`, the tracing-context TIFF and both CT-context Zarr
+writers failed while creating a staging path for a 255-byte destination
+basename. They now use the shared bounded prefix for sibling staging.
+[Worklist staging review](#bound-legacy-worklist-staging-prefixes-2026-12-07-utc)
+
+The three synthetic fixtures read back the expected voxels and check for
+leftover staging entries. The existing preparation and resume tests
+exercise ordinary names and output modes. Registered GPU runs and network
+filesystems remain outside this validation. The cube-pitch resampler
+still derives temporary names from the full destination basename.

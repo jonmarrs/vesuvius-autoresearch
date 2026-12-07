@@ -96,8 +96,11 @@ def _replace_from_tmp(path: Path, write) -> None:
     """Write through `write(tmp_path)` beside PATH, then rename it into place. mkstemp's 0600 becomes the mode a new
     file gets from the umask, or the replaced file's (tests/test_file_modes.py)."""
     from vesuvius_autoresearch.core.file_modes import replacement_mode
+    from vesuvius_autoresearch.core.new_artifacts import staging_prefix
 
-    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    fd, tmp = tempfile.mkstemp(
+        prefix=staging_prefix(path, include_suffix=True), dir=path.parent
+    )
     os.close(fd)
     try:
         write(Path(tmp))
@@ -126,13 +129,18 @@ def write_ct(out: Path, image: np.ndarray) -> None:
     from numcodecs import Blosc
 
     from vesuvius_autoresearch.core.file_modes import current_umask
+    from vesuvius_autoresearch.core.new_artifacts import staging_prefix
 
     if out.exists():
         if not np.array_equal(zarr.open(str(out / "0"), mode="r")[...], image):
             raise FileExistsError(f"{out} differs from the crop it should hold")
         return
     out.parent.mkdir(parents=True, exist_ok=True)
-    build = Path(tempfile.mkdtemp(prefix=f".{out.name}.building-", dir=out.parent))
+    build = Path(
+        tempfile.mkdtemp(
+            prefix=staging_prefix(out, include_suffix=True), dir=out.parent
+        )
+    )
     try:
         arr = zarr.open(str(build / "0"), mode="w-", shape=image.shape, chunks=(128, 128, 128), dtype="u1",
                         compressor=Blosc(cname="lz4", clevel=5, shuffle=Blosc.SHUFFLE))  # fmt: skip
