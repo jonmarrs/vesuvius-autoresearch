@@ -6472,3 +6472,17 @@ planning fell from 113,291,201 to 46,758,077 bytes. The bounded source
 capture and decoded text remain resident during parsing. Tests cover
 the local-source filter, blank records, and malformed rows beyond the
 selected prefix. Process RSS and live inference remain unverified.
+
+## Parse ranked TSVs from captured bytes (2026-12-07 UTC)
+
+On main `50230387`, the ranked planner decoded the entire captured
+table again before passing it to the CSV reader. The planner now reads
+TSV records through a text stream over the captured bytes, preserving
+UTF-8 BOM handling and line endings in quoted fields.
+[Ranked row selection review](#retain-only-selected-ranked-candidates-during-planning-2026-12-07-utc)
+
+The same synthetic 100,000-record, 7,788,955-byte TSV produced eight
+identical commands. Peak traced Python allocations during planning
+fell from 46,758,085 to 15,578,601 bytes. The raw bytes stay resident,
+and capture still validates the full UTF-8 input before parsing.
+Process RSS and live inference remain unverified.

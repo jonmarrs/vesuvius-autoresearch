@@ -240,6 +240,25 @@ def test_limit_does_not_skip_invalid_trailing_records(tmp_path, tail, diagnostic
         runner.load_candidates(table, limit=1)
 
 
+def test_ranked_table_parses_captured_bytes_without_materializing_text(
+    tmp_path, monkeypatch
+):
+    table = tmp_path / "ranked.tsv"
+    text = 'local_uri\tnote\r\nct.zarr\t"café\r\nµ"\r\n'
+    raw = text.encode("utf-8-sig")
+    table.write_bytes(raw)
+    monkeypatch.setattr(
+        runner.Snapshot,
+        "text",
+        lambda self: pytest.fail("ranked parser requested a full decoded table"),
+    )
+
+    source, rows = runner.read_candidate_table(table)
+    assert source.data == raw
+    assert rows == [{"local_uri": "ct.zarr", "note": "café\r\nµ"}]
+    assert runner.parse_candidate_table(text) == rows
+
+
 def test_empty_selection_is_actionable_and_does_not_publish(tmp_path, capsys):
     table, output = tmp_path / "ranked.tsv", tmp_path / "plan.sh"
     write_rows(table, [dict(candidate(), local_uri="")])
