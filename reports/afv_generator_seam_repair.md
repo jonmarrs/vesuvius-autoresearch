@@ -594,3 +594,63 @@ The checked trim's column is addendum 3's: its rows are addendum 3's on every cu
 3. Whether the checked trim's 664 absorptions were losses is not measured (point 3 above). If most were second copies
    of one fiber, the joins-only trim gives up about a third of the gain to keep fibers that are duplicates.
 4. The gain left is small: a median +4.0% on eight cubes, and +2.2% on Scrolls 1 and 5 with two cubes down.
+
+## Addendum 5: how close distinct annotated fibers run (decided)
+
+Registered at 72b06555 (committed 08:55 PST on 11-30, pushed 08:56), before any spacing was computed. Run once from
+08:56:46 to 08:57:16 PST, on the CPU, in its own systemd user unit, by `scripts/afv_generator_annotation_spacing.py run`.
+Results: `reports/afv_generator_annotation_spacing.json`. The registration also records a reading of addendum 4's
+record made after that addendum's decision and not registered. Read at the annotation's 4-voxel tolerance, the length
+the checked trim folded away lay on annotation that its other fibers covered too.
+
+**Decision `ANNOTATED_FIBERS_NEVER_THAT_CLOSE`.** On Scroll 3's eight cubes, 0.22% of the annotated length runs within
+3 voxels of a distinct annotated fiber, within 30° of parallel, for 16 voxels or more. The line is 1%. Every cube is
+under it: the largest is 0.46% (`s3_03494_01494_00494_512`), and `s3_02994_02494_01994_512` has none.
+
+| set, radius | annotated length (voxels) | alongside a close partner | share | share without near-total pairs | close pairs (near-total) | fibers with a close partner |
+|---|---|---|---|---|---|---|
+| Scroll 3, r = 3 | 2,061,741 | 4,606 | 0.22% | 0.22% | 59 (0) | 115 of 5,396 |
+| Scroll 3, r = 6 | 2,061,741 | 61,999 | 3.01% | 2.79% | 504 (15) | 901 of 5,396 |
+| Scrolls 1 and 5, r = 3 | 1,093,277 | 1,615 | 0.15% | 0.15% | 20 (0) | 40 of 3,264 |
+| Scrolls 1 and 5, r = 6 | 1,093,277 | 26,040 | 2.38% | 2.25% | 209 (4) | 382 of 3,264 |
+
+| prediction | registered | measured | held |
+|---|---|---|---|
+| 1 (moderate) | `ANNOTATED_FIBERS_NEVER_THAT_CLOSE` | 0.22% | yes |
+| 2 (low) | on Scroll 3, the share at r = 6 is under 5% | 3.01% | yes |
+| 3 (low) | fewer than 20 near-total pairs on Scroll 3 | 0 at r = 3, 15 at r = 6 | yes |
+
+**What it shows**
+1. **By the annotation's standard, two traces this close are one fiber.** Distinct annotated fibers run within 3
+   voxels of each other, nearly parallel, for 16 voxels or more along 0.22% of Scroll 3's annotated length and 0.15% of
+   Scrolls 1 and 5's. Where they do, it is never along most of a fiber. No close pair is near-total, and the longest
+   approach covers 39% of the shorter fiber on Scroll 3 (196 voxels) and 30% on Scrolls 1 and 5 (131 voxels). The
+   review's first case, two traces 2.83 voxels apart along their whole 107 voxels, is by this standard one fiber
+   written twice.
+2. **The checked trim's folds were copies, as far as the annotation can tell.** That is this addendum's measurement
+   together with the reading registered with it. At the annotation's 4-voxel tolerance, the length the checked trim
+   folded away lay on annotation its other fibers covered: 0% (0% to 4%) on Scroll 3 and 0% (0% to 3%) on Scrolls 1
+   and 5. At 2 voxels the figures are 9% (4% to 14%) and 13% (10% to 17%). So the 2.3 points the joins-only trim gives
+   up on Scroll 3 mostly keep second copies of fibers already written.
+3. **Within 6 voxels, distinct fibers do run alongside.** That is 3.0% of Scroll 3's annotated length, on 901 of its
+   5,396 fibers. Two of main's fibers that are each within 3 voxels of one written fiber can be up to 6 voxels apart.
+   So a rule that lets a written fiber absorb whatever lies within 3 voxels of it would fold distinct fibers. The
+   registration's consequence names the written fiber as the reference. This measurement says the reference should be
+   the other of main's fibers: one may be folded into another only where it lies within 3 voxels of that fiber along
+   its whole length.
+4. **A correction to addendum 4's point 3.** It says the hand tracing covers only part of each cube. ScrollGT's
+   metadata for each of the eight Scroll-3 cubes says that every papyrus fiber in the cube was traced by hand.
+   Addendum 4's point stands without that clause: merges at τ = 2 barely moved (439, 438, 444).
+
+**What the verdict does.** By the registration, it gives a reason, not a proof, to offer the review a trim that folds a
+copy (refined as in point 3). Writing and offering it is the owner's decision. Any such trim is measured under its own
+addendum before it goes anywhere, and nothing was posted from this addendum. `6be48f2ea` (`a18fa07c1` with a test) went
+to #2711 on 11-30 with addendum 4's numbers, before this addendum.
+
+**Limits**
+1. **What the annotation can show:** one team's hand tracing at 7.91 µm of what they could see.
+2. **Fibers, not traces:** this measures how close distinct fibers run, not how the generator writes them. The
+   generator could still write one trace that crosses from one fiber to a neighbour 3 voxels away. The 0.22% bounds how
+   often there is such a neighbour.
+3. **The reading of addendum 4's record is net:** it compares everything the two trims write differently, not the
+   folded fibers alone.
