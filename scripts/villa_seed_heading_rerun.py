@@ -30,6 +30,7 @@ from pathlib import Path
 import numpy as np
 
 from vesuvius_autoresearch.core.file_modes import replacement_mode
+from vesuvius_autoresearch.core.new_artifacts import staging_prefix
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import afv_to_labels  # noqa: E402
@@ -109,7 +110,9 @@ def villa_commit(work: Path) -> str:
 def publish_record(path: Path, contents: str) -> None:
     """Expose a complete record once; never overwrite a concurrent publisher."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}-")
+    fd, name = tempfile.mkstemp(
+        dir=path.parent, prefix=staging_prefix(path, include_suffix=True)
+    )
     staging = Path(name)
     try:
         with os.fdopen(fd, "w") as stream:
