@@ -5,6 +5,7 @@ import math
 import os
 import subprocess
 import sys
+import weakref
 from itertools import combinations
 from pathlib import Path
 
@@ -514,3 +515,73 @@ def test_cli_errors_are_concise_and_preserve_inputs(command, mode):
     assert "Active learning failed:" in result.stderr
     assert "Traceback" not in result.stderr
     assert checkpoint.read_bytes() == b"checkpoint must survive"
+
+
+# --- review of #609: entropy frees its complement and reuses its output, and the mask frees it before conversion ---
+
+
+@pytest.mark.parametrize("dtype", [torch.float32, torch.float64])
+def test_entropy_frees_its_complement_and_returns_its_own_output(monkeypatch, dtype):
+    probabilities = torch.linspace(0, 1, 99, dtype=dtype).reshape(9, 11)
+    expected = active.calculate_entropy(probabilities)
+    xlogy = torch.xlogy
+    complements = []
+    outputs = []
+    freed = []
+
+    def observe_xlogy(left, right):
+        if complements:
+            freed.append(complements[0]() is None)
+        else:
+            complements.append(weakref.ref(left))
+        output = xlogy(left, right)
+        outputs.append(weakref.ref(output))
+        return output
+
+    monkeypatch.setattr(torch, "xlogy", observe_xlogy)
+    actual = active.calculate_entropy(probabilities)
+
+    # The complement is gone before the second term is allocated, and the
+    # second term's own output is negated, reduced and returned in place.
+    assert freed == [True]
+    assert len(outputs) == 2 and outputs[1]() is actual
+    torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+
+
+@pytest.mark.parametrize("shape", [(5, 7), (3, 5, 7)])
+def test_uncertainty_mask_frees_entropy_before_its_float_conversion(monkeypatch, shape):
+    probabilities = torch.linspace(0, 1, math.prod(shape)).reshape(shape)
+    expected = active.identify_uncertain_patches(probabilities)
+    calculate_entropy = active.calculate_entropy
+    threshold_entropy = active._threshold_entropy
+    convert = torch.Tensor.to
+    entropies = []
+    masks = []
+    freed = []
+
+    def observe_entropy(values):
+        entropy = calculate_entropy(values)
+        entropies.append(weakref.ref(entropy))
+        return entropy
+
+    def observe_threshold(entropy, threshold):
+        mask = threshold_entropy(entropy, threshold)
+        masks.append(weakref.ref(mask))
+        return mask
+
+    def observe_conversion(self, *args, **kwargs):
+        if masks and masks[-1]() is self:
+            freed.append(entropies[-1]() is None)
+        return convert(self, *args, **kwargs)
+
+    monkeypatch.setattr(active, "calculate_entropy", observe_entropy)
+    monkeypatch.setattr(active, "_threshold_entropy", observe_threshold)
+    monkeypatch.setattr(torch.Tensor, "to", observe_conversion)
+    actual = active.identify_uncertain_patches(probabilities)
+    monkeypatch.undo()
+
+    # Only the boolean mask is alive while its float32 copy is allocated.
+    assert len(entropies) == len(masks) == 1
+    assert freed == [True]
+    assert actual.dtype == torch.float32
+    torch.testing.assert_close(actual, expected, rtol=0, atol=0)
