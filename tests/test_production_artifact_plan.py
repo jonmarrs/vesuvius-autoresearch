@@ -683,3 +683,97 @@ def test_direct_cli_dry_run_from_external_directory(tmp_path, monkeypatch):
     assert plan["status"] == "PLANNED"
     assert plan["tiles_total"] == 6
     assert not out.exists()
+
+
+# --- review of #599: the requested inputs are rechecked before staging, and the group beside its array ---
+
+
+def _retargetable_input(tmp_path, argv, out, alias):
+    """Request the fixture's input through a link, as the staging test above does. Return the link, the output it
+    will be retargeted at, and the error that must follow."""
+    store, metadata = out / f"{BASE}.zarr", out / f"{BASE}_meta.json"
+    if alias == "checkpoint":
+        option, requested = "--checkpoint", tmp_path / "selected.pt"
+        link, target = requested, metadata
+        error = (ValueError, "artifact collision")
+    elif alias == "ct_group":
+        option, requested = "--uri", tmp_path / "selected.zarr"
+        link, target = requested, store
+        error = (RuntimeError, "CT source selection changed")
+    else:
+        option, requested = "--uri", tmp_path / "selected.zarr"
+        requested.mkdir()
+        link, target = requested / "0", store / "0"
+        error = (RuntimeError, "CT source selection changed")
+    link.symlink_to(
+        Path(argv[argv.index(option) + 1]), target_is_directory=alias != "checkpoint"
+    )
+    _set(argv, option, requested)
+    return link, target, error
+
+
+@pytest.mark.parametrize("alias", ["ct_group", "ct_level", "checkpoint"])
+def test_production_rechecks_requested_input_links_before_staging(
+    tmp_path, monkeypatch, alias
+):
+    """VOLUME_INFERENCE.md: the input checks run before staging as well as after it. A requested input retargeted
+    during inference is refused before any store is staged."""
+    out, argv, model = production_fixture(tmp_path, monkeypatch)
+    link, target, (error, message) = _retargetable_input(tmp_path, argv, out, alias)
+    production.production_predict()
+    before = _tree(out)
+    forward = model.forward
+    stage = production.stage_vc3d_zarr
+    staged = []
+
+    def retarget_during_inference(x):
+        if link.resolve() != target:
+            link.unlink()
+            link.symlink_to(target, target_is_directory=alias != "checkpoint")
+        return forward(x)
+
+    def record_staging(path, *args, **kwargs):
+        staged.append(path)
+        return stage(path, *args, **kwargs)
+
+    monkeypatch.setattr(model, "forward", retarget_during_inference)
+    monkeypatch.setattr(production, "stage_vc3d_zarr", record_staging)
+    with pytest.raises(error, match=message):
+        production.production_predict()
+    assert link.resolve() == target
+    assert not staged
+    assert _tree(out) == before
+    assert not list(out.glob(".*-*"))
+
+
+def test_a_ct_group_retargeted_to_one_with_the_same_level_0_is_refused(
+    tmp_path, monkeypatch
+):
+    """The recheck compares the requested group as well as the array it selects. Retargeted to another group whose
+    level 0 is the same array, the request no longer names the group the run planned."""
+    out, argv, _ = production_fixture(tmp_path, monkeypatch)
+    array = Path(argv[argv.index("--uri") + 1]).resolve()
+    planned, other = tmp_path / "planned.zarr", tmp_path / "other.zarr"
+    for group in (planned, other):
+        group.mkdir()
+        (group / "0").symlink_to(array, target_is_directory=True)
+    link = tmp_path / "selected.zarr"
+    link.symlink_to(planned, target_is_directory=True)
+    _set(argv, "--uri", link)
+    production.production_predict()
+    before = _tree(out)
+    write = zarr.Array.__setitem__
+
+    def retarget_while_staging(staged, key, values):
+        write(staged, key, values)
+        if staged.chunks == (1, 256, 256) and link.resolve() != other:
+            link.unlink()
+            link.symlink_to(other, target_is_directory=True)
+
+    monkeypatch.setattr(zarr.Array, "__setitem__", retarget_while_staging)
+    with pytest.raises(RuntimeError, match="CT source selection changed"):
+        production.production_predict()
+    assert link.resolve() == other
+    assert production_artifacts.local_volume_array_path(link) == array
+    assert _tree(out) == before
+    assert not list(out.glob(".*-*"))
