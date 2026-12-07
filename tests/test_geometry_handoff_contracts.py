@@ -601,11 +601,16 @@ def test_tifxyz_missing_runtime_or_surface_raises_instead_of_returning_none(
         wrapper.extract_patch_coords(None, 0, 0, 1, 1)
 
 
-def test_new_file_publication_refuses_destination_that_appears_during_work(tmp_path):
-    output = tmp_path / "result.json"
+@pytest.mark.parametrize(
+    "name", ["result.json", "r." + "s" * 253], ids=["json", "long-ascii-suffix"]
+)
+def test_new_file_publication_refuses_destination_that_appears_during_work(
+    tmp_path, name
+):
+    output = tmp_path / name
     with pytest.raises(ValueError, match="appeared"):
         with label_artifacts.publish_new_file(output) as staging:
             staging.write_text("new result")
             output.write_text("other writer")
     assert output.read_text() == "other writer"
-    assert not list(tmp_path.glob(".result-*.json"))
+    assert list(tmp_path.iterdir()) == [output]
