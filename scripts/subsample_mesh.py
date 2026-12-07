@@ -219,7 +219,7 @@ def subsample(
     dst.parent.mkdir(parents=True, exist_ok=True)
     # Local publication stays standalone: the research driver copies just this
     # script into its frozen work directory, outside the repository import path.
-    with tempfile.TemporaryDirectory(prefix=f".{dst.name}-", dir=dst.parent) as tmp:
+    with tempfile.TemporaryDirectory(prefix=".tifxyz-", dir=dst.parent) as tmp:
         staging = Path(tmp) / "mesh"
         staging.mkdir()
         for name, values in planes.items():
