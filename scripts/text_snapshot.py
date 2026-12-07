@@ -13,23 +13,42 @@ if SOURCE_ROOT not in sys.path:
 
 from vesuvius_autoresearch.core.file_capture import (
     capture_bytes,
-    capture_changed_bytes,
+    open_changed_file,
     stream_matches_bytes,
 )
 
 _UTF8_BLOCK_BYTES = 64 * 1024
 
 
-def _validate_utf8(data):
+def _is_valid_utf8(blocks):
     # A BOM is valid UTF-8. Only text() needs to strip it from the result.
     decoder = codecs.getincrementaldecoder("utf-8")()
     try:
-        for offset in range(0, len(data), _UTF8_BLOCK_BYTES):
-            decoder.decode(data[offset : offset + _UTF8_BLOCK_BYTES])
+        for block in blocks:
+            decoder.decode(block)
         decoder.decode(b"", final=True)
     except UnicodeDecodeError:
+        return False
+    return True
+
+
+def _validate_utf8(data):
+    blocks = (
+        data[offset : offset + _UTF8_BLOCK_BYTES]
+        for offset in range(0, len(data), _UTF8_BLOCK_BYTES)
+    )
+    if not _is_valid_utf8(blocks):
         # Preserve the full-input error and byte positions for invalid input.
         data.decode("utf-8-sig")
+
+
+def _read_utf8_blocks(stream, remaining):
+    while remaining:
+        block = stream.read(min(remaining, _UTF8_BLOCK_BYTES))
+        if not block:
+            break
+        remaining -= len(block)
+        yield block
 
 
 @dataclass(frozen=True)
@@ -55,10 +74,20 @@ class Snapshot:
         }
 
     def verify(self):
-        changed = capture_changed_bytes(self.path, self.limit, self.data)
-        _validate_utf8(self.data if changed is None else changed)
-        if changed is not None:
-            raise ValueError(f"input changed before publication: {self.path}")
+        invalid = None
+        with open_changed_file(self.path, self.limit, self.data) as changed:
+            if changed is not None:
+                stream, read_limit = changed
+                if not _is_valid_utf8(_read_utf8_blocks(stream, read_limit)):
+                    # Only the exact Unicode error needs a full capture.
+                    stream.seek(0)
+                    invalid = stream.read(read_limit)
+        if changed is None:
+            _validate_utf8(self.data)
+            return
+        if invalid is not None:
+            invalid.decode("utf-8-sig")
+        raise ValueError(f"input changed before publication: {self.path}")
 
     def copy_into(self, directory, name):
         path = directory / "sources" / name

@@ -160,6 +160,25 @@ def test_snapshot_recheck_bounds_allocations(tmp_path):
     assert peak < (3 << 20), f"source recheck allocated {peak:,} bytes at peak"
 
 
+@pytest.mark.parametrize("extra_bytes", [b"", b"!"])
+def test_snapshot_recheck_bounds_allocations_for_valid_changes(tmp_path, extra_bytes):
+    path = tmp_path / "source.txt"
+    raw = b"a" * ((8 << 20) - 1) + "🗞".encode()
+    path.write_bytes(raw)
+    source = Snapshot.read(path, len(raw) + len(extra_bytes))
+    path.write_bytes(b"b" + raw[1:] + extra_bytes)
+
+    tracemalloc.start()
+    try:
+        with pytest.raises(ValueError, match="input changed before publication"):
+            source.verify()
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    assert peak < (3 << 20), f"changed-source recheck allocated {peak:,} bytes at peak"
+
+
 @pytest.mark.parametrize("replacement", [b"sourc", b"sourcf", b"source!"])
 def test_snapshot_recheck_rejects_changed_sources(tmp_path, replacement):
     path = tmp_path / "source.txt"
@@ -185,12 +204,14 @@ def test_snapshot_recheck_preserves_utf8_diagnostic(tmp_path):
     assert caught.value.args == expected.value.args
 
 
-def test_snapshot_recheck_rejects_descriptor_change_even_if_bytes_match(
-    tmp_path, monkeypatch
+@pytest.mark.parametrize("replacement", [b"source", b"\xffource"])
+def test_snapshot_recheck_prioritizes_descriptor_changes(
+    tmp_path, monkeypatch, replacement
 ):
     path = tmp_path / "source.txt"
     path.write_bytes(b"source")
     source = Snapshot.read(path, 16)
+    path.write_bytes(replacement)
     fstat = os.fstat
 
     def inspect(descriptor):
