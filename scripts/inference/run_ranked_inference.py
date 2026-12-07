@@ -23,6 +23,7 @@ if __package__ in (None, ""):
 
 from scripts.text_snapshot import Snapshot
 from vesuvius_autoresearch.core.file_modes import replacement_mode
+from vesuvius_autoresearch.core.new_artifacts import staging_prefix
 from vesuvius_autoresearch.core.prediction_artifacts import (
     prediction_paths,
     prediction_stem,
@@ -216,7 +217,10 @@ def write_manifest(commands, out_path):
     staged = None
     try:
         with tempfile.NamedTemporaryFile(
-            mode="w", dir=out_path.parent, prefix=f".{out_path.name}.", delete=False
+            mode="w",
+            dir=out_path.parent,
+            prefix=staging_prefix(out_path, include_suffix=True),
+            delete=False,
         ) as f:
             staged = Path(f.name)
             f.write(encoded)

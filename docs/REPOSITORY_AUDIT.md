@@ -6406,3 +6406,19 @@ requested paths and check for leftover files and untouched loop state.
 The existing tests cover interrupted saves and new and replacement file
 modes. Native Windows, network filesystems, and real training runs
 remain outside this validation.
+
+## Bound ranked-inference manifest staging prefixes (2026-12-07 UTC)
+
+On main `ade1e662`, the ranked-inference planner added a temporary
+prefix and random token to the full manifest basename. A dry run with a
+valid 255-byte ASCII or multibyte `--manifest` basename failed with
+`ENAMETOOLONG`. The manifest writer now uses the shared filesystem-byte
+limit for its temporary prefix.
+[Staging-name review](#bound-local-artifact-staging-prefixes-in-filesystem-bytes-2026-12-06-utc)
+
+The CLI fixtures check that the dry run publishes the planned command
+at the requested path and leaves no other artifacts in the working
+directory. Existing regressions cover shell quoting, prior manifest
+permissions, failed replacement, and input or output collisions.
+Network filesystems, native Windows, and live inference remain
+outside this validation.
