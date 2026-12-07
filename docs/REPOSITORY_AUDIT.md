@@ -6456,3 +6456,19 @@ from 142.07 to 136.20 ms on the nested fixture and from 121.76 to
 of changed files matched on both fixtures. The queue still retains one
 basename per pending directory. Real-scroll throughput, process RSS,
 and native Windows remain unverified.
+
+## Retain only selected ranked candidates during planning (2026-12-07 UTC)
+
+On main `06526327`, the ranked planner built a dictionary for every
+parsed candidate before filtering local sources or applying `--limit`.
+The shared parser now builds dictionaries only for the selected rows.
+Every record still counts toward the full-table limit and undergoes
+the same TSV syntax and column-width checks.
+[Worklist table review](DESIGN_ARCHITECTURE_REVIEW_2026-10-28_WORKLISTS.md)
+
+A synthetic 100,000-record, 7,788,955-byte TSV produced eight identical
+commands on both revisions. Peak traced Python allocations during
+planning fell from 113,291,201 to 46,758,077 bytes. The bounded source
+capture and decoded text remain resident during parsing. Tests cover
+the local-source filter, blank records, and malformed rows beyond the
+selected prefix. Process RSS and live inference remain unverified.
