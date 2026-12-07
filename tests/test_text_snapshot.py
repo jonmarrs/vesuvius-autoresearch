@@ -105,6 +105,45 @@ def test_capture_preserves_raw_utf8_bom_bytes_and_existing_verification(tmp_path
         source.verify()
 
 
+def test_snapshot_copy_bounds_readback_allocations(tmp_path):
+    path = tmp_path / "source.txt"
+    raw = b"a" * (8 << 20) + b"z" * 17
+    path.write_bytes(raw)
+    source = Snapshot.read(path, len(raw))
+
+    tracemalloc.start()
+    try:
+        index = source.copy_into(tmp_path / "bundle", path.name)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    assert (tmp_path / "bundle/sources/source.txt").read_bytes() == raw
+    assert index == {
+        "sources/source.txt": {
+            "sha256": hashlib.sha256(raw).hexdigest(),
+            "bytes": len(raw),
+        }
+    }
+    assert peak < (3 << 20), f"copy verification allocated {peak:,} bytes at peak"
+
+
+@pytest.mark.parametrize("replacement", [b"sourc", b"sourcf", b"source!"])
+def test_snapshot_copy_rejects_changed_readback(tmp_path, monkeypatch, replacement):
+    path = tmp_path / "source.txt"
+    path.write_bytes(b"source")
+    source = Snapshot.read(path, 16)
+    write_bytes = Path.write_bytes
+
+    def write_corrupt_copy(destination, data):
+        assert data == source.data
+        return write_bytes(destination, replacement)
+
+    monkeypatch.setattr(Path, "write_bytes", write_corrupt_copy)
+    with pytest.raises(ValueError, match="source snapshot copy verification failed"):
+        source.copy_into(tmp_path / "bundle", path.name)
+
+
 def test_text_snapshot_validates_large_utf8_without_full_decode(tmp_path):
     path = tmp_path / "source.txt"
     # A four-byte character straddles the 2 MiB boundary.

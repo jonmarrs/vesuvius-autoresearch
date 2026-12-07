@@ -6590,3 +6590,18 @@ The excerpt and exact source bytes matched on both synthetic notebooks,
 the checked-in notebook, and 300 line-ending and cutoff cases. The
 source capture, full heading, and current decoded line still occupy
 memory. Process RSS and end-to-end report timing remain unmeasured.
+
+## Bound memory during text snapshot copy verification (2026-12-07 UTC)
+
+On main `38162960`, report and worklist bundles read the entire staged
+source copy into memory while keeping the original capture. Copy
+verification now compares 1 MiB blocks and checks for a trailing byte.
+It still refuses a short, changed, or extended copy before returning
+the source artifact record.
+[Bounded file capture review](#reuse-the-bounded-file-capture-buffer-2026-12-02-utc)
+
+On a synthetic 16 MiB source, peak traced Python allocations after
+capture fell from 16,782,004 to 2,102,348 bytes. The 8 MiB plus 17-byte,
+4 KiB, and empty inputs also produced identical staged bytes and
+SHA-256 records. Original-source rechecks still make a fresh capture.
+Whole-process RSS and end-to-end bundle timing remain unmeasured.
