@@ -167,8 +167,18 @@ def test_atomic_publication_preserves_existing_manifest_permissions(tmp_path):
     assert stat.S_IMODE(output.stat().st_mode) == 0o750
 
 
-def test_planning_cli_runs_without_site_packages_from_another_directory(tmp_path):
-    table, manifest = tmp_path / "ranked.tsv", tmp_path / "commands.sh"
+@pytest.mark.parametrize(
+    "manifest_name",
+    [
+        "commands.sh",
+        pytest.param("a" * 252 + ".sh", id="ascii-limit"),
+        pytest.param("é" * 126 + ".sh", id="multibyte-limit"),
+    ],
+)
+def test_planning_cli_runs_without_site_packages_from_another_directory(
+    tmp_path, manifest_name
+):
+    table, manifest = tmp_path / "ranked.tsv", tmp_path / manifest_name
     write_rows(table, [candidate(artifact_stem="scroll_two")])
     result = subprocess.run(
         [
@@ -190,6 +200,7 @@ def test_planning_cli_runs_without_site_packages_from_another_directory(tmp_path
     assert result.returncode == 0, result.stderr
     command = shlex.split(manifest.read_text())
     assert command[command.index("--artifact_stem") + 1] == "scroll_two"
+    assert set(tmp_path.iterdir()) == {table, manifest}
 
 
 @pytest.mark.parametrize("limit", [0, -1, True, 1.5])
