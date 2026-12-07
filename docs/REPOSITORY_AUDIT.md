@@ -6374,3 +6374,19 @@ versions captured 40,006 path states. The rejected case hashed no
 files, and the valid receipt matched byte for byte. These counts cover
 the lists only. Representative real-scroll timing, process RSS, and GUI
 behavior remain open.
+
+## Bound the Tifxyz mesh staging prefix (2026-12-07 UTC)
+
+On main `917a177d`, the standalone sampler used the full destination
+basename in its temporary-directory prefix. A valid 255-byte ASCII or
+multibyte destination failed with `ENAMETOOLONG` before publication.
+The sampler now uses a short fixed prefix beside the destination.
+[Staging-name review](#bound-local-artifact-staging-prefixes-in-filesystem-bytes-2026-12-06-utc)
+and [mesh preparation review](DESIGN_ARCHITECTURE_REVIEW_2026-10-11_MESH_PREPARATION.md).
+
+The copied-script fixtures publish at the requested paths and check
+staging cleanup. A synthetic replay matched all four TIFF digests,
+metadata other than derivative UUIDs, and output modes across short
+and long names. Workspace directories containing frozen copies still
+use their pinned sampler. Network filesystems and native Windows remain
+unverified.

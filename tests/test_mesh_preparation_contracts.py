@@ -96,7 +96,7 @@ def test_invalid_source_leaves_no_partial_mesh(tmp_path, bad):
     with pytest.raises((OSError, ValueError)):
         sampling.subsample(src, dst, 3)
     assert not dst.exists()
-    assert not list(tmp_path.glob(".coarse-*"))
+    assert set(tmp_path.iterdir()) == {src}
 
 
 def test_output_cannot_be_created_inside_source(tmp_path):
@@ -388,7 +388,7 @@ def test_processing_failures_leave_no_partial_mesh(tmp_path, monkeypatch, failur
     with pytest.raises((OSError, ValueError)):
         sampling.subsample(src, dst, 3)
     assert not dst.exists()
-    assert not list(tmp_path.glob(".coarse-*"))
+    assert set(tmp_path.iterdir()) == {src}
 
 
 def test_access_time_change_is_not_a_source_mutation(tmp_path):
@@ -416,23 +416,31 @@ def test_source_mutation_is_refused(tmp_path, monkeypatch):
     assert not (tmp_path / "coarse").exists()
 
 
-def test_copied_script_works_outside_the_checkout(tmp_path):
+@pytest.mark.parametrize(
+    "name",
+    [
+        "coarse",
+        pytest.param("a" * 255, id="ascii-limit"),
+        pytest.param("é" * 127 + "x", id="multibyte-limit"),
+    ],
+)
+def test_copied_script_works_outside_the_checkout(tmp_path, name):
     src, planes, _ = surface(tmp_path)
+    dst = tmp_path / name
     frozen = tmp_path / "frozen"
     frozen.mkdir()
     script = frozen / "subsample_mesh.py"
     shutil.copyfile(REPO / "scripts/subsample_mesh.py", script)
     result = subprocess.run(
-        [sys.executable, str(script), "../source", "../coarse", "3"],
+        [sys.executable, str(script), "../source", f"../{name}", "3"],
         cwd=frozen,
         text=True,
         capture_output=True,
         check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
-    np.testing.assert_array_equal(
-        tifffile.imread(tmp_path / "coarse/x.tif"), planes["x"][::3, ::3]
-    )
+    np.testing.assert_array_equal(tifffile.imread(dst / "x.tif"), planes["x"][::3, ::3])
+    assert set(tmp_path.iterdir()) == {src, frozen, dst}
 
 
 @pytest.mark.parametrize("script", ["subsample_mesh.py", "automate_arap_flattening.py"])
@@ -528,7 +536,7 @@ def test_late_output_is_preserved(tmp_path, monkeypatch):
         sampling.subsample(src, dst, 3)
     assert list(dst.iterdir()) == [dst / "prior"]
     assert (dst / "prior").read_text() == "another completed artifact"
-    assert not list(tmp_path.glob(".coarse-*"))
+    assert set(tmp_path.iterdir()) == {src, dst}
 
 
 def test_bad_tiff_is_an_explicit_cli_failure(tmp_path):
