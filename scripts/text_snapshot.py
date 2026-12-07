@@ -11,7 +11,7 @@ SOURCE_ROOT = str(Path(__file__).resolve().parents[1] / "src")
 if SOURCE_ROOT not in sys.path:
     sys.path.insert(0, SOURCE_ROOT)
 
-from vesuvius_autoresearch.core.file_capture import capture_bytes
+from vesuvius_autoresearch.core.file_capture import CAPTURE_BLOCK_BYTES, capture_bytes
 
 _UTF8_BLOCK_BYTES = 64 * 1024
 
@@ -54,8 +54,13 @@ class Snapshot:
         path = directory / "sources" / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(self.data)
-        if path.read_bytes() != self.data:
-            raise ValueError("source snapshot copy verification failed")
+        with path.open("rb") as stream:
+            for offset in range(0, len(self.data), CAPTURE_BLOCK_BYTES):
+                expected = self.data[offset : offset + CAPTURE_BLOCK_BYTES]
+                if stream.read(len(expected)) != expected:
+                    raise ValueError("source snapshot copy verification failed")
+            if stream.read(1):
+                raise ValueError("source snapshot copy verification failed")
         return {
             f"sources/{name}": {
                 "sha256": self.provenance()["sha256"],
