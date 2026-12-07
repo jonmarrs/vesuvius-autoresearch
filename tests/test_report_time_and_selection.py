@@ -115,6 +115,28 @@ def test_selection_counts_tsv_records_with_multiline_fields(tmp_path):
     assert data.manifest()["selection"]["source_line_numbers"] == [4, 5]
 
 
+def test_results_parse_captured_bytes_without_materializing_text(tmp_path, monkeypatch):
+    source = tmp_path / "results.tsv"
+    text = (
+        HEADER.rstrip("\n") + "\tconfig\r\n"
+        '2026-10-28T12:30:00\t0.5\t1\t1\t"café\rnote\r\nµ"\r\n'
+        "2026-10-28T12:00:00\t0.4\t1\t1\t{}"
+    )
+    raw = text.encode("utf-8-sig")
+    source.write_bytes(raw)
+    monkeypatch.setattr(
+        inputs.Snapshot,
+        "text",
+        lambda self: pytest.fail("results parser requested a full decoded table"),
+    )
+
+    data = inputs.read_results(source, last_rows=2)
+    assert data.source.data == raw
+    assert data.manifest()["results"]["sha256"] == hashlib.sha256(raw).hexdigest()
+    assert [row.source_line for row in data.records] == [4, 3]
+    assert [row.val_bpb for row in data.records] == [0.4, 0.5]
+
+
 @pytest.mark.parametrize("last_rows", [0, -1, True, 1.5, "2"])
 def test_selection_requires_positive_integer_before_reading(tmp_path, last_rows):
     with pytest.raises(ValueError, match="positive integer"):
