@@ -6621,3 +6621,21 @@ fixtures retained matching provenance and rejected changes. The tests
 also cover descriptor changes while the bytes still match. The failure
 path can allocate a complete bounded capture for the diagnostic.
 Whole-process RSS and bundle timing remain unmeasured.
+
+## Bound memory when rechecking changed UTF-8 snapshots (2026-12-07 UTC)
+
+On main `05a16113`, a changed source was read into a second complete
+capture before the recheck could reject it. The recheck now validates
+changed bytes in 64 KiB blocks from the same bounded descriptor.
+Malformed UTF-8 still uses a full capture to reproduce the original
+error and byte offsets after the descriptor checks.
+[Source recheck review](#bound-memory-during-text-snapshot-source-rechecks-2026-12-07-utc)
+
+For a synthetic 16 MiB source, peak traced allocations fell from
+16,908,603 to 2,103,924 bytes with a same-size change late in the file,
+and from 16,908,604 to 138,032 bytes with an appended byte. Both
+revisions rejected the same changes and returned matching Unicode
+diagnostics for a malformed replacement. The tests also cover a
+character across a block boundary and a descriptor change on a
+malformed source. Whole-process RSS and real bundle timing remain
+unmeasured.

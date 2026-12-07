@@ -60,14 +60,16 @@ def stream_matches_bytes(stream, data: bytes) -> bool:
     return not stream.read(1)
 
 
-def capture_changed_bytes(path, limit, previous: bytes) -> bytes | None:
-    """Return a checked capture on mismatch, or None for identical bytes."""
+@contextmanager
+def open_changed_file(path, limit, previous: bytes):
+    """Yield a bounded read from the start on mismatch, or None on a match."""
     with _open_bounded_file(path, limit) as (_, stream, read_limit):
         if read_limit == len(previous) + 1:
             if stream_matches_bytes(stream, previous):
-                return None
+                yield None
+                return
             stream.seek(0)
-        return stream.read(read_limit)
+        yield stream, read_limit
 
 
 def _read_blocks(stream, remaining, *, scratch: bytearray | None = None):
