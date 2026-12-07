@@ -6639,3 +6639,19 @@ diagnostics for a malformed replacement. The tests also cover a
 character across a block boundary and a descriptor change on a
 malformed source. Whole-process RSS and real bundle timing remain
 unmeasured.
+
+## Reuse one buffer for text snapshot comparisons (2026-12-07 UTC)
+
+On main `37ed54a7`, comparing a multiblock snapshot held a new read and
+a slice of the expected bytes. Staged-copy verification and source
+rechecks now use the shared read buffer and compare each block directly
+against the captured bytes. They still check through the expected size
+plus one byte to detect a short or extended source.
+[Capture buffer review](#reuse-the-bounded-file-capture-buffer-2026-12-02-utc)
+
+On a synthetic 16 MiB source, peak traced allocations after capture
+fell from 2,103,922 to 1,056,285 bytes during source recheck and from
+2,102,471 to 1,054,833 bytes during copy and readback. Empty, 4 KiB,
+exact-block, and partial-block fixtures matched their captured bytes,
+staged artifacts, and digests. A 1 MiB input still uses about one block
+of scratch. Whole-process RSS and real bundle timing remain unmeasured.

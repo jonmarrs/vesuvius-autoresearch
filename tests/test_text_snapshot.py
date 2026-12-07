@@ -125,7 +125,7 @@ def test_snapshot_copy_bounds_readback_allocations(tmp_path):
             "bytes": len(raw),
         }
     }
-    assert peak < (3 << 20), f"copy verification allocated {peak:,} bytes at peak"
+    assert peak < (3 << 19), f"copy verification allocated {peak:,} bytes at peak"
 
 
 @pytest.mark.parametrize("replacement", [b"sourc", b"sourcf", b"source!"])
@@ -157,7 +157,7 @@ def test_snapshot_recheck_bounds_allocations(tmp_path):
     finally:
         tracemalloc.stop()
 
-    assert peak < (3 << 20), f"source recheck allocated {peak:,} bytes at peak"
+    assert peak < (3 << 19), f"source recheck allocated {peak:,} bytes at peak"
 
 
 @pytest.mark.parametrize("extra_bytes", [b"", b"!"])

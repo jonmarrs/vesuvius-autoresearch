@@ -52,12 +52,14 @@ def capture_bytes(path, limit):
 
 
 def stream_matches_bytes(stream, data: bytes) -> bool:
-    """Compare a binary stream to the expected bytes through EOF."""
-    for offset in range(0, len(data), CAPTURE_BLOCK_BYTES):
-        expected = data[offset : offset + CAPTURE_BLOCK_BYTES]
-        if stream.read(len(expected)) != expected:
+    """Compare a binary stream through EOF with one reusable read buffer."""
+    size = len(data)
+    offset = 0
+    for block in _read_blocks(stream, size + 1):
+        if not data.startswith(block, offset):
             return False
-    return not stream.read(1)
+        offset += len(block)
+    return offset == size
 
 
 @contextmanager
