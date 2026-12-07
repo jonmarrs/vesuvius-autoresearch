@@ -636,3 +636,34 @@ def test_a_checkpoint_link_retargeted_into_the_mask_while_installing_is_refused(
         run()
     assert link.resolve() == (mask / ".zarray").resolve()
     assert snapshot() == before
+
+
+# --- review of #608: the encoding is checked on the values that were converted, even for a direct view ---
+def test_a_value_changed_after_conversion_is_still_validated_as_converted(
+    tmp_path, monkeypatch
+):
+    """A native, contiguous mask is read through a direct view of the caller's array, not an iterator buffer. #608
+    validates and converts one captured copy of each block, so a value changed after conversion cannot pass
+    validation in place of the one that was converted and published."""
+    path = tmp_path / "mask"
+    original = np.ones((2, 3), dtype=np.bool_)
+    export_for_proofreader(original, path)
+    mask = np.zeros((4, 5), dtype=np.uint8)
+    mask[1, 2] = 7
+    not_equal = np.not_equal
+    converted = []
+
+    def change_after_conversion(values, encoding, **kwargs):
+        result = not_equal(values, encoding, **kwargs)
+        if encoding == 0 and not converted:
+            converted.append(int(np.count_nonzero(result)))
+            mask[1, 2] = 1
+        return result
+
+    monkeypatch.setattr(np, "not_equal", change_after_conversion)
+    with pytest.raises(ValueError, match="finite binary"):
+        export_for_proofreader(mask, path, overwrite=True)
+
+    assert converted == [1]
+    np.testing.assert_array_equal(zarr.open(str(path), mode="r")[:], original[None])
+    assert list(tmp_path.iterdir()) == [path]
