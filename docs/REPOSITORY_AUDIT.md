@@ -6304,3 +6304,17 @@ cleanup. The existing no-overwrite check retains a record published by
 another writer, including at the long ASCII path. Real comparison inputs
 and network filesystem behavior remain outside this validation. Fragment
 conversion still derives its staging and backup names from the full ID.
+
+## Bound fragment conversion staging and backup names (2026-12-07 UTC)
+
+On main `60935002`, 241-byte ASCII and multibyte fragment IDs fit their
+final directory and label paths. Conversion made a 251-byte workspace
+but then failed checking its 260-byte backup path with `ENAMETOOLONG`,
+leaving the workspace behind. The shared byte-limited prefix now leaves
+room for the recovery suffix. [Seed-heading staging review](#bound-villa-seed-heading-report-staging-prefixes-2026-12-07-utc)
+
+The long-ID fixtures check initial publication, replacement, rollback,
+and recovery retention if rollback itself fails. The original payload
+names and the two sibling renames are retained. Network filesystem
+coverage remains open. The new-file publisher still appends the full
+destination suffix to its temporary filename.

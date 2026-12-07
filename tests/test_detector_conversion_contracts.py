@@ -16,8 +16,8 @@ from vesuvius_autoresearch.core import fragment_conversion as conversion
 REPO = Path(__file__).resolve().parents[1]
 
 
-def source(tmp_path, *, dtype=np.uint16, shape=(5, 7)):
-    root = tmp_path / "src" / "fragment"
+def source(tmp_path, *, dtype=np.uint16, shape=(5, 7), fragment_id="fragment"):
+    root = tmp_path / "src" / fragment_id
     (root / "surface_volume").mkdir(parents=True)
     for index in range(2):
         Image.fromarray(np.full(shape, 200, dtype)).save(
@@ -28,9 +28,9 @@ def source(tmp_path, *, dtype=np.uint16, shape=(5, 7)):
     return root
 
 
-def run_conversion(tmp_path, **kwargs):
+def run_conversion(tmp_path, *, fragment_id="fragment", **kwargs):
     return conversion.convert_fragment(
-        "fragment", tmp_path / "src", tmp_path / "dst", 0, 2, **kwargs
+        fragment_id, tmp_path / "src", tmp_path / "dst", 0, 2, **kwargs
     )
 
 
@@ -87,8 +87,8 @@ def tree(root):
     }
 
 
-def status(tmp_path):
-    return conversion.conversion_status(tmp_path / "dst", "fragment", 0, 2)
+def status(tmp_path, *, fragment_id="fragment"):
+    return conversion.conversion_status(tmp_path / "dst", fragment_id, 0, 2)
 
 
 def test_completion_binds_exact_input_and_output_bytes(tmp_path):
@@ -214,12 +214,17 @@ def test_output_symlink_is_rejected(tmp_path):
 
 
 @pytest.mark.parametrize("replace_succeeds", [False, True])
+@pytest.mark.parametrize(
+    "fragment_id",
+    ["fragment", "f" * 241, "f" + "\U0001f9ea" * 60],
+    ids=["short", "ascii-limit", "multibyte-limit"],
+)
 def test_publication_rollback_or_success_is_one_complete_generation(
-    tmp_path, monkeypatch, replace_succeeds
+    tmp_path, monkeypatch, replace_succeeds, fragment_id
 ):
-    src = source(tmp_path)
-    run_conversion(tmp_path)
-    output = tmp_path / "dst/fragment"
+    src = source(tmp_path, fragment_id=fragment_id)
+    run_conversion(tmp_path, fragment_id=fragment_id)
+    output = tmp_path / "dst" / fragment_id
     before = tree(output)
     Image.fromarray(np.full((5, 7), 65535, np.uint16)).save(
         src / "surface_volume/00.tif"
@@ -237,34 +242,42 @@ def test_publication_rollback_or_success_is_one_complete_generation(
 
     monkeypatch.setattr(Path, "rename", rename)
     if replace_succeeds:
-        run_conversion(tmp_path)
+        run_conversion(tmp_path, fragment_id=fragment_id)
         assert tree(output) != before
     else:
         with pytest.raises(OSError, match="injected publish"):
-            run_conversion(tmp_path)
+            run_conversion(tmp_path, fragment_id=fragment_id)
         assert tree(output) == before
-    assert status(tmp_path)[0]
+    assert status(tmp_path, fragment_id=fragment_id)[0]
     assert list((tmp_path / "dst").iterdir()) == [output]
 
 
+@pytest.mark.parametrize(
+    "fragment_id",
+    ["fragment", "f" + "\U0001f9ea" * 60],
+    ids=["short", "multibyte-limit"],
+)
 def test_rollback_failure_retains_recoverable_previous_generation(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, fragment_id
 ):
-    source(tmp_path)
-    run_conversion(tmp_path)
-    before = tree(tmp_path / "dst/fragment")
+    source(tmp_path, fragment_id=fragment_id)
+    run_conversion(tmp_path, fragment_id=fragment_id)
+    output = tmp_path / "dst" / fragment_id
+    before = tree(output)
     real = Path.rename
 
     def rename(path, target):
-        if Path(target) == tmp_path / "dst/fragment":
+        if Path(target) == output:
             raise OSError("injected rename error")
         return real(path, target)
 
     monkeypatch.setattr(Path, "rename", rename)
-    with pytest.raises(RuntimeError, match="recover previous"):
-        run_conversion(tmp_path)
-    retained = list((tmp_path / "dst").glob(".fragment-*-previous"))
-    assert len(retained) == 1 and tree(retained[0]) == before
+    with pytest.raises(RuntimeError, match="recover previous") as error:
+        run_conversion(tmp_path, fragment_id=fragment_id)
+    (backup,) = (tmp_path / "dst").iterdir()
+    assert backup.name.endswith("-previous")
+    assert str(backup) in str(error.value)
+    assert tree(backup) == before
 
 
 def test_exception_after_rename_keeps_backup_when_destination_blocks_rollback(

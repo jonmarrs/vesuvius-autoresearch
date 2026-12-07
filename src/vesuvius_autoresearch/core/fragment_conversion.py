@@ -22,6 +22,7 @@ import numpy as np
 from PIL import Image
 
 from .file_modes import current_umask, replacement_mode
+from .new_artifacts import staging_prefix
 
 MANIFEST = "conversion.json"
 # PHercParis2Fr143, the default held-out fragment, is 14830 x 9506 = 140,973,980
@@ -203,7 +204,12 @@ def convert_fragment(
     if source.is_symlink() or (source / "surface_volume").is_symlink():
         raise ValueError("source fragment and surface_volume must not be symlinks")
     destination.parent.mkdir(parents=True, exist_ok=True)
-    workspace = Path(tempfile.mkdtemp(prefix=f".{frag_id}-", dir=destination.parent))
+    workspace = Path(
+        tempfile.mkdtemp(
+            prefix=staging_prefix(destination, include_suffix=True),
+            dir=destination.parent,
+        )
+    )
     # Keep both generations in the destination's parent. Moving a read-only
     # directory between parents can require write access to update its '..'.
     staging = workspace
