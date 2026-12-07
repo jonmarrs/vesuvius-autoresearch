@@ -7,6 +7,7 @@ import datetime as dt
 import io
 import math
 import re
+from collections import deque
 from dataclasses import dataclass
 
 from scripts.text_snapshot import Snapshot as Snapshot
@@ -103,11 +104,12 @@ def _parse_results(source, stream, last_rows):
     missing = set(REQUIRED_COLUMNS).difference(columns)
     if missing:
         raise ValueError(f"results TSV missing columns: {sorted(missing)}")
-    records = []
+    records = [] if last_rows is None else deque(maxlen=min(last_rows, MAX_ROWS))
+    source_row_count = 0
     aware = set()
-    for cells in reader:
+    for source_row_count, cells in enumerate(reader, start=1):
         line = reader.line_num
-        if len(records) >= MAX_ROWS:
+        if source_row_count > MAX_ROWS:
             raise ValueError(f"results TSV exceeds {MAX_ROWS} rows")
         if len(cells) != len(columns):
             raise ValueError(f"results TSV line {line} has wrong column count")
@@ -146,9 +148,8 @@ def _parse_results(source, stream, last_rows):
         raise ValueError("results TSV has no data rows")
     if len(aware) > 1:
         raise ValueError("results TSV mixes timezone-aware and unqualified timestamps")
-    source_row_count = len(records)
     if last_rows is not None:
-        records = records[-last_rows:]
+        records = list(records)
     records.sort(key=lambda row: row.timestamp)
     time_basis = (
         "UTC (normalized from recorded offsets)"

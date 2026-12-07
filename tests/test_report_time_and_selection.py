@@ -6,6 +6,7 @@ import json
 import shutil
 import subprocess
 import sys
+import weakref
 from pathlib import Path
 
 import matplotlib as mpl
@@ -75,7 +76,26 @@ def test_selection_uses_source_order_before_timestamp_order(source):
     assert "timezone not recorded" in data.time_basis
 
 
-@pytest.mark.parametrize("last_rows", [None, 3, 10])
+def test_selection_releases_records_outside_the_tail(source, monkeypatch):
+    create_record = inputs.Record
+    live = weakref.WeakSet()
+    peak = 0
+
+    def track_record(*args):
+        nonlocal peak
+        record = create_record(*args)
+        live.add(record)
+        peak = max(peak, len(live))
+        return record
+
+    monkeypatch.setattr(inputs, "Record", track_record)
+    data = inputs.read_results(source, last_rows=1)
+    assert data.source_row_count == 3
+    assert [row.source_line for row in data.records] == [4]
+    assert peak <= 2  # The retained row and the record about to replace it.
+
+
+@pytest.mark.parametrize("last_rows", [None, 3, 10, 10**100])
 def test_default_and_oversized_selection_keep_all_rows(source, last_rows):
     data = inputs.read_results(source, last_rows=last_rows)
     assert [row.source_line for row in data.records] == [4, 3, 2]
