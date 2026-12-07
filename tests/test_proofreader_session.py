@@ -3139,3 +3139,66 @@ def test_receipt_creation_refuses_an_input_changed_while_the_arrays_are_checked(
         sessions.create_record(config, proofreader, sessions.DEFAULT_LIMITS)
     assert str(refused.value) == message
     assert not (root / sessions.RECORD_NAME).exists()
+
+
+# --- review of #906: a refused receipt hashes nothing, and the sources are rechecked after hashing, without Villa
+@pytest.mark.parametrize(
+    ("patch", "dtype", "message"),
+    [
+        (8, "u2", "proofreader labels must be in 0..255"),
+        (9, "u1", "patch_size must fit every CT axis"),
+    ],
+)
+def test_a_refused_receipt_hashes_no_source_file(
+    tmp_path, monkeypatch, patch, dtype, message
+):
+    """Receipt creation checks the arrays before it hashes either source, so a refused launch reads no source file
+    in full."""
+    ct, labels, proofreader, root = _receipt_inputs(tmp_path, dtype)
+    if dtype == "u2":
+        zarr.open(str(labels), mode="r+")[0, 0, 0] = 300
+    hash_source_files, hashed = sessions._hash_source_files, []
+
+    def record_hashing(source, *args):
+        hashed.append(source)
+        return hash_source_files(source, *args)
+
+    monkeypatch.setattr(sessions, "_hash_source_files", record_hashing)
+    config = sessions.recorded_config(ct, labels, root, patch)
+    with pytest.raises(ValueError) as refused:
+        sessions.create_record(config, proofreader, sessions.DEFAULT_LIMITS)
+    assert str(refused.value).startswith(message)
+    assert hashed == []
+    assert not (root / sessions.RECORD_NAME).exists()
+
+
+@pytest.mark.parametrize(
+    ("changed", "message"),
+    [
+        ("ct", "recorded CT changed during receipt creation"),
+        ("labels", "recorded labels changed during receipt creation"),
+    ],
+)
+def test_a_source_changed_after_it_is_hashed_leaves_no_receipt(
+    tmp_path, monkeypatch, changed, message
+):
+    """The sources are rechecked after both are hashed, so a change that lands once a source's hash is taken leaves no
+    receipt."""
+    ct, labels, proofreader, root = _receipt_inputs(tmp_path)
+    target = (ct if changed == "ct" else labels).resolve()
+    hash_source_files, hashed = sessions._hash_source_files, []
+
+    def hash_then_change(source, *args):
+        fingerprint = hash_source_files(source, *args)
+        hashed.append(source)
+        if source == target:
+            zarr.open(str(target), mode="r+")[0, 0, 0] = 2
+        return fingerprint
+
+    monkeypatch.setattr(sessions, "_hash_source_files", hash_then_change)
+    config = sessions.recorded_config(ct, labels, root, 8)
+    with pytest.raises(ValueError) as refused:
+        sessions.create_record(config, proofreader, sessions.DEFAULT_LIMITS)
+    assert str(refused.value) == message
+    assert hashed == [ct.resolve(), labels.resolve()]
+    assert not (root / sessions.RECORD_NAME).exists()
