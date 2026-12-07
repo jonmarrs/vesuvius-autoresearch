@@ -51,18 +51,26 @@ def test_refuses_what_is_not_a_probability_cube(prob):
         m.presence_level(prob)
 
 
-def test_writes_one_integer_named_level_and_no_coarser_one(tmp_path):
+@pytest.mark.parametrize(
+    "name",
+    ["presence.zarr", "p" * 250 + ".zarr", "\U0001f9ea" * 62 + "pr.zarr"],
+    ids=["short", "ascii-limit", "multibyte-limit"],
+)
+def test_writes_one_integer_named_level_and_no_coarser_one(tmp_path, name):
     prob = np.random.default_rng(2).random((8, 8, 8)).astype(np.float32)
-    np.save(tmp_path / "p.npy", prob)
-    target = m.write_presence(tmp_path / "p.npy", tmp_path / "presence.zarr")
+    source, output = tmp_path / "p.npy", tmp_path / name
+    np.save(source, prob)
+    target = m.write_presence(source, output)
     # The tracer's own rule (tracing/volume.py tile_weights): int(name) + 1 beside it.
-    assert int(target.name) == 1
+    assert target == output / "1"
     assert not (target.parent / str(int(target.name) + 1)).exists()
     stored = zarr.open(str(target), mode="r")
     assert stored.dtype == np.uint8 and stored.shape == (4, 4, 4)
     assert np.array_equal(stored[...], m.presence_level(prob))
+    assert m.level_complete(target)
     with pytest.raises(FileExistsError):
-        m.write_presence(tmp_path / "p.npy", tmp_path / "presence.zarr")
+        m.write_presence(source, output)
+    assert set(tmp_path.iterdir()) == {source, output}
 
 
 def _probability(tmp_path, seed=3):
