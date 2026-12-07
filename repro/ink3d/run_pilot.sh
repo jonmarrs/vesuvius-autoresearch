@@ -61,6 +61,7 @@ if [ ! -s "$P/agree_stos.json" ]; then
   step pause_loop
   bash "$LOOP/stop.sh" || die "stop loop"
   trap 'rm -f "$LOOP/.loop_paused"; echo "LOOP_PAUSE_LIFTED $(date -Is) (watchdog restarts it within 5 min)"' EXIT
+  trap 'exit 143' TERM INT  # so a stopped unit still runs the EXIT trap
   for i in $(seq 1 90); do loop_trains || break; sleep 10; done
   loop_trains && die "the loop's train.py still holds the GPU"
   echo "LOOP_PAUSED $(date -Is)"
