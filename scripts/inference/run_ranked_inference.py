@@ -126,9 +126,12 @@ def read_candidate_table(
     if expected_sha256 is not None and source.provenance()["sha256"] != expected_sha256:
         raise ValueError("ranked candidate table changed; regenerate the worklist")
     try:
-        return source, parse_candidate_table(
-            source.text(), limit=limit, require_local=require_local
-        )
+        with io.TextIOWrapper(
+            io.BytesIO(source.data), encoding="utf-8-sig", newline=""
+        ) as stream:
+            return source, parse_candidate_table(
+                stream, limit=limit, require_local=require_local
+            )
     except csv.Error as exc:
         raise ValueError(f"invalid candidate TSV: {exc}") from exc
 
@@ -152,8 +155,9 @@ def resolve_candidate_paths(row, base_dir):
 
 
 def parse_candidate_table(text, *, limit=None, require_local=False):
-    """Validate every TSV record and retain the selected rows in input order."""
-    reader = csv.reader(io.StringIO(text, newline=""), delimiter="\t", strict=True)
+    """Validate a TSV string or a text stream with untranslated line endings."""
+    lines = io.StringIO(text, newline="") if isinstance(text, str) else text
+    reader = csv.reader(lines, delimiter="\t", strict=True)
     try:
         columns = next(reader)
     except StopIteration as exc:
