@@ -53,6 +53,7 @@ from vesuvius_autoresearch.core.file_capture import (
     capture_sha256,
 )
 from vesuvius_autoresearch.core.file_modes import replacement_mode
+from vesuvius_autoresearch.core.new_artifacts import staging_prefix
 from vesuvius_autoresearch.core.patch_catalog import capture_patch_catalog
 
 RESCORE_COMMAND = "uv run python scripts/reevaluate_best_model.py --update-stored"
@@ -330,7 +331,7 @@ def save_checkpoint_atomic(payload, path: str) -> None:
     directory = os.path.dirname(os.path.abspath(path))
     mode = replacement_mode(path)
     fd, temporary = tempfile.mkstemp(
-        prefix=f".{os.path.basename(path)}.", suffix=".tmp", dir=directory
+        prefix=staging_prefix(path, include_suffix=True), suffix=".tmp", dir=directory
     )
     try:
         with os.fdopen(fd, "wb") as handle:

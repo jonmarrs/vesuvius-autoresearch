@@ -694,6 +694,26 @@ def test_a_saved_checkpoint_keeps_normal_file_permissions(tmp_path):
 
 
 @pytest.mark.parametrize(
+    "name",
+    [
+        pytest.param("a" * 252 + ".pt", id="ascii-limit"),
+        pytest.param("é" * 126 + ".pt", id="multibyte-limit"),
+    ],
+)
+def test_experiment_saves_checkpoints_with_long_basenames(tmp_path, monkeypatch, name):
+    monkeypatch.chdir(tmp_path)
+    destination = Path("experiments") / name
+    checkpoint_out = str(destination)
+
+    for score in (0.5, 0.6):
+        written = train.save_cycle_checkpoints({"val_f1": score}, checkpoint_out, True)
+        assert written == [checkpoint_out]
+        assert torch.load(destination, weights_only=True) == {"val_f1": score}
+        assert list(destination.parent.iterdir()) == [destination]
+    assert list(tmp_path.iterdir()) == [tmp_path / "experiments"]
+
+
+@pytest.mark.parametrize(
     "checkpoint_out, promoted, written",
     [
         (None, False, ["last_model.pt"]),
