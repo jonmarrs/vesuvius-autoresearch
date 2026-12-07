@@ -520,3 +520,64 @@ costs in ERLpen is for its own addendum. The line, 1.0 voxel, is chosen here, be
 **Cost.** CPU, from the cached fields: main's and the joins-only trim's stitches on each of the eighteen cubes and on
 the zone, without scoring. About half an hour (addendum 6's joins-only arm took about 95 s a 512³ cube and 787 s on the
 zone). It runs once, after this addendum is committed.
+
+## Addendum 8 (2026-11-30, before any run of the join-distance guard on data)
+
+**Why.** Addendum 7 found `TRIM_JOINS_TIGHT`: 784 of the joins-only trim's 790 overlap joins on Scroll 3 lie at or
+under 1.0 voxel at the catalogue's median distance, and none of the 1,273 on the eighteen cubes reaches the fifth
+review's 1.4. By its registration, a guard at 1.0 voxel is written and measured here before anything goes to #2711.
+
+**The guard.** The owner's villa branch `fiber-trim-join-distance` is at `cfd5ae0cf`, on `3abdfe78e` (the staggered
+case's tests, on `6be48f2ea`), and is not pushed. Each time `trim_zone` stitches the zone, it first restores every
+trimmed spline that the catalogue joins by an overlap whose median distance exceeds `JOIN_MEDIAN`, 1 voxel, and
+stitches again. The check then runs as before. The branch changes one of `3abdfe78e`'s tests: the review's traces 1.4
+voxels apart (and 1.1) now stay two fibers, while copies 0, 0.5 and 0.9 voxels apart still join. With `JOIN_MEDIAN` at
+the catalogue's own 1.5, the 1.4 pair joins again. The branch's stitch tests pass, apart from the known failure of the
+stub CT reader.
+
+**Files.** `extend/stitch.py` at `cfd5ae0cf` (sha256 `7911b452…`) is `a18fa07c1`'s file (`2b184716…`) with the
+`stitch.py` part of `repro/fibers/villa_fiber_generator_guard_cfd5ae0cf.patch` applied. Runner:
+`repro/fibers/run_afv_generator_join_guard.sh`. Record: `reports/afv_generator_join_guard.json`, written once.
+
+**Arms**, on addendum 2's cached fields and blocks, all with #2434, scored as addendum 3 scored them:
+- `main`: must equal addendum 6's recorded `main` row on every cube and on the zone;
+- `guard`: the join-distance guard. Its own stitch of main must equal `main`'s written fibers exactly.
+
+The joins-only trim is not run again: its rows are addendum 6's, which reproduced addendum 4's. If any gate fails,
+nothing is reported as a result.
+
+**Measure.** `kept_main` as in addendum 6. Also described: how many trimmed splines the guard restores each time it
+stitches, and on how many cubes its row is exactly the joins-only trim's.
+
+**Verdict, on the eight Scroll-3 cubes:**
+
+| verdict | rule |
+|---|---|
+| `GUARD_CHECK_DOES_NOT_HOLD` | with the guard, any fiber main writes is lost or absorbed (not a copy), on any of the eighteen cubes or the zone |
+| `GUARD_KEEPS_THE_GAIN` | ERL at tolerance 4 up over main on at least 7 of 8, median gain at least the joins-only trim's (addendum 6's rows) less 0.5 points, and lost crossings at most main's plus 18 |
+| `GUARD_COSTS_THE_GAIN` | otherwise |
+| `DOES_NOT_RUN` | a gate fails, or a step fails |
+
+**Predictions.**
+1. With the guard, no fiber main writes is lost or absorbed anywhere. High: the check is unchanged.
+2. `GUARD_KEEPS_THE_GAIN`. Moderate: addendum 7 counts 6 of 790 overlap joins on Scroll 3 over the line, at most 2 a
+   cube.
+3. The guard's median gain at tolerance 4 on Scroll 3 is within 0.2 points of the joins-only trim's. Moderate.
+4. The guard writes the joins-only trim's row exactly on at least 2 of the 8 Scroll-3 cubes, the two where addendum 7
+   found no trim overlap join over the line. Moderate: an earlier round may join differently from the last.
+5. The guard takes at most twice `main`'s time at the median over the eighteen cubes. Moderate.
+
+**What each verdict does.**
+- **`GUARD_KEEPS_THE_GAIN`:** the numbers go to the owner with `cfd5ae0cf`. Offering it on #2711 is the owner's
+  decision: a push, and a reply to the fifth review with the guard and its tests.
+- **`GUARD_COSTS_THE_GAIN`:** the guard costs the joins-only trim's gain. The owner chooses between it and the reply
+  that argues from `3abdfe78e`'s tests.
+- **`GUARD_CHECK_DOES_NOT_HOLD`:** nothing from it goes to #2711.
+
+**Limits.** Addendum 4's. The line, 1 voxel, is addendum 7's, chosen before that addendum's data and not tuned since.
+The guard reads the catalogue's own median distance; it does not tell two copies of one fiber from two distinct fibers
+lying within a voxel of each other, which addendum 5 found along under 0.22% of Scroll 3's annotated length.
+`--extend` is not run.
+
+**Cost.** CPU, from the cached fields: two arms on each of the eighteen cubes and on the zone. About an hour and a
+half. It runs once, after this addendum is committed.

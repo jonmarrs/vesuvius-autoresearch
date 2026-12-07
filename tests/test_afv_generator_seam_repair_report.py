@@ -1738,3 +1738,302 @@ def test_the_strategy_paragraph_states_addendum_6():
         f"It folded {d['scroll3']['kept']['copies']['copies']} of main's fibers on Scroll 3 as copies"
         in t
     )
+
+
+GUARD = ROOT / "reports/afv_generator_join_guard.json"
+DISTANCES = ROOT / "reports/afv_generator_trim_join_distances.json"
+A8 = ("main", "joins", "guard")
+
+
+def guard_record() -> dict:
+    return json.loads(GUARD.read_text())
+
+
+def addendum8() -> str:
+    return flat().split("## Addendum 8", 1)[1]
+
+
+def a8_merged(d: dict, a6: dict) -> dict:
+    """Addendum 8's record with addendum 6's joins-only rows beside the guard's: the joins-only trim was not run again."""
+    cubes = {
+        s: {
+            c: {
+                **r,
+                "rows": {**r["rows"], "joins": a6["cubes"][s][c]["rows"]["joins"]},
+            }
+            for c, r in cs.items()
+        }
+        for s, cs in d["cubes"].items()
+    }
+    zone = {
+        **d["zone"],
+        "rows": {**d["zone"]["rows"], "joins": a6["zone"]["rows"]["joins"]},
+    }
+    return {**d, "cubes": cubes, "zone": zone}
+
+
+def a8_over_line(a7: dict, s: str, c: str) -> list[float]:
+    """Addendum 7's distances of the joins-only trim's last-round overlap joins over its 1.0-voxel line."""
+    return [j["median"] for j in a7["cubes"][s][c]["trim_joins"]
+            if j["kind"] == "overlap" and j["median"] > a7["line"]]  # fmt: skip
+
+
+def a8_cube_line(cube: str, r: dict, a6_check: dict, over: list[float]) -> str:
+    rows, check = r["rows"], r["check"]
+    erl = [str(rows["main"]["tol4"]["erl_merge_penalized"])] + [
+        f"{rows[a]['tol4']['erl_merge_penalized']} ({pct(gain(rows, a, 'main'))})"
+        for a in ("joins", "guard")
+    ]
+    failed = " / ".join(
+        ", ".join(map(str, x["failed_by_round"])) for x in (a6_check, check)
+    )
+    dup = " / ".join(f"{rows[a]['duplicated_share']:.3f}" for a in A8)
+    lost = " / ".join(str(rows[a]["crossings"]["lost"]) for a in A8)
+    return (f"| `{cube}` | {' | '.join(erl)} | {', '.join(f'{x:.2f}' for x in over) or 'none'} | "
+            f"{', '.join(map(str, check['restored_by_stitch']))} | {'yes' if rows['guard'] == rows['joins'] else 'no'} | "
+            f"{failed} | {dup} | {lost} | {r['seconds']['main']:.1f} / {r['seconds']['guard']:.1f} |")  # fmt: skip
+
+
+def a8_predictions(d: dict, m: dict) -> list[tuple[str, str, bool]]:
+    cubes = {c: r for s in m["cubes"].values() for c, r in s.items()}
+    s3 = m["cubes"]["scroll3"]
+    ratio = statistics.median(
+        r["seconds"]["guard"] / r["seconds"]["main"] for r in cubes.values()
+    )
+    g = statistics.median(gain(r["rows"], "guard", "main") for r in s3.values())
+    j = statistics.median(gain(r["rows"], "joins", "main") for r in s3.values())
+    same = sum(r["rows"]["guard"] == r["rows"]["joins"] for r in s3.values())
+    return [
+        ("P1", f"{d['not_kept_with_guard_anywhere']} on the eighteen cubes and the zone",
+         d["not_kept_with_guard_anywhere"] == 0),
+        ("P2", f"`{d['verdict']}`", d["verdict"] == "GUARD_KEEPS_THE_GAIN"),
+        ("P3", f"+{100 * g:.2f}% against +{100 * j:.2f}%", abs(g - j) <= 0.002),
+        ("P4", f"{same} of 8", same >= 2),
+        ("P5", f"{ratio:.2f}×", ratio <= 2),
+    ]  # fmt: skip
+
+
+def test_addendum_8_verdict_is_the_registered_rule_applied_to_its_record():
+    d, t, a6 = guard_record(), addendum8(), copies_record()
+    assert (d["finding"], d["addendum"]) == (140, 8)
+    assert d["problems"] == [] and d["missing"] == []
+    runs = a4_runs(d)
+    anywhere = sum(r["kept"]["guard"]["not_kept"] for r in runs.values())
+    assert d["not_kept_with_guard_anywhere"] == anywhere == 0
+    assert all(
+        r["kept"]["guard"]["lost"] == r["kept"]["guard"]["absorbed"] == 0
+        for r in runs.values()
+    )
+    assert d["verdict"] == sr.verdict_guard(d["scroll3"], anywhere)
+    for s in ("scroll3", "confirm"):
+        assert set(d["cubes"][s]) == set(sr.SETS[s][0])
+        assert d[s] == sr.summary_guard(d["cubes"][s], a6["cubes"][s])
+    assert d["lines"] == {
+        "up": 7,
+        "guard_margin": 0.005,
+        "lost_margin": 18,
+        "cover_radius": 3.0,
+        "apart": 16.0,
+    }
+    package = {"guard_stitch": sr.GUARD_STITCH_SHA256, **sr.PACKAGE_2434_SHA256}
+    assert d["sha256"] == {"patch_2434": sr.PATCH_2434_SHA256, **package}
+    for s in d["cubes"].values():
+        for r in s.values():
+            assert r["addendum"] == 8 and r["reproduced"] and r["sha256"] == package
+    assert all(r["check"]["main_identical"] for r in runs.values())
+    assert f"`{sr.GUARD_STITCH_SHA256[:8]}…`" in t and f"`{sr.GUARD_COMMIT}`" in t
+    s3 = d["scroll3"]
+    cubes = a8_merged(d, a6)["cubes"]["scroll3"]
+    g = statistics.median(gain(r["rows"], "guard", "main") for r in cubes.values())
+    j = statistics.median(gain(r["rows"], "joins", "main") for r in cubes.values())
+    assert (round(g, 4), round(j, 4)) == (
+        s3["median_gain_tol4"],
+        s3["joins_median_gain_tol4"],
+    )
+    assert f"**Decision `{d['verdict']}`.**" in t
+    assert (f"ERLpen at τ = 4 rose over main on {s3['up_tol4']} of 8 cubes, by a median {pct(g)} (the joins-only "
+            f"trim's: {pct(j)}; the line: {pct(j - sr.GUARD_MARGIN)}), and {s3['lost_crossings']['guard']} crossings "
+            f"were lost against main's {s3['lost_crossings']['main']} (the line: "
+            f"{s3['lost_crossings']['main'] + sr.LOST_MARGIN})") in t  # fmt: skip
+
+
+def test_addendum_8_gates_are_addendum_6s_rows():
+    """main's rows are addendum 6's on every cube and on the zone, so only the trim differs from addendum 6's."""
+    d, a6 = guard_record(), copies_record()
+    for s, cubes in d["cubes"].items():
+        for c, r in cubes.items():
+            assert r["rows"]["main"] == a6["cubes"][s][c]["rows"]["main"], c
+    assert d["zone"]["rows"]["main"] == a6["zone"]["rows"]["main"]
+    assert "main reproduced addendum 6's row exactly" in addendum8()
+
+
+def test_addendum_8_per_cube_table_is_the_records():
+    d, t, a6, a7 = (
+        guard_record(),
+        addendum8(),
+        copies_record(),
+        json.loads(DISTANCES.read_text()),
+    )
+    m = a8_merged(d, a6)
+    for s, cubes in m["cubes"].items():
+        for c, r in cubes.items():
+            line = a8_cube_line(
+                c, r, a6["cubes"][s][c]["check"]["joins"], a8_over_line(a7, s, c)
+            )
+            assert line in t, c
+    z, zj = d["zone"], a6["zone"]
+    restored = z["check"]["restored_by_stitch"]
+    assert restored[0] > 0 and not any(restored[1:])
+    assert (
+        f"On the zone, the guard restored {restored[0]} trimmed splines at its first stitch and none after"
+        in t
+    )
+    assert z["check"]["failed_by_round"] == zj["check"]["joins"]["failed_by_round"]
+    assert (
+        f"Its check's failing fibers went {', '.join(map(str, z['check']['failed_by_round']))}, as the joins-only"
+        in t
+    )
+    assert z["kept"]["guard"]["not_kept"] == 0 and z["check"]["kept"]
+    assert (f"It lost or absorbed none of main's {z['kept']['guard']['fibers']:,} fibers and wrote "
+            f"{z['rows']['guard']['zone']['written']:,} (the joins-only trim: {zj['rows']['joins']['zone']['written']:,})"
+            ) in t  # fmt: skip
+    assert (
+        f"ran {z['seconds']['guard']:.1f} s against main's {z['seconds']['main']:.1f} s"
+        in t
+    )
+
+
+def test_addendum_8_figure_table_is_the_record_and_addendum_6s():
+    d, t, a6 = guard_record(), addendum8(), copies_record()
+    mine, theirs = a4_figures(a8_merged(d, a6), A8), a4_figures(a6, A6)
+    assert set(mine) == set(theirs)
+    for label, (m, j, g) in mine.items():
+        # main's and the joins-only trim's columns are addendum 6's figures: main reproduced, and joins is its rows.
+        assert (m, j) == theirs[label][:2], label
+        assert f"| {label} | {m} | {j} | {g} |" in t, label
+
+
+def test_addendum_8_predictions_table_is_the_registration_applied_to_the_record():
+    reg, t, d = flat(REGISTRATION), addendum8(), guard_record()
+    for claim in ("1. With the guard, no fiber main writes is lost or absorbed anywhere. High",
+                  "2. `GUARD_KEEPS_THE_GAIN`. Moderate",
+                  "3. The guard's median gain at tolerance 4 on Scroll 3 is within 0.2 points of the joins-only "
+                  "trim's. Moderate.",
+                  "4. The guard writes the joins-only trim's row exactly on at least 2 of the 8 Scroll-3 cubes, the "
+                  "two where addendum 7 found no trim overlap join over the line.",
+                  "5. The guard takes at most twice `main`'s time at the median over the eighteen cubes. Moderate."):  # fmt: skip
+        assert claim in reg, claim
+    for name, measured, held in a8_predictions(d, a8_merged(d, copies_record())):
+        assert (
+            f"| {name} " in t and f"| {measured} | {'yes' if held else 'no'} |" in t
+        ), name
+
+
+def test_addendum_8_what_it_shows_is_the_record():
+    d, t, a6 = guard_record(), addendum8(), copies_record()
+    a7 = json.loads(DISTANCES.read_text())
+    m = a8_merged(d, a6)
+    s3, cf = m["cubes"]["scroll3"], m["cubes"]["confirm"]
+    cubes = {c: r for cs in m["cubes"].values() for c, r in cs.items()}
+    med = statistics.median
+
+    def restored(r):
+        return sum(r["check"]["restored_by_stitch"])
+
+    # 1. Where the guard acts.
+    assert all(not any(r["check"]["restored_by_stitch"][1:]) for r in cubes.values())
+    acted = {c for c, r in s3.items() if restored(r)}
+    over = {c for c in s3 if a8_over_line(a7, "scroll3", c)}
+    assert acted == over
+    assert all(
+        s3[c]["rows"]["guard"] == s3[c]["rows"]["joins"] for c in set(s3) - acted
+    )
+    assert (f"On Scroll 3 it restored {sum(restored(r) for r in s3.values())} trimmed splines, all at its first "
+            f"stitch, on the {len(acted)} cubes where addendum 7 found the trim's overlap joins over 1.0 voxel. On the "
+            f"other {len(s3) - len(acted)} it restored none and wrote the joins-only trim's row exactly") in t  # fmt: skip
+    cf_acted = {c for c, r in cf.items() if restored(r)}
+    cf_over = [c for c in cf_acted if a8_over_line(a7, "confirm", c)]
+    assert len(cf_over) == 1
+    (seen,) = cf_over
+    assert (f"On Scrolls 1 and 5 it restored {sum(restored(r) for r in cf.values())} on {len(cf_acted)} cubes, and "
+            f"addendum 7 found a join over the line on one of them (`{seen}`, "
+            f"{a8_over_line(a7, 'confirm', seen)[0]:.2f} voxels)") in t  # fmt: skip
+    unseen = [c for c in sr.SETS["confirm"][0] if c in cf_acted and c != seen]
+    first = [(cf[c]["check"]["failed_by_round"][0], a6["cubes"]["confirm"][c]["check"]["joins"]["failed_by_round"][0])
+             for c in unseen]  # fmt: skip
+    assert all(g == j - 1 for g, j in first)
+    assert (f"({', '.join(str(g) for g, _ in first[:-1])} and {first[-1][0]} against "
+            f"{', '.join(str(j) for _, j in first[:-1])} and {first[-1][1]})") in t  # fmt: skip
+    same_unseen = sum(cf[c]["rows"]["guard"] == cf[c]["rows"]["joins"] for c in unseen)
+    assert (
+        same_unseen == 2
+        and "and on two of them the guard wrote the joins-only trim's row exactly" in t
+    )
+    for s, cs in m["cubes"].items():
+        for c, r in cs.items():
+            assert len(r["check"]["failed_by_round"]) == len(
+                a6["cubes"][s][c]["check"]["joins"]["failed_by_round"]
+            )
+    # The registration named "the two" Scroll-3 cubes with no trim overlap join over the line; the record has three.
+    without = sum(not a8_over_line(a7, "scroll3", c) for c in s3)
+    assert without == 3 and "Addendum 7's record has three" in t
+
+    # 2. The gain.
+    diff = [
+        abs(gain(r["rows"], "guard", "main") - gain(r["rows"], "joins", "main"))
+        for r in cubes.values()
+    ]
+    assert (
+        0.0008 < max(diff) < 0.0009
+        and "its gain at τ = 4 is within 0.09 points of" in t
+    )
+    g = med(gain(r["rows"], "guard", "main") for r in s3.values())
+    j = med(gain(r["rows"], "joins", "main") for r in s3.values())
+    assert f"on Scroll 3 the median is +{100 * g:.2f}% against +{100 * j:.2f}%" in t
+    assert all(r["rows"]["guard"]["crossings"]["lost"] == r["rows"]["joins"]["crossings"]["lost"]
+               for r in cubes.values())  # fmt: skip
+    g2 = {c: gain(r["rows"], "guard", "main", "tol2") for c, r in s3.items()}
+    j2 = {c: gain(r["rows"], "joins", "main", "tol2") for c, r in s3.items()}
+    moved = [c for c in s3 if pct(g2[c]) != pct(j2[c])]
+    assert len(moved) == 1
+    (c2,) = moved
+    middle = sorted(j2, key=j2.get)[3:5]
+    assert c2 in middle and sorted(g2, key=g2.get)[3:5] == middle
+    assert (f"At τ = 2 the Scroll-3 median fell from {pct(med(j2.values()))} to {pct(med(g2.values()))}. On `{c2}`, "
+            f"one of the two cubes the median is taken between, the guard gained {pct(g2[c2])} at τ = 2 against "
+            f"{pct(j2[c2])}; the other seven are unchanged") in t  # fmt: skip
+    zc = {a: m["zone"]["rows"][a]["cube"] for a in A8}
+    assert all(
+        pct(gain(zc, "guard", "main", tol)) == pct(gain(zc, "joins", "main", tol))
+        for tol in ("tol4", "tol2")
+    )
+    assert (f"On the zone's cube its gains, {pct(gain(zc, 'guard', 'main'))} at τ = 4 and "
+            f"{pct(gain(zc, 'guard', 'main', 'tol2'))} at τ = 2, are the joins-only trim's") in t  # fmt: skip
+
+    # 3. The time.
+    ratio = [r["seconds"]["guard"] / r["seconds"]["main"] for r in cubes.values()]
+    vs = med(r["seconds"]["guard"] / a6["cubes"][s][c]["seconds"]["joins"]
+             for s, cs in m["cubes"].items() for c, r in cs.items())  # fmt: skip
+    z, z6 = d["zone"]["seconds"], a6["zone"]["seconds"]
+    assert (f"took {med(ratio):.2f} times main's time at the median ({min(ratio):.2f} to {max(ratio):.2f}) over the "
+            f"eighteen cubes, {vs:.2f} times the joins-only trim's in addendum 6's run, and "
+            f"{z['guard'] / z['main']:.2f} times main's on the zone (the joins-only trim's, in addendum 6's run: "
+            f"{z6['joins'] / z6['main']:.2f})") in t  # fmt: skip
+
+
+def test_the_strategy_paragraph_states_addendum_8():
+    d, a6 = guard_record(), copies_record()
+    t = (
+        flat(ROOT / "docs/RESEARCH_STRATEGY.md")
+        .split("[Finding 140]", 1)[1]
+        .split("- [Finding", 1)[0]
+    )
+    s3 = a8_merged(d, a6)["cubes"]["scroll3"]
+    g = statistics.median(gain(r["rows"], "guard", "main") for r in s3.values())
+    j = statistics.median(gain(r["rows"], "joins", "main") for r in s3.values())
+    restored = [sum(r["check"]["restored_by_stitch"]) for r in s3.values()]
+    assert f"`{d['verdict']}`" in t and f"`{sr.GUARD_COMMIT}`" in t
+    assert (f"ERLpen at τ = 4 rose on {d['scroll3']['up_tol4']} of 8 Scroll-3 cubes by a median +{100 * g:.2f}% "
+            f"(joins only: +{100 * j:.2f}%), with {d['scroll3']['lost_crossings']['guard']} crossings lost; it "
+            f"restored {sum(restored)} trimmed splines on {sum(x > 0 for x in restored)} of the 8 cubes") in t  # fmt: skip
+    assert "## Addendum 8: the join-distance guard (decided)" in REPORT.read_text()

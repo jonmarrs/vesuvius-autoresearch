@@ -1,0 +1,131 @@
+diff --git a/vesuvius/src/vesuvius/fiber_spline_generator/extend/stitch.py b/vesuvius/src/vesuvius/fiber_spline_generator/extend/stitch.py
+index 9dd57e0a3..1c490b96f 100644
+--- a/vesuvius/src/vesuvius/fiber_spline_generator/extend/stitch.py
++++ b/vesuvius/src/vesuvius/fiber_spline_generator/extend/stitch.py
+@@ -8,6 +8,7 @@ the other side, no obstruction and CT at the join.
+ """
+ from __future__ import annotations
+ 
++import json
+ import math
+ from pathlib import Path
+ from typing import Callable, Iterable, Sequence
+@@ -40,6 +41,11 @@ MATCH_RADIUS = 3.
+ MATCH_SHARE = .8
+ SHARED_RADIUS = 2.
+ KEEP_OVERLAP = MIN_OVERLAP + 4.
++# Two blocks' copies of one fiber lie within a voxel of each other where both
++# read it, but the catalogue joins overlapping traces up to 1.5 voxels apart.
++# Once their bent ends are dropped, two distinct traces that close would join,
++# so a trimmed spline joined over a median distance above JOIN_MEDIAN is restored.
++JOIN_MEDIAN = 1.
+ 
+ 
+ def _length(points):
+@@ -175,6 +181,19 @@ def _uncovered(fibers, written, radius, apart=CUT_END):
+     return [fiber for n, fiber in enumerate(fibers) if n in failed]
+ 
+ 
++def _distant_joins(catalog, names, changed):
++    """The trimmed splines, as (block, index) of ``changed``, that ``catalog`` joins by an overlap whose median
++    distance exceeds JOIN_MEDIAN. ``names`` gives each block's index by its name."""
++    found = set()
++    for info, job_a, index_a, job_b, index_b in catalog.db.execute(
++            "SELECT c.info, sa.job_id, sa.source_index, sb.job_id, sb.source_index FROM links l "
++            "JOIN candidates c ON c.id = l.id JOIN sources sa ON sa.id = l.a JOIN sources sb ON sb.id = l.b "
++            "WHERE c.kind = 'overlap'"):
++        if json.loads(info)["metrics"]["medianDistance"] > JOIN_MEDIAN:
++            found.update(key for key in ((names[job_a], index_a), (names[job_b], index_b)) if key in changed)
++    return found
++
++
+ def trim_zone(root, blocks, reach_xyz, writes, main, radius=MATCH_RADIUS, rounds=4):
+     """The fibers the CLI writes from the zone's ``blocks`` with the cut ends trimmed, or None where no trim is kept.
+ 
+@@ -187,7 +206,9 @@ def trim_zone(root, blocks, reach_xyz, writes, main, radius=MATCH_RADIUS, rounds
+     ``radius`` voxels of a single written fiber, and no written fiber holds two of them one inside the other, so
+     that none is lost, shortened, split or absorbed, whatever the catalogue or the extension then joins.
+     Otherwise the trimmed splines near a fiber that fails are restored and the zone is stitched again; after
+-    ``rounds`` attempts every trim is dropped.
++    ``rounds`` attempts every trim is dropped. Each time the zone is stitched, a trimmed spline the catalogue
++    joins by an overlap more than JOIN_MEDIAN voxels away at the median is first restored and the zone stitched
++    again.
+     """
+     boxes = [(np.asarray(low, dtype=int), np.asarray(low, dtype=int) + np.asarray(size, dtype=int))
+              for _, low, size, _, _ in blocks]
+@@ -202,16 +223,26 @@ def trim_zone(root, blocks, reach_xyz, writes, main, radius=MATCH_RADIUS, rounds
+         traces.append(trim_cut_ends(fitted[i], low[::-1], high[::-1], reach_low, reach_high, neighbours))
+     changed = [(i, k) for i in range(len(blocks)) for k, ((_, a), (_, b)) in enumerate(zip(fitted[i], traces[i]))
+                if len(a) != len(b)]
+-    for attempt in range(rounds):
+-        if not changed:
+-            return None
+-        stitcher = Stitcher(Path(root) / f"trim-{attempt}")
+-        try:
+-            for (name, low, size, _, core), held in zip(blocks, traces):
+-                stitcher.add_block(name, low, size, held, core)
+-            written = writes(stitcher)
+-        finally:
+-            stitcher.close()
++    names = {name: i for i, (name, *_rest) in enumerate(blocks)}
++    built = 0
++    for _ in range(rounds):
++        written = None
++        while written is None:
++            if not changed:
++                return None
++            stitcher = Stitcher(Path(root) / f"trim-{built}")
++            built += 1
++            try:
++                for (name, low, size, _, core), held in zip(blocks, traces):
++                    stitcher.add_block(name, low, size, held, core)
++                distant = _distant_joins(stitcher.catalog, names, set(changed))
++                if not distant:
++                    written = writes(stitcher)
++            finally:
++                stitcher.close()
++            for i, k in distant:
++                traces[i][k] = fitted[i][k]
++            changed = [c for c in changed if c not in distant]
+         failed = _uncovered(main, written, radius)
+         if not failed:
+             return written
+diff --git a/vesuvius/tests/fiber_spline_generator/test_stitch.py b/vesuvius/tests/fiber_spline_generator/test_stitch.py
+index f80fe56c6..3177096c6 100644
+--- a/vesuvius/tests/fiber_spline_generator/test_stitch.py
++++ b/vesuvius/tests/fiber_spline_generator/test_stitch.py
+@@ -493,15 +493,29 @@ def test_main_joins_two_blocks_traces_within_the_catalogues_median_distance(tmp_
+     assert spans(zone(tmp_path / "1.6", TWO_BLOCKS, staggered(1.6, bent=False), (1024, 160, 160), trim=False)) == [(300, 541), (482, 760)]
+ 
+ 
+-def test_the_trim_joins_bent_traces_where_main_joins_straight_ones(tmp_path):
+-    # Bent at the borders, the traces fail the overlap test and main writes both. Trimmed, they join as main joins
+-    # them straight: at 1.4 voxels, and not at 1.6.
+-    for apart, joined in ((1.4, [(300, 760)]), (1.6, [(300, 543), (480, 760)])):
++def test_the_trim_joins_bent_traces_only_as_close_as_two_copies_of_one_fiber(tmp_path):
++    # Bent at the borders, the traces fail the overlap test and main writes both. Trimmed, the catalogue would join
++    # them up to its 1.5 voxels apart; the trim lets it join them only within JOIN_MEDIAN, as two blocks' copies of one
++    # fiber lie. So the review's traces 1.4 voxels apart stay two fibers, and copies a voxel apart or less become one.
++    from vesuvius.fiber_spline_generator.extend.stitch import JOIN_MEDIAN
++
++    assert JOIN_MEDIAN == 1.
++    for apart, joined in ((0., [(300, 760)]), (.5, [(300, 760)]), (.9, [(300, 760)]),
++                          (1.1, [(300, 543), (480, 760)]), (1.4, [(300, 543), (480, 760)])):
+         fitted = staggered(apart, bent=True)
+         main = zone(tmp_path / f"main-{apart}", TWO_BLOCKS, fitted, (1024, 160, 160), trim=False)
+         assert spans(main) == [(300, 543), (480, 760)]
+         trimmed = zone(tmp_path / f"trimmed-{apart}", TWO_BLOCKS, fitted, (1024, 160, 160))
+-        assert spans(trimmed) == joined and not uncovered(main, trimmed)
++        assert spans(trimmed) == joined and not uncovered(main, trimmed), apart
++
++
++def test_the_join_distance_is_what_keeps_the_staggered_traces_apart(tmp_path, monkeypatch):
++    # With the catalogue's own 1.5 voxels in its place, the trim writes the review's two traces as one fiber.
++    from vesuvius.fiber_spline_generator.extend import stitch
++
++    monkeypatch.setattr(stitch, "JOIN_MEDIAN", 1.5)
++    trimmed = zone(tmp_path / "trimmed", TWO_BLOCKS, staggered(1.4, bent=True), (1024, 160, 160))
++    assert spans(trimmed) == [(300, 760)]
+ 
+ 
+ def test_the_trim_keeps_both_traces_where_one_block_fits_both(tmp_path):
