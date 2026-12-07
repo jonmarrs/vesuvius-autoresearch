@@ -6574,3 +6574,19 @@ The excerpts, source bytes, and digests matched on both fixtures,
 on a long winning section, and on 100 mixed-line-ending cases.
 The winning section is still retained until its excerpt is cut.
 Process RSS and end-to-end report timing remain unmeasured.
+
+## Bound retained text for daily report notebook excerpts (2026-12-07 UTC)
+
+On main `c92637c2`, the notebook reader retained the entire winning
+section and joined it before enforcing the excerpt limit. It now
+keeps the excerpt prefix and checks for non-whitespace beyond it.
+The full heading remains in the manifest, and the scan still checks
+later dates and replaces the selection on a tie.
+[Notebook streaming review](#select-daily-report-notebook-excerpts-while-streaming-2026-12-07-utc)
+
+On the synthetic 1,896,055-byte notebook with a long winning section,
+peak traced Python allocations fell from 7,038,986 to 2,158,762 bytes.
+The excerpt and exact source bytes matched on both synthetic notebooks,
+the checked-in notebook, and 300 line-ending and cutoff cases. The
+source capture, full heading, and current decoded line still occupy
+memory. Process RSS and end-to-end report timing remain unmeasured.
