@@ -16,6 +16,7 @@ MAX_RESULTS_BYTES = 16 * 1024**2
 MAX_NOTEBOOK_BYTES = 2 * 1024**2
 MAX_ROWS = 10_000
 MAX_EXCERPT_CHARS = 2_000
+_NON_WHITESPACE = re.compile(r"\S")
 REQUIRED_COLUMNS = ("timestamp", "val_bpb", "throughput_Mvps", "num_params_M")
 SCOPE = (
     "Descriptive recorded diagnostics. val_bpb is auxiliary validation 1-Dice, "
@@ -168,16 +169,15 @@ def read_notebook(path):
         lines = (
             line for physical_line in stream for line in physical_line.splitlines()
         )
-        date, section_lines = _latest_notebook_entry(lines)
-    section = "\n".join(section_lines).strip()
-    excerpt = section[:MAX_EXCERPT_CHARS]
-    truncated = len(section) > len(excerpt)
+        date, heading, excerpt, truncated = _latest_notebook_entry(lines)
     if truncated:
         excerpt += "\n[Excerpt truncated]"
+    else:
+        excerpt = excerpt.rstrip()
     return source, {
         **source.provenance(),
         "entry_date": date.isoformat(),
-        "entry_heading": section_lines[0],
+        "entry_heading": heading,
         "excerpt": excerpt,
         "truncated": truncated,
         "scope": "Notebook intent and commentary, not measured experiment results",
@@ -186,7 +186,8 @@ def read_notebook(path):
 
 def _latest_notebook_entry(lines):
     date = None
-    section_lines = []
+    heading = excerpt = ""
+    truncated = False
     collecting = False
     for line in lines:
         if line.startswith("## "):
@@ -201,10 +202,16 @@ def _latest_notebook_entry(lines):
             if date is not None and entry_date < date:
                 continue
             date = entry_date
-            section_lines = []
+            heading = line
+            excerpt = line[:MAX_EXCERPT_CHARS]
+            truncated = _NON_WHITESPACE.search(line, MAX_EXCERPT_CHARS) is not None
             collecting = True
-        if collecting:
-            section_lines.append(line)
+        elif collecting and not truncated:
+            remaining = MAX_EXCERPT_CHARS - len(excerpt)
+            if remaining:
+                excerpt += "\n" + line[: remaining - 1]
+            # Only content beyond the prefix makes the stripped section longer.
+            truncated = _NON_WHITESPACE.search(line, max(0, remaining - 1)) is not None
     if date is None:
         raise ValueError("notebook has no dated level-two entries")
-    return date, section_lines
+    return date, heading, excerpt, truncated

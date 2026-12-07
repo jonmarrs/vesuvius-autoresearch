@@ -6,6 +6,7 @@ import json
 import shutil
 import subprocess
 import sys
+import tracemalloc
 import warnings
 from pathlib import Path
 
@@ -306,6 +307,54 @@ def test_notebook_selects_from_captured_bytes_with_mixed_line_endings(
     assert note["entry_heading"] == "## 2026-10-22 Later"
     assert note["excerpt"] == "## 2026-10-22 Later\nµ trail \nsecond line"
     assert note["truncated"] is False
+
+
+@pytest.mark.parametrize("has_later_content", [False, True])
+def test_notebook_excerpt_trims_only_trailing_whitespace(
+    tmp_path, monkeypatch, has_later_content
+):
+    path = tmp_path / "notes.md"
+    prefix = "## [2026-05-22] Latest\nµ"
+    tail = "\t\t\r\n \t"
+    if has_later_content:
+        tail += "\nlater content"
+    path.write_bytes((prefix + tail).encode())
+    monkeypatch.setattr(inputs, "MAX_EXCERPT_CHARS", len(prefix) + 1)
+
+    _, note = inputs.read_notebook(path)
+    assert note["truncated"] is has_later_content
+    assert note["excerpt"] == (
+        prefix + "\t\n[Excerpt truncated]" if has_later_content else prefix
+    )
+
+
+def test_notebook_excerpt_keeps_the_full_heading(tmp_path, monkeypatch):
+    path = tmp_path / "notes.md"
+    heading = "## [2026-05-22] Long heading"
+    path.write_text(heading + "\n")
+    monkeypatch.setattr(inputs, "MAX_EXCERPT_CHARS", 8)
+
+    _, note = inputs.read_notebook(path)
+    assert note["entry_heading"] == heading
+    assert note["excerpt"] == heading[:8] + "\n[Excerpt truncated]"
+    assert note["truncated"] is True
+
+
+def test_notebook_excerpt_does_not_retain_the_winning_section(tmp_path):
+    path = tmp_path / "notes.md"
+    raw = b"## [2026-05-22] Latest\n" + (b"Current notes: " + b"a" * 63 + b"\n") * 24000
+    path.write_bytes(raw)
+
+    tracemalloc.start()
+    try:
+        source, note = inputs.read_notebook(path)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    assert source.data == raw
+    assert note["truncated"] is True
+    assert peak < len(raw) + (1 << 20), f"selection allocated {peak:,} bytes at peak"
 
 
 def verify_bundle(output):
