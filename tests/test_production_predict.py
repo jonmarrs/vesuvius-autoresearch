@@ -721,3 +721,43 @@ def test_memory_observations_follow_the_work_their_phases_name(tmp_path, monkeyp
         "inference_complete",
         "metadata_ready",
     ]
+
+
+# --- review of #602: both blend planes are released before `inference_complete` is sampled ---
+def test_both_blend_planes_are_released_before_inference_complete_is_sampled(
+    tmp_path, monkeypatch
+):
+    """`docs/VOLUME_INFERENCE.md` says production releases both blend accumulators before sampling
+    `inference_complete`, so that observation does not count them. #602's test checks the planes only at
+    quantization, which comes after the sample."""
+    out, argv, _ = production_fixture(tmp_path, monkeypatch)
+    normalize = production.normalize_blend
+    sample = production.RegionalMemoryProfile.sample
+    blend_planes = []
+    resident = {}
+
+    def remember_blend_planes(values, weights, **kwargs):
+        blend_planes.extend((ref(values), ref(weights)))
+        return normalize(values, weights, **kwargs)
+
+    def check_planes_at_sample(self, phase):
+        resident[phase] = [plane() is not None for plane in blend_planes]
+        sample(self, phase)
+
+    monkeypatch.setattr(production, "normalize_blend", remember_blend_planes)
+    monkeypatch.setattr(
+        production.RegionalMemoryProfile, "sample", check_planes_at_sample
+    )
+    argv.append("--profile-memory")
+    production.production_predict()
+
+    assert len(blend_planes) == 2
+    assert resident == {
+        "before_models": [],
+        "models_loaded": [],
+        "inference_complete": [False, False],
+        "metadata_ready": [False, False],
+    }
+    store = next(out.glob("*.zarr"))
+    pixels = zarr.open_group(str(store), mode="r")["0"][:]
+    np.testing.assert_array_equal(pixels, np.full((1, 11, 13), 127, np.uint8))
