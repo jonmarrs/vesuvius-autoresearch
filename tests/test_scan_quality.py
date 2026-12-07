@@ -237,11 +237,16 @@ def test_failed_cube_does_not_erase_other_cube_results(tmp_path):
     assert report["counts"]["requested"] == 2
 
 
-def test_real_cli_json_report_from_external_directory(tmp_path):
+@pytest.mark.parametrize(
+    "name",
+    ["quality.json", "q." + "\U0001f9ea" * 63 + "z"],
+    ids=["json", "long-multibyte-suffix"],
+)
+def test_real_cli_json_report_from_external_directory(tmp_path, name):
     data = tmp_path / "data"
     mask = slab()
     _cube(data, "000", np.where(mask, 200, 20).astype(np.uint8), mask)
-    output = tmp_path / "reports" / "quality.json"
+    output = tmp_path / "reports" / name
     result = subprocess.run(
         [
             sys.executable,
@@ -256,13 +261,15 @@ def test_real_cli_json_report_from_external_directory(tmp_path):
         capture_output=True,
         timeout=30,
     )
-    assert result.returncode == 1  # One cube cannot establish four-cube correlations.
+    # One cube cannot establish four-cube correlations.
+    assert result.returncode == 1, result.stderr
+    assert output.is_file(), result.stderr
     report = json.loads(result.stdout, parse_constant=lambda x: pytest.fail(x))
     assert json.loads(output.read_text()) == report
     assert report["status"] == "INDETERMINATE"
     assert report["cubes"][0]["separability_auc"] == 1
     assert report["recipe"]["sampling_seed"] == 0
-    assert not list(output.parent.glob(".quality-*"))
+    assert list(output.parent.iterdir()) == [output]
 
 
 def test_four_valid_varying_cubes_produce_complete_descriptive_report(tmp_path, capsys):

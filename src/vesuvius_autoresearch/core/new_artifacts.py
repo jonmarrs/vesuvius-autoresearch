@@ -6,10 +6,11 @@ multi-writer transaction or a power-loss guarantee.
 
 from __future__ import annotations
 
+import errno
 import os
 import shutil
 import tempfile
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 from .file_modes import replacement_mode
@@ -109,24 +110,32 @@ def staging_prefix(output, *, include_suffix=False):
 
 @contextmanager
 def staged_file(output, *, suffix=""):
-    """Replace a local file by rename after writing its sibling successfully."""
+    """Replace a local file after staging beside it on the same filesystem."""
     output = Path(output)
     output.parent.mkdir(parents=True, exist_ok=True)
-    staging = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            dir=output.parent,
-            prefix=staging_prefix(output),
-            suffix=suffix,
-            delete=False,
-        ) as stream:
+    prefix = staging_prefix(output)
+    with ExitStack() as cleanup:
+        try:
+            stream = tempfile.NamedTemporaryFile(
+                dir=output.parent, prefix=prefix, suffix=suffix, delete=False
+            )
+        except OSError as exc:
+            if exc.errno != errno.ENAMETOOLONG or not suffix or suffix != output.suffix:
+                raise
+            # Keep the full basename (including the encoder's suffix) without
+            # adding a prefix and random token to the same path component.
+            workspace = cleanup.enter_context(
+                tempfile.TemporaryDirectory(dir=output.parent, prefix=prefix)
+            )
+            staging = Path(workspace) / output.name
+            staging.touch(mode=0o600, exist_ok=False)
+        else:
             staging = Path(stream.name)
+            cleanup.callback(staging.unlink, missing_ok=True)
+            stream.close()
         yield staging
         os.chmod(staging, replacement_mode(output))
         staging.replace(output)
-    finally:
-        if staging is not None:
-            staging.unlink(missing_ok=True)
 
 
 @contextmanager

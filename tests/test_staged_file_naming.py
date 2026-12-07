@@ -45,3 +45,14 @@ def test_long_directory_name_stages_and_publishes(tmp_path):
 
     assert list(tmp_path.iterdir()) == [output]
     assert (output / "payload").read_bytes() == b"new"
+
+
+def test_long_suffix_is_preserved_during_new_file_staging(tmp_path):
+    output = tmp_path / ("a." + "s" * 253)
+    with pytest.raises(RuntimeError, match="interrupted"):
+        with new_artifacts.publish_new_file(output) as staging:
+            assert staging.suffix == output.suffix
+            assert staging.is_file()
+            staging.write_bytes(b"partial report")
+            raise RuntimeError("interrupted")
+    assert not list(tmp_path.iterdir())

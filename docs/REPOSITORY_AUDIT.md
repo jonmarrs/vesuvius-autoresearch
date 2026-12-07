@@ -6318,3 +6318,17 @@ and recovery retention if rollback itself fails. The original payload
 names and the two sibling renames are retained. Network filesystem
 coverage remains open. The new-file publisher still appends the full
 destination suffix to its temporary filename.
+
+## Preserve long suffixes during new-file staging (2026-12-07 UTC)
+
+On main `1ec9e53a`, the scan-quality CLI could not publish a report at a
+valid 255-byte name with a long multibyte suffix. Adding the temporary
+prefix and random token produced a basename the filesystem refused. If
+the direct staging name is too long, the publisher keeps the destination
+basename inside a short private workspace in the same parent directory.
+[Fragment staging review](#bound-fragment-conversion-staging-and-backup-names-2026-12-07-utc)
+
+The fixtures exercise the CLI report, exact suffix preservation, cleanup
+after an interrupted write, and refusal when a destination appears.
+Ordinary suffixes still use sibling staging files. Native Windows and
+network filesystem behavior remain open.
