@@ -98,14 +98,13 @@ def _source_entries(root, budget):
 
 
 def _fingerprint_inventory(root, budget):
-    states, files, size, largest_file_size = {}, [], 0, 0
+    states, size, largest_file_size = {}, 0, 0
     for relative, info in _source_entries(root, budget):
         states[relative] = _state(info)
         if not stat.S_ISDIR(info.st_mode):
-            files.append(relative)
             size += info.st_size
             largest_file_size = max(largest_file_size, info.st_size)
-    return files, states, size, largest_file_size
+    return states, size, largest_file_size
 
 
 def _entries_match(entries, expected):
@@ -133,7 +132,8 @@ def _source_directory(path):
     return root.resolve()
 
 
-def _hash_source_files(root, budget, files, size, largest_file_size):
+def _hash_source_files(root, budget, states, size, largest_file_size):
+    files = [name for name, state in states.items() if stat.S_ISREG(state[2])]
     # Preserve Path component order. NUL sorts before every filename character.
     if os.name == "posix":
         files.sort(key=lambda name: name.replace("/", "\0"))
@@ -158,9 +158,8 @@ def _hash_source_files(root, budget, files, size, largest_file_size):
 def _fingerprint_source(path, budget):
     budget = limits(**budget)
     root = _source_directory(path)
-    files, before, size, largest_file_size = _fingerprint_inventory(root, budget)
-    fingerprint = _hash_source_files(root, budget, files, size, largest_file_size)
-    del files
+    before, size, largest_file_size = _fingerprint_inventory(root, budget)
+    fingerprint = _hash_source_files(root, budget, before, size, largest_file_size)
     if not _inventory_matches(root, budget, before):
         raise ValueError("proofreader source changed while fingerprinting")
     return fingerprint, before
@@ -528,12 +527,12 @@ def prepare_record(config, proofreader, budget):
     budget = limits(**budget)
     selected = config["volumes"]["Autoresearch_Prediction"]
     proofreader_sha256 = _file_hash(proofreader)
-    source_files, source_states = {}, {}
+    source_details, source_states = {}, {}
     for role, key in (("ct", "volume_path"), ("labels", "label_path")):
         path = Path(selected[key])
         root = _source_directory(path)
-        files, snapshot, size, largest_file_size = _fingerprint_inventory(root, budget)
-        source_files[role] = (root, files, size, largest_file_size)
+        snapshot, size, largest_file_size = _fingerprint_inventory(root, budget)
+        source_details[role] = (root, size, largest_file_size)
         source_states[role] = (path, snapshot)
 
     volume = FastLocalVolume(selected["volume_path"])
@@ -556,10 +555,11 @@ def prepare_record(config, proofreader, budget):
         ct_entry_prefix=ct_entry_prefix,
     )
     sources = {}
-    for role in source_states:
-        root, files, size, largest_file_size = source_files.pop(role)
-        sources[role] = _hash_source_files(root, budget, files, size, largest_file_size)
-        del files
+    for role, (_, snapshot) in source_states.items():
+        root, size, largest_file_size = source_details[role]
+        sources[role] = _hash_source_files(
+            root, budget, snapshot, size, largest_file_size
+        )
     _recheck_source_states(source_states, budget, "receipt creation")
     if _file_hash(proofreader) != proofreader_sha256:
         raise ValueError("pinned proofreader source changed during receipt creation")

@@ -4,6 +4,7 @@ import ast
 import hashlib
 import json
 import os
+import stat
 import subprocess
 import sys
 from contextlib import contextmanager
@@ -753,6 +754,9 @@ def test_source_fingerprint_rechecks_without_retaining_duplicate_states(
         def __eq__(self, other):
             return isinstance(other, TrackedState) and self.value == other.value
 
+        def __getitem__(self, index):
+            return self.value[index]
+
     def track_state(info):
         nonlocal peak
         result = TrackedState(capture_state(info))
@@ -770,26 +774,18 @@ def test_source_fingerprint_rechecks_without_retaining_duplicate_states(
     assert all(state() is None for state in states)
 
 
-def test_source_fingerprint_shares_inventory_names_in_walk_order(tmp_path, monkeypatch):
+def test_source_fingerprint_inventory_retains_only_states_and_sizes(tmp_path):
     (tmp_path / "chunks").mkdir()
     (tmp_path / "chunks" / "0").write_bytes(b"a")
     (tmp_path / "chunks.0").write_bytes(b"b")
 
-    source_entries = sessions._source_entries
-
-    def reverse_entries(root, budget):
-        return sorted(
-            source_entries(root, budget), key=lambda item: Path(item[0]), reverse=True
-        )
-
-    monkeypatch.setattr(sessions, "_source_entries", reverse_entries)
-    files, states, size, largest_file = sessions._fingerprint_inventory(
+    states, size, largest_file = sessions._fingerprint_inventory(
         tmp_path, sessions.DEFAULT_LIMITS
     )
 
-    assert files == ["chunks.0", "chunks/0"]
-    names = {name: name for name in states}
-    assert all(name is names[name] for name in files)
+    assert set(states) == {".", "chunks", "chunks/0", "chunks.0"}
+    assert stat.S_ISDIR(states["chunks"][2])
+    assert stat.S_ISREG(states["chunks/0"][2])
     assert size == 2
     assert largest_file == 1
 

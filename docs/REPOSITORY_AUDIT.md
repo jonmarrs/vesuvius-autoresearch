@@ -6359,3 +6359,18 @@ fill went from 2,051 sort keys to zero. The valid case prepared the same
 number of keys after validation and produced identical receipt bytes.
 The inventory and pending directory queue still scale with source size.
 Representative real-scroll timing, process RSS, and GUI behavior remain open.
+
+## Build proofreader filename lists only when hashing (2026-12-07 UTC)
+
+On main `94c8a4e5`, receipt validation retained both the captured path
+states and separate filename lists for CT and labels. Validation now
+uses the states and size totals only. After validation, the hash step
+builds and sorts a filename list for one source at a time.
+[Receipt ordering review](#defer-proofreader-file-ordering-until-hashing-2026-12-07-utc)
+
+A sparse synthetic pair with 40,004 files held 346,032 bytes of filename
+list storage at validation on main and zero after this change. Both
+versions captured 40,006 path states. The rejected case hashed no
+files, and the valid receipt matched byte for byte. These counts cover
+the lists only. Representative real-scroll timing, process RSS, and GUI
+behavior remain open.
