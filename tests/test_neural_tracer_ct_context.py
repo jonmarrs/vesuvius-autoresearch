@@ -21,20 +21,27 @@ F91_CHAIN = _REPO / "repro/fibers/run_neural_tracer_chain.sh"
 COV = cc.COV
 
 
-def test_an_array_written_into_place_gets_the_umasks_mode(tmp_path):
+@pytest.mark.parametrize(
+    "name", ["a.zarr", "\U0001f9ea" * 62 + "ct.zarr"], ids=["short", "multibyte-limit"]
+)
+def test_an_array_written_into_place_gets_the_umasks_mode(tmp_path, name):
     """mkdtemp creates 0700; renamed into place as it is, the array would be the owner's alone
     (tests/test_file_modes.py)."""
     import os
     import stat
 
+    import zarr
+
+    output = tmp_path / name
+    image = np.arange(64, dtype=np.uint8).reshape(4, 4, 4)
     previous = os.umask(0o027)
     try:
-        cc._write_array(
-            tmp_path / "a.zarr", "0", np.zeros((4, 4, 4), np.uint8), (2, 2, 2)
-        )
+        cc._write_array(output, "0", image, (2, 2, 2))
     finally:
         os.umask(previous)
-    assert stat.S_IMODE(os.stat(tmp_path / "a.zarr").st_mode) == 0o750
+    assert stat.S_IMODE(output.stat().st_mode) == 0o750
+    np.testing.assert_array_equal(zarr.open(str(output / "0"), mode="r")[...], image)
+    assert list(tmp_path.iterdir()) == [output]
 
 
 def test_the_chain_runs_the_registered_commits_package():

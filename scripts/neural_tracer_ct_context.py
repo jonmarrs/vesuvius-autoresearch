@@ -169,11 +169,16 @@ def _write_array(
     from numcodecs import Blosc
 
     from vesuvius_autoresearch.core.file_modes import current_umask
+    from vesuvius_autoresearch.core.new_artifacts import staging_prefix
 
     if out.exists():
         raise FileExistsError(out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    build = Path(tempfile.mkdtemp(prefix=f".{out.name}.building-", dir=out.parent))
+    build = Path(
+        tempfile.mkdtemp(
+            prefix=staging_prefix(out, include_suffix=True), dir=out.parent
+        )
+    )
     try:
         arr = zarr.open(str(build / level), mode="w-", shape=data.shape, chunks=chunks, dtype="u1",
                         compressor=compressor or Blosc(cname="lz4", clevel=5, shuffle=Blosc.SHUFFLE),
