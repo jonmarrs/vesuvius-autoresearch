@@ -200,3 +200,127 @@ def test_the_registration_and_scripts_agree_on_the_pinned_numbers():
     )
     assert "0.65" in reg and "6f6e11ce" in env and "6f6e11ce" in reg
     assert json.loads(json.dumps({"ok": True}))
+
+
+report = _load("report")
+
+
+def _bench(at_point, band_max):
+    seg = {
+        "points": 10,
+        "ink_fraction": 0.25,
+        "9.366um at point": at_point,
+        "9.366um band max": band_max,
+        "per_offset": {"9.366um": {"0": at_point}},
+    }
+    return {
+        "checkpoint": {"path": "x.pt", "sha256": "ab", "weights": "teacher"},
+        "segments": {"s1": seg},
+        "mean_over_segments": {
+            "9.366um at point": at_point,
+            "9.366um band max": band_max,
+        },
+    }
+
+
+def test_the_verdict_is_the_registered_kill_line():
+    assert report.verdict(0.65) == "STUDENT_CLEARS"
+    assert report.verdict(0.6499) == "STUDENT_BELOW"
+    assert report.KILL_LINE == 0.65 and report.STOS_REGISTERED == 0.550
+
+
+def test_the_record_is_assembled_from_the_pilot_outputs(tmp_path):
+    ink3d = tmp_path
+    p = ink3d / "pilot"
+    for d in ("run", "teacher/logs", "smoke_b8", "../bench"):
+        (p / d).mkdir(parents=True, exist_ok=True)
+    (ink3d / "volumes" / "PHerc0125_9.362um.zarr").mkdir(parents=True)
+    (ink3d / "logs").mkdir()
+    w = lambda path, obj: path.write_text(json.dumps(obj))  # noqa: E731
+    w(
+        p / "budget.json",
+        {"batch_size": 8, "parts": 2, "updates": 40, "limit_mib": 1, "smoke": {}},
+    )
+    (p / "run" / "checkpoint-40.pt").write_bytes(b"weights")
+    w(p / "student_9366.json", _bench(0.66, 0.67))
+    w(ink3d / "bench" / "stos_9366.json", _bench(0.5504, 0.5456))
+    (p / "run" / "log.jsonl").write_text(
+        "\n".join(
+            json.dumps({"update": u, "loss": 1.0 / u, "lr": 1e-4, "seconds": u})
+            for u in (10, 20, 30, 40)
+        )
+    )
+    w(p / "run" / "settings.json", {"net": "residual"})
+    (p / "run" / "gpu.tsv").write_text("1\t100\t0\n2\t6400\t5\n")
+    w(
+        ink3d / "volumes" / "PHerc0125_9.362um.zarr" / "fetch_record.json",
+        [{"url": "u", "chunks": 3}],
+    )
+    w(p / "smoke_b8" / "smoke.json", {"batch_size": 8, "completed": True, "log": [1]})
+    for part, n in (("train", 5), ("heldout", 1)):
+        w(
+            p / f"labels_{part}.json",
+            {
+                "points": n,
+                "per_box": [n],
+                "ink_ge_0.5": 0.1,
+                "ink_mean": 0.2,
+                "per_winding": {"w1": n},
+            },
+        )
+    for who in ("student", "stos"):
+        w(
+            p / f"agree_{who}.json",
+            {"checkpoint": "c", "points": 4, "auc_vs_teacher": 0.7, "pearson_r": 0.3},
+        )
+    w(p / "boxes.json", [{"lo_zyx": [0, 0, 0]}] * 6)
+    w(p / "plan_train.json", [[0, 0, 0], [0, 0, 1]])
+    w(p / "plan_heldout.json", [[0, 0, 0]])
+    (p / "teacher" / "logs" / "timings.tsv").write_text("w1\t10\nw2\t30\n")
+    (p / "teacher" / "logs" / "oom.log").write_text(
+        "w2: out of GPU memory (attempt 1), retrying in 60 s\n" * 2
+    )
+    (p / "teacher" / "w1__reader_v3_reverse.tif").write_bytes(b"")
+    (ink3d / "logs" / "pilot.log").write_text(
+        "STEP boxes old\nFAILED teacher old\nSTEP boxes 2026-12-07T01:00\nTEACHER_EXIT 0 99s now\n"
+        "LOOP_PAUSED 2026-12-07T02:00\nSTEP train 2026-12-07T02:01\n"
+        "TRAIN_START 2026-12-07T02:01 mode=full B=8 parts=2 updates=40\nTRAIN_EXIT 0 3600s t\n"
+        "PILOT_DONE 2026-12-07T04:00\nLOOP_PAUSE_LIFTED 2026-12-07T04:00 (watchdog)\n"
+    )
+    rec = report.build(ink3d)
+    assert (
+        rec["verdict"] == "STUDENT_CLEARS"
+        and rec["student_minus_stos_at_point"] == 0.1096
+    )
+    assert rec["student_at_or_below_stos_registered"] is False
+    assert rec["student"]["file_sha256"] == report.sha256(
+        p / "run" / "checkpoint-40.pt"
+    )
+    assert rec["teacher"] == {
+        "windings": 2,
+        "maps_written": 1,
+        "seconds_summed": 40,
+        "slowest_seconds": 30,
+        "out_of_memory_retries": {"w2": 2},
+    }
+    assert (
+        rec["labels"]["train"]["windings"] == 1 and rec["ct"]["plan_train_chunks"] == 2
+    )
+    assert (
+        rec["ct"]["fetch"] == [{"chunks": 3}] and "log" not in rec["smoke"]["smoke_b8"]
+    )
+    assert [r["update"] for r in rec["training"]["loss_curve"]] == [40]
+    assert rec["training"]["gpu"] == {
+        "samples": 2,
+        "own_peak_mib": 6400,
+        "others_peak_mib": 5,
+    }
+    assert (
+        rec["events"]["step_boxes"] == "2026-12-07T01:00"
+        and rec["events"]["train_seconds"] == "3600"
+    )
+    assert (
+        rec["events"]["loop_paused"] == "2026-12-07T02:00"
+        and "pilot_done" in rec["events"]
+    )
+    assert rec["events"]["teacher_seconds_last_launch"] == "99"
