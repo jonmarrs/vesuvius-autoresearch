@@ -648,3 +648,69 @@ def test_elapsed_time_counts_from_the_start_of_profiling(monkeypatch):
     profiler.sample("inference_complete")
     elapsed = [o["elapsed_seconds"] for o in profiler.report()["observations"]]
     assert elapsed == [0.25, 3.5]
+
+
+# --- review of #604: the ensemble releases each normalized plane once it is copied to the host ---
+@pytest.mark.parametrize("shard", [False, True])
+def test_ensemble_releases_normalized_planes_once_copied_to_the_host(
+    tmp_path, monkeypatch, shard
+):
+    """#604 releases the ensemble's ink and fiber planes once each is normalized and copied to the host. On CPU the
+    host array is a view of the reused plane, so the release frees no storage there, and the lifetime test above
+    cannot see a plane that is kept. Here each host copy owns its storage, as a CUDA-to-CPU transfer does, so a plane
+    kept past its copy is still resident at `inference_complete`."""
+    run, argv, _, _, _ = setup_prediction(tmp_path, monkeypatch, "ensemble")
+    argv.extend(["--artifact_stem", "region", "--profile_memory"])
+    if shard:
+        argv.extend(["--num_parts", "2", "--part_id", "0"])
+    normalize = ensemble.normalize_blend
+    sample = memory.RegionalMemoryProfile.sample
+    original_cpu = torch.Tensor.cpu
+    normalized = []
+    normalized_storage = []
+    copied_to_host = []
+    observations = {}
+
+    def capture_normalized(*args, **kwargs):
+        plane = normalize(*args, **kwargs)
+        normalized.append(ref(plane))
+        normalized_storage.append(ref(plane.untyped_storage()))
+        return plane
+
+    def copy_to_host(tensor, *args, **kwargs):
+        result = original_cpu(tensor, *args, **kwargs)
+        if any(plane() is tensor for plane in normalized):
+            # A CUDA-to-CPU transfer owns distinct storage.
+            copied_to_host.append(tensor.shape)
+            return result.clone()
+        return result
+
+    def observe_phase(self, phase):
+        if phase in ("inference_complete", "metadata_ready"):
+            observations[phase] = [
+                storage() is not None for storage in normalized_storage
+            ]
+        sample(self, phase)
+
+    monkeypatch.setattr(ensemble, "normalize_blend", capture_normalized)
+    monkeypatch.setattr(torch.Tensor, "cpu", copy_to_host)
+    monkeypatch.setattr(memory.RegionalMemoryProfile, "sample", observe_phase)
+    run()
+
+    assert copied_to_host == [(11, 13)] * 2
+    assert observations == {
+        "inference_complete": [False, False],
+        "metadata_ready": [False, False],
+    }
+    output = tmp_path / "out"
+    stem = "region_part0of2" if shard else "region"
+    weight_file = output / f"{stem}_weight.npy"
+    if shard:
+        covered = np.load(weight_file) > 0
+        assert covered.any() and not covered.all()
+        expected = np.where(covered, 0.5, 0.0)
+    else:
+        assert not weight_file.exists()
+        expected = np.full((11, 13), 0.5)
+    for task in ("ink", "fiber"):
+        np.testing.assert_array_equal(np.load(output / f"{stem}_{task}.npy"), expected)
