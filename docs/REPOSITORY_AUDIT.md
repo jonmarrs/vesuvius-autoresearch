@@ -6556,3 +6556,21 @@ and matching source digests. Peak traced Python allocations fell from
 11,148,285 bytes on the multibyte table. The full capture still supplies
 the digest and goes through UTF-8 validation. Process RSS and
 real-table throughput remain unverified.
+
+## Select daily report notebook excerpts while streaming (2026-12-07 UTC)
+
+On main `846986ba`, daily-report notebook selection decoded the entire
+capture and kept every line and dated heading before choosing one
+section. The reader now scans a UTF-8 stream over the captured bytes
+and keeps only the latest dated section found so far. A later heading
+wins a date tie, every dated heading is checked, and the excerpt ends
+at the next level-two heading.
+[Snapshot validation review](#validate-utf-8-snapshots-in-chunks-2026-12-07-utc)
+
+A synthetic 1,852,262-byte notebook with many older sections reduced
+peak traced Python allocations from 13,340,587 to 2,114,945 bytes.
+A 50,064-byte checked-in notebook went from 244,914 to 200,806 bytes.
+The excerpts, source bytes, and digests matched on both fixtures,
+on a long winning section, and on 100 mixed-line-ending cases.
+The winning section is still retained until its excerpt is cut.
+Process RSS and end-to-end report timing remain unmeasured.

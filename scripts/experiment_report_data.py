@@ -163,24 +163,13 @@ def _parse_results(source, stream, last_rows):
 
 def read_notebook(path):
     source = Snapshot.read(path, MAX_NOTEBOOK_BYTES)
-    lines = source.text().splitlines()
-    entries = []
-    for index, line in enumerate(lines):
-        match = re.match(r"^## \[?(\d{4}-\d{2}-\d{2})(?:\]|\b)", line)
-        if match:
-            try:
-                date = dt.date.fromisoformat(match[1])
-            except ValueError as exc:
-                raise ValueError(f"invalid notebook entry date: {line}") from exc
-            entries.append((date, index))
-    if not entries:
-        raise ValueError("notebook has no dated level-two entries")
-    date, start = max(entries)
-    end = next(
-        (i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")),
-        len(lines),
-    )
-    section = "\n".join(lines[start:end]).strip()
+    with io.TextIOWrapper(io.BytesIO(source.data), encoding="utf-8-sig") as stream:
+        # Keep splitlines() support for separators other than CR and LF.
+        lines = (
+            line for physical_line in stream for line in physical_line.splitlines()
+        )
+        date, section_lines = _latest_notebook_entry(lines)
+    section = "\n".join(section_lines).strip()
     excerpt = section[:MAX_EXCERPT_CHARS]
     truncated = len(section) > len(excerpt)
     if truncated:
@@ -188,8 +177,34 @@ def read_notebook(path):
     return source, {
         **source.provenance(),
         "entry_date": date.isoformat(),
-        "entry_heading": lines[start],
+        "entry_heading": section_lines[0],
         "excerpt": excerpt,
         "truncated": truncated,
         "scope": "Notebook intent and commentary, not measured experiment results",
     }
+
+
+def _latest_notebook_entry(lines):
+    date = None
+    section_lines = []
+    collecting = False
+    for line in lines:
+        if line.startswith("## "):
+            collecting = False
+            match = re.match(r"^## \[?(\d{4}-\d{2}-\d{2})(?:\]|\b)", line)
+            if match is None:
+                continue
+            try:
+                entry_date = dt.date.fromisoformat(match[1])
+            except ValueError as exc:
+                raise ValueError(f"invalid notebook entry date: {line}") from exc
+            if date is not None and entry_date < date:
+                continue
+            date = entry_date
+            section_lines = []
+            collecting = True
+        if collecting:
+            section_lines.append(line)
+    if date is None:
+        raise ValueError("notebook has no dated level-two entries")
+    return date, section_lines
