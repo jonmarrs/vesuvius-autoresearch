@@ -6521,3 +6521,22 @@ went from 95,131,375 to 14,277,777 bytes. The report still retains the
 raw capture and builds a record for every row before applying
 `--last-rows`. Process RSS and throughput on real journals remain
 unverified.
+
+## Retain only the requested experiment report rows (2026-12-07 UTC)
+
+On main `f10268b1`, the experiment report reader kept every parsed row
+until it applied `--last-rows`. It now retains the most recent rows in
+source order as it parses, then sorts that window by timestamp. A
+separate source-row count enforces the full-table limit. Every row
+still undergoes the same validation, and the manifest retains the
+requested window size even when it exceeds the table.
+[Results TSV streaming review](#parse-experiment-results-from-captured-tsv-bytes-2026-12-07-utc)
+
+For the last 50 rows of two synthetic 10,000-record tables, peak live
+`Record` objects fell from 10,000 to 51, including the incoming record.
+Peak traced Python allocations fell from 3,920,232 to 612,900 bytes
+on the compact table and from 14,130,332 to 10,832,833 bytes on the
+table with long configuration fields. The selected and full-table
+manifests matched on both revisions. Raw source capture remains part
+of report provenance. Process RSS and real-journal throughput remain
+unverified.
