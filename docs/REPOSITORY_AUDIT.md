@@ -6422,3 +6422,20 @@ directory. Existing regressions cover shell quoting, prior manifest
 permissions, failed replacement, and input or output collisions.
 Network filesystems, native Windows, and live inference remain
 outside this validation.
+
+## Bound SOTA fragment staging prefixes (2026-12-07 UTC)
+
+On main `fc913b52`, label-free SOTA fragments with a 246-byte ID had
+a valid 255-byte mask filename. The temporary directory used the full
+ID plus ten bytes and failed with `ENAMETOOLONG` before writing. The
+shared SOTA fragment writer now uses a short fixed staging prefix.
+[Staging-name review](#bound-local-artifact-staging-prefixes-in-filesystem-bytes-2026-12-06-utc)
+and [fragment publication review](DESIGN_ARCHITECTURE_REVIEW_2026-10-05_SURFACE_RENDERER.md).
+
+The ASCII and multibyte fixtures publish at the requested paths, retain
+the layer and mask names, and leave no staging entries. All 27 payload
+digests matched the short-ID artifact in the synthetic replay.
+Existing regressions cover interrupted writes and staged-output changes.
+The names of final fragment files still determine the usable ID length
+when a label or provenance is supplied. Network filesystems and native
+Windows remain unverified.

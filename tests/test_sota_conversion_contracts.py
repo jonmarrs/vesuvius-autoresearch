@@ -264,7 +264,8 @@ def test_successful_but_wrong_image_write_is_not_published(tmp_path, monkeypatch
 
 def test_staged_output_mutation_after_readback_is_detected(tmp_path):
     def mutate():
-        path = next(tmp_path.glob(".s-*/s/layers/17.tif"))
+        (workspace,) = tmp_path.iterdir()
+        path = workspace / "s/layers/17.tif"
         tifffile.imwrite(path, np.zeros((4, 5), np.uint8))
 
     with pytest.raises(ValueError, match="output changed"):
@@ -316,6 +317,7 @@ def test_captured_bytes_are_the_decoded_bytes_and_recorded_hashes(
     tmp_path, monkeypatch
 ):
     source = _source(tmp_path)
+    output_root = tmp_path / "out"
     _record(source)
     original = tifffile.imread
     decoded = []
@@ -325,14 +327,14 @@ def test_captured_bytes_are_the_decoded_bytes_and_recorded_hashes(
         assert (
             isinstance(data, io.BytesIO)
             or isinstance(data, Path)
-            and ".s-" in str(data)
+            and data.is_relative_to(output_root)
         )
         if isinstance(data, io.BytesIO):
             decoded.append(hashlib.sha256(data.getvalue()).hexdigest())
         return original(data)
 
     monkeypatch.setattr(tifffile, "imread", read)
-    out = Path(convert_surface_volume(source, "s", tmp_path / "out", n_layers=2))
+    out = Path(convert_surface_volume(source, "s", output_root, n_layers=2))
     provenance = json.loads((out / "s_render_provenance.json").read_text())
     assert decoded == [
         provenance["inputs"][f"layers/{i}.tif"]["sha256"] for i in range(2)
