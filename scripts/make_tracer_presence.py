@@ -58,7 +58,7 @@ def write_presence(prob_path: Path, out: Path) -> Path:
         raise FileExistsError(out)
     level = presence_level(np.load(prob_path, mmap_mode="r"))
     out.parent.mkdir(parents=True, exist_ok=True)
-    building = Path(tempfile.mkdtemp(prefix=f".{out.name}.building-", dir=out.parent))
+    building = Path(tempfile.mkdtemp(prefix=".tracer-presence-", dir=out.parent))
     try:
         array = zarr.open(
             str(building / LEVEL),

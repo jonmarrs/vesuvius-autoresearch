@@ -6263,3 +6263,17 @@ the exact requested paths. Work directories with frozen script copies
 still require their matching checkout. Registered GPU runs and network
 filesystem coverage remain open. The tracer presence builder also
 derives its temporary name from the full destination basename.
+
+## Bound the tracer presence staging prefix (2026-12-07 UTC)
+
+On main `7ad8903b`, the presence writer failed while creating a
+temporary directory for either a 255-byte ASCII or multibyte destination
+name. It now uses a fixed prefix for its private sibling workspace.
+[Cube-pitch staging review](#bound-cube-pitch-resampler-staging-prefixes-2026-12-07-utc)
+
+The synthetic cases read the complete level at the requested path and
+verify existing-destination refusal and staging cleanup. The copied
+script keeps its existing dependencies. Frozen work directories require
+their corresponding checkout. Registered GPU runs and network filesystem
+behavior remain open. The fiber provenance writer still derives its
+temporary prefix from the full destination basename.
