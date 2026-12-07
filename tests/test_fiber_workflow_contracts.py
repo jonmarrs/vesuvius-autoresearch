@@ -626,7 +626,14 @@ def test_fiber_probability_rejects_malformed_class_probabilities(prob):
         semantic.fiber_probability(prob)
 
 
-def test_score_report_keeps_requested_floor_and_source_identity(tmp_path, monkeypatch):
+@pytest.mark.parametrize(
+    "name",
+    ["score.json", "\U0001f9ea" * 62 + "ab.json"],
+    ids=["short", "multibyte-limit"],
+)
+def test_score_report_keeps_requested_floor_and_source_identity(
+    tmp_path, monkeypatch, name
+):
     img = np.zeros((3, 3, 8))
     inst = np.ones(img.shape, dtype=np.uint64) * (2**32 + 1)
     source = tmp_path / "instance.npy"
@@ -643,7 +650,7 @@ def test_score_report_keeps_requested_floor_and_source_identity(tmp_path, monkey
         "_measurement_provenance",
         lambda *a: {"scoring_version": 2, "source": "test"},
     )
-    out = tmp_path / "nested" / "score.json"
+    out = tmp_path / "nested" / name
     assert (
         bench_cli.main(
             [
@@ -666,12 +673,16 @@ def test_score_report_keeps_requested_floor_and_source_identity(tmp_path, monkey
     assert record["rows"]["instance"]["n_pred_instances"] == 1
     assert record["provenance"]["shape"] == list(img.shape)
     assert record["floor_provenance"]["scoring_version"] == 2
+    assert list(out.parent.iterdir()) == [out]
 
 
-def test_atomic_report_failure_preserves_existing_file(tmp_path):
+@pytest.mark.parametrize(
+    "name", ["result.json", "r" * 250 + ".json"], ids=["short", "ascii-limit"]
+)
+def test_atomic_report_failure_preserves_existing_file(tmp_path, name):
     from vesuvius_autoresearch.fibers.provenance import write_json
 
-    dest = tmp_path / "result.json"
+    dest = tmp_path / name
     dest.write_text('{"prior": true}\n')
     with pytest.raises(ValueError):
         write_json(dest, {"bad": float("nan")})

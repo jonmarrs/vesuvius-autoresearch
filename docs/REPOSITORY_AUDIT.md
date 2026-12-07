@@ -6277,3 +6277,16 @@ script keeps its existing dependencies. Frozen work directories require
 their corresponding checkout. Registered GPU runs and network filesystem
 behavior remain open. The fiber provenance writer still derives its
 temporary prefix from the full destination basename.
+
+## Bound fiber provenance staging prefixes (2026-12-07 UTC)
+
+On main `f967f45d`, `bench_cli score` failed at temporary file creation
+for a valid 255-byte multibyte JSON basename. A 255-byte ASCII name also
+failed before the writer could reject an unencodable value. The shared
+JSON and binary writer now uses the bounded staging prefix.
+[Tracer presence staging review](#bound-the-tracer-presence-staging-prefix-2026-12-07-utc)
+
+The fixtures check the expected score report, the prior report after an
+encoding failure, and staging cleanup. The Villa seed-heading rerun
+report still uses its full destination basename as the staging prefix.
+Network filesystem coverage remains open.
