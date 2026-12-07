@@ -243,13 +243,17 @@ def test_invalid_utf8_and_directories_are_not_result_inputs(tmp_path):
         inputs.read_results(tmp_path)
 
 
-@pytest.mark.parametrize("kind", ["no dated entry", "invalid date", "oversized"])
+@pytest.mark.parametrize(
+    "kind", ["no dated entry", "invalid date", "invalid later date", "oversized"]
+)
 def test_notebook_invalid_inputs_fail(tmp_path, monkeypatch, kind):
     path = tmp_path / "notes.md"
     if kind == "no dated entry":
         path.write_text("# Undated notebook\n## [Future Entry Template]\n")
     elif kind == "invalid date":
         path.write_text("## [2026-02-30] Invalid date\n")
+    elif kind == "invalid later date":
+        path.write_text("## [2026-05-22] Valid date\n## [2026-02-30] Invalid date\n")
     else:
         monkeypatch.setattr(inputs, "MAX_NOTEBOOK_BYTES", 20)
         path.write_text("## [2026-05-22] Entry\n" * 5)
@@ -273,6 +277,35 @@ def test_notebook_selection_is_by_date_not_file_order_and_truncation_is_explicit
     assert "[Excerpt truncated]" in note["excerpt"]
     assert "OLD" not in note["excerpt"]
     assert note["sha256"] == hashlib.sha256(source.data).hexdigest()
+
+
+def test_notebook_selects_from_captured_bytes_with_mixed_line_endings(
+    tmp_path, monkeypatch
+):
+    path = tmp_path / "notes.md"
+    raw = (
+        "# Notebook\r\n"
+        "## [2026-10-22] First tie\rBEFORE\u2028"
+        "## 2026-10-22 Later\u0085"
+        "µ trail \r\n"
+        "second line\t\u2029"
+        "## Undated notes\vIGNORE\n"
+        "## [2026-09-18] Older later\nOLD"
+    ).encode("utf-8-sig")
+    path.write_bytes(raw)
+    monkeypatch.setattr(
+        inputs.Snapshot,
+        "text",
+        lambda self: pytest.fail("notebook reader requested the full decoded text"),
+    )
+
+    source, note = inputs.read_notebook(path)
+    assert source.data == raw
+    assert note["sha256"] == hashlib.sha256(raw).hexdigest()
+    assert note["entry_date"] == "2026-10-22"
+    assert note["entry_heading"] == "## 2026-10-22 Later"
+    assert note["excerpt"] == "## 2026-10-22 Later\nµ trail \nsecond line"
+    assert note["truncated"] is False
 
 
 def verify_bundle(output):
