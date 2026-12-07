@@ -1,6 +1,7 @@
 """Fiber-label CLI geometry, provenance and complete-run publication."""
 
 import csv
+import hashlib
 import importlib
 import json
 import os
@@ -187,6 +188,36 @@ def test_dry_run_makes_no_output_and_never_probes_gpu(generator, inputs, monkeyp
     )
     assert generator._run_candidates_mode(args(inputs, dry_run=True, use_gpu=True)) == 0
     assert not inputs[2].exists()
+
+
+def test_candidate_dry_run_streams_the_captured_table(
+    generator, tmp_path, monkeypatch, capsys
+):
+    source = tmp_path / "ct.zarr"
+    table = tmp_path / "candidates.tsv"
+    output = tmp_path / "labels"
+    note = "café\rnote\r\nµ"
+    raw = (
+        "artifact_stem\tlocal_uri\tz\ty\tx\twidth\theight\tnote\r\n"
+        f'test\t{source}\t1\t2\t3\t5\t4\t"{note}"\r\n'
+        "unselected row with the wrong width\r\n"
+    ).encode("utf-8-sig")
+    table.write_bytes(raw)
+    candidates = importlib.import_module("scripts.labeling.fiber_candidates")
+    monkeypatch.setattr(
+        candidates.Snapshot,
+        "text",
+        lambda self: pytest.fail("candidate parser requested a full decoded table"),
+    )
+
+    run_args = args((source, table, output), dry_run=True)
+    assert generator._run_candidates_mode(run_args) == 0
+    planned = json.loads(capsys.readouterr().out)
+    assert planned["input_tsv_sha256"] == hashlib.sha256(raw).hexdigest()
+    assert len(planned["candidates"]) == 1
+    assert planned["candidates"][0]["metadata"]["note"] == note
+    assert planned["candidates"][0]["shape"] == [4, 4, 5]
+    assert not output.exists()
 
 
 @pytest.mark.parametrize(

@@ -47,7 +47,15 @@ def load_candidates(path, top_n, depth, max_voxels):
         raise ValueError("top_n must not exceed 256")
     # A regular file only: its bytes are hashed again before publication.
     source = Snapshot.read(path, 16 * 1024**2)
-    reader = csv.DictReader(io.StringIO(source.text(), newline=""), delimiter="\t")
+    with io.TextIOWrapper(
+        io.BytesIO(source.data), encoding="utf-8-sig", newline=""
+    ) as stream:
+        candidates = _parse_candidates(stream, top_n, depth, max_voxels)
+    return candidates, source.provenance()["sha256"]
+
+
+def _parse_candidates(stream, top_n, depth, max_voxels):
+    reader = csv.DictReader(stream, delimiter="\t")
     headers = reader.fieldnames or []
     required = {"artifact_stem", "local_uri", "z", "y", "x", "width", "height"}
     if (
@@ -108,7 +116,7 @@ def load_candidates(path, top_n, depth, max_voxels):
         raise ValueError(f"invalid candidate TSV: {exc}") from exc
     if not candidates:
         raise ValueError("candidate TSV has no selected rows")
-    return candidates, source.provenance()["sha256"]
+    return candidates
 
 
 def _inspect(path, z, y, x, depth, height, width, max_voxels):

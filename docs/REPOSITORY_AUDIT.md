@@ -6540,3 +6540,19 @@ table with long configuration fields. The selected and full-table
 manifests matched on both revisions. Raw source capture remains part
 of report provenance. Process RSS and real-journal throughput remain
 unverified.
+
+## Parse fiber candidates from captured TSV bytes (2026-12-07 UTC)
+
+On main `cc495cc4`, the fiber-label candidate reader decoded the full
+captured TSV before selecting its leading rows. It now reads through
+a UTF-8 text stream over the captured bytes. The dry-run fixture
+checks BOM handling, quoted carriage returns and newlines, the
+selected geometry, and the digest of the original bytes.
+[Snapshot validation review](#validate-utf-8-snapshots-in-chunks-2026-12-07-utc)
+
+Both synthetic 100,000-row tables produced eight identical candidates
+and matching source digests. Peak traced Python allocations fell from
+64,134,419 to 10,820,541 bytes on the ASCII table and from 96,201,338 to
+11,148,285 bytes on the multibyte table. The full capture still supplies
+the digest and goes through UTF-8 validation. Process RSS and
+real-table throughput remain unverified.
