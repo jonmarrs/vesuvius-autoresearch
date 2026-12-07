@@ -6390,3 +6390,19 @@ metadata other than derivative UUIDs, and output modes across short
 and long names. Workspace directories containing frozen copies still
 use their pinned sampler. Network filesystems and native Windows remain
 unverified.
+
+## Bound training checkpoint staging prefixes (2026-12-07 UTC)
+
+On main `ad687257`, the training checkpoint writer used the full
+destination basename in a temporary file. Experiment outputs with
+255-byte ASCII or multibyte basenames failed with `ENAMETOOLONG`
+before saving. The writer now uses the shared filesystem-byte limit
+for the temporary prefix.
+[Staging-name review](#bound-local-artifact-staging-prefixes-in-filesystem-bytes-2026-12-06-utc)
+and [cycle checkpoint review](DESIGN_ARCHITECTURE_REVIEW_2026-10-14_CYCLE_CHECKPOINTS.md).
+
+The experiment fixtures create and replace readable checkpoints at the
+requested paths and check for leftover files and untouched loop state.
+The existing tests cover interrupted saves and new and replacement file
+modes. Native Windows, network filesystems, and real training runs
+remain outside this validation.
