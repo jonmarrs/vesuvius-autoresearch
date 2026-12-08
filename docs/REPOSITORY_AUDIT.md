@@ -6674,3 +6674,21 @@ and captures matched on both fixtures, the checked-in notebook, and
 0.53 to 0.68 ms on the checked-in notebook and 9.05 to 29.40 ms on the
 long whitespace fixture. Full headings and source bytes remain
 resident. Whole-process RSS and end-to-end bundle timing remain open.
+
+## Defer decoding full daily report notebook headings (2026-12-08 UTC)
+
+On main `78092f89`, the notebook reader decoded every level-two
+heading before deciding whether it could appear in the report. It
+now checks the date in a bounded prefix and retains byte offsets for
+the latest heading. The reader decodes the full selected heading for
+the manifest and the full invalid heading for the existing error.
+[Notebook line decoding review](#bound-decoding-of-long-daily-report-notebook-lines-2026-12-08-utc)
+
+For a 1,536,069-byte notebook containing a long heading superseded
+by a later date tie, peak traced allocations fell from 10,754,681 to
+1,995,813 bytes. Long undated and older headings showed similar
+reductions. The captures, headings, excerpts, and diagnostic errors
+matched on the synthetic fixtures, checked-in notebook, and 500
+mixed-separator and cutoff cases. A long selected heading and the
+complete source capture still occupy memory. Whole-process RSS and
+end-to-end bundle timing remain unmeasured.
