@@ -330,7 +330,7 @@ def test_notebook_excerpt_trims_only_trailing_whitespace(
 
 def test_notebook_excerpt_keeps_the_full_heading(tmp_path, monkeypatch):
     path = tmp_path / "notes.md"
-    heading = "## [2026-05-22] Long heading"
+    heading = "## [2026-05-22] Long heading " + "🗞" * 100
     path.write_text(heading + "\n")
     monkeypatch.setattr(inputs, "MAX_EXCERPT_CHARS", 8)
 
@@ -338,6 +338,50 @@ def test_notebook_excerpt_keeps_the_full_heading(tmp_path, monkeypatch):
     assert note["entry_heading"] == heading
     assert note["excerpt"] == heading[:8] + "\n[Excerpt truncated]"
     assert note["truncated"] is True
+
+
+@pytest.mark.parametrize(
+    ("start", "before_latest"),
+    [
+        ("## 2026-06-01尾 ", False),
+        ("## [2026-05-01] Older ", False),
+        ("## [2026-05-22] Same date ", True),
+    ],
+)
+def test_notebook_excerpt_bounds_decoding_of_discarded_headings(
+    tmp_path, start, before_latest
+):
+    path = tmp_path / "notes.md"
+    heading = "## [2026-05-22] Latest"
+    latest = heading + "\ncurrent notes"
+    discarded = start + "🗞" + "x" * (1 << 20) + "\nother notes"
+    entries = (discarded, latest) if before_latest else (latest, discarded)
+    raw = "\u2028".join(entries).encode("utf-8-sig")
+    path.write_bytes(raw)
+
+    tracemalloc.start()
+    try:
+        source, note = inputs.read_notebook(path)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    assert source.data == raw
+    assert note["entry_heading"] == heading
+    assert note["excerpt"] == latest
+    assert note["truncated"] is False
+    assert peak < len(raw) + (1 << 20), f"heading selection allocated {peak:,} bytes"
+
+
+def test_invalid_notebook_date_reports_the_full_heading(tmp_path):
+    path = tmp_path / "notes.md"
+    invalid = "## [２０２６-02-30] Invalid " + "µ" * 100
+    path.write_text("## [2026-05-22] Latest\n" + invalid, encoding="utf-8")
+
+    with pytest.raises(ValueError) as caught:
+        inputs.read_notebook(path)
+
+    assert str(caught.value) == f"invalid notebook entry date: {invalid}"
 
 
 def test_notebook_excerpt_does_not_retain_the_winning_section(tmp_path):

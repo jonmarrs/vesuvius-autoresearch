@@ -17,6 +17,8 @@ MAX_RESULTS_BYTES = 16 * 1024**2
 MAX_NOTEBOOK_BYTES = 2 * 1024**2
 MAX_ROWS = 10_000
 MAX_EXCERPT_CHARS = 2_000
+# Allow four UTF-8 bytes per character, including the word-boundary lookahead.
+_NOTEBOOK_DATE_PREFIX_BYTES = 4 * len("## [0000-00-00]")
 _NOTEBOOK_DECODE_BLOCK_BYTES = 64 * 1024
 _NOTEBOOK_NON_LF_BREAKS = tuple(
     char.encode("utf-8") for char in "\r\v\f\x1c\x1d\x1e\x85\u2028\u2029"
@@ -222,26 +224,31 @@ def _notebook_line_excerpt(data, start, end, limit):
 
 def _latest_notebook_entry(data):
     date = None
-    heading = excerpt = ""
+    heading_start = heading_end = 0
+    excerpt = ""
     truncated = False
     collecting = False
     for start, end in _notebook_line_ranges(data):
         if data.startswith(b"## ", start, end):
-            line = data[start:end].decode("utf-8")
             collecting = False
-            match = re.match(r"^## \[?(\d{4}-\d{2}-\d{2})(?:\]|\b)", line)
+            prefix_end = min(end, start + _NOTEBOOK_DATE_PREFIX_BYTES)
+            # The snapshot is valid UTF-8. A partial last character can be dropped.
+            prefix = data[start:prefix_end].decode("utf-8", errors="ignore")
+            match = re.match(r"^## \[?(\d{4}-\d{2}-\d{2})(?:\]|\b)", prefix)
             if match is None:
                 continue
             try:
                 entry_date = dt.date.fromisoformat(match[1])
             except ValueError as exc:
+                line = data[start:end].decode("utf-8")
                 raise ValueError(f"invalid notebook entry date: {line}") from exc
             if date is not None and entry_date < date:
                 continue
             date = entry_date
-            heading = line
-            excerpt = line[:MAX_EXCERPT_CHARS]
-            truncated = _NON_WHITESPACE.search(line, MAX_EXCERPT_CHARS) is not None
+            heading_start, heading_end = start, end
+            excerpt, truncated = _notebook_line_excerpt(
+                data, start, end, MAX_EXCERPT_CHARS
+            )
             collecting = True
         elif collecting and not truncated:
             remaining = MAX_EXCERPT_CHARS - len(excerpt)
@@ -252,4 +259,5 @@ def _latest_notebook_entry(data):
                 excerpt += "\n" + prefix
     if date is None:
         raise ValueError("notebook has no dated level-two entries")
+    heading = data[heading_start:heading_end].decode("utf-8")
     return date, heading, excerpt, truncated
