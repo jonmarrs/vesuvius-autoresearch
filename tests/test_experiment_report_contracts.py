@@ -361,6 +361,27 @@ def test_notebook_excerpt_keeps_the_full_heading(tmp_path, monkeypatch):
     assert note["truncated"] is True
 
 
+def test_notebook_selected_heading_does_not_copy_the_encoded_line(tmp_path):
+    path = tmp_path / "notes.md"
+    heading = "## [2026-05-22] " + "x" * (1 << 20)
+    raw = ("# Notebook\r\n" + heading + "\u2028body").encode("utf-8-sig")
+    path.write_bytes(raw)
+
+    tracemalloc.start()
+    try:
+        source, note = inputs.read_notebook(path)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    assert source.data == raw
+    assert note["entry_heading"] == heading
+    assert (
+        note["excerpt"] == heading[: inputs.MAX_EXCERPT_CHARS] + "\n[Excerpt truncated]"
+    )
+    assert peak < 2 * len(raw) + (1 << 18), f"heading decoding allocated {peak:,} bytes"
+
+
 @pytest.mark.parametrize(
     ("start", "before_latest"),
     [

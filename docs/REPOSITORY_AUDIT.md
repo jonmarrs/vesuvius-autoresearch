@@ -6709,3 +6709,19 @@ on the whitespace fixture stayed near 2.22 MB. Excerpts and captures
 matched on all six fixtures and 500 mixed-separator and excerpt-cutoff
 cases with varied scan boundaries. Whole-process RSS and end-to-end
 bundle timing remain unmeasured.
+
+## Decode full notebook headings from the source capture (2026-12-08 UTC)
+
+On main `ff63c7cd`, decoding a complete heading copied its encoded
+bytes before producing text. The reader now decodes the selected
+heading and invalid-date diagnostic from views into the capture.
+[Heading selection review](#defer-decoding-full-daily-report-notebook-headings-2026-12-08-utc)
+
+On a 1,536,043-byte notebook with a long ASCII heading, peak traced
+allocations fell from 4,610,964 to 3,075,274 bytes. The long BMP and
+astral fixtures each saved about 1.54 MB. The invalid-date fixture had
+a matching diagnostic and peak because the error message also needs
+the full heading text. The captured bytes, selected headings, and
+excerpts matched on all fixtures and 500 mixed-separator and cutoff
+cases. A full selected heading and source capture still occupy memory.
+Whole-process RSS and end-to-end bundle timing remain unmeasured.

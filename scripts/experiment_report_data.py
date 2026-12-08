@@ -254,7 +254,7 @@ def _latest_notebook_entry(data):
             try:
                 entry_date = dt.date.fromisoformat(match[1])
             except ValueError as exc:
-                line = data[start:end].decode("utf-8")
+                line = str(memoryview(data)[start:end], "utf-8")
                 raise ValueError(f"invalid notebook entry date: {line}") from exc
             if date is not None and entry_date < date:
                 continue
@@ -273,5 +273,5 @@ def _latest_notebook_entry(data):
                 excerpt += "\n" + prefix
     if date is None:
         raise ValueError("notebook has no dated level-two entries")
-    heading = data[heading_start:heading_end].decode("utf-8")
+    heading = str(memoryview(data)[heading_start:heading_end], "utf-8")
     return date, heading, excerpt, truncated
