@@ -357,6 +357,36 @@ def test_notebook_excerpt_does_not_retain_the_winning_section(tmp_path):
     assert peak < len(raw) + (1 << 20), f"selection allocated {peak:,} bytes at peak"
 
 
+@pytest.mark.parametrize("has_later_content", [False, True])
+def test_notebook_excerpt_bounds_decoding_of_one_long_body_line(
+    tmp_path, has_later_content
+):
+    path = tmp_path / "notes.md"
+    heading = "## [2026-05-22] Latest"
+    # This three-byte space crosses a 64 KiB decoder block boundary.
+    body = "µ" + " " * ((1 << 16) - 3) + "\u2003" + " " * ((1 << 20) + 17)
+    if has_later_content:
+        body += "end"
+    raw = (heading + "\r\n" + body + "\u2028## [2026-05-01] Older").encode("utf-8-sig")
+    path.write_bytes(raw)
+    prefix = (heading + "\n" + body)[: inputs.MAX_EXCERPT_CHARS]
+
+    tracemalloc.start()
+    try:
+        source, note = inputs.read_notebook(path)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    assert source.data == raw
+    assert note["entry_heading"] == heading
+    assert note["truncated"] is has_later_content
+    assert note["excerpt"] == (
+        prefix + "\n[Excerpt truncated]" if has_later_content else prefix.rstrip()
+    )
+    assert peak < len(raw) + (1 << 20), f"selection allocated {peak:,} bytes at peak"
+
+
 def verify_bundle(output):
     manifest = json.loads((output / "report.json").read_text())
     assert manifest["row_count"] == len(manifest["records"])
