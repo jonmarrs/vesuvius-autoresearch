@@ -6725,3 +6725,35 @@ the full heading text. The captured bytes, selected headings, and
 excerpts matched on all fixtures and 500 mixed-separator and cutoff
 cases. A full selected heading and source capture still occupy memory.
 Whole-process RSS and end-to-end bundle timing remain unmeasured.
+
+## Measure daily report bundle time and process memory (2026-12-08 UTC)
+
+The earlier report reviews measured Python allocations around source
+handling. This replay runs the complete daily report command at
+`222742765465441debe6b416db5d5c554905acc4` before the snapshot changes
+and at `797b57791a58c19adcb612a8290a249cd716837f` after them. Both use
+`--last-rows 50`, the same sources and fresh output directories.
+[Notebook heading review](#decode-full-notebook-headings-from-the-source-capture-2026-12-08-utc)
+
+| Inputs | Wall time before | Wall time after | Peak RSS before | Peak RSS after |
+| --- | ---: | ---: | ---: | ---: |
+| Checked-in 19-row synthetic journal and 50,064-byte lab notebook | 1.407 s | 1.445 s | 135,956 KiB | 135,836 KiB |
+| Generated 10,000-row, 16,400,061-byte journal and 1,843,259-byte notebook | 1.909 s | 1.675 s | 248,368 KiB | 153,936 KiB |
+
+Each median uses seven alternating runs per revision after one warm-up
+per revision and fixture. Each run starts a fresh Linux Python 3.11.16
+process and includes import, capture, chart and PDF generation, and
+publication. Peak RSS comes from `getrusage(RUSAGE_SELF)`. Both
+revisions used Matplotlib 3.10.9, fpdf2 2.8.8, and NumPy 2.2.6.
+The near-limit synthetic journal used a 1,600-character config field
+per row and an astral character in its final row. The synthetic
+notebook put a long Unicode whitespace line before the next heading.
+[Checked-in journal](../reports/results_synthetic_backup.tsv) and [lab notebook](LAB_NOTEBOOK.md)
+
+Every output matched its recorded size and SHA-256. Both revisions
+produced exact source copies, identical PNG hashes, and matching
+manifest and extracted PDF text after removing generated timestamps
+and omitting SVG and PDF artifact records from cross-run comparison.
+The near-limit fixture measured about 92 MiB less process peak RSS.
+Timings varied across trials. Representative live journals, other
+hosts, and network storage remain unmeasured.
