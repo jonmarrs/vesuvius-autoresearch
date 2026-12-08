@@ -81,6 +81,10 @@ changed or incompatible result fails the benchmark.
 Both readers require stored chunks for local Zarr v2 arrays with undefined
 fill. A missing requested chunk fails during the read and prevents report
 publication. Sparse arrays with a declared fill still return that fill.
+After the reads, the benchmark resolves the original input again and
+reopens the selected array metadata. A difference at recheck in either
+resolved path or the compared array settings prevents publication. The
+recheck is outside the read timings.
 This checks the selected bytes; it is not an atomic snapshot of all source files.
 Keep sources stable and use the raw repeated samples when assessing variability.
 
