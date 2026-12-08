@@ -6692,3 +6692,20 @@ matched on the synthetic fixtures, checked-in notebook, and 500
 mixed-separator and cutoff cases. A long selected heading and the
 complete source capture still occupy memory. Whole-process RSS and
 end-to-end bundle timing remain unmeasured.
+
+## Limit mixed notebook separator searches to local blocks (2026-12-08 UTC)
+
+On main `fe4fb39d`, a single uncommon separator sent the full notebook
+capture through the mixed-separator regex. The reader now selects a
+separator pattern per 64 KiB block. Two bytes of lookahead preserve
+CRLF pairs and UTF-8 separators across block edges.
+[Notebook line decoding review](#bound-decoding-of-long-daily-report-notebook-lines-2026-12-08-utc)
+
+Median warm reader time on the 1,843,253-byte Unicode whitespace
+fixture fell from 29.08 to 15.62 ms. The many-line fixture with one
+CRLF fell from 15.15 to 11.58 ms. The dense mixed, all-CRLF, and
+checked-in fixtures were close to baseline. Peak traced allocations
+on the whitespace fixture stayed near 2.22 MB. Excerpts and captures
+matched on all six fixtures and 500 mixed-separator and excerpt-cutoff
+cases with varied scan boundaries. Whole-process RSS and end-to-end
+bundle timing remain unmeasured.

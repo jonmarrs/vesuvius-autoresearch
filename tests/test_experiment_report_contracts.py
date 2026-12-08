@@ -309,6 +309,27 @@ def test_notebook_selects_from_captured_bytes_with_mixed_line_endings(
     assert note["truncated"] is False
 
 
+@pytest.mark.parametrize(
+    ("separator", "bytes_before_boundary"),
+    [("\r\n", 1), ("\x85", 1), ("\u2028", 1), ("\u2029", 2), ("\r", 0)],
+)
+def test_notebook_line_ranges_match_splitlines_at_scan_boundary(
+    monkeypatch, separator, bytes_before_boundary
+):
+    monkeypatch.setattr(inputs, "_NOTEBOOK_SCAN_BLOCK_BYTES", 16)
+    text = (
+        "x" * (16 - bytes_before_boundary) + separator + "body\r\n" + separator + "tail"
+    )
+    raw = text.encode("utf-8-sig")
+
+    lines = [
+        raw[start:end].decode("utf-8")
+        for start, end in inputs._notebook_line_ranges(raw)
+    ]
+
+    assert lines == text.splitlines()
+
+
 @pytest.mark.parametrize("has_later_content", [False, True])
 def test_notebook_excerpt_trims_only_trailing_whitespace(
     tmp_path, monkeypatch, has_later_content

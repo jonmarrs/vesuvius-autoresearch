@@ -20,6 +20,7 @@ MAX_EXCERPT_CHARS = 2_000
 # Allow four UTF-8 bytes per character, including the word-boundary lookahead.
 _NOTEBOOK_DATE_PREFIX_BYTES = 4 * len("## [0000-00-00]")
 _NOTEBOOK_DECODE_BLOCK_BYTES = 64 * 1024
+_NOTEBOOK_SCAN_BLOCK_BYTES = 64 * 1024
 _NOTEBOOK_NON_LF_BREAKS = tuple(
     char.encode("utf-8") for char in "\r\v\f\x1c\x1d\x1e\x85\u2028\u2029"
 )
@@ -193,16 +194,29 @@ def read_notebook(path):
 def _notebook_line_ranges(data):
     # The capture is valid UTF-8. Match the encoded str.splitlines() delimiters.
     start = len(codecs.BOM_UTF8) if data.startswith(codecs.BOM_UTF8) else 0
-    line_break = (
-        _NOTEBOOK_LINE_BREAK
-        if any(delimiter in data for delimiter in _NOTEBOOK_NON_LF_BREAKS)
-        else _NOTEBOOK_LF
-    )
-    for delimiter in line_break.finditer(data, start):
-        yield start, delimiter.start()
-        start = delimiter.end()
-    if start < len(data):
-        yield start, len(data)
+    size = len(data)
+    scan_start = start
+    while scan_start < size:
+        scan_stop = min(scan_start + _NOTEBOOK_SCAN_BLOCK_BYTES, size)
+        # A separator can extend up to two bytes beyond the block.
+        lookahead = min(scan_stop + 2, size)
+        line_break = (
+            _NOTEBOOK_LINE_BREAK
+            if any(
+                data.find(delimiter, scan_start, lookahead) != -1
+                for delimiter in _NOTEBOOK_NON_LF_BREAKS
+            )
+            else _NOTEBOOK_LF
+        )
+        for delimiter in line_break.finditer(data, scan_start, lookahead):
+            end = delimiter.start()
+            if end >= scan_stop:
+                break
+            yield start, end
+            start = delimiter.end()
+        scan_start = max(scan_stop, start)
+    if start < size:
+        yield start, size
 
 
 def _notebook_line_excerpt(data, start, end, limit):
