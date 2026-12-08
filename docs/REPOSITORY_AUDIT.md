@@ -6757,3 +6757,21 @@ and omitting SVG and PDF artifact records from cross-run comparison.
 The near-limit fixture measured about 92 MiB less process peak RSS.
 Timings varied across trials. Representative live journals, other
 hosts, and network storage remain unmeasured.
+
+## Recheck volume benchmark source metadata after reads (2026-12-08 UTC)
+
+On main `c6370c91`, the local benchmark published after a stored
+region's fill value or memory order changed during timing. Both open
+readers still returned the same payload using their cached metadata.
+Retargeting a group's level-zero link during timing also left a report
+naming the old array. The benchmark now resolves the input and reopens
+the selected metadata outside the measured reads. It refuses a report
+if either resolved path or the compared settings differ.
+[Initial metadata comparison](#validate-both-volume-benchmark-opens-before-timing-reads-2026-12-02-utc)
+
+Three synthetic cases reproduced publication on main and now fail
+without stdout or an output file. Stable 64³ regions from dot-key
+C-order and slash-key Fortran-order arrays retain the same payload
+digest, report fields, and sample counts. Changes restored before
+the recheck, whole-source integrity, and representative storage
+throughput remain outside this validation.

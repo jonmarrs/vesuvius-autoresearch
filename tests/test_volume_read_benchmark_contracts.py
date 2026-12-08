@@ -672,6 +672,61 @@ def test_invalid_benchmark_reads_cannot_produce_a_report(
         )
 
 
+@pytest.mark.parametrize(("field", "replacement"), [("fill_value", 7), ("order", "F")])
+def test_benchmark_refuses_metadata_changes_during_reads(
+    tmp_path, monkeypatch, capsys, field, replacement
+):
+    path, _ = volume(tmp_path)
+    metadata = path / ".zarray"
+    original = FastLocalVolume.get_chunk
+    calls = 0
+
+    def read_then_change(self, *args):
+        nonlocal calls
+        value = original(self, *args)
+        calls += 1
+        if calls == 1:
+            settings = json.loads(metadata.read_text())
+            settings[field] = replacement
+            metadata.write_text(json.dumps(settings))
+        return value
+
+    monkeypatch.setattr(FastLocalVolume, "get_chunk", read_then_change)
+    output = tmp_path / "timings.json"
+
+    assert bench.main(cli_args(path, output)) == 1
+    captured = capsys.readouterr()
+    assert f"benchmark source metadata changed during reads: {path}" in captured.err
+    assert captured.out == ""
+    assert not output.exists()
+
+
+def test_benchmark_refuses_level_retargeted_during_reads(tmp_path, monkeypatch, capsys):
+    first, _ = volume(tmp_path, name="first.zarr")
+    second, _ = volume(tmp_path, name="second.zarr")
+    group = tmp_path / "group.zarr"
+    zarr.open_group(str(group), mode="w")
+    level = group / "0"
+    level.symlink_to(first, target_is_directory=True)
+    original = FastLocalVolume.get_chunk
+
+    def read_then_retarget(self, *args):
+        value = original(self, *args)
+        if level.resolve() == first:
+            level.unlink()
+            level.symlink_to(second, target_is_directory=True)
+        return value
+
+    monkeypatch.setattr(FastLocalVolume, "get_chunk", read_then_retarget)
+    output = tmp_path / "timings.json"
+
+    assert bench.main(cli_args(group, output)) == 1
+    captured = capsys.readouterr()
+    assert f"benchmark source paths changed during reads: {group}" in captured.err
+    assert captured.out == ""
+    assert not output.exists()
+
+
 def test_benchmark_balances_order_and_keeps_validation_outside_timing(
     tmp_path, monkeypatch
 ):

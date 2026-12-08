@@ -181,6 +181,18 @@ def benchmark(
             validate(value)
             # Release the decoded region before the next read allocates its own.
             del value
+
+    source = local_volume_path(path).resolve()
+    if source != wrapper.source_path or local_volume_array_path(source) != wrapper.path:
+        raise ValueError(
+            f"benchmark source paths changed during reads: {wrapper.source_path}"
+        )
+    current = open_local_volume_zarr(wrapper.path, require_defined_chunks=True)
+    if not wrapper.matches_read_metadata(current):
+        raise ValueError(
+            f"benchmark source metadata changed during reads: {wrapper.path}"
+        )
+
     summaries = {
         name: {
             "samples_ns": samples,
