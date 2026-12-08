@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import codecs
 import csv
 import datetime as dt
 import io
@@ -16,6 +17,14 @@ MAX_RESULTS_BYTES = 16 * 1024**2
 MAX_NOTEBOOK_BYTES = 2 * 1024**2
 MAX_ROWS = 10_000
 MAX_EXCERPT_CHARS = 2_000
+_NOTEBOOK_DECODE_BLOCK_BYTES = 64 * 1024
+_NOTEBOOK_NON_LF_BREAKS = tuple(
+    char.encode("utf-8") for char in "\r\v\f\x1c\x1d\x1e\x85\u2028\u2029"
+)
+_NOTEBOOK_LF = re.compile(rb"\n")
+_NOTEBOOK_LINE_BREAK = re.compile(
+    b"|".join(re.escape(part) for part in (b"\r\n", b"\n", *_NOTEBOOK_NON_LF_BREAKS))
+)
 _NON_WHITESPACE = re.compile(r"\S")
 REQUIRED_COLUMNS = ("timestamp", "val_bpb", "throughput_Mvps", "num_params_M")
 SCOPE = (
@@ -164,12 +173,7 @@ def _parse_results(source, stream, last_rows):
 
 def read_notebook(path):
     source = Snapshot.read(path, MAX_NOTEBOOK_BYTES)
-    with io.TextIOWrapper(io.BytesIO(source.data), encoding="utf-8-sig") as stream:
-        # Keep splitlines() support for separators other than CR and LF.
-        lines = (
-            line for physical_line in stream for line in physical_line.splitlines()
-        )
-        date, heading, excerpt, truncated = _latest_notebook_entry(lines)
+    date, heading, excerpt, truncated = _latest_notebook_entry(source.data)
     if truncated:
         excerpt += "\n[Excerpt truncated]"
     else:
@@ -184,13 +188,46 @@ def read_notebook(path):
     }
 
 
-def _latest_notebook_entry(lines):
+def _notebook_line_ranges(data):
+    # The capture is valid UTF-8. Match the encoded str.splitlines() delimiters.
+    start = len(codecs.BOM_UTF8) if data.startswith(codecs.BOM_UTF8) else 0
+    line_break = (
+        _NOTEBOOK_LINE_BREAK
+        if any(delimiter in data for delimiter in _NOTEBOOK_NON_LF_BREAKS)
+        else _NOTEBOOK_LF
+    )
+    for delimiter in line_break.finditer(data, start):
+        yield start, delimiter.start()
+        start = delimiter.end()
+    if start < len(data):
+        yield start, len(data)
+
+
+def _notebook_line_excerpt(data, start, end, limit):
+    if end - start <= _NOTEBOOK_DECODE_BLOCK_BYTES:
+        line = data[start:end].decode("utf-8")
+        return line[:limit], _NON_WHITESPACE.search(line, limit) is not None
+
+    decoder = codecs.getincrementaldecoder("utf-8")()
+    prefix = ""
+    for offset in range(start, end, _NOTEBOOK_DECODE_BLOCK_BYTES):
+        stop = min(end, offset + _NOTEBOOK_DECODE_BLOCK_BYTES)
+        block = decoder.decode(data[offset:stop], final=stop == end)
+        remaining = limit - len(prefix)
+        prefix += block[:remaining]
+        if _NON_WHITESPACE.search(block, remaining) is not None:
+            return prefix, True
+    return prefix, False
+
+
+def _latest_notebook_entry(data):
     date = None
     heading = excerpt = ""
     truncated = False
     collecting = False
-    for line in lines:
-        if line.startswith("## "):
+    for start, end in _notebook_line_ranges(data):
+        if data.startswith(b"## ", start, end):
+            line = data[start:end].decode("utf-8")
             collecting = False
             match = re.match(r"^## \[?(\d{4}-\d{2}-\d{2})(?:\]|\b)", line)
             if match is None:
@@ -208,10 +245,11 @@ def _latest_notebook_entry(lines):
             collecting = True
         elif collecting and not truncated:
             remaining = MAX_EXCERPT_CHARS - len(excerpt)
+            prefix, truncated = _notebook_line_excerpt(
+                data, start, end, max(0, remaining - 1)
+            )
             if remaining:
-                excerpt += "\n" + line[: remaining - 1]
-            # Only content beyond the prefix makes the stripped section longer.
-            truncated = _NON_WHITESPACE.search(line, max(0, remaining - 1)) is not None
+                excerpt += "\n" + prefix
     if date is None:
         raise ValueError("notebook has no dated level-two entries")
     return date, heading, excerpt, truncated

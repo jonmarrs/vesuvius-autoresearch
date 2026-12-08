@@ -6655,3 +6655,22 @@ fell from 2,103,922 to 1,056,285 bytes during source recheck and from
 exact-block, and partial-block fixtures matched their captured bytes,
 staged artifacts, and digests. A 1 MiB input still uses about one block
 of scratch. Whole-process RSS and real bundle timing remain unmeasured.
+
+## Bound decoding of long daily report notebook lines (2026-12-08 UTC)
+
+On main `45dc7f11`, a single long notebook body line was decoded in
+full before the 2,000-character excerpt limit was applied. The reader
+now finds line boundaries in the validated UTF-8 capture. It decodes
+body lines in blocks of up to 64 KiB and keeps scanning whitespace
+after the excerpt cutoff. Heading text, line separators, and captured
+provenance retain their existing behavior.
+[Notebook excerpt review](#bound-retained-text-for-daily-report-notebook-excerpts-2026-12-07-utc)
+
+For a 1,843,232-byte notebook with a single content line, peak traced
+allocations fell from 16,607,411 to 2,302,976 bytes. A long Unicode
+whitespace fixture fell from 4,321,571 to 2,221,788 bytes. The excerpts
+and captures matched on both fixtures, the checked-in notebook, and
+500 mixed-separator and cutoff cases. Median warm reader time was
+0.53 to 0.68 ms on the checked-in notebook and 9.05 to 29.40 ms on the
+long whitespace fixture. Full headings and source bytes remain
+resident. Whole-process RSS and end-to-end bundle timing remain open.
