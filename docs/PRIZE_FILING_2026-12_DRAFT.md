@@ -28,8 +28,12 @@ It is not part of this round.
 
 ## Merged in December
 
-None as of 2026-12-07. villa #2465 (the instance-label dtype note) was closed unmerged on 2026-12-05 by villa's PR
-time limits after 14 days without activity.
+None as of 2026-12-09. villa's PR time limits closed two of ours unmerged:
+* villa #2465 (the instance-label dtype note) on 2026-12-05, after 14 days without activity;
+* villa #2501 (ink detection: refuse a coarse pyramid level whose depth contradicts its declared Z scale, fixes villa
+  #2107) on 2026-12-09, once it was 28 days old. villa's review had recommended merging it on 2026-11-21 Pacific, and
+  a community member's test against the real bucket on 2026-12-06 found no false positives. Neither counts for this
+  round unless it is reopened and merged.
 
 ## Open, recommended for merging by villa's review
 
@@ -49,13 +53,6 @@ for 00:00 UTC. No nudges: each goes above only once it merges, with its date.
     are held in memory.
   * Without further activity it closes at the first daily run after 2026-12-20 20:26 UTC (14 days idle), and in any
     case after 2026-12-23 17:36 UTC (28 days), unless it merges.
-* [villa #2501](https://github.com/ScrollPrize/villa/pull/2501), recommended 2026-11-21 Pacific: ink detection, refuse a
-  coarse pyramid level whose depth contradicts its declared Z scale (fixes villa
-  [#2107](https://github.com/ScrollPrize/villa/issues/2107)).
-  * **New in December:** on 2026-12-06 a community member tested it against the real bucket and opened all 32 current
-    `ink/` surface volumes. The 17 that still have #2107's defect are refused at levels 1 to 5 and open at level 0; the
-    other 15 open at every level, so no false positives. Those figures are the tester's.
-  * It is 28 days old after 2026-12-08 18:28 UTC and closes at the next daily run unless it merges.
 * [villa #2880](https://github.com/ScrollPrize/villa/pull/2880), opened and recommended 2026-12-05 Pacific: lasagna,
   `init_snap.json` sets `model-init` and `init-mode`. Without them `fit.py` and VC3D's Lasagna panel stop at load
   with `stages_json: cylinder_seed missing required stage role(s): ['cyl_init']`. The review reproduced the error on
@@ -79,7 +76,8 @@ PHerc. 0125's band, scores 0.588 mean AUC on villa #2877's public PHerc0841 benc
 * its checkpoint is not released, and the criteria favour released weights.
 
 Not for this filing: anything made from a still-eligible scroll. That includes the band reads of eligible scrolls,
-their costs and geometry among them (finding 142, PHerc. 0257), and any ranking of their windows.
+their costs and geometry among them (finding 142, PHerc. 0257; finding 144, PHerc. 0191), and any ranking of their
+windows.
 
 ## "What is your contribution?"
 

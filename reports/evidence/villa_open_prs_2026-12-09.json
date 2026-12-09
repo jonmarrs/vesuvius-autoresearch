@@ -1,0 +1,173 @@
+{
+ "checked_at_utc": "2026-12-09T17:08:03+00:00",
+ "command": "gh pr view / gh api issues/N/comments / gh pr list --author jonmarrs --state merged --search merged:>=2026-12-01 / gh api commits+contents of the time-limits workflow (read-only), scratchpad one-off record_villa_dec.py",
+ "repository": "ScrollPrize/villa",
+ "merged_since_2026_12_01": [],
+ "prs": [
+  {
+   "number": 2880,
+   "title": "lasagna: init_snap.json sets model-init seed and init-mode shell-dir-crop, so it loads",
+   "state": "OPEN",
+   "createdAt": "2026-12-05T18:35:32Z",
+   "updatedAt": "2026-12-05T18:45:57Z",
+   "mergedAt": null,
+   "closedAt": null,
+   "headRefOid": "2e347b3325e90e9279597d2cab18f2aad4c0cee1",
+   "labels": [],
+   "villa_review_comments": [
+    {
+     "at": "2026-12-05T18:45:56Z",
+     "reviewed_head": "2e347b3",
+     "recommendation": [
+      "I recommend merging for users selecting this preset in VC3D's New Model picker or running it from `fit.py` with a precomputed shell directory."
+     ]
+    }
+   ]
+  },
+  {
+   "number": 2711,
+   "title": "fiber_spline_generator: trim the spline ends a block border cuts, so neighbouring blocks' copies chain",
+   "state": "OPEN",
+   "createdAt": "2026-11-25T17:36:03Z",
+   "updatedAt": "2026-12-06T20:26:16Z",
+   "mergedAt": null,
+   "closedAt": null,
+   "headRefOid": "a3ada154ce7d514eb03c76a20d78e14a188c1d2b",
+   "labels": [],
+   "villa_review_comments": [
+    {
+     "at": "2026-11-25T18:15:09Z",
+     "reviewed_head": "c5089a9",
+     "recommendation": [
+      "I recommend merging once the generator can reduce near-duplicate traces in the editable fiber store while preserving valid joins and uniquely detected geometry.",
+      "I recommend merging once both regressions are repaired."
+     ]
+    },
+    {
+     "at": "2026-11-28T06:21:14Z",
+     "reviewed_head": "8a7f768",
+     "recommendation": [
+      "I recommend merging once trimming preserves valid continuations through catalogue selection and cleanup."
+     ]
+    },
+    {
+     "at": "2026-11-29T11:49:03Z",
+     "reviewed_head": "8a7f768",
+     "recommendation": [
+      "I recommend merging once seam repair preserves the valid geometry that main already writes.",
+      "I recommend merging once that benefit is compatible with the catalogue's continuation rules and cleanup."
+     ]
+    },
+    {
+     "at": "2026-11-30T03:09:21Z",
+     "reviewed_head": "c8c6422",
+     "recommendation": [
+      "I recommend merging once trimming preserves distinct traces and valid continuations.",
+      "I recommend merging once the output regressions are repaired."
+     ]
+    },
+    {
+     "at": "2026-11-30T16:53:37Z",
+     "reviewed_head": "6be48f2",
+     "recommendation": [
+      "I recommend merging once the guard preserves distinct staggered traces while still joining seam copies.",
+      "I recommend merging once the guard preserves the two paths in the staggered case."
+     ]
+    },
+    {
+     "at": "2026-12-02T04:31:56Z",
+     "reviewed_head": "cfd5ae0",
+     "recommendation": [
+      "I recommend merging once the guard preserves distinct paths while still joining seam copies.",
+      "I recommend merging once those additional joins preserve distinct paths, with the extra memory and restitching time weighed against the measured reduction in duplicates."
+     ]
+    },
+    {
+     "at": "2026-12-02T04:43:46Z",
+     "reviewed_head": "cfd5ae0",
+     "recommendation": [
+      "I recommend merging once the trim preserves distinct paths while still joining copies, with the extra restitching time and memory weighed against the measured reduction.",
+      "I recommend merging once the guard preserves distinct paths, with the benefit weighed against retaining every block's fitted splines and restitching the zone."
+     ]
+    },
+    {
+     "at": "2026-12-06T07:03:55Z",
+     "reviewed_head": "b8b66c1",
+     "recommendation": [
+      "I recommend merging once the trim preserves distinct paths while still joining copies, with the measured reduction weighed against restitching time and the memory needed to retain all fitted splines.",
+      "I recommend merging once ambiguous joins preserve the separate paths, with the duplicate reduction weighed against extra stitching and retaining the fitted geometry for the whole zone."
+     ]
+    },
+    {
+     "at": "2026-12-06T20:26:14Z",
+     "reviewed_head": "a3ada15",
+     "recommendation": [
+      "I recommend merging for VC3D's **Generate automated fibers** workflow.",
+      "I recommend merging with the extra restitching time and retained spline geometry as the maintenance tradeoff."
+     ]
+    }
+   ]
+  },
+  {
+   "number": 2501,
+   "title": "Refuse a pyramid level whose depth contradicts its Z scale (fixes #2107)",
+   "state": "CLOSED",
+   "createdAt": "2026-11-10T18:28:04Z",
+   "updatedAt": "2026-12-09T08:17:03Z",
+   "mergedAt": null,
+   "closedAt": "2026-12-09T08:16:59Z",
+   "headRefOid": "baccae69c20f958f8a128a3e668df5f1afc78a01",
+   "labels": [],
+   "villa_review_comments": [
+    {
+     "at": "2026-11-22T05:12:19Z",
+     "reviewed_head": "e46e19f",
+     "recommendation": [
+      "I recommend merging."
+     ]
+    }
+   ],
+   "community_test": {
+    "author": "daskaersan",
+    "at": "2026-12-06T10:29:12Z",
+    "body": "Tested baccae6 on Linux x86 CPU against the real bucket: opened all 32 current ink/ surface volumes (HF bucket, levels 0-5) with the PR's `open_volume`.\nThe 17 folders that still have the #2107 defect (z = 65,33,17,9,5,3 with z-scale 1: 0009b, 0139 w016/w017/w028/w029/w030, 0500p2, the six 1667, 814, the three 841) are refused at levels 1-5 with PyramidDepthScaleError, and level 0 opens. The 7 folders that declare z-scale 2^k (0139 w035-w044, MAN5) and the 8 phercparis4 folders (65 slices at every level) open at every level, so no false positives. tests/ink_detection (pyramid depth + curation preprocessing): 42 passed.\n---\n_Generated by [Claude Code](https://claude.ai/code)_\n"
+   },
+   "closing_comment": [
+    "Closed automatically under the repository PR time limits because this PR has been open for 28 days without being merged."
+   ]
+  },
+  {
+   "number": 2465,
+   "title": "docs: note uint8/uint16 mix in instance-labels-harmonized volumes",
+   "state": "CLOSED",
+   "createdAt": "2026-11-06T19:28:33Z",
+   "updatedAt": "2026-12-05T08:13:06Z",
+   "mergedAt": null,
+   "closedAt": "2026-12-05T08:13:03Z",
+   "headRefOid": "5e60ef748d419f14ed3af9f5033ef5d51e372e5a",
+   "labels": [],
+   "villa_review_comments": [
+    {
+     "at": "2026-11-20T20:29:19Z",
+     "reviewed_head": "e8442e4",
+     "recommendation": [
+      "I recommend merging."
+     ]
+    }
+   ],
+   "closing_comment": [
+    "Closed automatically under the repository PR time limits because this PR has had no activity for 14 days."
+   ]
+  }
+ ],
+ "time_limits": {
+  "path": ".github/workflows/pr-time-limits.yml",
+  "commit": "de139a60576dc1912442a7add451f553fecb4eb9",
+  "lines": [
+   "- cron: \"0 0 * * *\"",
+   "inactive_cutoff=$(date -u -d '14 days ago' +%s)",
+   "age_cutoff=$(date -u -d '28 days ago' +%s)",
+   "--jq '.[] | select([.labels[].name] | index(\"keep-open\") | not) | [.number, .createdAt, .updatedAt] | @tsv' |"
+  ]
+ }
+}
