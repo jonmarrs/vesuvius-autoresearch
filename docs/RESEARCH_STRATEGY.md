@@ -543,6 +543,16 @@ at the mesh point is 0.588, against stos's 0.550 and the registered line of 0.65
 teacher at AUC 0.837, so it learned the teacher's reading of that scroll, but it gains little on another. As
 registered, nothing further on this route without a new decision. The loop was paused for 2 h 17 min.
 
+**PHerc. 0191's band, fitted on the estimated axis, fits partly on the sheets, and the images wait for the owner
+(December 8).** The second eligible scroll with no published axis, z 10250 to 11750 on `vc_gen_umbilicus`'s estimate,
+whose repeats agree less well in this band than PHerc. 0257's did. The fit is `PARTLY_ON_SHEETS` by finding 112's table
+(median excess 0.0694, 0.0006 short of the higher line, 0.9583 of windings positive)
+([report](../reports/first_letters_0191_studio_band.md), finding 144). Nothing measures the axis. The 115 windings with
+positive excess were read by Studio with no failure, in 11 h 9 min; the 42 read windings within 1,000 voxels of the
+estimated axis are marked unreliable, and, as predicted, the raw windings there follow the sheets less well (median
+excess 0.0449 against 0.0782, by area). At the middle slice the papyrus runs to the fit's last winding and beyond it at
+some angles. Seven eligible bands now wait for the owner's reading, linked from one local page.
+
 **Kill criterion.** If three scrolls show nothing by the end of February 2027 with the positive control
 reproduced, stop, publish the nulls and meshes, and reassess.
 

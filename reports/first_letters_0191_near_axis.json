@@ -1,0 +1,466 @@
+{
+ "threshold_voxels": 1000.0,
+ "rule": "median distance from the scroll axis in the slice plane below the threshold, or no node: marked unreliable (finding 141)",
+ "windings": {
+  "w099": {
+   "distance_voxels": 1767.0,
+   "near": false
+  },
+  "w098": {
+   "distance_voxels": 1753.6,
+   "near": false
+  },
+  "w040": {
+   "distance_voxels": 722.3,
+   "near": true
+  },
+  "w056": {
+   "distance_voxels": 1007.1,
+   "near": false
+  },
+  "w102": {
+   "distance_voxels": 1807.6,
+   "near": false
+  },
+  "w074": {
+   "distance_voxels": 1324.6,
+   "near": false
+  },
+  "w124": {
+   "distance_voxels": 2246.7,
+   "near": false
+  },
+  "w120": {
+   "distance_voxels": 2168.2,
+   "near": false
+  },
+  "w103": {
+   "distance_voxels": 1827.8,
+   "near": false
+  },
+  "w073": {
+   "distance_voxels": 1308.7,
+   "near": false
+  },
+  "w128": {
+   "distance_voxels": 2303.5,
+   "near": false
+  },
+  "w105": {
+   "distance_voxels": 1862.9,
+   "near": false
+  },
+  "w100": {
+   "distance_voxels": 1778.8,
+   "near": false
+  },
+  "w072": {
+   "distance_voxels": 1290.9,
+   "near": false
+  },
+  "w101": {
+   "distance_voxels": 1792.9,
+   "near": false
+  },
+  "w087": {
+   "distance_voxels": 1575.5,
+   "near": false
+  },
+  "w108": {
+   "distance_voxels": 1914.6,
+   "near": false
+  },
+  "w111": {
+   "distance_voxels": 1972.3,
+   "near": false
+  },
+  "w093": {
+   "distance_voxels": 1681.4,
+   "near": false
+  },
+  "w104": {
+   "distance_voxels": 1842.5,
+   "near": false
+  },
+  "w085": {
+   "distance_voxels": 1528.7,
+   "near": false
+  },
+  "w109": {
+   "distance_voxels": 1933.3,
+   "near": false
+  },
+  "w121": {
+   "distance_voxels": 2189.0,
+   "near": false
+  },
+  "w059": {
+   "distance_voxels": 1051.1,
+   "near": false
+  },
+  "w079": {
+   "distance_voxels": 1414.8,
+   "near": false
+  },
+  "w075": {
+   "distance_voxels": 1337.9,
+   "near": false
+  },
+  "w118": {
+   "distance_voxels": 2125.9,
+   "near": false
+  },
+  "w091": {
+   "distance_voxels": 1647.9,
+   "near": false
+  },
+  "w055": {
+   "distance_voxels": 991.7,
+   "near": true
+  },
+  "w106": {
+   "distance_voxels": 1878.9,
+   "near": false
+  },
+  "w123": {
+   "distance_voxels": 2230.0,
+   "near": false
+  },
+  "w092": {
+   "distance_voxels": 1659.2,
+   "near": false
+  },
+  "w084": {
+   "distance_voxels": 1509.1,
+   "near": false
+  },
+  "w086": {
+   "distance_voxels": 1553.3,
+   "near": false
+  },
+  "w112": {
+   "distance_voxels": 1992.1,
+   "near": false
+  },
+  "w095": {
+   "distance_voxels": 1706.2,
+   "near": false
+  },
+  "w107": {
+   "distance_voxels": 1898.0,
+   "near": false
+  },
+  "w126": {
+   "distance_voxels": 2275.8,
+   "near": false
+  },
+  "w082": {
+   "distance_voxels": 1475.6,
+   "near": false
+  },
+  "w113": {
+   "distance_voxels": 2013.1,
+   "near": false
+  },
+  "w114": {
+   "distance_voxels": 2038.1,
+   "near": false
+  },
+  "w077": {
+   "distance_voxels": 1371.6,
+   "near": false
+  },
+  "w122": {
+   "distance_voxels": 2208.6,
+   "near": false
+  },
+  "w096": {
+   "distance_voxels": 1725.1,
+   "near": false
+  },
+  "w046": {
+   "distance_voxels": 831.9,
+   "near": true
+  },
+  "w043": {
+   "distance_voxels": 782.0,
+   "near": true
+  },
+  "w110": {
+   "distance_voxels": 1953.2,
+   "near": false
+  },
+  "w083": {
+   "distance_voxels": 1488.1,
+   "near": false
+  },
+  "w097": {
+   "distance_voxels": 1739.3,
+   "near": false
+  },
+  "w044": {
+   "distance_voxels": 797.3,
+   "near": true
+  },
+  "w116": {
+   "distance_voxels": 2086.4,
+   "near": false
+  },
+  "w054": {
+   "distance_voxels": 972.7,
+   "near": true
+  },
+  "w042": {
+   "distance_voxels": 764.5,
+   "near": true
+  },
+  "w078": {
+   "distance_voxels": 1397.8,
+   "near": false
+  },
+  "w125": {
+   "distance_voxels": 2265.2,
+   "near": false
+  },
+  "w047": {
+   "distance_voxels": 852.2,
+   "near": true
+  },
+  "w057": {
+   "distance_voxels": 1023.6,
+   "near": false
+  },
+  "w119": {
+   "distance_voxels": 2143.5,
+   "near": false
+  },
+  "w066": {
+   "distance_voxels": 1170.0,
+   "near": false
+  },
+  "w058": {
+   "distance_voxels": 1036.3,
+   "near": false
+  },
+  "w069": {
+   "distance_voxels": 1235.8,
+   "near": false
+  },
+  "w061": {
+   "distance_voxels": 1083.4,
+   "near": false
+  },
+  "w115": {
+   "distance_voxels": 2060.9,
+   "near": false
+  },
+  "w076": {
+   "distance_voxels": 1355.7,
+   "near": false
+  },
+  "w080": {
+   "distance_voxels": 1435.6,
+   "near": false
+  },
+  "w070": {
+   "distance_voxels": 1252.0,
+   "near": false
+  },
+  "w067": {
+   "distance_voxels": 1190.6,
+   "near": false
+  },
+  "w094": {
+   "distance_voxels": 1696.5,
+   "near": false
+  },
+  "w088": {
+   "distance_voxels": 1593.5,
+   "near": false
+  },
+  "w045": {
+   "distance_voxels": 816.5,
+   "near": true
+  },
+  "w090": {
+   "distance_voxels": 1630.3,
+   "near": false
+  },
+  "w129": {
+   "distance_voxels": 2308.1,
+   "near": false
+  },
+  "w020": {
+   "distance_voxels": 345.0,
+   "near": true
+  },
+  "w065": {
+   "distance_voxels": 1151.1,
+   "near": false
+  },
+  "w025": {
+   "distance_voxels": 443.9,
+   "near": true
+  },
+  "w060": {
+   "distance_voxels": 1068.5,
+   "near": false
+  },
+  "w089": {
+   "distance_voxels": 1610.4,
+   "near": false
+  },
+  "w041": {
+   "distance_voxels": 744.2,
+   "near": true
+  },
+  "w027": {
+   "distance_voxels": 487.2,
+   "near": true
+  },
+  "w071": {
+   "distance_voxels": 1273.4,
+   "near": false
+  },
+  "w011": {
+   "distance_voxels": 187.9,
+   "near": true
+  },
+  "w117": {
+   "distance_voxels": 2106.4,
+   "near": false
+  },
+  "w012": {
+   "distance_voxels": 205.0,
+   "near": true
+  },
+  "w036": {
+   "distance_voxels": 643.7,
+   "near": true
+  },
+  "w048": {
+   "distance_voxels": 872.2,
+   "near": true
+  },
+  "w063": {
+   "distance_voxels": 1119.6,
+   "near": false
+  },
+  "w032": {
+   "distance_voxels": 570.0,
+   "near": true
+  },
+  "w031": {
+   "distance_voxels": 553.1,
+   "near": true
+  },
+  "w068": {
+   "distance_voxels": 1212.5,
+   "near": false
+  },
+  "w062": {
+   "distance_voxels": 1101.7,
+   "near": false
+  },
+  "w081": {
+   "distance_voxels": 1451.3,
+   "near": false
+  },
+  "w064": {
+   "distance_voxels": 1133.7,
+   "near": false
+  },
+  "w033": {
+   "distance_voxels": 588.2,
+   "near": true
+  },
+  "w024": {
+   "distance_voxels": 425.3,
+   "near": true
+  },
+  "w023": {
+   "distance_voxels": 407.1,
+   "near": true
+  },
+  "w037": {
+   "distance_voxels": 661.6,
+   "near": true
+  },
+  "w034": {
+   "distance_voxels": 604.6,
+   "near": true
+  },
+  "w051": {
+   "distance_voxels": 925.3,
+   "near": true
+  },
+  "w050": {
+   "distance_voxels": 907.6,
+   "near": true
+  },
+  "w053": {
+   "distance_voxels": 954.0,
+   "near": true
+  },
+  "w049": {
+   "distance_voxels": 889.6,
+   "near": true
+  },
+  "w052": {
+   "distance_voxels": 940.7,
+   "near": true
+  },
+  "w019": {
+   "distance_voxels": 323.4,
+   "near": true
+  },
+  "w030": {
+   "distance_voxels": 536.4,
+   "near": true
+  },
+  "w038": {
+   "distance_voxels": 678.9,
+   "near": true
+  },
+  "w035": {
+   "distance_voxels": 624.7,
+   "near": true
+  },
+  "w039": {
+   "distance_voxels": 700.8,
+   "near": true
+  },
+  "w029": {
+   "distance_voxels": 520.9,
+   "near": true
+  },
+  "w015": {
+   "distance_voxels": 249.6,
+   "near": true
+  },
+  "w013": {
+   "distance_voxels": 221.2,
+   "near": true
+  },
+  "w010": {
+   "distance_voxels": 145.6,
+   "near": true
+  },
+  "w022": {
+   "distance_voxels": 385.9,
+   "near": true
+  },
+  "w016": {
+   "distance_voxels": 265.8,
+   "near": true
+  },
+  "w014": {
+   "distance_voxels": 233.1,
+   "near": true
+  },
+  "w018": {
+   "distance_voxels": 302.9,
+   "near": true
+  }
+ }
+}
