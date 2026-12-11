@@ -1,5 +1,6 @@
 """axis_split.py: finding 142's area-weighted distance from an estimated axis, and the near/far split of excess."""
 
+import json
 import sys
 from pathlib import Path
 
@@ -109,3 +110,58 @@ def test_split_by_threshold_and_the_comparison():
     rows["w010"]["excess"] = 0.5
     rows["w011"]["excess"] = 0.5
     assert A.split(rows, 1000.0, 500.0)["near_excess_median_below_far"] is False
+
+
+MISSING = object()
+
+
+def _run_main(tmp_path, monkeypatch, windings):
+    run = tmp_path / "run"
+    (run / "work").mkdir(parents=True)
+    (run / "dataset").mkdir()
+    quality = {"meshes": str(tmp_path / "meshes"), "windings": windings}
+    if windings is MISSING:
+        del quality["windings"]
+    (run / "work/quality_full.json").write_text(json.dumps(quality))
+    (run / "work/studio_windings_full.txt").write_text("w010\n")
+    umbilicus = np.array([[0.0, 100.0], [0.0, 0.0], [0.0, 0.0]])
+    monkeypatch.setattr(A.band_index, "axis", lambda path: umbilicus)
+    loaded = []
+
+    def load(path):
+        loaded.append(Path(path).name)
+        return _flat(3, 3, step=100.0, z=50.0), np.ones((3, 3), bool)
+
+    monkeypatch.setattr(A.band_index.analysis, "load_tifxyz", load)
+    out = tmp_path / "split.json"
+    monkeypatch.setattr(sys, "argv", ["axis_split", str(run), str(out)])
+    return out, loaded
+
+
+def test_main_skips_a_winding_the_quality_step_left_unscored(
+    tmp_path, monkeypatch, capsys
+):
+    windings = {"w010": {"excess": 0.05}, "w011": None, "w012": {"excess": -0.01}}
+    out, loaded = _run_main(tmp_path, monkeypatch, windings)
+    assert sum(q is None for q in windings.values()) == 1
+    A.main()
+    record = json.loads(out.read_text())
+    assert sorted(record["windings"]) == ["w010", "w012"]
+    assert loaded == ["w010", "w012"]
+    assert record["windings"]["w010"]["read"] is True
+    assert record["windings"]["w012"]["read"] is False
+    printed = json.loads(capsys.readouterr().out)
+    assert printed["near"]["windings"] == 2
+    assert printed["skipped_unscored"] == 1
+    assert "skipped_unscored" not in record
+
+
+@pytest.mark.parametrize("windings", [None, {}, {"w010": None}, MISSING])
+def test_main_stops_with_a_message_when_no_winding_was_scored(
+    tmp_path, monkeypatch, windings
+):
+    out, _ = _run_main(tmp_path, monkeypatch, windings)
+    with pytest.raises(SystemExit) as e:
+        A.main()
+    assert "nothing to split" in str(e.value)
+    assert not out.exists()
