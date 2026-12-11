@@ -338,9 +338,20 @@ def main(argv=None):
         print(f"Local setup: {report['setup_status']} ({report['repository']})")
         for item in report["checks"]:
             location = f" [{item['path']}]" if "path" in item else ""
-            print(
-                f"{item['status'].upper()} {item['name']}: {item['message']}{location}"
-            )
+            message = item["message"]
+            if (
+                item["name"] == "process"
+                and item["status"] == "info"
+                and "process" in report
+            ):
+                process = report["process"]
+                if process["pid"] is not None:
+                    message = f"Registered supervisor was running (PID {process['pid']})."
+                elif process["unsupervised_runs"]:
+                    message = "No registered supervisor was running; unsupervised work was found."
+                else:
+                    message = "No registered supervisor or unsupervised work was found."
+            print(f"{item['status'].upper()} {item['name']}: {message}{location}")
         if "config_source" in report:
             source = report["config_source"]
             print(
