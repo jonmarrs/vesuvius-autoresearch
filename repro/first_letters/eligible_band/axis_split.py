@@ -119,10 +119,16 @@ def main() -> None:
     read = set((a.run / "work/studio_windings_full.txt").read_text().split())
     windings = quality.get("windings")
     if not isinstance(windings, dict):
-        sys.exit(f"{a.run / 'work/quality_full.json'} has no windings table; nothing to split")
+        sys.exit(
+            f"{a.run / 'work/quality_full.json'} has no windings table; nothing to split"
+        )
     rows = {}
+    skipped_unscored = 0
     for name, q in sorted(windings.items()):
-        if q is None:  # the quality step left this winding unscored: it has no excess to split
+        if (
+            q is None
+        ):  # the quality step left this winding unscored: it has no excess to split
+            skipped_unscored += 1
             continue
         xyz, valid = band_index.analysis.load_tifxyz(mesh_dir / name)
         r = winding_distance(xyz, valid, umbilicus)
@@ -134,7 +140,9 @@ def main() -> None:
             "near": d is None or d < a.threshold,
         }
     if not rows:
-        sys.exit(f"{a.run / 'work/quality_full.json'} scored no windings; nothing to split")
+        sys.exit(
+            f"{a.run / 'work/quality_full.json'} scored no windings; nothing to split"
+        )
     record = {
         "source": "each raw fitted winding the quality step scored (work/quality_full.json, its excess); the scroll "
         "axis in dataset/umbilicus.json; the slice-plane distance as band_index.axis_distance",
@@ -146,9 +154,12 @@ def main() -> None:
     print(
         json.dumps(
             {
-                k: v
-                for k, v in record.items()
-                if k not in ("windings", "source", "measure")
+                **{
+                    k: v
+                    for k, v in record.items()
+                    if k not in ("windings", "source", "measure")
+                },
+                "skipped_unscored": skipped_unscored,
             }
         )
     )

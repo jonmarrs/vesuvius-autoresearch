@@ -112,13 +112,17 @@ def test_split_by_threshold_and_the_comparison():
     assert A.split(rows, 1000.0, 500.0)["near_excess_median_below_far"] is False
 
 
+MISSING = object()
+
+
 def _run_main(tmp_path, monkeypatch, windings):
     run = tmp_path / "run"
     (run / "work").mkdir(parents=True)
     (run / "dataset").mkdir()
-    (run / "work/quality_full.json").write_text(
-        json.dumps({"meshes": str(tmp_path / "meshes"), "windings": windings})
-    )
+    quality = {"meshes": str(tmp_path / "meshes"), "windings": windings}
+    if windings is MISSING:
+        del quality["windings"]
+    (run / "work/quality_full.json").write_text(json.dumps(quality))
     (run / "work/studio_windings_full.txt").write_text("w010\n")
     umbilicus = np.array([[0.0, 100.0], [0.0, 0.0], [0.0, 0.0]])
     monkeypatch.setattr(A.band_index, "axis", lambda path: umbilicus)
@@ -137,21 +141,22 @@ def _run_main(tmp_path, monkeypatch, windings):
 def test_main_skips_a_winding_the_quality_step_left_unscored(
     tmp_path, monkeypatch, capsys
 ):
-    out, loaded = _run_main(
-        tmp_path,
-        monkeypatch,
-        {"w010": {"excess": 0.05}, "w011": None, "w012": {"excess": -0.01}},
-    )
+    windings = {"w010": {"excess": 0.05}, "w011": None, "w012": {"excess": -0.01}}
+    out, loaded = _run_main(tmp_path, monkeypatch, windings)
+    assert sum(q is None for q in windings.values()) == 1
     A.main()
     record = json.loads(out.read_text())
     assert sorted(record["windings"]) == ["w010", "w012"]
     assert loaded == ["w010", "w012"]
     assert record["windings"]["w010"]["read"] is True
     assert record["windings"]["w012"]["read"] is False
-    assert json.loads(capsys.readouterr().out)["near"]["windings"] == 2
+    printed = json.loads(capsys.readouterr().out)
+    assert printed["near"]["windings"] == 2
+    assert printed["skipped_unscored"] == 1
+    assert "skipped_unscored" not in record
 
 
-@pytest.mark.parametrize("windings", [None, {}, {"w010": None}])
+@pytest.mark.parametrize("windings", [None, {}, {"w010": None}, MISSING])
 def test_main_stops_with_a_message_when_no_winding_was_scored(
     tmp_path, monkeypatch, windings
 ):
