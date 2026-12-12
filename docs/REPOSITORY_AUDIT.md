@@ -7249,3 +7249,29 @@ scores preserved the original verdict. Historical reports are unchanged.
 The [parent patch-bootstrap analysis](../scripts/analyse_patch_bootstrap.py)
 still wrote `NaN` for six identical ink counts. Review its prediction
 rule and optional baseline comparisons separately.
+
+## Require testable comparisons for the patch-bootstrap prediction
+
+On `5d92d6cf`, six identical ink counts and a significant satisfaction
+gain yielded `FAILURE`, a successful prediction and `NaN` statistics.
+One optional baseline fit also crashed a valid analysis after it printed
+the verdict.
+
+The [patch-bootstrap analysis](../scripts/analyse_patch_bootstrap.py)
+now requires a valid ink test. If ink is nonsignificant, all six fits
+must also support a satisfaction test. Only a significant satisfaction
+gain in that branch meets the [registered prediction](preregistration/2026-09-03_patch_bootstrap.md).
+Missing evidence for a required comparison stops scoring and preserves
+the previous report. The CLI marks untestable baseline comparisons
+unavailable individually. [Regression tests](../tests/test_analyse_patch_bootstrap.py)
+cover these cases.
+
+The [published counts and rounded satisfaction scores](../reports/patch_bootstrap_verdict.md)
+reproduced the [archived ink statistics](../reports/patch_bootstrap_verdict.json)
+and the original verdict. The CLI distinguishes the registered 9.6%
+design estimate from the observed Welch interval of −18.35% to +16.69%.
+Historical reports are unchanged.
+
+The [second gap-ink analysis](../scripts/analyse_gap_ink_second_look.py)
+still wrote `NaN` and scored a prediction miss with twelve identical ink
+counts. Review its separate two-look rule and secondary metrics next.

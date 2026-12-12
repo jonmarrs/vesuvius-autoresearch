@@ -92,19 +92,19 @@ def test_geometry_DOWN_with_null_ink_is_not_a_failure_verdict():
     assert mod.verdict(ink, geom)[0] == "NULL"
 
 
-def test_a_partial_sample_is_refused(tmp_path):
+def test_a_partial_sample_is_refused(tmp_path, monkeypatch):
     ink = {t: 1.7e6 for t in mod.BOOTSTRAP_ARMS[:2]}
     ink.update({t: 1.7e6 for t in mod.RANDOM_ARMS})
-    sys.argv = ["x", *_files(tmp_path, ink)]
+    monkeypatch.setattr(sys, "argv", ["x", *_files(tmp_path, ink)])
     with pytest.raises(SystemExit) as e:
         mod.main()
     assert "refused" in str(e.value)
 
 
-def test_an_unregistered_arm_is_refused(tmp_path):
+def test_an_unregistered_arm_is_refused(tmp_path, monkeypatch):
     ink = {t: 1.7e6 for t in mod.BOOTSTRAP_ARMS + mod.RANDOM_ARMS}
     ink["gap133"] = 1.5e6
-    sys.argv = ["x", *_files(tmp_path, ink)]
+    monkeypatch.setattr(sys, "argv", ["x", *_files(tmp_path, ink)])
     with pytest.raises(SystemExit) as e:
         mod.main()
     assert "gap133" in str(e.value)
@@ -115,17 +115,112 @@ def test_the_mde_matches_the_registered_figure():
     assert mod.mde(3, 3) == pytest.approx(0.096, abs=0.004)
 
 
-def test_end_to_end_reports_the_verdict_and_the_null_reading(tmp_path, capsys):
+def test_end_to_end_reports_the_verdict_and_the_null_reading(
+    tmp_path, capsys, monkeypatch
+):
     ink = dict(zip(mod.BOOTSTRAP_ARMS, [1.71e6, 1.69e6, 1.73e6], strict=False))
     ink.update(dict(zip(mod.RANDOM_ARMS, [1.70e6, 1.72e6, 1.68e6], strict=False)))
     geom = dict(zip(mod.BOOTSTRAP_ARMS, [0.8480, 0.8478, 0.8482], strict=False))
     geom.update(dict(zip(mod.RANDOM_ARMS, [0.8390, 0.8392, 0.8388], strict=False)))
     out = tmp_path / "res.json"
-    sys.argv = ["x", *_files(tmp_path, ink, geom), "--out", str(out)]
+    monkeypatch.setattr(
+        sys, "argv", ["x", *_files(tmp_path, ink, geom), "--out", str(out)]
+    )
     mod.main()
     text = capsys.readouterr().out
     assert "VERDICT: FAILURE" in text
-    assert "NOT 'no effect'" in text
-    got = json.loads(out.read_text())
+    assert "design-stage" in text and "9.6%" in text
+    assert "no effect larger than" not in text
+    got = json.loads(out.read_text(), parse_constant=pytest.fail)
+    lo, hi = got["ink"]["ci"]
+    assert f"95% CI [{lo:+.2%}, {hi:+.2%}]" in text
     assert got["verdict"] == "FAILURE"
     assert got["prediction_met"] is True
+
+
+def _arguments(tmp_path, monkeypatch, ink, geom, baseline=()):
+    tags = mod.RANDOM_ARMS + mod.BOOTSTRAP_ARMS
+    counts = dict(zip(tags, ink, strict=True))
+    counts.update(zip(mod.BASELINE_ARMS, baseline, strict=False))
+    args = _files(tmp_path, counts, dict(zip(tags, geom, strict=False)))
+    out = tmp_path / "result.json"
+    out.write_text("previous")
+    monkeypatch.setattr(sys, "argv", ["x", *args, "--out", str(out)])
+    return out
+
+
+GEOMETRY_GAIN = [0.83, 0.84, 0.85, 0.95, 0.96, 0.97]
+NULL_INK = [100, 101, 99] * 2
+
+
+@pytest.mark.parametrize(
+    ("ink", "geom", "reason"),
+    [
+        ([100] * 6, GEOMETRY_GAIN, "zero variance"),
+        ([100] * 3 + [90] * 3, [], "zero variance"),
+        ([0] * 3 + [1, 2, 3], [], "zero baseline"),
+        ([100, 101, 99, float("nan"), 99, 90], [], "finite"),
+        (NULL_INK, [], "satisfied_area_fraction"),
+        (NULL_INK, GEOMETRY_GAIN[:-1], "satisfied_area_fraction"),
+        (NULL_INK, [0.8] * 3 + [0.9] * 3, "satisfied_area_fraction"),
+        (NULL_INK, [0] * 3 + GEOMETRY_GAIN[3:], "satisfied_area_fraction"),
+        (NULL_INK, [float("inf")] + GEOMETRY_GAIN[1:], "finite"),
+    ],
+)
+def test_unavailable_required_comparison_stops_before_scoring(
+    tmp_path, monkeypatch, capsys, ink, geom, reason
+):
+    out = _arguments(tmp_path, monkeypatch, ink, geom)
+    with pytest.raises(SystemExit, match=reason):
+        mod.main()
+    text = capsys.readouterr().out
+    assert "VERDICT" not in text and "registered prediction" not in text
+    assert out.read_text() == "previous"
+
+
+@pytest.mark.parametrize(
+    ("boot", "geom", "expected"),
+    [
+        ([150, 151, 149], [], "WORKS"),
+        ([0, 0, 0], [0.8] * 6, "HARMS"),
+        ([150, 151, 149], [0] * 3 + GEOMETRY_GAIN[3:], "WORKS"),
+    ],
+)
+def test_significant_ink_decides_without_geometry(
+    tmp_path, monkeypatch, capsys, boot, geom, expected
+):
+    out = _arguments(tmp_path, monkeypatch, [100, 101, 99] + boot, geom)
+    assert mod.main() == 0
+    assert "unavailable" in capsys.readouterr().out
+    data = json.loads(out.read_text(), parse_constant=pytest.fail)
+    assert data["geometry"] is None
+    assert data["verdict"] == expected
+    assert data["prediction_met"] is False
+
+
+@pytest.mark.parametrize(
+    ("baseline", "unavailable"),
+    [([100], 2), ([0, 0], 2), ([100] * 6, 1), ([99, 101, 100] * 2, 0)],
+)
+def test_optional_baselines_do_not_change_the_decision(
+    tmp_path, monkeypatch, capsys, baseline, unavailable
+):
+    # Only RANDOM is constant, so a constant baseline still allows the BOOTSTRAP test.
+    out = _arguments(
+        tmp_path, monkeypatch, [100] * 3 + [100, 101, 99], GEOMETRY_GAIN, baseline
+    )
+    assert mod.main() == 0
+    text = capsys.readouterr().out
+    assert text.count("vs baseline ink unavailable") == unavailable
+    assert text.count("vs baseline ink") == 2 and "nan" not in text.lower()
+    data = json.loads(out.read_text(), parse_constant=pytest.fail)
+    assert data["verdict"] == "FAILURE"
+    assert data["prediction_met"] is True
+
+
+def test_both_null_is_a_prediction_miss(tmp_path, monkeypatch):
+    out = _arguments(tmp_path, monkeypatch, NULL_INK, [0.81, 0.82, 0.83] * 2)
+    assert mod.main() == 0
+    data = json.loads(out.read_text(), parse_constant=pytest.fail)
+    assert data["verdict"] == "NULL"
+    assert data["prediction_met"] is False
