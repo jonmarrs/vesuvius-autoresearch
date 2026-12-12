@@ -165,3 +165,20 @@ def test_main_stops_with_a_message_when_no_winding_was_scored(
         A.main()
     assert "nothing to split" in str(e.value)
     assert not out.exists()
+
+
+@pytest.mark.parametrize("windings", [None, {}, {"w010": None}, MISSING])
+def test_main_reports_no_scores_before_reading_missing_companions(
+    tmp_path, monkeypatch, windings
+):
+    run = tmp_path / "run"
+    (run / "work").mkdir(parents=True)
+    quality = {} if windings is MISSING else {"windings": windings}
+    (run / "work/quality_full.json").write_text(json.dumps(quality))
+    out = tmp_path / "split.json"
+    monkeypatch.setattr(sys, "argv", ["axis_split", str(run), str(out)])
+
+    with pytest.raises(SystemExit, match="nothing to split"):
+        A.main()
+
+    assert not out.exists()
