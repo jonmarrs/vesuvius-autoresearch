@@ -231,3 +231,61 @@ def test_end_to_end_records_the_verdict_and_the_null_reading(
         assert mod.GEOM not in text
     ci = got["ink_relative_ci"]
     assert ci is not None and ci["lo"] < ci["rel"] < ci["hi"]
+
+
+@pytest.mark.parametrize(
+    ("baseline", "ablated", "reason"),
+    [
+        ([100] * 3, [100] * 3, "zero variance"),
+        ([100] * 3, [80] * 3, "zero variance"),
+        ([0] * 3, [1, 2, 3], "zero baseline"),
+        ([99, 100, 101], [90, float("nan"), 92], "finite"),
+    ],
+)
+def test_undefined_ink_leaves_previous_report_untouched(
+    tmp_path, monkeypatch, capsys, baseline, ablated, reason
+):
+    tags = mod.BASELINE_ARMS + mod.ABLATED_ARMS
+    ink = dict(zip(tags, baseline + ablated, strict=True))
+    geom = {tag: 0.8 + i * 0.01 for i, tag in enumerate(tags)}
+    out = tmp_path / "result.json"
+    out.write_text("previous")
+    monkeypatch.setattr(
+        sys, "argv", ["x", *_files(tmp_path, ink, geom), "--out", str(out)]
+    )
+    with pytest.raises(SystemExit, match=reason):
+        mod.main()
+    assert "VERDICT" not in capsys.readouterr().out
+    assert out.read_text() == "previous"
+
+
+@pytest.mark.parametrize("baseline", [0.8, 0.0])
+def test_constant_patch_scores_preserve_valid_ink(
+    tmp_path, monkeypatch, capsys, baseline
+):
+    tags = mod.BASELINE_ARMS + mod.ABLATED_ARMS
+    ink = dict(zip(tags, [100, 101, 99, 80, 81, 79], strict=True))
+    geom = dict(zip(tags, [baseline] * 3 + [0.9] * 3, strict=True))
+    out = tmp_path / "result.json"
+    monkeypatch.setattr(
+        sys, "argv", ["x", *_files(tmp_path, ink, geom), "--out", str(out)]
+    )
+    assert mod.main() == 0
+    text = capsys.readouterr().out
+    assert "unavailable" in text and "nan" not in text.lower().split()
+    data = json.loads(out.read_text(), parse_constant=pytest.fail)
+    assert data["verdict"] == "ANCHORS MATTER FOR READING"
+    assert data["ink"]["p"] < mod.ALPHA
+    patch = data["geometry"]
+    if baseline:
+        assert patch["degenerate"] is True
+        assert patch["rel_diff"] == pytest.approx(0.125)
+        assert patch["p"] is patch["t"] is patch["df"] is None
+        assert patch["ci"] == [None, None]
+    else:
+        assert patch is None
+
+
+def test_one_constant_ink_group_still_allows_welch():
+    ink = welch([99, 100, 101], [0] * 3)
+    assert mod.verdict(ink, None)[0] == "ANCHORS MATTER FOR READING"

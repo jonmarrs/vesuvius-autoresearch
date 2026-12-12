@@ -7161,3 +7161,25 @@ historical `geometry` key for the patch statistic.
 [Regression tests](../tests/test_analyse_anchor_ablation.py) cover complete,
 partial and absent satisfaction scores. The historical reports are unchanged.
 Any claim of improved geometry still needs an independent measurement.
+
+## Refuse an undefined anchor ink test
+
+On `28f3c090`, constant ink counts in both groups produced a `NULL`
+verdict and wrote `NaN` into the report. Constant patch satisfaction
+could also invalidate the JSON for a valid ink comparison.
+
+The [anchor analysis](../scripts/analyse_anchor_ablation.py) now stops
+before issuing a verdict or replacing a report when both ink groups have
+zero variance or the baseline mean is zero. One group with variation is
+sufficient for Welch's test when the baseline is positive.
+
+For constant patch scores with a positive baseline, the report keeps
+the means, relative change and `degenerate` flag. Unavailable statistics
+and interval endpoints are JSON `null`. A zero patch baseline leaves the
+relative comparison unavailable and the CLI explains why. Neither case
+changes the ink verdict. [Tests](../tests/test_analyse_anchor_ablation.py)
+cover both endpoints and preservation of an existing report.
+
+The shared Welch helper still uses nonfinite placeholders internally.
+Review other consumers, including [the same-winding analysis](../scripts/analyse_same_winding_current.py),
+before reusing results with constant scores. Historical reports are unchanged.
