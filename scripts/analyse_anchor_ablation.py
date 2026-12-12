@@ -1,30 +1,24 @@
 """Anchor-count ablation: how many absolute winding anchors does READING need?
 
-**Written 2026-09-12, before the pilot gate was read and before any arm existed.**
-Implements `docs/preregistration/2026-09-12_anchor_ablation.md`.
+Implements the amended design and the 2026-09-13 endpoint correction in
+`docs/preregistration/2026-09-12_anchor_ablation.md`.
 
-villa asks people to draw winding annotations by hand and names automating them
-the fastest path to unrolling at scale. Every project in villa's catalogue that
-produces them validates on GEOMETRY. This measures 59 anchors against 10 on
-RECOVERED INK.
+The fit uses 50 of the 59 anchors in its z range. The ablated arms retain
+10 with matched z coverage. Recovered ink alone decides the verdict.
 
-Two things differ from `analyse_same_winding_current.py`, and both matter:
+The patch set is identical across arms, but absolute winding and patch fit
+compete in the loss. Removing anchors can raise `satisfied_area_fraction`
+without improving geometry. We report this secondary comparison separately.
 
-1. **`satisfied_area_fraction` IS an endpoint here, not report-only.** That study
-   had to exclude it because the manipulation removed 5,413 of the patches the
-   metric is computed against, so a rise could mean "less left to satisfy". This
-   manipulation touches `abs_winding.json` only; the patch set is unchanged at
-   38,442 in both arms (verified in the fit logs). Satisfaction is therefore
-   like-for-like and is allowed to carry weight.
+**Every ablated arm must pass the winding-identity gate.** The strip is selected by
+winding NAME, and thinning anchors could make w120 denote a different wrap.
+An arm whose numbering shifted is comparing different papyrus, so it is
+EXCLUDED and reported as excluded -- never silently dropped, and never used to
+reselect the anchor count.
 
-2. **Every arm must pass the winding-identity gate.** The strip is selected by
-   winding NAME, and thinning anchors could make w120 denote a different wrap.
-   An arm whose numbering shifted is comparing different papyrus, so it is
-   EXCLUDED and reported as excluded -- never silently dropped, and never used to
-   reselect the anchor count.
-
-The noise constant is the CURRENT tier's measured value, not the pinned tree's
-0.0421 that earlier studies inherited. See `reports/noise_floor_by_tier.md`.
+The design used the then-current tier's CV of 0.0125 instead of the pinned
+tree's 0.0421. Later measurements superseded that estimate. See
+`reports/noise_floor_by_tier.md`.
 """
 
 import argparse
@@ -123,13 +117,7 @@ def relative_ci(base: list[float], abl: list[float], alpha: float = 0.05):
 
 
 def verdict(ink: dict, geom: dict | None) -> tuple[str, str]:
-    """The registered rule.
-
-    Ink decides. Geometry is reported and, unlike the same-winding study, is
-    interpretable -- but a geometry move with a null ink result is NOT a reason
-    to call thinning anchors harmless for reading, and is not allowed to upgrade
-    the verdict.
-    """
+    """Only recovered ink determines the registered verdict."""
     ink_sig = (not ink["degenerate"]) and ink["p"] < ALPHA
     if ink_sig and ink["rel_diff"] < 0:
         return "ANCHORS MATTER FOR READING", (
@@ -144,10 +132,9 @@ def verdict(ink: dict, geom: dict | None) -> tuple[str, str]:
             "placed rather than fewer being better in itself."
         )
     return "NULL", (
-        f"no reading effect from cutting {N_ANCHORS_FULL} anchors to "
-        f"{N_ANCHORS_ABLATED}. Bounded, not zero. If it holds, the annotation "
-        "effort villa asks for is buying geometry rather than reading, which is "
-        "worth knowing before automating the production of more of them."
+        "No significant change in recovered ink was detected when cutting "
+        f"{N_ANCHORS_FULL} anchors to {N_ANCHORS_ABLATED}. "
+        "A nonzero effect remains possible."
     )
 
 
@@ -195,10 +182,16 @@ def main() -> int:
             f"{r[INK]:>14,.0f}"
         )
 
+    if any(GEOM in r for r in rows):
+        print(
+            "  Removing anchors can raise patch satisfaction by relaxing a competing constraint."
+        )
+        print("  Higher satisfaction alone cannot establish better geometry.")
+
     m = mde(len(abl), len(base))
     print(
-        f"\nn = {len(abl)} vs {len(base)}; smallest ink effect at 80% power: "
-        f"{m:.1%}  (current-tier CV {CURRENT_CV})"
+        f"\nn = {len(abl)} vs {len(base)}. Design-stage ink MDE at 80% power "
+        f"was {m:.1%} (registered CV {CURRENT_CV})."
     )
 
     ink = welch([r[INK] for r in base], [r[INK] for r in abl])
@@ -213,11 +206,9 @@ def main() -> int:
     )
     if geom:
         print(
-            f"{'geom ' + GEOM:<30}{geom['mean_base']:>13.4f}{geom['mean_gap']:>13.4f}"
+            f"{'patch ' + GEOM:<30}{geom['mean_base']:>13.4f}{geom['mean_gap']:>13.4f}"
             f"{geom['rel_diff']:>9.2%}{geom['p']:>9.4f}"
         )
-        print("  geometry IS interpretable here: the patch set is identical in both")
-        print("  arms, so this is not the same-winding study's 'less left to satisfy'.")
     print(
         f"  ink separation: {separation([r[INK] for r in base], [r[INK] for r in abl])}"
     )

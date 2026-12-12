@@ -7143,5 +7143,21 @@ argument and rejects ink paths containing the comma that separates the
 The [synthetic cases](../tests/test_anchor_gate_coverage.py) cover missing
 scores, partial reruns and paths that need quoting. This checks file
 selection, not the provenance of copied scores. Verify original pairings
-before reusing historical results. The analysis text still needs review
-against the [correction to the secondary endpoint](preregistration/2026-09-12_anchor_ablation.md#endpoints).
+before reusing historical results.
+
+## Separate patch satisfaction from geometry in the anchor analysis
+
+On `ff96a590`, the [analysis](../scripts/analyse_anchor_ablation.py) called
+patch satisfaction evidence about geometry. Even with no satisfaction
+scores, a null ink result suggested that anchors improved geometry.
+
+The [endpoint correction](preregistration/2026-09-12_anchor_ablation.md#endpoints)
+explains why removing a competing winding constraint can raise patch
+satisfaction. The CLI now explains this whenever it displays scores.
+The null verdict describes uncertainty in recovered ink. The registered
+power estimate is labelled as a design estimate. The JSON retains the
+historical `geometry` key for the patch statistic.
+
+[Regression tests](../tests/test_analyse_anchor_ablation.py) cover complete,
+partial and absent satisfaction scores. The historical reports are unchanged.
+Any claim of improved geometry still needs an independent measurement.
