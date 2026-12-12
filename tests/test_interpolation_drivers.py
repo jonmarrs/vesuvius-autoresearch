@@ -1,6 +1,7 @@
 """Run the launchers locally with tiny stand-ins; no Docker or GPU work."""
 
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -150,3 +151,30 @@ def test_complete_smoke_finishes_with_three_arms(tmp_path):
     assert result.returncode == 0, result.stdout + result.stderr
     assert (root / "renders").read_text().splitlines() == ["rendered"] * 3
     assert "SMOKE_DONE" in result.stdout
+
+
+@pytest.mark.parametrize("running", [False, True])
+def test_render_guard_reads_process_names_without_spawning_cat(tmp_path, running):
+    scripts, root, env = fixture(tmp_path)
+    proc = tmp_path / "fixture proc"
+    for pid in ("100", "101", "102", "103"):
+        (proc / pid).mkdir(parents=True)
+    (proc / "100/comm").touch()
+    # PID 101 exits before the guard opens its comm file.
+    (proc / "102/comm").write_text("vc_render_tifx\n")
+    (proc / "103/comm").write_text("vc_render_tifxy\n" if running else "python\n")
+
+    driver = scripts / "run_interp_windows.sh"
+    scan = "/proc/[0-9]*"
+    source = driver.read_text()
+    assert scan in source
+    driver.write_text(source.replace(scan, f"{shlex.quote(str(proc))}/[0-9]*"))
+    executable(tmp_path / "bin/cat", 'echo "$1" >> "$SO/calls"\nexec /bin/cat "$@"\n')
+    # Stop immediately after the scan if there is no active renderer.
+    (root / "interp_windows").mkdir()
+
+    result = run(driver, env)
+    assert result.returncode == (3 if running else 5), result.stdout + result.stderr
+    assert ("a render is running" if running else "exists") in result.stdout
+    assert result.stderr == ""
+    assert not (root / "calls").exists()

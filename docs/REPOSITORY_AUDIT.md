@@ -6975,3 +6975,21 @@ now load the exact path in `sums.json`. Previously the script rejected a
 valid `tile[1]_flat_prob.npy` by treating its name as a pattern. The curated
 tests cover both readers. Check the original paths before reusing saved
 sums and threshold caches. No historical outputs were regenerated.
+
+## Avoid a subprocess per PID in the interpolation launcher
+
+The [PR #959 validation run](https://github.com/jonmarrs/vesuvius-autoresearch/pull/959)
+hit the 20-second timeout in `test_direct_launch_freezes_all_helpers`.
+On `38728480` with over 13,000 process entries, the isolated test took
+19.24 seconds. The [window launcher](../repro/spiral_render/run_interp_windows.sh)
+started `cat` once per PID to check for an active renderer.
+
+A Bash read now skips vanished entries and checks the same kernel process
+name. The isolated test took 0.72 seconds with the same timeout. With four
+synthetic process entries, the launcher went from four `cat` calls to zero
+and still exited 3 for an active renderer before checking the output
+directory. These tests use stand-ins for Docker and rendering.
+
+Eight other spiral render launchers still use the same per-PID `cat`
+pattern. Check their individual abort and retry behavior before changing
+them. Live GPU coexistence and historical scientific reruns remain open.
