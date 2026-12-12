@@ -50,7 +50,10 @@ def resolve(spiral_out, tag):
     if not os.path.isfile(metrics):
         raise SystemExit(f"{tag}: no metrics.json at {metrics} -- arm not scored yet")
 
-    dirs = sorted(glob.glob(os.path.join(spiral_out, f"*patch_{tag}")))
+    dirs = sorted(
+        os.path.join(spiral_out, name)
+        for name in glob.glob(f"*patch_{glob.escape(tag)}/", root_dir=spiral_out)
+    )
     if len(dirs) != 1:
         raise SystemExit(
             f"{tag}: expected exactly one fit directory, found {len(dirs)}"

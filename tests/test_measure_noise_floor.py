@@ -99,3 +99,13 @@ def test_the_published_json_keeps_the_tiers_separate_and_records_df():
     assert r["pinned"]["df"] > r["current"]["df"], "pinned has far more replication"
     # The correction that goes against us: the hardcoded constant is optimistic.
     assert r["pinned"]["cv"] > mod.PUBLISHED_PINNED_CV
+
+
+@pytest.mark.parametrize("name", ["run[1]", "outer_archive"])
+def test_load_uses_arm_names_relative_to_the_requested_root(tmp_path, name):
+    for root, ink in [(tmp_path / name, 100), (tmp_path / "run1", 999)]:
+        folder = root / "outer_seed02" / "ink_metric"
+        folder.mkdir(parents=True)
+        (folder / "metrics.json").write_text(json.dumps({"summary": {mod.INK: ink}}))
+
+    assert mod.load(str(tmp_path / name)) == {"seed02": 100}

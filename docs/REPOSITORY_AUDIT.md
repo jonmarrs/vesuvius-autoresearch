@@ -6858,8 +6858,10 @@ the additional cases below. No research results were regenerated.
    [label cube follow-up](#run-label-cube-statistics-explicitly) covers
    mask statistics. The [ink comparison follow-up](#read-ink-comparison-inputs-from-the-requested-arm)
    covers the two placement readers. The [strip tile follow-up](#use-the-requested-render-for-strip-checks)
-   covers the non-blank control and periodicity. Check other historical
-   readers before using paths with wildcard characters.
+   covers the non-blank control and periodicity. The
+   [spiral fit follow-up](#keep-spiral-fit-metrics-within-the-selected-study)
+   covers three JSON readers. Check other historical readers before using
+   paths with wildcard characters.
 5. **Retention.** Decide how to archive the tracked 11 MiB `run.log.old`
    before rotation. Confirm the provenance of byte-identical
    `reports/scroll23_evidence/candidate_009/fiber_label.tif` and its
@@ -6941,3 +6943,20 @@ Synthetic tests in the curated suite distinguish blank and missing strips
 and check the concatenation order. The p95 rule, sliver exemption and
 period estimator are unchanged. Check the original paths before deciding
 whether any historical render checks need repeating.
+
+## Keep spiral fit metrics within the selected study
+
+On `ff8565ae`, asking for `run[1]` returned 999 ink pixels from `run1`
+instead of 100 in the requested synthetic study. A parent named
+`outer_archive` could also collapse several arms into one tag, `archive`.
+The [noise floor](../scripts/measure_noise_floor.py) and
+[geometry correlation](../scripts/correlate_geometry_ink.py) readers now
+derive tags from each arm directory within the selected study.
+
+The [bootstrap resolver](../scripts/run_patch_bootstrap_verdict.py) and
+geometry correlation now match literal tags in fit directory names under
+that root. Both reject multiple matching directories, even if one rerun is
+incomplete. Correlation still skips arms with no satisfaction file when
+the directory choice is unambiguous. Bootstrap requires every arm.
+Check the original study paths and reruns before deciding whether to
+repeat historical analyses. No published measurements changed here.

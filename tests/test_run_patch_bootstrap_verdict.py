@@ -141,3 +141,29 @@ def test_the_ambiguity_guard_applies_to_stripmatch_too(tmp_path):
     with pytest.raises(SystemExit) as e:
         mod.resolve(str(tmp_path), "strip090s1")
     assert "Refusing to guess" in str(e.value)
+
+
+def test_a_sibling_fit_cannot_supply_missing_satisfaction(tmp_path):
+    root = tmp_path / "run[1]"
+    _arm(root, "boot090s1", dirs=0)
+    _arm(tmp_path / "run1", "boot090s1")
+    with pytest.raises(SystemExit, match="exactly one fit directory, found 0"):
+        mod.resolve(str(root), "boot090s1")
+
+
+def test_resolver_keeps_literal_root_and_tag(tmp_path):
+    root = tmp_path / "run[1]"
+    _arm(root, "seed[2]")
+    _arm(tmp_path / "run1", "seed2")
+    metrics, sat = mod.resolve(str(root), "seed[2]")
+    assert metrics == str(root / "outer_seed[2]/ink_metric/metrics.json")
+    assert sat == str(
+        root / "2026-09-01_s1_slice_x-patch_seed[2]/satisfaction_metrics_fitted.json"
+    )
+
+
+def test_regular_file_is_not_a_second_fit_directory(tmp_path):
+    _arm(tmp_path, "boot090s1")
+    (tmp_path / "note-patch_boot090s1").touch()
+    _, sat = mod.resolve(tmp_path, "boot090s1")
+    assert os.path.isfile(sat)
