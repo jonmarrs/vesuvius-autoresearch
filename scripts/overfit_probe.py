@@ -39,7 +39,8 @@ def _dice_loss(logits, target, smooth=1e-5):
 def overfit(model, x, target, steps=2000, lr=1e-3, log_every=100):
     """Train `model` on the single fixed batch (x, target) for `steps` Adam steps
     (BCE + Dice on the ink logits). Returns a list of (step, pooled_pixel_auc,
-    per_patch_auc) sampled every `log_every` steps. No validation, no augmentation."""
+    per_patch_auc) sampled every `log_every` steps and at the endpoint.
+    No validation, no augmentation."""
     from sklearn.metrics import roc_auc_score
 
     from scripts.pixel_auc import pooled_pixel_auc
@@ -48,13 +49,13 @@ def overfit(model, x, target, steps=2000, lr=1e-3, log_every=100):
     opt = torch.optim.Adam(model.parameters(), lr=lr)
     curve = []
     for step in range(steps + 1):
-        out = model(x)
-        out = out[0] if isinstance(out, tuple) else out
-        loss = F.binary_cross_entropy_with_logits(out, target) + _dice_loss(out, target)
-        opt.zero_grad()
-        loss.backward()
-        opt.step()
-        if step % log_every == 0:
+        with torch.set_grad_enabled(step < steps):
+            out = model(x)
+            out = out[0] if isinstance(out, tuple) else out
+            loss = F.binary_cross_entropy_with_logits(out, target) + _dice_loss(
+                out, target
+            )
+        if step % log_every == 0 or step == steps:
             with torch.no_grad():
                 prob = torch.sigmoid(out).detach().cpu().numpy()
                 tgt = (target.detach().cpu().numpy() > 0.5).astype(int)
@@ -71,6 +72,10 @@ def overfit(model, x, target, steps=2000, lr=1e-3, log_every=100):
                 print(
                     f"  step={step} pooled_auc={pooled:.4f} per_patch_auc={ppm:.4f} loss={loss.item():.4f}"
                 )
+        if step < steps:
+            opt.zero_grad()
+            loss.backward()
+            opt.step()
     return curve
 
 
@@ -157,6 +162,9 @@ def main():
         w = csv.writer(f)
         w.writerow(["step", "pooled_auc", "per_patch_auc"])
         w.writerows(curve)
+    if args.steps == 0:
+        print("Baseline only, no optimizer steps requested.")
+        return
     final = curve[-1][1]
     verdict = "CAN overfit (>=0.9)" if final >= 0.9 else "STALLS (<0.9)"
     print(f"FINAL pooled_auc={final:.4f} -> {verdict}  (csv: {args.out_csv})")

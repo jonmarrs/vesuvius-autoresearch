@@ -41,7 +41,8 @@ def test_overfit_drives_separable_target_auc_high():
 
 
 @pytest.mark.parametrize("probe", [overfit_probe, control_fulldata_probe])
-def test_probe_writes_local_csv(tmp_path, monkeypatch, probe):
+@pytest.mark.parametrize("steps", [0, 2])
+def test_probe_writes_local_csv(tmp_path, monkeypatch, probe, steps, capsys):
     from vesuvius_autoresearch.core import model_wrappers, vesuvius_loader
 
     samples = [(torch.arange(32).reshape(1, 2, 4, 4).float(), torch.zeros(4, 4), 0)]
@@ -51,13 +52,22 @@ def test_probe_writes_local_csv(tmp_path, monkeypatch, probe):
     monkeypatch.setattr(
         model_wrappers, "build_inference_model", lambda **kw: _TinyNet(1)
     )
+    updates = 0
+    adam_step = torch.optim.Adam.step
+
+    def count_step(optimizer, *args, **kwargs):
+        nonlocal updates
+        updates += 1
+        return adam_step(optimizer, *args, **kwargs)
+
+    monkeypatch.setattr(torch.optim.Adam, "step", count_step)
     monkeypatch.chdir(tmp_path)
     args = [
         "probe",
         "--num-layers",
         "2",
         "--steps",
-        "0",
+        str(steps),
         "--device",
         "cpu",
         "--out-csv",
@@ -69,9 +79,11 @@ def test_probe_writes_local_csv(tmp_path, monkeypatch, probe):
         args.extend(["--target", "brightness"])
     monkeypatch.setattr(sys, "argv", args)
     probe.main()
-    header, row = (tmp_path / "curve.csv").read_text().splitlines()
+    header, *rows = (tmp_path / "curve.csv").read_text().splitlines()
     assert header.startswith("step,")
-    assert row.startswith("0,")
+    assert ("FINAL " in capsys.readouterr().out) == (steps > 0)
+    recorded = [int(row.split(",")[0]) for row in rows]
+    assert (updates, recorded) == (steps, [0, steps] if steps else [0])
 
 
 @pytest.mark.parametrize(

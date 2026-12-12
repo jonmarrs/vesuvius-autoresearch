@@ -100,9 +100,17 @@ def main():
 
     opt = torch.optim.Adam(model.parameters(), lr=args.lr)
     it = iter(dl)
-    curve = []
-    model.train()
-    for step in range(args.steps + 1):
+
+    @torch.no_grad()
+    def evaluate():
+        model.eval()
+        out = model(eval_x)
+        model.train()
+        return _auc(out[0] if isinstance(out, tuple) else out, eval_target)
+
+    curve = [(0, evaluate())]
+    print(f"  step=0 train_brightness_auc={curve[0][1]:.4f}")
+    for step in range(1, args.steps + 1):
         try:
             x_raw, _, _ = next(it)
         except StopIteration:
@@ -118,13 +126,8 @@ def main():
         opt.zero_grad()
         loss.backward()
         opt.step()
-        if step % args.eval_every == 0:
-            model.eval()
-            with torch.no_grad():
-                eo = model(eval_x)
-                eo = eo[0] if isinstance(eo, tuple) else eo
-                a = _auc(eo, eval_target)
-            model.train()
+        if step % args.eval_every == 0 or step == args.steps:
+            a = evaluate()
             curve.append((step, a))
             print(f"  step={step} train_brightness_auc={a:.4f} loss={loss.item():.4f}")
 
@@ -135,6 +138,9 @@ def main():
         w = csv.writer(f)
         w.writerow(["step", "brightness_auc"])
         w.writerows(curve)
+    if args.steps == 0:
+        print("Baseline only, no optimizer steps requested.")
+        return
     final = curve[-1][1]
     verdict = (
         "REGIME CAN FIT (ink signal is the weak link)"
