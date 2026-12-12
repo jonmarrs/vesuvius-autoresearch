@@ -30,6 +30,7 @@ Run:
 import argparse
 import glob
 import json
+import math
 import os
 
 PATCH_PER_POOL = 2  # patch coords are 2x pool coords; see module docstring
@@ -38,22 +39,28 @@ DATA = os.environ.get(
 )
 
 
-def load_metas(meta_dir):
+def load_metas(meta_dir, listed=None):
+    """Only usable records from the current server listing count toward completion."""
     out = []
-    for path in glob.glob(os.path.join(meta_dir, "*.json")):
-        try:
-            doc = json.load(open(path))
-            bbox = doc["bbox"]
-        except (OSError, ValueError, KeyError):
+    for filename in glob.iglob("*.json", root_dir=meta_dir):
+        name = filename.removesuffix(".json")
+        if listed is not None and name not in listed:
             continue
-        out.append(
-            {
-                "name": os.path.basename(path)[:-5],
-                "z0": float(bbox[0][2]),
-                "z1": float(bbox[1][2]),
-                "area": float(doc.get("area_vx2", 0.0)),
-            }
-        )
+        try:
+            with open(os.path.join(meta_dir, filename)) as fh:
+                doc = json.load(fh)
+            lo, hi = doc["bbox"]
+            if not isinstance(lo, list) or not isinstance(hi, list):
+                continue
+            values = lo[2], hi[2], doc.get("area_vx2", 0.0)
+            if any(isinstance(value, bool) for value in values):
+                continue
+            z0, z1, area = map(float, values)
+        except (OSError, ValueError, KeyError, TypeError, IndexError, OverflowError):
+            continue
+        if not all(map(math.isfinite, (z0, z1, area))) or z0 > z1:
+            continue
+        out.append({"name": name, "z0": z0, "z1": z1, "area": area})
     return out
 
 
@@ -65,8 +72,14 @@ def main():
     args = ap.parse_args()
 
     meta_dir = os.path.join(DATA, "metas")
-    metas = load_metas(meta_dir)
-    total_listed = sum(1 for _ in open(os.path.join(DATA, "patch_dirs.txt")))
+    # Match fetch_metas.sh, which removes trailing slashes and fetches each name once.
+    with open(os.path.join(DATA, "patch_dirs.txt")) as fh:
+        listed = {line.strip().rstrip("/") for line in fh}
+    listed.discard("")
+    if not listed:
+        ap.error("patch_dirs.txt contains no patch names")
+    metas = load_metas(meta_dir, listed)
+    total_listed = len(listed)
     z0, z1 = args.pool_z0 * PATCH_PER_POOL, args.pool_z1 * PATCH_PER_POOL
 
     hit = [m for m in metas if m["z1"] >= z0 and m["z0"] <= z1]
