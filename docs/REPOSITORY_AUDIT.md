@@ -7183,3 +7183,24 @@ cover both endpoints and preservation of an existing report.
 The shared Welch helper still uses nonfinite placeholders internally.
 Review other consumers, including [the same-winding analysis](../scripts/analyse_same_winding_current.py),
 before reusing results with constant scores. Historical reports are unchanged.
+
+## Require a valid ink test for the current same-winding prediction
+
+On `7c337b02`, constant ink counts in both groups produced `NULL`,
+`prediction_met: true` and nonstandard `NaN` statistics. The
+[current same-winding analysis](../scripts/analyse_same_winding_current.py)
+now refuses an undefined primary test before printing a verdict or
+replacing a report. A zero patch baseline or constant patch groups leave
+the ink decision intact. The existing prediction flag scores the ink
+half only.
+
+For a valid null result, the CLI prints the observed Welch interval for
+the six supplied fits. The 9.6% estimate describes the registered design.
+The [study correction](../reports/decoupling_does_not_cleanly_reproduce.md)
+and [control sensitivity analysis](../reports/control_sensitivity.md)
+explain why the six-fit interval cannot establish a general bound.
+
+[Regression tests](../tests/test_analyse_same_winding_current.py) include
+the six published counts. Historical reports are unchanged. Check the
+separate [pinned study](../scripts/analyse_same_winding.py) for the same
+undefined-test behavior before reusing its outputs.
