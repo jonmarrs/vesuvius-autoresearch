@@ -130,3 +130,27 @@ def test_no_usable_arm_is_refused_cleanly_not_a_typeerror(tmp_path):
     assert r.returncode != 0
     assert "TypeError" not in r.stderr, r.stderr
     assert "need two usable arms" in (r.stdout + r.stderr)
+
+
+def test_mask_tiles_come_from_the_literal_arm(tmp_path):
+    from PIL import Image
+
+    arm = tmp_path / "run[1]" / "outer_a"
+    for root, color in [(arm, 255), (tmp_path / "run1" / "outer_a", 0)]:
+        predictions = root / "ink_metric" / "predictions"
+        predictions.mkdir(parents=True)
+        Image.new("L", (10, 10), color).save(predictions / "flat_mask.000.png")
+
+    np.testing.assert_array_equal(mod.ink_per_cell(str(arm), (1, 1)), [[100]])
+
+
+def test_missing_xyz_cannot_be_supplied_by_a_matching_sibling(tmp_path):
+    import tifffile
+
+    flat = tmp_path / "outer_a1" / "meshes" / "concat" / "w120-129_flat"
+    flat.mkdir(parents=True)
+    for c in "xyz":
+        tifffile.imwrite(flat / f"{c}.tif", np.ones((2, 2), dtype=np.float32))
+
+    assert mod.load_xyz(str(tmp_path / "outer_a1")) is not None
+    assert mod.load_xyz(str(tmp_path / "outer_a?")) is None

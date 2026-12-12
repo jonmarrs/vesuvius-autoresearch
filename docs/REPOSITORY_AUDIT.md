@@ -6856,8 +6856,9 @@ the additional cases below. No research results were regenerated.
    mention the original home or workstation path, including comments and
    defaults. Prioritize the studies to support on other machines. For
    example, `scripts/characterise_label_cubes.py` still reads and writes at
-   import. Check remaining historical glob-based readers such as
-   `scripts/compare_ink_in_volume.py` before running under bracketed paths.
+   import. The [ink comparison follow-up](#read-ink-comparison-inputs-from-the-requested-arm)
+   covers the two placement readers. Check other historical readers before
+   using paths with wildcard characters.
 5. **Retention.** Decide how to archive the tracked 11 MiB `run.log.old`
    before rotation. Confirm the provenance of byte-identical
    `reports/scroll23_evidence/candidate_009/fiber_label.tif` and its
@@ -6896,3 +6897,17 @@ checks. Two smoke loaders lacked training data and labels. Ruff, formatting
 of changed Python, Mypy (1,174 files), offline lock and whitespace checks
 passed. No full NVIDIA image, live GPU run or original training corpus
 was available for this review.
+
+## Read ink comparison inputs from the requested arm
+
+On `6b816b20`, [volume comparison](../scripts/compare_ink_in_volume.py)
+read a black mask under `run1` instead of the white mask under `run[1]`,
+counting zero of 100 ink pixels. [Strip comparison](../scripts/compare_ink_placement.py)
+returned a sibling's profile for a missing arm. The TIFF reader also
+accepted `outer_a1` coordinates for a missing `outer_a?` arm.
+
+Both commands now search for mask filenames inside the literal predictions
+directory. The volume reader passes individual paths to tifffile so it
+cannot expand arm names into a file sequence. Synthetic PNG and TIFF tests
+cover all three cases. Historical studies were not rerun. Check their
+original directory names before deciding whether to repeat any comparisons.
