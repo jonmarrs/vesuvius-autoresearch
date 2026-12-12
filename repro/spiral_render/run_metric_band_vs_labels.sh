@@ -10,7 +10,10 @@ STEPS="0.5 1.0 2.0"
 DISK_GUARD_GB=400
 say() { echo "$*  $(date -Is)"; }
 
-for p in /proc/[0-9]*; do [ "$(cat "$p/comm" 2>/dev/null)" = vc_render_tifxy ] && { say "ROUTE_ABORTED a render is running"; exit 3; }; done
+for p in /proc/[0-9]*; do
+  IFS= read -r comm 2>/dev/null < "$p/comm" || continue
+  [ "$comm" = vc_render_tifxy ] && { say "ROUTE_ABORTED a render is running"; exit 3; }
+done
 [ -e "$OUT" ] && { say "ROUTE_ABORTED $OUT exists"; exit 5; }
 VCHOME=$SO/route_cache  # outside $OUT so a relaunch reuses streamed chunks
 mkdir -p "$VCHOME" "$OUT/results"

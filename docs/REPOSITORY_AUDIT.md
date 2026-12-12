@@ -6990,6 +6990,19 @@ synthetic process entries, the launcher went from four `cat` calls to zero
 and still exited 3 for an active renderer before checking the output
 directory. These tests use stand-ins for Docker and rendering.
 
-Eight other spiral render launchers still use the same per-PID `cat`
-pattern. Check their individual abort and retry behavior before changing
-them. Live GPU coexistence and historical scientific reruns remain open.
+### Remaining spiral render launchers
+
+On `228b3f37`, the other eight launchers started four `cat` processes for
+four synthetic PID entries. The [soft-count chain](../repro/spiral_render/run_soft_count_chain.sh)
+also started `tr` and `grep` to check for an ink scorer. All eight now read
+process names directly. The soft-count chain reads NUL-delimited arguments
+in Bash, excludes its own command line and checks for the scorer even when
+the process name is unavailable.
+
+The [driver tests](../tests/test_spiral_driver_failures.py) cover busy and
+idle scans, including empty and vanished entries. The launchers still abort
+on an active renderer and reach their existing output or prerequisite
+checks when idle. They no longer start external commands per PID. The
+tests stop before rendering or scoring. Live GPU coexistence and scientific
+reruns remain open. Similar command-line pipelines in `repro/fibers/` need
+separate review of their job patterns.

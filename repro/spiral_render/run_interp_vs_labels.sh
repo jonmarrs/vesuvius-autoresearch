@@ -17,7 +17,10 @@ SEGS="20230702185753 20230929220926 20231007101619 20231012184424 20231016151002
 DISK_GUARD_GB=300
 say() { echo "$*  $(date -Is)"; }
 
-for p in /proc/[0-9]*; do [ "$(cat "$p/comm" 2>/dev/null)" = vc_render_tifxy ] && { say "GT_ABORTED a render is running"; exit 3; }; done
+for p in /proc/[0-9]*; do
+  IFS= read -r comm 2>/dev/null < "$p/comm" || continue
+  [ "$comm" = vc_render_tifxy ] && { say "GT_ABORTED a render is running"; exit 3; }
+done
 [ -e "$WORK" ] && { say "GT_ABORTED $WORK exists"; exit 5; }
 [ "$(docker run --rm --entrypoint cat $IMG /opt/vcsrc/SAMPLER_SHA)" = "$SHA" ] || { say "GT_ABORTED image sha"; exit 3; }
 mkdir -p "$WORK" "$WORK/inkcache"
