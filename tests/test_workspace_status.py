@@ -212,6 +212,59 @@ def test_paused_or_running_state_is_separate_from_filesystem(
     assert "PID 123" in output and "Paused by .loop_paused" in output
 
 
+def test_workspace_cli_distinguishes_unsupervised_work_without_changing_json(
+    workspace, monkeypatch, capsys,
+):
+    repo, _ = workspace
+    monkeypatch.setattr(status.loop_control, "running_pid", lambda repo: None)
+    monkeypatch.setattr(
+        status.loop_control,
+        "unsupervised_runs",
+        lambda repo, supervisor=None: [(42, 100, False)],
+    )
+
+    assert status.main(["--repo", str(repo)]) == 1
+    assert (
+        "INFO process: No registered supervisor was running; unsupervised work was found."
+        in capsys.readouterr().out.splitlines()
+    )
+
+    assert status.main(["--repo", str(repo), "--json"]) == 1
+    report = json.loads(capsys.readouterr().out)
+    assert check(report, "process")["message"] == "No registered work is running."
+    assert report["process"]["state"] == "idle"
+    assert report["process"]["unsupervised_runs"] == [
+        {"pid": 42, "age_seconds": 100, "supervisor_started": False}
+    ]
+
+
+def test_workspace_cli_preserves_unknown_process_diagnosis(
+    workspace, monkeypatch, capsys,
+):
+    repo, _ = workspace
+    monkeypatch.setattr(status.loop_control, "running_pid", lambda repo: None)
+    monkeypatch.setattr(
+        status.loop_control,
+        "unsupervised_runs",
+        lambda repo, supervisor=None: [(42, 100, False)],
+    )
+
+    def unavailable(*args):
+        raise ValueError("inert process description unavailable")
+
+    monkeypatch.setattr(status.loop_control, "describe_run", unavailable)
+    assert status.main(["--repo", str(repo)]) == 2
+    unknown = "Cannot determine process state: inert process description unavailable"
+    assert f"UNKNOWN process: {unknown}" in capsys.readouterr().out.splitlines()
+
+    assert status.main(["--repo", str(repo), "--json"]) == 2
+    report = json.loads(capsys.readouterr().out)
+    assert [row["message"] for row in report["checks"] if row["name"] == "process"] == [
+        "No registered work is running.",
+        unknown,
+    ]
+
+
 def test_orphan_blocks_and_unknown_process_state_is_not_idle(workspace, monkeypatch):
     repo, _ = workspace
     monkeypatch.setattr(
