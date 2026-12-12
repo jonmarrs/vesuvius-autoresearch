@@ -25,7 +25,14 @@ check_flat() {
   [ "$actual" = "$FLAT_MD5_EXPECT" ] || { say "WIN_ABORTED flat md5"; return 3; }
 }
 
-for p in /proc/[0-9]*; do [ "$(cat "$p/comm" 2>/dev/null)" = vc_render_tifxy ] && { say "WIN_ABORTED a render is running"; exit 3; }; done
+# Avoid launching a subprocess for every PID. Processes can exit mid-scan.
+for p in /proc/[0-9]*; do
+  IFS= read -r comm 2>/dev/null < "$p/comm" || continue
+  if [ "$comm" = vc_render_tifxy ]; then
+    say "WIN_ABORTED a render is running"
+    exit 3
+  fi
+done
 [ -e "$OUT" ] && { say "WIN_ABORTED $OUT exists"; exit 5; }
 [ "$(docker run --rm --entrypoint cat $IMG /opt/vcsrc/SAMPLER_SHA)" = "$SHA" ] || { say "WIN_ABORTED image sha"; exit 3; }
 check_flat || exit 3
