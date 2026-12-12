@@ -44,11 +44,11 @@ def load_points(mesh_root: str, tag: str, w: int, rng: np.random.Generator):
     if not d.is_dir():
         return None
     try:
-        x, y, z = (
-            tifffile.imread(str(d / f"{c}.tif")).astype(np.float64) for c in "xyz"
-        )
+        x, y, z = (tifffile.imread(d / f"{c}.tif").astype(np.float64) for c in "xyz")
     except (FileNotFoundError, ValueError):
         return None
+    if x.ndim != 2 or x.shape != y.shape or x.shape != z.shape:
+        raise ValueError(f"expected matching 2D coordinate grids in {d}")
     m = (x > 0) & (y > 0) & np.isfinite(x) & np.isfinite(y) & np.isfinite(z)
     if not m.any():
         return None
@@ -90,6 +90,7 @@ def main() -> int:
     rng = np.random.default_rng(args.seed)
 
     rows = []
+    margins = []
     print(
         f"{'ref':>6}{'best alt':>10}{'offset':>8}{'dist':>10}{'runner-up':>11}{'margin':>9}"
     )
@@ -108,7 +109,7 @@ def main() -> int:
             continue
         order = sorted(cand.items(), key=lambda kv: kv[1])
         best, d0 = order[0]
-        second, d1 = order[1] if len(order) > 1 else (None, float("nan"))
+        second, d1 = order[1] if len(order) > 1 else (None, None)
         rows.append(
             {
                 "ref": w,
@@ -120,29 +121,38 @@ def main() -> int:
             }
         )
         label = f"w{second:03d}" if second is not None else "-"
-        print(f"w{w:03d}{best:>10}{best - w:>+8}{d0:>10.2f}{label:>11}{d1 - d0:>9.2f}")
+        if d1 is not None:
+            margins.append(d1 - d0)
+        gap = f"{d1 - d0:.2f}" if d1 is not None else "-"
+        print(f"w{w:03d}{best:>10}{best - w:>+8}{d0:>10.2f}{label:>11}{gap:>9}")
 
     if not rows:
         raise SystemExit("nothing compared")
 
     offs = [int(r["offset"]) for r in rows]
     n0 = sum(o == 0 for o in offs)
+    requested = hi - lo + 1
     print(
-        f"\n{n0}/{len(offs)} windings keep their number; offsets seen: {sorted(set(offs))}"
+        f"\n{n0}/{requested} requested windings match at offset 0; offsets seen: {sorted(set(offs))}"
     )
-    verdict = "NUMBERING PRESERVED" if all(o == 0 for o in offs) else "RENUMBERED"
+    if len(rows) != requested:
+        verdict = "INCOMPLETE"
+    elif not margins:
+        verdict = "INCONCLUSIVE"
+    else:
+        verdict = "NUMBERING PRESERVED" if n0 == requested else "RENUMBERED"
     print(f"VERDICT: {verdict}")
     if verdict == "RENUMBERED":
         print(
             "  A name-selected strip is NOT the same papyrus in both fits, so an ink\n"
             "  comparison between them would be uninterpretable."
         )
-    else:
+    elif verdict == "NUMBERING PRESERVED":
         med = float(np.median([r["dist"] for r in rows]))
-        margin = float(np.median([r["runner_up_dist"] - r["dist"] for r in rows]))
+        margin = float(np.median(margins))
         print(
             f"  median self-distance {med:.2f} vx, median margin to the next winding "
-            f"{margin:.2f} vx"
+            f"{margin:.2f} vx ({len(margins)} measured margins)"
         )
         if margin < med:
             print(
@@ -160,6 +170,7 @@ def main() -> int:
                     "alt": args.alt_tag,
                 },
                 indent=1,
+                allow_nan=False,
             )
             + "\n"
         )
