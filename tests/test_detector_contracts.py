@@ -180,6 +180,26 @@ def test_tta_mirrors_inputs_and_unflips_probability_maps(monkeypatch, batch_size
             torch.testing.assert_close(model.seen[start + offset], original.flip(dims))
 
 
+def test_detector_stacks_source_views_before_normalization(monkeypatch):
+    _local_volume(monkeypatch, width=128)
+    stack = np.stack
+    batches = []
+
+    def track_stack(patches, **kwargs):
+        assert all(patch.dtype == np.uint8 for patch in patches)
+        batches.append(len(patches))
+        return stack(patches, **kwargs)
+
+    monkeypatch.setattr(inference.np, "stack", track_stack)
+    model = FixedGrid()
+    inference.infer(DetectorConfig(), None, "frag", model=model, batch_size=2)
+    assert batches == [2, 1]
+    source = np.arange(64 * 128 * 26, dtype=np.uint8).reshape(64, 128, 26)
+    for start, actual in zip((0, 32, 64), torch.cat(model.seen), strict=True):
+        expected = source[:, start : start + 64].astype(np.float32) / 255.0
+        np.testing.assert_array_equal(actual[0].numpy(), expected.transpose(2, 0, 1))
+
+
 def test_disabled_tta_keeps_one_forward(monkeypatch):
     _local_volume(monkeypatch)
     model = FixedGrid()
