@@ -7204,3 +7204,24 @@ explain why the six-fit interval cannot establish a general bound.
 the six published counts. Historical reports are unchanged. Check the
 separate [pinned study](../scripts/analyse_same_winding.py) for the same
 undefined-test behavior before reusing its outputs.
+
+## Require a valid ink test for the pinned same-winding prediction
+
+On `59f870f2`, nine identical ink counts yielded a successful prediction,
+a `NULL` verdict and nonstandard `NaN` values. The
+[pinned analysis](../scripts/analyse_same_winding.py) now refuses to score
+a prediction or replace a report when both groups are constant or the ink
+baseline is zero. A missing patch comparison leaves the ink decision
+intact. The historical prediction flag scores only the ink half.
+
+The [nine archived counts](../reports/spiralcheck_pinned/collected.json)
+reproduced the [original JSON](../reports/samewinding_verdict.json).
+For these fits the CLI reports the observed Welch 95% interval of
+−10.27% to +6.79% and labels 8.3% as the registered design estimate.
+[Tests](../tests/test_analyse_same_winding.py) cover both cases.
+Historical reports are unchanged.
+
+The separate [stripmatch analysis](../scripts/analyse_stripmatch.py)
+still wrote `NaN` and marked its prediction as met with six constant ink
+counts. Review its decision rule separately because patch satisfaction
+can affect that study's verdict.
