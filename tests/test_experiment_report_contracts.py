@@ -165,11 +165,14 @@ def test_loss_and_parameter_bounds(tmp_path, column, value):
         "2026-02-30 12:00:00",
         "2026-05-22",
         "2026-05-22 25:00:00",
+        "2026-05-22T12:00:00+00:60",
+        "2026-05-22T12:00:00+01:99",
+        "2026-05-22T12:00:00-01:99",
     ],
 )
 def test_timestamp_must_record_a_valid_date_and_time(tmp_path, timestamp):
     path = write_results(tmp_path / "results.tsv", [(timestamp, *VALID_ROW[1:])])
-    with pytest.raises(ValueError, match="timestamp"):
+    with pytest.raises(ValueError, match="invalid timestamp on line 2"):
         inputs.read_results(path)
 
 
@@ -186,14 +189,14 @@ def test_offset_dates_normalize_and_ties_preserve_source_order(tmp_path):
     path = write_results(
         tmp_path / "results.tsv",
         [
-            ("2026-05-22T14:00:00+02:00", "0.5", "1", "1"),
+            ("2026-05-22T14:59:00+02:59", "0.5", "1", "1"),
             ("2026-05-22T11:00:00Z", "0.7", "1", "1"),
             ("2026-05-22T12:00:00Z", "0.8", "1", "1"),
         ],
     )
     data = inputs.read_results(path)
     assert [row.source_line for row in data.records] == [3, 2, 4]
-    assert data.records[1].recorded_timestamp == "2026-05-22T14:00:00+02:00"
+    assert data.records[1].recorded_timestamp == "2026-05-22T14:59:00+02:59"
     assert all(
         row.timestamp.utcoffset() == datetime.timedelta(0) for row in data.records
     )

@@ -129,7 +129,7 @@ def _parse_results(source, stream, last_rows):
         fields = dict(zip(columns, cells, strict=True))
         timestamp = fields["timestamp"]
         if not re.fullmatch(
-            r"\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?",
+            r"\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:[0-5][0-9])?",
             timestamp,
         ):
             raise ValueError(f"invalid timestamp on line {line}: {timestamp!r}")
