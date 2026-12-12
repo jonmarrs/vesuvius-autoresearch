@@ -68,7 +68,8 @@ def test_a_null_ink_result_is_NULL_whatever_geometry_did():
     )
     tag, why = mod.verdict(ink)
     assert tag == "NULL"
-    assert "Bounded, not zero" in why
+    assert "nonzero effect remains possible" in why
+    assert "geometry" not in why
 
 
 def test_an_ink_drop_means_the_constraints_help_reading():
@@ -96,16 +97,16 @@ def test_the_mde_reflects_three_versus_six():
     assert mod.mde(3, 6) < mod.mde(3, 3)
 
 
-def test_a_partial_sample_is_refused(tmp_path):
+def test_a_partial_sample_is_refused(tmp_path, monkeypatch):
     ink = {t: 1.7e6 for t in mod.ABLATED_ARMS}
     ink.update({t: 1.7e6 for t in mod.BASELINE_ARMS[:4]})
-    sys.argv = ["x", *_files(tmp_path, ink)]
+    monkeypatch.setattr(sys, "argv", ["x", *_files(tmp_path, ink)])
     with pytest.raises(SystemExit) as e:
         mod.main()
     assert "refused" in str(e.value)
 
 
-def test_end_to_end_prints_the_geometry_caveat(tmp_path, capsys):
+def test_end_to_end_prints_the_geometry_caveat(tmp_path, capsys, monkeypatch):
     ink = dict(zip(mod.ABLATED_ARMS, [1.71e6, 1.69e6, 1.73e6], strict=False))
     ink.update(
         dict(
@@ -118,10 +119,80 @@ def test_end_to_end_prints_the_geometry_caveat(tmp_path, capsys):
     )
     geom = {t: 0.8480 for t in mod.ABLATED_ARMS}
     geom.update({t: 0.8390 for t in mod.BASELINE_ARMS})
-    sys.argv = ["x", *_files(tmp_path, ink, geom)]
+    monkeypatch.setattr(sys, "argv", ["x", *_files(tmp_path, ink, geom)])
     mod.main()
     text = capsys.readouterr().out
     assert "VERDICT: NULL" in text
     assert "REPORT ONLY, NOT AN ENDPOINT" in text
     assert "less left to satisfy" in text
-    assert "NOT 'no effect'" in text
+    assert "unavailable" in text
+    assert "nan" not in text.lower().split()
+
+
+@pytest.mark.parametrize(
+    ("base", "ablated", "reason"),
+    [
+        ([100] * 6, [100] * 3, "zero variance"),
+        ([100] * 6, [90] * 3, "zero variance"),
+        ([0] * 6, [1, 2, 3], "zero baseline"),
+        ([90, 91, 92] * 2, [98, float("nan"), 100], "finite"),
+    ],
+)
+def test_undefined_ink_preserves_prior_report(
+    tmp_path, monkeypatch, capsys, base, ablated, reason
+):
+    tags = mod.BASELINE_ARMS + mod.ABLATED_ARMS
+    ink = dict(zip(tags, base + ablated, strict=True))
+    geom = {tag: 0.8 + i * 0.01 for i, tag in enumerate(tags)}
+    out = tmp_path / "result.json"
+    out.write_text("previous")
+    monkeypatch.setattr(
+        sys, "argv", ["x", *_files(tmp_path, ink, geom), "--out", str(out)]
+    )
+    with pytest.raises(SystemExit, match=reason):
+        mod.main()
+    text = capsys.readouterr().out
+    assert "VERDICT" not in text and "registered prediction" not in text
+    assert out.read_text() == "previous"
+
+
+def test_pinned_counts_report_the_observed_interval(tmp_path, monkeypatch, capsys):
+    # The nine total_fg_pixels values from reports/spiralcheck_pinned/collected.json.
+    tags = mod.BASELINE_ARMS + mod.ABLATED_ARMS
+    counts = [
+        1789206,
+        1732741,
+        1620364,
+        1682825,
+        1658297,
+        1834470,
+        1768918,
+        1618704,
+        1681542,
+    ]
+    ink = dict(zip(tags, counts, strict=True))
+    out = tmp_path / "result.json"
+    monkeypatch.setattr(sys, "argv", ["x", *_files(tmp_path, ink), "--out", str(out)])
+    assert mod.main() == 0
+    text = capsys.readouterr().out
+    assert "design-stage" in text.lower() and "8.3%" in text
+    assert "95% CI [-10.27%, +6.79%]" in text
+    assert "no effect larger than" not in text
+    data = json.loads(out.read_text(), parse_constant=pytest.fail)
+    assert data["verdict"] == "NULL" and data["prediction_met"] is True
+    assert data["ink"]["p"] == pytest.approx(0.611405, abs=1e-5)
+
+
+def test_zero_patch_baseline_preserves_testable_ink(tmp_path, monkeypatch, capsys):
+    tags = mod.BASELINE_ARMS + mod.ABLATED_ARMS
+    ink = dict(zip(tags, [99, 100, 101] * 2 + [0] * 3, strict=True))
+    geom = dict(zip(tags, [0] * 6 + [0.8, 0.81, 0.82], strict=True))
+    out = tmp_path / "result.json"
+    monkeypatch.setattr(
+        sys, "argv", ["x", *_files(tmp_path, ink, geom), "--out", str(out)]
+    )
+    assert mod.main() == 0
+    assert "unavailable" in capsys.readouterr().out
+    data = json.loads(out.read_text(), parse_constant=pytest.fail)
+    assert data["verdict"] == "CONSTRAINTS HELP READING"
+    assert data["prediction_met"] is False
