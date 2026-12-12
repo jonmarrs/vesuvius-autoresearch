@@ -6863,8 +6863,10 @@ the additional cases below. No research results were regenerated.
    covers three JSON readers. The [soft-count follow-up](#read-probability-maps-from-the-requested-strip)
    covers the probability sums and threshold counts. The
    [radial mesh follow-up](#derive-radial-axes-from-the-requested-meshes)
-   covers displacement and flatten transmission. Check other historical
-   readers before using paths with wildcard characters.
+   covers displacement and flatten transmission. The
+   [placement follow-up](#keep-placement-depth-layers-with-their-arm)
+   covers the five mechanism analyses. Check other historical readers
+   before using paths with wildcard characters.
 5. **Retention.** Decide how to archive the tracked 11 MiB `run.log.old`
    before rotation. Confirm the provenance of byte-identical
    `reports/scroll23_evidence/candidate_009/fiber_label.tif` and its
@@ -7042,3 +7044,19 @@ one fit are also ambiguous. Missing windings still contribute no samples.
 The [curated fixtures](../tests/test_radial_mesh_inputs.py) exercise these
 cases with synthetic coordinates. Check original study paths and reruns
 before reusing historical results. No published measurements were changed.
+
+## Keep placement depth layers with their arm
+
+On `78db5e18`, the [placement script](../scripts/analyse_placement_mechanism.py)
+returned layer centroid 1 for a synthetic `run[1]` whose only signal was
+in layer 3. The mask came from the requested arm but the layer glob
+matched its neighbor `run1`. A missing interior slice could also change
+the indices of later slices.
+
+Coordinates and layers now use literal file paths. The layer test and
+`--all` require the [registered five slices](preregistration/2026-09-16_does_normal_shift_move_the_sampled_layer.md)
+from `00.tif` through `04.tif` before writing reports. The four other
+tests skip depth reads when run individually. The [curated regression
+tests](../tests/test_placement_mechanism_inputs.py) use synthetic arms.
+Confirm the original six arms and layer inventories before reusing
+historical results. No research reports were regenerated.
