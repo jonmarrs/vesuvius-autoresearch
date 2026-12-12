@@ -49,19 +49,29 @@ __all__ = ["collect", "pearson", "tier_of"]
 
 
 def collect(spiral_out):
+    root = Path(spiral_out)
     rows = []
-    for m in sorted(glob.glob(f"{spiral_out}/outer_*/ink_metric/metrics.json")):
-        tag = m.split("/outer_")[1].split("/")[0]
-        sat = glob.glob(f"{spiral_out}/*patch_{tag}/satisfaction_metrics_fitted.json")
-        if not sat:
+    for metrics in sorted(root.glob("outer_*/ink_metric/metrics.json")):
+        tag = metrics.parents[1].name.removeprefix("outer_")
+        fits = glob.glob(f"*patch_{glob.escape(tag)}/", root_dir=root)
+        if not fits:
+            continue
+        if len(fits) != 1:
+            raise ValueError(
+                f"{tag}: expected one fit directory, found {len(fits)} under {root}"
+            )
+        sat = root / fits[0] / "satisfaction_metrics_fitted.json"
+        if not sat.is_file():
             continue
         rows.append(
             {
                 "tag": tag,
-                "satisfied_area": json.load(open(sat[0]))["summary"][
+                "satisfied_area": json.loads(sat.read_text())["summary"][
                     "satisfied_area_fraction"
                 ],
-                "total_fg_pixels": json.load(open(m))["summary"]["total_fg_pixels"],
+                "total_fg_pixels": json.loads(metrics.read_text())["summary"][
+                    "total_fg_pixels"
+                ],
             }
         )
     return rows
@@ -103,7 +113,10 @@ def main() -> int:
     )
     args = ap.parse_args()
 
-    rows = collect(args.spiral_out)
+    try:
+        rows = collect(args.spiral_out)
+    except ValueError as exc:
+        ap.error(str(exc))
     if not rows:
         raise SystemExit(
             f"no scored fits with satisfaction found under {args.spiral_out}"

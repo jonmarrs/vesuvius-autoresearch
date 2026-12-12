@@ -155,3 +155,53 @@ def test_an_upstream_fit_is_reported_in_its_own_tier(monkeypatch, capsys):
     out = capsys.readouterr().out
     for tier in ("pinned", "current", "upstream"):
         assert f"=== {tier} tree: 1 fits" in out
+
+
+def _scored_fit(root, tag, ink, area, prefix="a"):
+    import json
+
+    metrics = root / f"outer_{tag}" / "ink_metric"
+    metrics.mkdir(parents=True, exist_ok=True)
+    (metrics / "metrics.json").write_text(
+        json.dumps({"summary": {"total_fg_pixels": ink}})
+    )
+    fit = root / f"{prefix}-patch_{tag}"
+    fit.mkdir()
+    (fit / "satisfaction_metrics_fitted.json").write_text(
+        json.dumps({"summary": {"satisfied_area_fraction": area}})
+    )
+
+
+@pytest.mark.parametrize("name", ["run[1]", "outer_archive"])
+def test_collect_uses_only_the_requested_study(tmp_path, name):
+    root = tmp_path / name
+    _scored_fit(root, "seed02", 100, 0.8)
+    _scored_fit(tmp_path / "run1", "seed02", 999, 0.1)
+    assert mod.collect(root) == [
+        {"tag": "seed02", "satisfied_area": 0.8, "total_fg_pixels": 100}
+    ]
+
+
+def test_collect_treats_tag_as_a_literal_suffix(tmp_path):
+    _scored_fit(tmp_path, "seed[2]", 100, 0.8)
+    _scored_fit(tmp_path, "seed2", 999, 0.1)
+    rows = {row["tag"]: row for row in mod.collect(tmp_path)}
+    assert rows["seed[2]"]["satisfied_area"] == 0.8
+
+
+@pytest.mark.parametrize("complete", [True, False])
+def test_collect_refuses_to_guess_between_reruns(tmp_path, complete):
+    _scored_fit(tmp_path, "seed02", 100, 0.8)
+    _scored_fit(tmp_path, "seed02", 100, 0.1, prefix="b")
+    if not complete:
+        (tmp_path / "b-patch_seed02/satisfaction_metrics_fitted.json").unlink()
+    with pytest.raises(ValueError, match="seed02.*found 2"):
+        mod.collect(tmp_path)
+
+
+def test_collect_skips_incomplete_arms_and_ignores_non_directory_matches(tmp_path):
+    _scored_fit(tmp_path, "seed02", 100, 0.8)
+    (tmp_path / "note-patch_seed02").touch()
+    _scored_fit(tmp_path, "seed03", 900, 0.1)
+    (tmp_path / "a-patch_seed03/satisfaction_metrics_fitted.json").unlink()
+    assert [row["tag"] for row in mod.collect(tmp_path)] == ["seed02"]

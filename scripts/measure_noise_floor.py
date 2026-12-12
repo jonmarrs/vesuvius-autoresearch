@@ -22,7 +22,6 @@ Usage:  measure_noise_floor.py [--spiral-out DIR] [--json OUT]
 """
 
 import argparse
-import glob
 import json
 import statistics as st
 import sys
@@ -109,9 +108,9 @@ PUBLISHED_PINNED_CV = 0.0421
 
 def load(spiral_out: str) -> dict[str, float]:
     out = {}
-    for p in glob.glob(f"{spiral_out}/outer_*/ink_metric/metrics.json"):
-        tag = p.split("/outer_")[1].split("/")[0]
-        out[tag] = json.loads(Path(p).read_text())["summary"][INK]
+    for metrics in Path(spiral_out).glob("outer_*/ink_metric/metrics.json"):
+        tag = metrics.parents[1].name.removeprefix("outer_")
+        out[tag] = json.loads(metrics.read_text())["summary"][INK]
     return out
 
 
