@@ -19,10 +19,14 @@ s3_01994_01994_01494_512 s3_02994_02494_01994_512 s3_03494_01494_00494_512 s3_04
 mkdir -p "$W"
 LOG=$W/chain.log
 say() { echo "$*  $(date -Is)" | tee -a "$LOG"; }
+gpu_job_pattern='bench_cli (trace|score|floors)|get_ink_metrics.py|afv_spline_generator'
 for p in /proc/[0-9]*; do
   [ "$p" = "/proc/$$" ] && continue
-  tr '\0' ' ' < "$p/cmdline" 2>/dev/null | grep -qE "bench_cli (trace|score|floors)|get_ink_metrics.py|afv_spline_generator" \
-    && { say "SC_ABORTED another GPU job is running"; exit 3; }
+  mapfile -d '' -t argv 2>/dev/null < "$p/cmdline" || continue
+  if [[ "${argv[*]}" =~ $gpu_job_pattern ]]; then
+    say "SC_ABORTED another GPU job is running"
+    exit 3
+  fi
 done
 cp "$REPO/scripts/afv_generator_analysis.py" "$REPO/scripts/afv_to_labels.py" "$W/" || { say "SC_ABORTED freeze"; exit 3; }
 say "CHAIN_START $(git -C "$REPO" rev-parse --short HEAD) generator $(git -C "$G/pr1934" rev-parse --short HEAD)"

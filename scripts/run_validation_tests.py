@@ -110,6 +110,7 @@ VALIDATION_TESTS = [
     "tests/test_fiber_streaming_storage.py",
     "tests/test_fiber_skeleton_io.py",
     "tests/test_nml_import_contracts.py",
+    "tests/test_fiber_chain_loop_guard.py",
     "tests/test_seed_heading_chain_status.py",
     "tests/test_fibers.py",
     "tests/test_fiber_eigenvalue_scales.py",

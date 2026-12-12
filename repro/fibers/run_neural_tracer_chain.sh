@@ -26,10 +26,14 @@ REPEAT="s3_00994_00494_01994_512 s1_00497_01497_03997_256"
 mkdir -p "$W" "$T/ct" "$T/presence"
 LOG=$W/chain.log
 say() { echo "$*  $(date -Is)" | tee -a "$LOG"; }
+gpu_job_pattern='tracers\.fibers\.tracing\.volume|f1_noise_probe'
 for p in /proc/[0-9]*; do
   [ "$p" = "/proc/$$" ] && continue
-  tr '\0' ' ' < "$p/cmdline" 2>/dev/null | grep -qE "tracers\.fibers\.tracing\.volume|f1_noise_probe" \
-    && { say "SC_ABORTED another GPU job is running"; exit 3; }
+  mapfile -d '' -t argv 2>/dev/null < "$p/cmdline" || continue
+  if [[ "${argv[*]}" =~ $gpu_job_pattern ]]; then
+    say "SC_ABORTED another GPU job is running"
+    exit 3
+  fi
 done
 # Frozen once per study: a resume after the repository moves must not swap the code mid-study.
 for f in neural_tracer_analysis.py afv_generator_analysis.py afv_to_labels.py make_tracer_presence.py; do

@@ -15,9 +15,14 @@ s3_01994_01994_01494_512 s3_02994_02494_01994_512 s3_03494_01494_00494_512 s3_04
 mkdir -p "$D" "$W"
 LOG=$W/chain.log
 say() { echo "$*  $(date -Is)" | tee -a "$LOG"; }
+gpu_job_pattern='bench_cli (trace|score|floors)|get_ink_metrics.py'
 for p in /proc/[0-9]*; do
   [ "$p" = "/proc/$$" ] && continue
-  tr '\0' ' ' < "$p/cmdline" 2>/dev/null | grep -qE "bench_cli (trace|score|floors)|get_ink_metrics.py" && { say "SC_ABORTED another GPU job is running"; exit 3; }
+  mapfile -d '' -t argv 2>/dev/null < "$p/cmdline" || continue
+  if [[ "${argv[*]}" =~ $gpu_job_pattern ]]; then
+    say "SC_ABORTED another GPU job is running"
+    exit 3
+  fi
 done
 cp "$REPO/scripts/fiber_heldout_analysis.py" "$W/" || { say "SC_ABORTED freeze"; exit 3; }
 # bench_cli reads <stem>.nml, <stem>_image.tif (and caches <stem>_fiberprob.npy) from one data dir.
