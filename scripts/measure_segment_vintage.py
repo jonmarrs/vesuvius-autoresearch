@@ -9,11 +9,13 @@ The third is the control that separates vintage from sheet content: same sheet,
 same scan, different segmentation.
 """
 
-import fsspec
 import numpy as np
-import torch
-import zarr
-from transformers import AutoModel
+
+if __package__:
+    from . import measure_calibration_transfer as calibration
+else:
+    import measure_calibration_transfer as calibration
+
 
 B = (
     "https://vesuvius-challenge-open-data.s3.amazonaws.com/PHercParis4/segments/"
@@ -31,49 +33,20 @@ HOME = (
 )
 
 
-def prep(t):
-    return np.clip(t.astype(np.float32), 0, 200) / 255.0
+def main():
+    model = calibration.load_member(calibration.checkpoint_directory(), "it5", "cuda")
+    for name, url in [("PHerc1667 w011 (home)", HOME), *SEGS.items()]:
+        a = calibration.open_level_zero(url)
+        samples = calibration.sample_rates(
+            model, a, calibration.SAMPLE_FRACTIONS, "cuda"
+        )
+        rates = [value for _, _, value in samples]
+        print(
+            f"  {name:<26} shape {str(a.shape):>22}  median {np.median(rates):.4f}  "
+            f"n={len(rates)}  range {min(rates):.3f}-{max(rates):.3f}",
+            flush=True,
+        )
 
 
-m = (
-    AutoModel.from_pretrained(
-        "/home/jon/openclaw-workspace/Neo-VM/data/ink_ablation/it5",
-        trust_remote_code=True,
-    )
-    .eval()
-    .cuda()
-)
-for name, url in [("PHerc1667 w011 (home)", HOME)] + list(SEGS.items()):
-    a = zarr.open(fsspec.get_mapper(url), mode="r")["0"]
-    lo = a.shape[0] // 2 - 31
-    H, W = a.shape[1], a.shape[2]
-    rates = []
-    for fy in (0.3, 0.45, 0.6):
-        for fx in (0.35, 0.55):
-            y, x = int(H * fy), int(W * fx)
-            if y + 1024 > H or x + 1024 > W:
-                continue
-            blk = np.asarray(a[lo : lo + 62, y : y + 1024, x : x + 1024])
-            ps = []
-            with torch.no_grad():
-                for yy in range(0, 1024, 256):
-                    for xx in range(0, 1024, 256):
-                        o = m(
-                            torch.from_numpy(
-                                prep(blk[:, yy : yy + 256, xx : xx + 256])
-                            )[None, None].cuda()
-                        )
-                        o = o.logits if hasattr(o, "logits") else o
-                        ps.append(
-                            torch.sigmoid(torch.as_tensor(o))
-                            .float()
-                            .cpu()
-                            .numpy()
-                            .ravel()
-                        )
-            rates.append(float((np.concatenate(ps) > 0.5).mean()))
-    print(
-        f"  {name:<26} shape {str(a.shape):>22}  median {np.median(rates):.4f}  "
-        f"n={len(rates)}  range {min(rates):.3f}-{max(rates):.3f}",
-        flush=True,
-    )
+if __name__ == "__main__":
+    main()

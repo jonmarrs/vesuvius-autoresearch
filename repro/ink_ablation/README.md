@@ -24,6 +24,16 @@ Two things that each cost a run:
   `safetensors>=0.8.0 required, found 0.7.0`. The commands above create a temporary
   environment outside the repository. Use its activated Python for the commands below.
 
+The three CUDA follow-ups use the same isolated environment. From the repository root,
+pass the directory that contains the `it3` and `it5` subdirectories. Omitting `--models`
+keeps the original workstation path. Each command reads remote level-0 data.
+
+```bash
+python scripts/measure_third_scroll.py --models "$MODELS"
+python scripts/measure_segment_vintage.py --models "$MODELS"
+python scripts/measure_fourth_reconstruction.py --models "$MODELS"
+```
+
 ## Input
 
 The checkpoints take `(B, 1, 62, 256, 256)` tiles and return `(B, 1, 64, 64)` logits.

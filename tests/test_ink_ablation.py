@@ -139,3 +139,99 @@ def test_truncated_read_cannot_publish(run, monkeypatch):
     with pytest.raises(ValueError, match="incomplete row"):
         invoke()
     assert not output.exists()
+
+
+@pytest.mark.parametrize(
+    "script",
+    [
+        "measure_third_scroll",
+        "measure_segment_vintage",
+        "measure_fourth_reconstruction",
+    ],
+)
+def test_importing_measurements_does_not_load_weights(script, monkeypatch):
+    import importlib
+
+    monkeypatch.setitem(sys.modules, "transformers", None)
+    module = importlib.import_module("scripts." + script)
+    assert callable(module.main)
+
+
+@pytest.mark.parametrize("depth", [3, 62, 66])
+def test_calibration_preserves_depth_window_and_pixel_rates(monkeypatch, depth):
+    from scripts import measure_calibration_transfer as calibration
+
+    monkeypatch.setattr(calibration, "SIZE", 16)
+    monkeypatch.setattr(calibration, "TILE", 8)
+    volume = np.broadcast_to(
+        np.arange(depth, dtype=np.uint8)[:, None, None], (depth, 32, 32)
+    )
+    lo = max(0, depth // 2 - 31)
+
+    def model(batch):
+        assert batch.shape == (1, 1, 62, 8, 8)
+        assert batch[0, 0, 0, 0, 0].item() == pytest.approx(lo / 255)
+        assert batch[0, 0, -1, 0, 0].item() == pytest.approx(
+            min(lo + 61, depth - 1) / 255
+        )
+        return torch.tensor([[[[1.0, 0.0], [-1.0, -1.0]]]])
+
+    if depth < 62:
+        with pytest.raises(ValueError, match="shape"):
+            calibration.sample_rates(model, volume, calibration.SAMPLE_FRACTIONS, "cpu")
+    values = calibration.sample_rates(
+        model, volume, calibration.SAMPLE_FRACTIONS, "cpu", pad_depth=depth < 62
+    )
+    assert values == [(9, 11, 0.25), (14, 11, 0.25)]
+
+
+@pytest.mark.parametrize(
+    "name,members,regions,pad",
+    [
+        ("measure_third_scroll", ["it3", "it5"], 4, False),
+        ("measure_segment_vintage", ["it5"], 4, False),
+        ("measure_fourth_reconstruction", ["it5"], 2, True),
+    ],
+)
+def test_calibration_uses_selected_models_and_regions(
+    monkeypatch, name, members, regions, pad
+):
+    import importlib
+
+    from scripts import measure_calibration_transfer as calibration
+
+    module = importlib.import_module("scripts." + name)
+    monkeypatch.setattr(sys, "argv", [name, "--models", "new path"])
+    loaded = []
+    calls = []
+    monkeypatch.setattr(calibration, "load_member", lambda *args: loaded.append(args))
+    monkeypatch.setattr(
+        calibration,
+        "open_level_zero",
+        lambda url: SimpleNamespace(shape=(62, 4096, 4096)),
+    )
+    monkeypatch.setattr(torch.cuda, "empty_cache", lambda: None)
+
+    def samples(model, source, fracs, device, *, pad_depth=False):
+        calls.append((fracs, device, pad_depth))
+        return [(0, 0, 0.25)]
+
+    monkeypatch.setattr(calibration, "sample_rates", samples)
+    module.main()
+    assert loaded == [("new path", member, "cuda") for member in members]
+    assert calls == [(calibration.SAMPLE_FRACTIONS, "cuda", pad)] * regions
+
+
+def test_calibration_cannot_count_nan_as_background(monkeypatch):
+    from scripts import measure_calibration_transfer as calibration
+
+    monkeypatch.setattr(calibration, "SIZE", 8)
+    monkeypatch.setattr(calibration, "TILE", 8)
+    source = np.zeros((62, 8, 8), dtype=np.uint8)
+    with pytest.raises(ValueError, match="logits"):
+        calibration.sample_rates(
+            lambda x: torch.full((1, 1, 2, 2), float("nan")),
+            source,
+            ((0,), (0,)),
+            "cpu",
+        )
