@@ -6865,7 +6865,9 @@ the additional cases below. No research results were regenerated.
    [radial mesh follow-up](#derive-radial-axes-from-the-requested-meshes)
    covers displacement and flatten transmission. The
    [placement follow-up](#keep-placement-depth-layers-with-their-arm)
-   covers the five mechanism analyses. Check other historical readers
+   covers the five mechanism analyses. The
+   [spiral ROI follow-up](#match-spiral-patches-to-the-current-metadata-sweep)
+   covers patch selection and sizing. Check other historical readers
    before using paths with wildcard characters.
 5. **Retention.** Decide how to archive the tracked 11 MiB `run.log.old`
    before rotation. Confirm the provenance of byte-identical
@@ -7060,3 +7062,23 @@ tests skip depth reads when run individually. The [curated regression
 tests](../tests/test_placement_mechanism_inputs.py) use synthetic arms.
 Confirm the original six arms and layer inventories before reusing
 historical results. No research reports were regenerated.
+
+## Match spiral patches to the current metadata sweep
+
+On `0b957bd9`, [patch selection](../scripts/select_spiral_patches.py)
+and [ROI sizing](../scripts/size_spiral_roi.py) read `run1/metas` for a
+synthetic `SPIRAL_DATA=run[1]`. Even under a plain path, the selector
+could report a complete sweep and write an unrelated patch name when
+one extra JSON file balanced one missing patch.
+
+Both readers now search inside the literal metadata directory. Sizing
+still supports partial samples. Selection counts usable records for
+unique names in `patch_dirs.txt`, allowing trailing slashes as in the
+[fetcher](../repro/spiral_s1/fetch_metas.sh). An incomplete sweep leaves
+the output untouched. The [launcher](../repro/spiral_s1/run_after_sweep.sh)
+removes any old list before selection. The [synthetic tests](../tests/test_spiral_roi_metadata.py)
+also cover invalid bounds and inclusive ROI edges.
+
+Compare historical fetch lists with their original server listings before
+reuse. Matching names alone cannot establish the freshness of a cached
+file. No datasets were downloaded or historical lists regenerated.

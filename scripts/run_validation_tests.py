@@ -56,6 +56,7 @@ VALIDATION_TESTS = [
     "tests/test_soft_count_study.py",
     "tests/test_radial_mesh_inputs.py",
     "tests/test_placement_mechanism_inputs.py",
+    "tests/test_spiral_roi_metadata.py",
     "tests/test_scan_quality.py",
     "tests/test_checkpoint_export_contracts.py",
     "tests/test_villa_optimized_inference_smoke.py",
