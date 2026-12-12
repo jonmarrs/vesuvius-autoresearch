@@ -6861,7 +6861,9 @@ the additional cases below. No research results were regenerated.
    covers the non-blank control and periodicity. The
    [spiral fit follow-up](#keep-spiral-fit-metrics-within-the-selected-study)
    covers three JSON readers. The [soft-count follow-up](#read-probability-maps-from-the-requested-strip)
-   covers the probability sums and threshold counts. Check other historical
+   covers the probability sums and threshold counts. The
+   [radial mesh follow-up](#derive-radial-axes-from-the-requested-meshes)
+   covers displacement and flatten transmission. Check other historical
    readers before using paths with wildcard characters.
 5. **Retention.** Decide how to archive the tracked 11 MiB `run.log.old`
    before rotation. Confirm the provenance of byte-identical
@@ -7023,3 +7025,20 @@ With a matching job last, it aborted in 0.041 seconds, down from 0.826.
 These single runs include startup and use a stub checkout. They do not
 measure GPU throughput. Live coexistence, the choice of which jobs should
 block each study, and historical reruns remain open for owner review.
+
+## Derive radial axes from the requested meshes
+
+On `79b446dd`, [radial displacement](../scripts/measure_radial_displacement.py)
+and [flatten transmission](../scripts/analyse_flatten_transmission.py)
+returned the axis (97, 7) from `run1` when the requested synthetic study
+`run[1]` had axis (12, 7). Both now search within the literal study path,
+pass single-file paths to the TIFF reader and refuse an axis with no valid
+points.
+
+Displacement now requires a unique fit directory for each available tag
+before looking up windings. Two partial reruns could previously supply
+different windings for one arm. Multiple meshes for a single winding in
+one fit are also ambiguous. Missing windings still contribute no samples.
+The [curated fixtures](../tests/test_radial_mesh_inputs.py) exercise these
+cases with synthetic coordinates. Check original study paths and reruns
+before reusing historical results. No published measurements were changed.
