@@ -152,6 +152,8 @@ def test_build_datasets_subtile_and_label_shapes(tmp_path):
     vimg, vlabel, vxy = valid_ds[0]
     assert tuple(vlabel.shape) == (1, 4, 4)
     assert len(vxy) == 4
+    np.testing.assert_array_equal(valid_xyxys, valid_ds.xyxys)
+    assert not np.shares_memory(valid_xyxys, valid_ds.xyxys)
 
 
 def test_full_res_label_shape(tmp_path):
@@ -194,3 +196,16 @@ def test_training_validation_overlap_fails_before_reading_data():
     cfg = DetectorConfig(train_fragment_ids=["same"], valid_fragment_id="same")
     with pytest.raises(ValueError, match="must not occur"):
         D.build_datasets(cfg)
+
+
+@pytest.mark.parametrize("root,fragment", [("scan[1]", "frag"), ("scan", "frag[1]")])
+def test_ink_labels_use_literal_directory_names(tmp_path, root, fragment):
+    directory = tmp_path / root / fragment
+    sibling = tmp_path / root.replace("[1]", "1") / fragment.replace("[1]", "1")
+    for path, value in [(directory, 255), (sibling, 0)]:
+        path.mkdir(parents=True)
+        assert cv2.imwrite(
+            str(path / "inklabels.png"), np.full((4, 4), value, np.uint8)
+        )
+    cfg = DetectorConfig(data_root=str(directory.parent))
+    assert D.read_ink_label(cfg, fragment, (4, 4)).all()
