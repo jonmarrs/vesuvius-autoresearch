@@ -368,8 +368,11 @@ def main(argv=None):
     env = os.environ.copy()
     if not args.allow_cuda:
         env["CUDA_VISIBLE_DEVICES"] = ""
+    profile_size = len(
+        PORTABLE_TESTS if args.profile == "portable" else VALIDATION_TESTS
+    )
     print(
-        f"Validation scope: {len(tests)}/{len(VALIDATION_TESTS)} curated modules",
+        f"Validation scope: {len(tests)}/{profile_size} {args.profile} modules",
         flush=True,
     )
     print(f"Working directory: {REPO_ROOT}", flush=True)
