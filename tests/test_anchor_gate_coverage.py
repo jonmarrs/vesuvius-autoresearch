@@ -1,6 +1,7 @@
 """Exercise the registered anchor gate with actual synthetic winding TIFFs."""
 
 import json
+import shlex
 import sys
 from pathlib import Path
 
@@ -142,3 +143,103 @@ def test_mismatched_coordinate_grids_are_rejected(tmp_path):
     )
     with pytest.raises(ValueError, match="w120"):
         identity.load_points(str(ref), gate.REF_ARM, 120, np.random.default_rng(0))
+
+
+@pytest.fixture
+def handoff(tmp_path, monkeypatch):
+    """A passed fit gate with six scored arms under a nontrivial path."""
+    root = tmp_path / "Jon's study [1]"
+    _fit(root, gate.REF_ARM, [120])
+
+    def passed(repo, spiral_out, tag, ref_root):
+        return {
+            "arm": tag,
+            "state": "PASS",
+            "offsets_all_zero": True,
+            "positive_margins": 10,
+            "n_windings": 10,
+        }
+
+    monkeypatch.setattr(gate, "run_gate", passed)
+    for tag in (*gate.ABLATED, gate.REF_ARM, "curbase_s2", "curbase_s3"):
+        arm = root / f"outer_{tag}"
+        (arm / "ink_metric").mkdir(parents=True)
+        (arm / "ink_metric/metrics.json").write_text("{}")
+        (arm / "satisfaction_metrics_fitted.json").write_text("{}")
+    out = root / "gate.json"
+    out.write_text('{"passed": []}')
+    monkeypatch.setattr(
+        sys, "argv", ["gate", "--spiral-out", str(root), "--json", str(out)]
+    )
+    return root
+
+
+@pytest.mark.parametrize(
+    "missing", ["ink_metric/metrics.json", "satisfaction_metrics_fitted.json"]
+)
+def test_handoff_waits_for_both_scores_and_records_gate(handoff, missing, capsys):
+    (handoff / "outer_curbase_s3" / missing).unlink()
+    gate.main()
+    text = capsys.readouterr().out
+    assert "analyse_anchor_ablation.py" not in text
+    assert "curbase_s3" in text
+    assert json.loads((handoff / "gate.json").read_text())["passed"] == list(
+        gate.ABLATED
+    )
+
+
+def test_handoff_preserves_each_arm_argument(handoff, capsys):
+    # A unique fit can supply satisfaction when the scored arm has no copy.
+    sat = "satisfaction_metrics_fitted.json"
+    fit = handoff / f"first-patch_{gate.REF_ARM}"
+    (handoff / f"outer_{gate.REF_ARM}" / sat).rename(fit / sat)
+    gate.main()
+    command = (
+        capsys.readouterr()
+        .out.split("Analysis invocation:")[1]
+        .replace("\\\n", " ")
+        .strip()
+        .splitlines()[0]
+    )
+    args = shlex.split(command)
+    assert args[:2] == ["python", "scripts/analyse_anchor_ablation.py"]
+    expected = []
+    for tag in (*gate.ABLATED, gate.REF_ARM, "curbase_s2", "curbase_s3"):
+        arm = handoff / f"outer_{tag}"
+        source = fit if tag == gate.REF_ARM else arm
+        expected.append(f"{tag}={arm}/ink_metric/metrics.json,{source}/{sat}")
+    assert args[2:-2] == expected
+    assert args[-2:] == ["--out", "reports/anchor_ablation_verdict.json"]
+
+
+def test_fallback_cannot_borrow_satisfaction_from_partial_rerun(handoff):
+    tag = gate.REF_ARM
+    sat = "satisfaction_metrics_fitted.json"
+    rerun = handoff / f"other-patch_{tag}"
+    rerun.mkdir()
+    (handoff / f"outer_{tag}" / sat).rename(rerun / sat)
+    with pytest.raises(ValueError, match=tag):
+        gate.metrics_for(handoff, tag)
+
+
+def test_handoff_rejects_ambiguous_ink_path(handoff, monkeypatch, capsys):
+    root = handoff.rename(handoff.with_name("study,copy"))
+    monkeypatch.setattr(sys, "argv", ["gate", "--spiral-out", str(root)])
+    with pytest.raises(SystemExit) as error:
+        gate.main()
+    assert error.value.code == 2
+    output = capsys.readouterr()
+    assert "comma" in output.err
+    assert "analyse_anchor_ablation.py" not in output.out
+
+
+def test_handoff_updates_gate_record_when_fit_is_pending(handoff, monkeypatch, capsys):
+    monkeypatch.setattr(
+        gate,
+        "run_gate",
+        lambda repo, root, tag, ref: {"arm": tag, "state": "NOT FITTED"},
+    )
+    gate.main()
+    assert "analyse_anchor_ablation.py" not in capsys.readouterr().out
+    data = json.loads((handoff / "gate.json").read_text())
+    assert [r["state"] for r in data["results"]] == ["NOT FITTED"] * 3

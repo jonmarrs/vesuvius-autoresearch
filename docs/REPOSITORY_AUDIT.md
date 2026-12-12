@@ -6871,7 +6871,8 @@ the additional cases below. No research results were regenerated.
    [scatter follow-up](#measure-patch-scatter-with-the-selected-scroll-axis)
    covers real patch grids and their scroll axis. The
    [anchor gate follow-up](#require-every-reference-winding-at-the-anchor-gate)
-   covers fitted winding meshes. Check other historical readers before
+   covers fitted winding meshes. The [analysis command follow-up](#pair-anchor-scores-before-printing-the-analysis-command)
+   covers the six input pairs. Check other historical readers before
    using paths with wildcard characters.
 5. **Retention.** Decide how to archive the tracked 11 MiB `run.log.old`
    before rotation. Confirm the provenance of byte-identical
@@ -7124,3 +7125,23 @@ margin.
 sides of the nine-margin boundary with synthetic meshes. Confirm the
 original fit directories and winding coverage before reusing historical
 gate results. No historical verdicts were regenerated.
+
+## Pair anchor scores before printing the analysis command
+
+On `25d26d4e`, the [anchor gate](../scripts/run_anchor_gate.py) emitted
+`<satisfaction MISSING>` when only ink scores were present. A partial
+rerun could supply the satisfaction score for a different fit. Paths
+containing spaces or apostrophes could change the argument list.
+
+The gate now records fit decisions in the requested JSON even when an
+arm is pending. It prints the command only after all six arms have both
+score files. The scored arm's own satisfaction file takes precedence.
+A fallback requires one matching fit directory. The runner quotes each
+argument and rejects ink paths containing the comma that separates the
+[analysis inputs](../scripts/analyse_anchor_ablation.py).
+
+The [synthetic cases](../tests/test_anchor_gate_coverage.py) cover missing
+scores, partial reruns and paths that need quoting. This checks file
+selection, not the provenance of copied scores. Verify original pairings
+before reusing historical results. The analysis text still needs review
+against the [correction to the secondary endpoint](preregistration/2026-09-12_anchor_ablation.md#endpoints).
