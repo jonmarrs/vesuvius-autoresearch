@@ -17,7 +17,7 @@ help:
 	@echo "  make check-deps   verify GPU + key imports"
 	@echo "  make status       read-only setup/process check (no ML dependencies or CUDA)"
 	@echo "  make clean        remove old launchers' stdout logs (keeps run.log and sprint_logs/)"
-	@echo "  make clean-cache  also remove __pycache__ and valid_coords_*.npy"
+	@echo "  make clean-cache  remove project bytecode and coordinate caches"
 
 install:
 	uv sync
@@ -53,8 +53,11 @@ check-deps:
 # only. scripts/epoch_boundary_overhead.py and cycle_length_gain.py read it for each
 # cycle's step count, and a running cycle is writing it.
 clean:
-	rm -f shift_stdout_*.log dayshift_stdout.log nightshift_stdout.log /tmp/reeval.log /tmp/fiber_gen.log
+	rm -f shift_stdout_*.log dayshift_stdout.log nightshift_stdout.log
+
+# Leave Git metadata, installed dependencies and the Villa checkout alone.
+CACHE_EXCLUDES = \( -path ./.git -o -path ./.venv -o -path ./villa \) -prune -o
 
 clean-cache: clean
-	find . -name __pycache__ -type d -exec rm -rf {} + 2>/dev/null || true
-	find . -maxdepth 2 -name "valid_coords_*.npy" -delete 2>/dev/null || true
+	find . $(CACHE_EXCLUDES) -type d -name __pycache__ -prune -exec rm -rf {} +
+	find . -maxdepth 2 $(CACHE_EXCLUDES) -type f -name "valid_coords_*.npy" -exec rm -f {} +

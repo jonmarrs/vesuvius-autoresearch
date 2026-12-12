@@ -826,11 +826,31 @@ def test_make_clean_keeps_the_loops_records():
         assert words[:2] in (["rm", "-f"], ["find", "."]), words
         if words[0] == "rm":
             targets = words[2:]
+            assert all(not Path(target).is_absolute() for target in targets)
         else:  # find . ... -name <pattern>: what it matches, by base name
             targets = [
                 w for a, w in zip(words, words[1:], strict=False) if a == "-name"
             ]
         assert not [(w, k) for w in targets for k in kept if removes(w, k)], words
+
+
+@pytest.mark.skipif(shutil.which("make") is None, reason="make is not installed")
+def test_clean_cache_keeps_dependencies_and_submodules(tmp_path):
+    # Skip the log-removal prerequisite even if shared paths return to it.
+    for name in ("scripts", ".venv", ".git", "villa"):
+        root = tmp_path / name
+        (root / "__pycache__").mkdir(parents=True)
+        (root / "valid_coords_test.npy").touch()
+
+    subprocess.run(
+        ["make", "-o", "clean", "-f", str(REPO / "Makefile"), "clean-cache"],
+        cwd=tmp_path,
+        check=True,
+    )
+    assert not list((tmp_path / "scripts").iterdir())
+    for name in (".venv", ".git", "villa"):
+        assert (tmp_path / name / "__pycache__").is_dir()
+        assert (tmp_path / name / "valid_coords_test.npy").is_file()
 
 
 def _one_day_cycle(tmp_path, monkeypatch, returncode, result):
