@@ -6869,8 +6869,10 @@ the additional cases below. No research results were regenerated.
    [spiral ROI follow-up](#match-spiral-patches-to-the-current-metadata-sweep)
    covers patch selection and sizing. The
    [scatter follow-up](#measure-patch-scatter-with-the-selected-scroll-axis)
-   covers real patch grids and their scroll axis. Check other historical
-   readers before using paths with wildcard characters.
+   covers real patch grids and their scroll axis. The
+   [anchor gate follow-up](#require-every-reference-winding-at-the-anchor-gate)
+   covers fitted winding meshes. Check other historical readers before
+   using paths with wildcard characters.
 5. **Retention.** Decide how to archive the tracked 11 MiB `run.log.old`
    before rotation. Confirm the provenance of byte-identical
    `reports/scroll23_evidence/candidate_009/fiber_label.tif` and its
@@ -7102,3 +7104,23 @@ They flag an empty sample at that extent.
 The [regression tests](../tests/test_patch_scatter_inputs.py) use
 synthetic data. Confirm the source axis and grids before reusing a
 historical scatter estimate. Archived reports remain unchanged.
+
+## Require every reference winding at the anchor gate
+
+On `36cfeb51`, nine synthetic matches with positive margins and no
+reference w129 produced `PASS`. The [registered gate](preregistration/2026-09-12_anchor_ablation_gate.md)
+requires ten zero offsets and at least nine positive margins.
+
+The [runner](../scripts/run_anchor_gate.py) now checks the exact references
+w120 through w129 before applying the margin threshold. Missing comparisons
+are incomplete and block analysis. They do not establish renumbering.
+The runner also refuses multiple fitted mesh roots for one arm. The
+[identity measurement](../scripts/measure_winding_identity.py) reads
+literal coordinate paths, reports partial coverage and writes JSON
+`null` for an absent runner-up distance. That row contributes no positive
+margin.
+
+[Regression tests](../tests/test_anchor_gate_coverage.py) exercise both
+sides of the nine-margin boundary with synthetic meshes. Confirm the
+original fit directories and winding coverage before reusing historical
+gate results. No historical verdicts were regenerated.

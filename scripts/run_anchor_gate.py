@@ -14,7 +14,8 @@ does the analysis is generated from the gate result.
 Registered rule, not reinterpretable here:
   * every winding in the strip must match at offset 0;
   * the winner must beat the runner-up in at least 9 of 10 windings.
-Anything else is a FAIL for that arm.
+Missing comparisons leave the gate incomplete. Neither a failure nor an
+incomplete result permits analysis.
 """
 
 import argparse
@@ -30,7 +31,13 @@ MIN_POSITIVE_MARGINS = 9
 
 
 def mesh_root(spiral_out: Path, tag: str) -> Path | None:
-    hits = sorted(spiral_out.glob(f"*patch_{tag}/meshes/fitted_{tag}"))
+    hits = [
+        p for p in spiral_out.glob(f"*patch_{tag}/meshes/fitted_{tag}") if p.is_dir()
+    ]
+    if len(hits) > 1:
+        raise ValueError(
+            f"{tag}: found {len(hits)} fitted mesh directories under {spiral_out}"
+        )
     return hits[0] if hits else None
 
 
@@ -76,12 +83,25 @@ def run_gate(repo: Path, spiral_out: Path, tag: str, ref_root: Path) -> dict:
         json.loads(out.stdout[start : out.stdout.rfind("}") + 1]) if start >= 0 else {}
     )
     rows = data.get("rows", [])
+    # The nine-margin allowance does not relax the ten-reference requirement.
+    lo, hi = map(int, STRIP.split("-"))
+    expected = range(lo, hi + 1)
+    refs = sorted(r["ref"] for r in rows)
     offsets_ok = bool(rows) and all(r["offset"] == 0 for r in rows)
-    positive = sum(1 for r in rows if (r["runner_up_dist"] - r["dist"]) > 0)
-    passed = offsets_ok and positive >= MIN_POSITIVE_MARGINS
+    positive = sum(
+        r["runner_up_dist"] is not None and r["runner_up_dist"] > r["dist"]
+        for r in rows
+    )
+    if refs != list(expected):
+        state = "INCOMPLETE"
+    elif offsets_ok and positive >= MIN_POSITIVE_MARGINS:
+        state = "PASS"
+    else:
+        state = "FAIL"
     return {
         "arm": tag,
-        "state": "PASS" if passed else "FAIL",
+        "state": state,
+        "missing_windings": sorted(set(expected) - set(refs)),
         "n_windings": len(rows),
         "offsets_all_zero": offsets_ok,
         "positive_margins": positive,
@@ -99,11 +119,15 @@ def main() -> int:
 
     repo = Path(__file__).resolve().parent.parent
     spiral_out = Path(args.spiral_out)
-    ref_root = mesh_root(spiral_out, REF_ARM)
-    if ref_root is None:
-        raise SystemExit(f"reference arm {REF_ARM} has no meshes under {spiral_out}")
-
-    results = [run_gate(repo, spiral_out, t, ref_root) for t in ABLATED]
+    try:
+        ref_root = mesh_root(spiral_out, REF_ARM)
+        if ref_root is None:
+            raise SystemExit(
+                f"reference arm {REF_ARM} has no meshes under {spiral_out}"
+            )
+        results = [run_gate(repo, spiral_out, t, ref_root) for t in ABLATED]
+    except ValueError as exc:
+        ap.error(str(exc))
 
     print(f"per-arm winding-identity gate, reference {REF_ARM}, strip {STRIP}")
     print(f"{'arm':<22}{'state':<12}{'offsets 0':>11}{'margins>0':>11}")
@@ -113,6 +137,10 @@ def main() -> int:
                 f"{r['arm']:<22}{r['state']:<12}"
                 f"{str(r['offsets_all_zero']):>11}{r['positive_margins']:>8}/"
                 f"{r['n_windings']}"
+            )
+        elif r["state"] == "INCOMPLETE":
+            print(
+                f"{r['arm']:<22}INCOMPLETE  missing comparisons: {r['missing_windings']}"
             )
         else:
             print(f"{r['arm']:<22}{r['state']:<12}")
@@ -128,7 +156,9 @@ def main() -> int:
         return 0
     if excluded:
         print(f"\nEXCLUDED by the gate: {', '.join(excluded)}")
-        print("  These arms compare different papyrus. They are reported, not dropped.")
+        print(
+            "  These arms failed the numbering or margin requirement. They are reported, not dropped."
+        )
     if len(passed) < 3:
         print(
             f"\nonly {len(passed)} of 3 ablated arms passed; the registered rule refuses a "
@@ -175,6 +205,7 @@ def main() -> int:
                     "passed": passed,
                 },
                 indent=1,
+                allow_nan=False,
             )
             + "\n"
         )
