@@ -163,3 +163,9 @@ def test_every_classified_family_is_an_arm_tag():
         "curbase_s9",
         "anchor10cov_s3",
     }
+
+
+def test_scored_arm_search_uses_literal_root(tmp_path):
+    _scored(tmp_path / "run[1]", "outer_curbase_s1")
+    _scored(tmp_path / "run1", "other")
+    assert arms_on_disk(str(tmp_path / "run[1]")) == ["outer_curbase_s1"]

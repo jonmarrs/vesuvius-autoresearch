@@ -145,6 +145,10 @@ def audit(report=None):
     return findings, checked
 
 
+def _report_paths():
+    return glob.glob(os.path.join(glob.escape(_REPO), "reports", "*.md"))
+
+
 def audit_all():
     """Audit every report that cites an artifact, not just REPORT.
 
@@ -157,7 +161,7 @@ def audit_all():
     58, which is how the gap surfaced.
     """
     rows = []
-    for path in sorted(glob.glob(os.path.join(_REPO, "reports", "*.md"))):
+    for path in sorted(_report_paths()):
         try:
             findings, checked = audit(path)
         except (OSError, UnicodeDecodeError):
@@ -187,7 +191,7 @@ def main():
     rows = audit_all()
     tot_checked = sum(c for _, c, _ in rows)
     tot_flagged = sum(len(f) for _, _, f in rows)
-    all_md = len(glob.glob(os.path.join(_REPO, "reports", "*.md")))
+    all_md = len(_report_paths())
     lines += [
         f"    reports citing an artifact: {len(rows)} of {all_md}",
         f"    numbers checked:            {tot_checked}",

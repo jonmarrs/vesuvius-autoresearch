@@ -29,6 +29,7 @@ import argparse
 import ast
 import glob
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -93,7 +94,9 @@ def _find_neural_tracing_checkpoint() -> Path | None:
         for pattern in ("*.pth", "*.pt"):
             found = [
                 Path(path)
-                for path in glob.glob(str(base / "**" / pattern), recursive=True)
+                for path in glob.glob(
+                    os.path.join(glob.escape(str(base)), "**", pattern), recursive=True
+                )
                 if Path(path).is_file()
             ]
             if found:

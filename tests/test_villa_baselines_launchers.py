@@ -450,3 +450,11 @@ def test_the_proofreader_config_stays_out_of_git():
     root: it runs only beside villa/) on every launch. Three May commits had swept
     a copy in, which an ignore line alone would not have untracked."""
     _untracked_and_ignored("proofreader_config.json", "proofreader_config.json")
+
+
+def test_tracing_uses_literal_checkout_path(tracing_launcher, tmp_path, monkeypatch):
+    root = tmp_path / "run[1]"
+    monkeypatch.setattr(tracing_launcher, "PROJECT_ROOT", root)
+    relative = "checkpoints/neural_tracing/model.pth"
+    _checkpoint_files(root / relative, tmp_path / "run1" / relative)
+    assert tracing_launcher._find_neural_tracing_checkpoint() == root / relative

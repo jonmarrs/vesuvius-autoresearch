@@ -82,3 +82,20 @@ def test_a_start_outside_the_reads_is_refused(dataset):
 )
 def test_the_pre_registered_reading(incumbent, candidates, expected):
     assert reading(incumbent, candidates).startswith(expected)
+
+
+@pytest.mark.parametrize("name", ["run[1]", "run with spaces"])
+def test_only_completed_snapshots_in_literal_directory(tmp_path, name):
+    from scripts.loop_candidate_spread import FIRST, copied
+
+    root = tmp_path / name
+    root.mkdir()
+    first = root / FIRST
+    later = root / "candidate_20261013-161421.pt"
+    first.touch()
+    later.touch()
+    (root / "candidate_20261013-163021.pt").touch()
+    (root / "snapshots.log").write_text(
+        f"2026-10-13T16:14:21Z {later} 0123456789abcdef\n"
+    )
+    assert copied(root) == [str(first), str(later)]
