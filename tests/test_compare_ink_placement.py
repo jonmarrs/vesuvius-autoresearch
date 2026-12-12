@@ -101,3 +101,15 @@ def test_tiles_are_concatenated_in_numeric_order():
 def test_resample_preserves_relative_position_not_absolute_width():
     short, long = _bumpy(1000), _bumpy(4000)
     assert len(mod.resample(short)) == len(mod.resample(long)) == mod.COMMON
+
+
+def test_profile_does_not_borrow_tiles_for_a_missing_arm(tmp_path):
+    from PIL import Image
+
+    predictions = tmp_path / "outer_a1" / "ink_metric" / "predictions"
+    predictions.mkdir(parents=True)
+    Image.new("L", (2, 3), 255).save(predictions / "flat_mask.002.png")
+    Image.new("L", (1, 3), 0).save(predictions / "flat_mask.010.png")
+
+    np.testing.assert_array_equal(mod.profile(str(tmp_path / "outer_a1")), [3, 3, 0])
+    assert mod.profile(str(tmp_path / "outer_a[1]")) is None
