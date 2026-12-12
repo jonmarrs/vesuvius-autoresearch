@@ -6860,8 +6860,9 @@ the additional cases below. No research results were regenerated.
    covers the two placement readers. The [strip tile follow-up](#use-the-requested-render-for-strip-checks)
    covers the non-blank control and periodicity. The
    [spiral fit follow-up](#keep-spiral-fit-metrics-within-the-selected-study)
-   covers three JSON readers. Check other historical readers before using
-   paths with wildcard characters.
+   covers three JSON readers. The [soft-count follow-up](#read-probability-maps-from-the-requested-strip)
+   covers the probability sums and threshold counts. Check other historical
+   readers before using paths with wildcard characters.
 5. **Retention.** Decide how to archive the tracked 11 MiB `run.log.old`
    before rotation. Confirm the provenance of byte-identical
    `reports/scroll23_evidence/candidate_009/fiber_label.tif` and its
@@ -6960,3 +6961,17 @@ incomplete. Correlation still skips arms with no satisfaction file when
 the directory choice is unambiguous. Bootstrap requires every arm.
 Check the original study paths and reruns before deciding whether to
 repeat historical analyses. No published measurements changed here.
+
+## Read probability maps from the requested strip
+
+On `9d437baa`, [soft-count sums](../scripts/soft_count_sums.py) combined
+the hard count of 2 from a synthetic `run[1]` strip with a probability sum
+of 0 from `run1`. The requested sum was 1.5. A single sibling map could
+also hide missing or duplicate local maps. The script now matches filenames
+only within the requested predictions directory and requires one match.
+
+On a cache miss, [threshold counts](../scripts/soft_count_thresholds.py)
+now load the exact path in `sums.json`. Previously the script rejected a
+valid `tile[1]_flat_prob.npy` by treating its name as a pattern. The curated
+tests cover both readers. Check the original paths before reusing saved
+sums and threshold caches. No historical outputs were regenerated.
