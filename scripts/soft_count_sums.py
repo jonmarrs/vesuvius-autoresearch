@@ -33,12 +33,18 @@ def sums(prob: np.ndarray) -> dict:
 
 def main(argv: list[str]) -> int:
     scored, out = Path(argv[1]), Path(argv[2])
-    probs = sorted(glob.glob(str(scored / "predictions" / "*_flat_prob.npy")))
+    predictions = scored / "predictions"
+    probs = glob.glob("*_flat_prob.npy", root_dir=predictions)
     if len(probs) != 1:
         raise SystemExit(f"{scored}: expected one probability map, found {len(probs)}")
     summary = json.loads((scored / "metrics.json").read_text())["summary"]
-    res = {"scored": str(scored), "prob": probs[0], "H": int(summary["total_fg_pixels"]),
-           **sums(np.load(probs[0], mmap_mode="r"))}  # fmt: skip
+    prob = predictions / probs[0]
+    res = {
+        "scored": str(scored),
+        "prob": str(prob),
+        "H": int(summary["total_fg_pixels"]),
+        **sums(np.load(prob, mmap_mode="r")),
+    }
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(res, indent=2) + "\n")
     print(json.dumps({k: res[k] for k in ("H", "S", "pixels")}))
