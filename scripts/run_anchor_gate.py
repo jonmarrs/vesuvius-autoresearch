@@ -6,10 +6,9 @@ be checked against `curbase_s1`, and any arm whose winding numbering shifted to 
 results have to be remembered, and the failure mode is not an error -- it is an
 arm quietly analysed as if it had passed.
 
-So this runs the check for all of them, decides pass/fail by the registered rule,
-and prints the exact `analyse_anchor_ablation.py` invocation with `--excluded`
-already populated. The exclusion cannot be forgotten because the command that
-does the analysis is generated from the gate result.
+The gate records the fit decisions independently of scoring. It prints the
+analysis command only when all three ablated arms pass and both endpoint
+files are available for every arm. An excluded arm blocks the analysis.
 
 Registered rule, not reinterpretable here:
   * every winding in the strip must match at offset 0;
@@ -20,6 +19,7 @@ incomplete result permits analysis.
 
 import argparse
 import json
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -42,12 +42,23 @@ def mesh_root(spiral_out: Path, tag: str) -> Path | None:
 
 
 def metrics_for(spiral_out: Path, tag: str) -> tuple[Path | None, Path | None]:
-    m = spiral_out / f"outer_{tag}" / "ink_metric" / "metrics.json"
-    s = spiral_out / f"outer_{tag}" / "satisfaction_metrics_fitted.json"
-    if not s.is_file():
-        cand = sorted(spiral_out.glob(f"*patch_{tag}/satisfaction_metrics_fitted.json"))
-        s = cand[0] if cand else None
-    return (m if m.is_file() else None), (s if s and s.is_file() else None)
+    arm = spiral_out / f"outer_{tag}"
+    ink = arm / "ink_metric" / "metrics.json"
+    satisfaction = arm / "satisfaction_metrics_fitted.json"
+    if not satisfaction.is_file():
+        # Count fit directories before looking for files. An incomplete rerun
+        # can have a score while the fit that supplied the meshes has none.
+        fits = [p for p in spiral_out.glob(f"*patch_{tag}") if p.is_dir()]
+        if len(fits) > 1:
+            raise ValueError(
+                f"{tag}: ambiguous satisfaction score across {len(fits)} fits"
+            )
+        if fits:
+            satisfaction = fits[0] / satisfaction.name
+    return (
+        ink if ink.is_file() else None,
+        satisfaction if satisfaction.is_file() else None,
+    )
 
 
 def run_gate(repo: Path, spiral_out: Path, tag: str, ref_root: Path) -> dict:
@@ -149,51 +160,6 @@ def main() -> int:
     unfitted = [r["arm"] for r in results if r["state"] == "NOT FITTED"]
     passed = [r["arm"] for r in results if r["state"] == "PASS"]
 
-    if unfitted:
-        print(
-            f"\nnot yet fitted: {', '.join(unfitted)} -- gate incomplete, do not analyse"
-        )
-        return 0
-    if excluded:
-        print(f"\nEXCLUDED by the gate: {', '.join(excluded)}")
-        print(
-            "  These arms failed the numbering or margin requirement. They are reported, not dropped."
-        )
-    if len(passed) < 3:
-        print(
-            f"\nonly {len(passed)} of 3 ablated arms passed; the registered rule refuses a "
-            "partial sample. The study does not report a verdict."
-        )
-    else:
-        # Passing the gate means the FIT is sound. It says nothing about whether
-        # the arm has been rendered and scored, and an arm sits fitted for hours
-        # while its render runs. Emitting a command containing "<MISSING>"
-        # invites someone to run it, or worse to fill it in with the nearest
-        # plausible path.
-        needed = passed + ["curbase_s1", "curbase_s2", "curbase_s3"]
-        found = {tag: metrics_for(spiral_out, tag) for tag in needed}
-        unscored = [t for t, (m, _) in found.items() if m is None]
-        if unscored:
-            print(
-                f"\nall three ablated arms passed the gate, but {len(unscored)} of "
-                f"{len(needed)} arms are not scored yet: {', '.join(unscored)}"
-            )
-            print("  The gate is about the FIT. These still need render+score.")
-            print("  No invocation is emitted while any input is missing.")
-            return 0
-        print("\nall three ablated arms passed. Analysis invocation:")
-        parts = []
-        for tag in needed:
-            m, s = found[tag]
-            parts.append(f"{tag}={m},{s or '<satisfaction MISSING>'}")
-        ex = f" --excluded {' '.join(excluded)}" if excluded else ""
-        print(
-            "\n  python scripts/analyse_anchor_ablation.py \\\n    "
-            + " \\\n    ".join(parts)
-            + ex
-            + " \\\n    --out reports/anchor_ablation_verdict.json"
-        )
-
     if args.json:
         Path(args.json).write_text(
             json.dumps(
@@ -210,6 +176,53 @@ def main() -> int:
             + "\n"
         )
         print(f"\nwrote {args.json}")
+
+    if unfitted:
+        print(
+            f"\nnot yet fitted: {', '.join(unfitted)} -- gate incomplete, do not analyse"
+        )
+        return 0
+    if excluded:
+        print(f"\nEXCLUDED by the gate: {', '.join(excluded)}")
+        print(
+            "  These arms failed the numbering or margin requirement. They are reported, not dropped."
+        )
+    if len(passed) < 3:
+        print(
+            f"\nonly {len(passed)} of 3 ablated arms passed; the registered rule refuses a "
+            "partial sample. The study does not report a verdict."
+        )
+        return 0
+
+    needed = passed + ["curbase_s1", "curbase_s2", "curbase_s3"]
+    try:
+        found = {tag: metrics_for(spiral_out, tag) for tag in needed}
+    except ValueError as exc:
+        ap.error(str(exc))
+
+    unscored = [tag for tag, (ink, _) in found.items() if ink is None]
+    missing_sat = [tag for tag, (_, sat) in found.items() if sat is None]
+    if unscored:
+        print(f"Arms not scored yet: {', '.join(unscored)}")
+    if missing_sat:
+        print(f"Missing satisfaction scores for {', '.join(missing_sat)}")
+    if unscored or missing_sat:
+        print("The fit gate passed. Analysis must wait for both scores for every arm.")
+        return 0
+
+    # The analysis parser splits each arm at its first comma, even after
+    # shell quoting. Refuse paths that cannot be represented in that format.
+    parts = []
+    for tag, (ink, sat) in found.items():
+        if "," in str(ink):
+            ap.error(f"{tag}: ink metrics path contains a comma: {ink}")
+        parts.append(shlex.quote(f"{tag}={ink},{sat}"))
+    print("\nall three ablated arms passed. Analysis invocation:")
+    print(
+        "\n  python scripts/analyse_anchor_ablation.py \\\n    "
+        + " \\\n    ".join(parts)
+        + " \\\n    --out reports/anchor_ablation_verdict.json"
+    )
     return 0
 
 
