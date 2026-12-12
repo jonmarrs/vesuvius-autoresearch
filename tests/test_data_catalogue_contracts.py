@@ -688,9 +688,10 @@ def test_inventory_read_error_is_not_a_partial_success(workspace, monkeypatch):
             raise PermissionError("injected inaccessible directory")
         return original(path)
 
-    monkeypatch.setattr(data_catalogue.os, "scandir", fail_nested)
-    with pytest.raises(PermissionError, match="injected"):
-        inventory.generate(output=workspace / "output")
+    with monkeypatch.context() as patch:
+        patch.setattr(data_catalogue.os, "scandir", fail_nested)
+        with pytest.raises(PermissionError, match="injected"):
+            inventory.generate(output=workspace / "output")
     assert not (workspace / "output").exists()
 
 
