@@ -1,10 +1,12 @@
 """Is the calibration shift specific to Scroll 1, or general to non-home scrolls?
 Third scroll: PHerc 0139, which publishes a 2.399um surface volume."""
 
+from typing import TYPE_CHECKING
+
 import numpy as np
 import torch
 
-if __package__:
+if TYPE_CHECKING or __package__:
     from . import measure_calibration_transfer as calibration
 else:
     import measure_calibration_transfer as calibration

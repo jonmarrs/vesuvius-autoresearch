@@ -6,9 +6,11 @@ Scroll and reconstruction cannot be separated directly: no other scroll ships
 Scroll 1's 2.4um-0.22m-78keV, and Scroll 1 ships no 2.399um.
 """
 
+from typing import TYPE_CHECKING
+
 import numpy as np
 
-if __package__:
+if TYPE_CHECKING or __package__:
     from . import measure_calibration_transfer as calibration
 else:
     import measure_calibration_transfer as calibration

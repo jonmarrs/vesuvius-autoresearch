@@ -9,9 +9,11 @@ The third is the control that separates vintage from sheet content: same sheet,
 same scan, different segmentation.
 """
 
+from typing import TYPE_CHECKING
+
 import numpy as np
 
-if __package__:
+if TYPE_CHECKING or __package__:
     from . import measure_calibration_transfer as calibration
 else:
     import measure_calibration_transfer as calibration
