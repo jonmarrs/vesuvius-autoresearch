@@ -7004,5 +7004,22 @@ idle scans, including empty and vanished entries. The launchers still abort
 on an active renderer and reach their existing output or prerequisite
 checks when idle. They no longer start external commands per PID. The
 tests stop before rendering or scoring. Live GPU coexistence and scientific
-reruns remain open. Similar command-line pipelines in `repro/fibers/` need
-separate review of their job patterns.
+reruns remain open. The [fiber launchers](#read-fiber-job-arguments-without-per-process-pipelines)
+had related scans with different job patterns.
+
+## Read fiber job arguments without per-process pipelines
+
+On `0ffb7e61`, twelve fiber launchers ran `tr` and `grep` for each other
+process. They now use the same Bash argument reader as the
+[Villa seed-heading rerun](../repro/fibers/run_villa_seed_heading_rerun.sh).
+Each launcher keeps its own job pattern. The [curated tests](../tests/test_fiber_chain_loop_guard.py)
+exercise twelve commands across all twelve launchers, including commands
+that block only some studies, empty and vanished process entries, and
+the launcher's own PID.
+
+With 500 synthetic processes, the [confirmation launcher](../repro/fibers/run_seed_heading_confirmation_chain.sh)
+reached the missing-script check in 0.030 seconds, down from 0.845.
+With a matching job last, it aborted in 0.041 seconds, down from 0.826.
+These single runs include startup and use a stub checkout. They do not
+measure GPU throughput. Live coexistence, the choice of which jobs should
+block each study, and historical reruns remain open for owner review.
