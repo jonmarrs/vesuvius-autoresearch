@@ -15,10 +15,11 @@ patch = volume.get_chunk(1, 2, 3, 16, 64, 64) # voxel origin and depth/height/wi
 ~~~
 
 A source must be a nonempty 3D real-numeric or boolean Zarr array, or a local
-directory with array 0. Other group children are not guessed. The existing
-environment uses Zarr v2. Complex, text, object and structured voxel types are
-refused before decoding. Values remain in their source dtype and units; this
-adapter does not normalize intensity or infer a physical coordinate frame.
+directory with array 0. Other group children are not guessed. Strict local chunk
+checks and the benchmark metadata APIs require Zarr 2. The reader rejects
+complex, text, object and structured voxel types before decoding. Values
+retain their source dtype and units. The adapter does not normalize intensity
+or infer a physical coordinate frame.
 
 Local filesystem paths and absolute local file URIs are supported.
 Percent-encoded file paths are decoded, including spaces. URI authority must

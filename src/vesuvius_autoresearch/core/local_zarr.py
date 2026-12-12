@@ -22,11 +22,13 @@ if hasattr(zarr.storage, "DirectoryStore"):
 
 def open_local_zarr(path, *, require_defined_chunks=False):
     """Open a local array, optionally refusing undefined missing Zarr v2 chunks."""
-    if not require_defined_chunks or not hasattr(zarr.storage, "DirectoryStore"):
+    if not require_defined_chunks:
         return zarr.open(str(path), mode="r")
     local, _ = volume_location(str(path), ".")
     if local is None or not (local / ".zarray").is_file():
         return zarr.open(str(path), mode="r")
+    if not hasattr(zarr.storage, "DirectoryStore"):
+        raise ValueError(f"{local}: strict local chunk checks require Zarr 2")
     chunks = _CheckedChunkStore(str(local))
     array = zarr.open(str(local), mode="r", chunk_store=chunks)
     if isinstance(array, zarr.Array):
