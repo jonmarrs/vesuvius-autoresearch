@@ -202,3 +202,20 @@ def test_a_blank_strip_still_says_void(tmp_path):
     ok, notes = mod.check(arm)
     assert not ok
     assert not any(n.startswith(mod._NO_TILES) for n in notes)
+
+
+def test_inked_sibling_cannot_make_a_blank_render_pass(tmp_path):
+    arm = _predictions_arm(tmp_path, "outer_[1]", [(5000, 8, "black")])
+    _predictions_arm(tmp_path, "outer_1", [(5000, 8, "inked")])
+
+    ok, notes = mod.check(arm)
+    assert not ok, notes
+    assert any("BLANK" in note for note in notes)
+
+
+def test_missing_tile_directory_cannot_borrow_a_sibling_render(tmp_path):
+    _arm(tmp_path, "run1", [(5000, 8, "inked")])
+    missing = tmp_path / "run[1]" / "meshes" / "ink"
+    ok, notes = mod.check(str(missing))
+    assert not ok, notes
+    assert notes[0].startswith(mod._NO_TILES)

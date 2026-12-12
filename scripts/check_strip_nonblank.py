@@ -82,7 +82,7 @@ def ink_dir(path: str) -> str:
 
 def check(path: str) -> tuple[bool, list[str]]:
     d = ink_dir(path)
-    tiles = sorted(glob.glob(os.path.join(d, "*_flat*.jpg")))
+    tiles = sorted(glob.glob("*_flat*.jpg", root_dir=d))
     notes: list[str] = []
     if not tiles:
         # NOT "void". No tiles means the render did not write here, or this is the
@@ -100,8 +100,9 @@ def check(path: str) -> tuple[bool, list[str]]:
 
     total = nonzero = 0
     ok = True
-    for t in tiles:
-        arr = np.asarray(Image.open(t).convert("L"))
+    for name in tiles:
+        with Image.open(os.path.join(d, name)) as tile:
+            arr = np.asarray(tile.convert("L"))
         p95 = float(np.percentile(arr, 95))
         p99 = float(np.percentile(arr, 99))
         h, w = arr.shape
@@ -118,8 +119,7 @@ def check(path: str) -> tuple[bool, list[str]]:
             # visible, but it does not void an arm whose full tiles are inked.
             verdict = "empty sliver (exempt, not tested by the registration)"
         notes.append(
-            f"  {os.path.basename(t):<26} {w}x{h:<6} {tag:<7} p95={p95:6.1f} "
-            f"p99={p99:6.1f}  {verdict}"
+            f"  {name:<26} {w}x{h:<6} {tag:<7} p95={p95:6.1f} p99={p99:6.1f}  {verdict}"
         )
         del arr
 
