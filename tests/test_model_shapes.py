@@ -2,7 +2,24 @@ import unittest
 
 import torch
 
+import vesuvius_model
 from vesuvius_model import InkDetectorOptimized, VesuviusConfig, VesuviusTimeSformer
+
+
+def test_cpu_self_check_fails_on_invalid_heads(monkeypatch):
+    def bad_heads(self, x, **kwargs):
+        assert not self.training
+        return (x,)
+
+    monkeypatch.setattr(InkDetectorOptimized, "forward", bad_heads)
+    assert vesuvius_model.mission_critical_audit() == 1
+
+
+def test_throughput_disables_autograd():
+    def forward(x):
+        assert not torch.is_grad_enabled()
+
+    vesuvius_model.test_throughput_benchmark(forward, VesuviusConfig(), "cpu")
 
 
 class TestModelArchitectures(unittest.TestCase):

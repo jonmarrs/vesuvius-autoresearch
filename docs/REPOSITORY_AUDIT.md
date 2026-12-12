@@ -1,5 +1,7 @@
 # Repository audit and remaining decisions
 
+See the [December 12 integrated review](#integrated-project-review-2026-12-12-utc) for current fixes, evidence and open decisions.
+
 The first pass started at `cc9dda42acdacaea39769ea56d0e8edd29d630b3`. The
 follow-up includes main `f00cfc45` (the accepted November strategy and canvas
 registration work). Villa remains pinned to
@@ -6801,3 +6803,96 @@ top-level `.git`, `.venv` and `villa` trees and propagate errors.
 A temporary fixture checks both cache types in project and excluded
 directories. Custom environment locations remain outside the exclusion
 list. Archiving the tracked `run.log.old` remains a separate decision.
+
+## Integrated project review (2026-12-12 UTC)
+
+Base `6428d3f0` includes the earlier Make cleanup. This pass integrated
+the four outstanding local fixes from the earlier review and checked
+the additional cases below. No research results were regenerated.
+
+### Reproduced failures and fixes
+
+| Area | Evidence and change |
+| --- | --- |
+| Ink ablation | With `--batch -1` the loop skipped inference and saved uninitialized predictions. A side of 257 silently dropped the last pixel. [The runner](../scripts/run_ink_ablation.py) now checks the requested region before loading models, checks each read, and rejects broadcastable, nonfinite or incorrectly shaped logits. [Tests](../tests/test_ink_ablation.py) use synthetic volumes and lightweight models. |
+| Labels and checkpoints | A fragment or root containing `[1]` returned the all-zero label from the sibling ending in `1` despite a valid all-white local label. The [detector](../src/vesuvius_autoresearch/detector/data.py), tracing launcher and arm and report audits treat directory components literally. Snapshot discovery also handles watcher paths containing spaces and continues to exclude unlogged later snapshots. |
+| Training controls | An ablation with zero seeds wrote an empty CSV over an existing result. Invalid counts now stop before output creation. Dry runs leave output directories alone. The two [feasibility probes](../tests/test_overfit_probe.py) now resolve their module imports, reject invalid counts and accept a filename such as `curve.csv` without trying to create an empty directory name. |
+| Probe step counts | During PR review, both probes ran three Adam updates for `--steps 2` and reported only step zero. They now log the baseline before updates, run the requested number of updates and include the endpoint even between logging intervals. Zero steps produces a baseline without a verdict. In older full-data control CSVs, step zero followed one update. Account for that offset before comparing curves. |
+| Calibration | Three follow-up scripts imported Transformers and started CUDA work at module scope. Explicit commands now accept `--models` and share [sampling code](../scripts/measure_calibration_transfer.py). Only the fourth reconstruction pads shallow depth. All three printed the same output as before in a synthetic comparison. See the [isolated environment and input recipe](../repro/ink_ablation/README.md). |
+| Storage | Zarr 3 lacks the v2 chunk store and benchmark metadata APIs. An earlier strict read of an absent v2 chunk with undefined fill returned zero with Zarr 3.1.6. The package now declares Zarr 2 and keeps locked 2.18.3. A strict local v2 read fails explicitly without chunk store support. |
+| Packaging | A build using the old Docker COPY inputs could not find the source package. The revised build context includes both package trees and built a wheel in the earlier isolated context check. The CPU self-check fails on invalid shapes or nonfinite outputs. Random-weight ratios are diagnostics. |
+
+### Allocation checks
+
+- For a 768×768 region, two tiles per batch and six stand-in models, the ink
+  runner's peak traced allocations fell from 147.2 to 33.4 MB. All six
+  probability arrays matched exactly. Normalization now operates on one
+  batch shared across members.
+- Detector inference stacks source views directly into float32, skips
+  padded windows and reuses its accumulator. Probability, coverage and
+  fragment masks matched the baseline at 64×96, 128×256 and 320×320 with
+  mirroring on and off. The largest case went from 56.7 to 28.1 MB with
+  a two-channel difference model, 26 input channels and batch limit 64.
+- Both comparisons used CPU fixtures, preallocated inputs and Python
+  `tracemalloc`. These numbers exclude GPU memory and do not measure RSS.
+  The active-learning sampler also releases old logits before the next
+  forward pass and slices the stable ranking when spacing is disabled.
+
+### Decisions for review
+
+1. **Scientific reruns.** Check whether any archived ablation calls used
+   incomplete regions, nonpositive batches or ambiguous directory names.
+   Recheck those runs against their original inputs before reusing them.
+   Confirm alignment and precision decisions in the [owner review list](#items-for-owner-review).
+2. **Data policy.** The configured trainer still allows permissive reads.
+   Decide whether to adopt strict reads after testing the original Fr47
+   and Fr143 volumes and labels. Keep Zarr 2 until alternate readers agree
+   on missing chunks, codecs, separators and benchmark metadata.
+3. **Deployment.** Decide whether the root NVIDIA image should remain a
+   CPU diagnostic or support research jobs. The earlier incomplete build
+   used about 60 GB. Validate the full image, actual checkpoint outputs,
+   GPU residency and throughput on a suitable host.
+4. **Portability.** 94 of 395 non-archive Python files under `scripts/`
+   mention the original home or workstation path, including comments and
+   defaults. Prioritize the studies to support on other machines. For
+   example, `scripts/characterise_label_cubes.py` still reads and writes at
+   import. Check remaining historical glob-based readers such as
+   `scripts/compare_ink_in_volume.py` before running under bracketed paths.
+5. **Retention.** Decide how to archive the tracked 11 MiB `run.log.old`
+   before rotation. Confirm the provenance of byte-identical
+   `reports/scroll23_evidence/candidate_009/fiber_label.tif` and its
+   candidate 010 counterpart. Submission image copies, two retired
+   entry points and two identical spiral smoke scripts have distinct
+   callers or packaging contexts. No files were deleted on hash alone.
+6. **Dependencies and historical records.** Pillow, scikit-learn and
+   tifffile are transitive dependencies used directly. Decide which belong
+   in supported installation profiles. Preserve the four [historical
+   nonfinite JSON files](../reports/HISTORICAL_ARTIFACTS.md) as evidence.
+   The simple relative-link scan flagged 20 examples in historical plans
+   and one placeholder in a Villa draft. Review these if republishing.
+
+### Scope and verification
+
+Read and hashed 3,665 tracked regular files including the new regression
+module. Villa was checked separately at the pinned `ccb43181`. All 1,231
+Python files compiled, 241 shell scripts passed `bash -n`, and the ten
+YAML files, three TOML files and lockfile parsed. Of 498 JSON files, only
+the four catalogued reports above failed strict numeric parsing. These
+checks do not verify the scientific contents of every file.
+
+A first run overlapped a validation registry edit. It also exposed
+filesystem mocks that intercepted pytest cleanup and a cached Villa
+module shared between parameter cases when pytest reused the same
+temporary path. The mocks now end before teardown and the cases have
+distinct leaf paths. Both new probe selections are in the curated suite.
+
+A fresh CPU run at `f48598ff` with Python 3.11.16, the pinned Villa
+checkout and `python -m pytest tests -q -v --tb=short -o faulthandler_timeout=120 -o tmp_path_retention_policy=failed --basetemp=/tmp/va-integrated-health-12-final`
+finished with **11,939 passed, 214 skipped, 3 expected failures and
+58 warnings**. The warnings include SciPy precision loss and pending
+TIFF layout changes. Check those assumptions before dependency upgrades.
+Separate overlapping checks passed 670 portable tests and nine smoke
+checks. Two smoke loaders lacked training data and labels. Ruff, formatting
+of changed Python, Mypy (1,174 files), offline lock and whitespace checks
+passed. No full NVIDIA image, live GPU run or original training corpus
+was available for this review.

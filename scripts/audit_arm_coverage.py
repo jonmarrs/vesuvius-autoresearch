@@ -100,7 +100,7 @@ def arm_tags_in_code(source: str) -> set[str]:
 
 def arms_on_disk(spiral_out: str) -> list[str]:
     out = []
-    for p in glob.glob(f"{spiral_out}/*/ink_metric/metrics.json"):
+    for p in glob.glob("*/ink_metric/metrics.json", root_dir=spiral_out):
         out.append(Path(p).parent.parent.name)
     return sorted(set(out))
 
@@ -156,8 +156,8 @@ def audit(spiral_out: str) -> dict:
             cand |= arm_tags_in_code(txt)
     fits = {
         Path(p).name.rsplit("-patch_", 1)[1]
-        for p in glob.glob(f"{spiral_out}/*-patch_*")
-        if Path(p).is_dir()
+        for p in glob.glob("*-patch_*", root_dir=spiral_out)
+        if (Path(spiral_out) / p).is_dir()
     }
     for s in sorted(cand - set(tags) - fits):
         phantom.append(s)

@@ -195,14 +195,18 @@ def copied(candidate_dir):
     log = os.path.join(candidate_dir, "snapshots.log")
     logged = set()
     if os.path.exists(log):
-        for line in open(log):
-            parts = line.split()
-            if len(parts) >= 2 and parts[1].endswith(".pt"):
-                logged.add(os.path.basename(parts[1]))
-    names = sorted(
-        os.path.basename(p)
-        for p in glob.glob(os.path.join(candidate_dir, "candidate_*.pt"))
-    )
+        with open(log) as stream:
+            for line in stream:
+                # The watcher writes a timestamp, an unquoted path and a digest.
+                fields = line.split(maxsplit=1)
+                if len(fields) != 2:
+                    continue
+                path = fields[1].rstrip()
+                if not path.endswith(".pt"):
+                    path = path.rsplit(maxsplit=1)[0]
+                if path.endswith(".pt"):
+                    logged.add(os.path.basename(path))
+    names = sorted(glob.glob("candidate_*.pt", root_dir=candidate_dir))
     return [
         os.path.join(candidate_dir, b)
         for b in names

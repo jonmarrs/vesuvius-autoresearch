@@ -3179,7 +3179,7 @@ requires-dist = [
     { name = "warmup-scheduler" },
     { name = "webknossos", marker = "sys_platform != 'win32'", specifier = ">=4.3.3" },
     { name = "webknossos", marker = "sys_platform == 'win32'", specifier = ">=2.5.0" },
-    { name = "zarr", specifier = ">=2.18.3" },
+    { name = "zarr", specifier = ">=2.18.3,<3" },
 ]
 
 [package.metadata.requires-dev]

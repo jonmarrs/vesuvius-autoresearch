@@ -57,18 +57,50 @@ PUBLISHED_HELDOUT = {
     "it5": 0.2627,
 }
 DEPTH, TILE, SIZE = 62, 256, 1024
+SAMPLE_FRACTIONS = ((0.3, 0.45, 0.6), (0.35, 0.55))
 
 
 def prep(t):
     return np.clip(t.astype(np.float32), 0.0, 200.0) / 255.0
 
 
-def rates(model, url, fracs, dev):
+def checkpoint_directory():
+    """Keep the legacy CUDA studies runnable with their original paths."""
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--models",
+        default="/home/jon/openclaw-workspace/Neo-VM/data/ink_ablation",
+        help="Directory containing the released it0 through it5 checkpoints",
+    )
+    return parser.parse_args().models
+
+
+def load_member(directory, member, device):
+    from transformers import AutoModel
+
+    return (
+        AutoModel.from_pretrained(f"{directory}/{member}", trust_remote_code=True)
+        .eval()
+        .to(device)
+    )
+
+
+def open_level_zero(url):
     import fsspec
     import zarr
 
-    a = zarr.open(fsspec.get_mapper(url), mode="r")["0"]
-    lo = a.shape[0] // 2 - DEPTH // 2
+    return zarr.open(fsspec.get_mapper(url), mode="r")["0"]
+
+
+def rates(model, url, fracs, dev):
+    return sample_rates(model, open_level_zero(url), fracs, dev)
+
+
+def sample_rates(model, a, fracs, dev, *, pad_depth=False):
+    """Score full spatial windows. Only the fourth reconstruction pads shallow CT."""
+    if len(a.shape) != 3 or a.shape[0] < (1 if pad_depth else DEPTH):
+        raise ValueError(f"unsupported level-0 volume shape {a.shape}")
+    lo = max(0, a.shape[0] // 2 - DEPTH // 2)
     H, W = a.shape[1], a.shape[2]
     out = []
     for fy in fracs[0]:
@@ -77,21 +109,33 @@ def rates(model, url, fracs, dev):
             if y + SIZE > H or x + SIZE > W:
                 continue
             blk = np.asarray(a[lo : lo + DEPTH, y : y + SIZE, x : x + SIZE])
+            if blk.shape != (min(a.shape[0], DEPTH), SIZE, SIZE):
+                raise ValueError(f"incomplete calibration window at {(y, x)}")
+            if pad_depth and blk.shape[0] < DEPTH:
+                blk = np.pad(
+                    blk, ((0, DEPTH - blk.shape[0]), (0, 0), (0, 0)), mode="edge"
+                )
             ps = []
             with torch.no_grad():
                 for yy in range(0, SIZE, TILE):
                     for xx in range(0, SIZE, TILE):
                         t = prep(blk[:, yy : yy + TILE, xx : xx + TILE])
                         o = model(torch.from_numpy(t)[None, None].to(dev))
-                        o = o.logits if hasattr(o, "logits") else o
-                        ps.append(
-                            torch.sigmoid(torch.as_tensor(o))
-                            .float()
-                            .cpu()
-                            .numpy()
-                            .ravel()
+                        logits = torch.as_tensor(
+                            o.logits if hasattr(o, "logits") else o
                         )
+                        if (
+                            logits.shape != (1, 1, TILE // 4, TILE // 4)
+                            or not logits.is_floating_point()
+                            or not torch.isfinite(logits).all()
+                        ):
+                            raise ValueError(
+                                f"invalid calibration logits at {(y + yy, x + xx)}"
+                            )
+                        ps.append(logits.sigmoid().float().cpu().numpy().ravel())
             out.append((y, x, float((np.concatenate(ps) > 0.5).mean())))
+    if not out:
+        raise ValueError(f"no full {SIZE}x{SIZE} sample windows in {a.shape}")
     return out
 
 
@@ -101,17 +145,9 @@ def main():
     ap.add_argument("--member", default="it5")
     args = ap.parse_args()
 
-    from transformers import AutoModel
-
     dev = "cuda" if torch.cuda.is_available() else "cpu"
-    m = (
-        AutoModel.from_pretrained(
-            f"{args.models}/{args.member}", trust_remote_code=True
-        )
-        .eval()
-        .to(dev)
-    )
-    fracs = ((0.3, 0.45, 0.6), (0.35, 0.55))
+    m = load_member(args.models, args.member, dev)
+    fracs = SAMPLE_FRACTIONS
 
     print(f"{args.member}: fraction of pixels above 0.5, {SIZE}x{SIZE} regions\n")
     med = {}

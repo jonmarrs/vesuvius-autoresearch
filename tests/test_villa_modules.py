@@ -105,7 +105,9 @@ def test_a_failed_execution_is_not_cached(tmp_path):
 def test_concurrent_callers_wait_for_module_initialization(
     tmp_path, monkeypatch, first_fails
 ):
-    root = _tree(tmp_path / "villa", {"leaf.py": "READY = 'complete'\n"})
+    # With tmp_path_retention_policy=failed pytest can reuse tmp_path across
+    # parameters. The leaf cache intentionally survives for the whole process.
+    root = _tree(tmp_path / f"villa-{first_fails}", {"leaf.py": "READY = 'complete'\n"})
     initializing, release, second_started = Event(), Event(), Event()
     execute = SourceFileLoader.exec_module
     attempts = []

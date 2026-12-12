@@ -11,7 +11,6 @@ from pathlib import Path
 import albumentations as A
 import cv2
 import numpy as np
-import torch
 import torch.nn.functional as F
 from albumentations.pytorch import ToTensorV2
 from torch.utils.data import Dataset
@@ -90,7 +89,9 @@ def read_volume_mask(cfg, fragment_id):
                 dtype=image.dtype,
             )
         # Avoid retaining every padded layer alongside a second stacked volume.
-        images[: image.shape[0], : image.shape[1], channel] = np.clip(image, 0, 200)
+        destination = images[: image.shape[0], : image.shape[1], channel]
+        np.clip(image, 0, 200, out=destination)
+        del image
     mask_path = os.path.join(root, fragment_id, f"{fragment_id}_mask.png")
     frag_mask = cv2.imread(mask_path, 0)
     if frag_mask is None:
@@ -99,14 +100,16 @@ def read_volume_mask(cfg, fragment_id):
         raise ValueError(
             f"mask shape mismatch: {mask_path} has {frag_mask.shape}, expected {original_shape}"
         )
-    frag_mask = np.pad(frag_mask, [(0, pad0), (0, pad1)], constant_values=0)
+    if pad0 or pad1:
+        frag_mask = np.pad(frag_mask, [(0, pad0), (0, pad1)], constant_values=0)
     return images, frag_mask, original_shape
 
 
 def read_ink_label(cfg, fragment_id, expected_shape):
     """Load annotations alone, aligned to an already loaded/predicted volume."""
     prediction_stem(fragment_id)
-    ink = glob.glob(os.path.join(cfg.data_root, fragment_id, "*inklabels.*"))
+    directory = os.path.join(cfg.data_root, fragment_id)
+    ink = glob.glob(os.path.join(glob.escape(directory), "*inklabels.*"))
     if len(ink) != 1:
         raise ValueError(
             f"expected exactly one inklabels file for {fragment_id}, found {len(ink)}"
@@ -196,10 +199,11 @@ def build_datasets(cfg):
             "no usable training or validation tiles; check fragment masks and tile_size"
         )
     train_ds = CustomDataset(tr_imgs, cfg, labels=tr_labels, transform=_train_aug(cfg))
+    coordinates = np.asarray(v_xyxys)
     valid_ds = CustomDataset(
-        v_imgs, cfg, xyxys=np.stack(v_xyxys), labels=v_labels, transform=_valid_aug(cfg)
+        v_imgs, cfg, xyxys=coordinates, labels=v_labels, transform=_valid_aug(cfg)
     )
-    return train_ds, valid_ds, np.stack(v_xyxys), pred_shape
+    return train_ds, valid_ds, coordinates.copy(), pred_shape
 
 
 class CustomDataset(Dataset):

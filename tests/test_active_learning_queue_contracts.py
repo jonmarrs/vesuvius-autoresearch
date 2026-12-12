@@ -213,6 +213,23 @@ def test_spacing_selects_greedily_in_score_order_and_accepts_exact_boundary():
     assert np.all(np.diff(scores) < 0)
 
 
+def test_previous_logits_are_released_before_next_forward():
+    class TrackLogits(Model):
+        previous = None
+
+        def forward(self, x):
+            assert self.previous is None or self.previous() is None
+            logits = x[:, :, 0].clone()
+            self.previous = weakref.ref(logits)
+            return logits
+
+    loader = torch.utils.data.DataLoader(Patches(), batch_size=2)
+    sampler = active.ActiveLearningSampler(TrackLogits(), "cpu")
+    coords, scores = sampler.sample_uncertain_regions(loader, n_samples=10)
+    np.testing.assert_array_equal(coords, loader.dataset.valid_coords)
+    assert len(scores) == len(coords)
+
+
 def test_tied_scores_keep_evaluated_catalog_order():
     class Ties(Model):
         def forward(self, x):
