@@ -40,12 +40,21 @@ DR_PER_WINDING = 16.17  # measure_winding_overlap.py docstring, this fit
 
 
 def _points(spiral_out: str, tag: str, w: str):
-    d = glob.glob(f"{spiral_out}/*patch_{tag}/meshes/*/{w}_spliced_*")
-    if not d:
+    # Resolve the fit before looking for a winding. Two partial reruns can
+    # otherwise appear to form one complete surface.
+    fits = glob.glob(f"*patch_{glob.escape(tag)}/", root_dir=spiral_out)
+    if not fits:
         return None
-    x = tifffile.imread(f"{d[0]}/x.tif")
-    y = tifffile.imread(f"{d[0]}/y.tif")
-    z = tifffile.imread(f"{d[0]}/z.tif")
+    if len(fits) > 1:
+        raise ValueError(f"{tag}: found {len(fits)} fit directories under {spiral_out}")
+    meshes = Path(spiral_out) / fits[0] / "meshes"
+    matches = glob.glob(f"*/{glob.escape(w)}_spliced_*/", root_dir=meshes)
+    if not matches:
+        return None
+    if len(matches) > 1:
+        raise ValueError(f"{tag} {w}: found {len(matches)} meshes under {meshes}")
+    d = meshes / matches[0]
+    x, y, z = (tifffile.imread(d / f"{c}.tif") for c in "xyz")
     m = ((x != 0) | (y != 0) | (z != 0)) & (z > 0) & np.isfinite(x) & np.isfinite(y)
     return x[m], y[m], z[m]
 
@@ -58,6 +67,8 @@ def shared_axis(spiral_out: str, tags) -> tuple[float, float]:
             if p is not None:
                 xs.append(p[0])
                 ys.append(p[1])
+    if not any(x.size for x in xs):
+        raise ValueError(f"no valid mesh points under {spiral_out}")
     return float(np.concatenate(xs).mean()), float(np.concatenate(ys).mean())
 
 
@@ -69,7 +80,10 @@ def main() -> int:
     ap.add_argument("--json", default=None)
     a = ap.parse_args()
 
-    cx, cy = shared_axis(a.spiral_out, BASE + GAP)
+    try:
+        cx, cy = shared_axis(a.spiral_out, BASE + GAP)
+    except ValueError as exc:
+        ap.error(str(exc))
     print(
         f"shared axis derived from all {len(BASE + GAP)} arms: cx={cx:.1f} cy={cy:.1f}"
     )
