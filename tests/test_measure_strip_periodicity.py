@@ -77,3 +77,17 @@ def test_the_estimator_does_not_trim_the_series():
     a, _ = mod.dominant_period(sine(6000, 850.0))
     b, _ = mod.dominant_period(sine(12000, 850.0))
     assert abs(a - b) / 850.0 < 0.05
+
+
+def test_column_profile_uses_only_the_requested_directory(tmp_path):
+    from PIL import Image
+
+    directory = tmp_path / "run[1]" / "ink"
+    sibling = tmp_path / "run1" / "ink"
+    for path in (directory, sibling):
+        path.mkdir(parents=True)
+    Image.new("L", (2, 3), 255).save(directory / "strip_flat.001.jpg")
+    Image.new("L", (1, 3), 0).save(directory / "strip_flat.000.jpg")
+    Image.new("L", (3, 3), 128).save(sibling / "strip_flat.000.jpg")
+
+    np.testing.assert_array_equal(mod.column_profile(str(directory)), [0, 255, 255])

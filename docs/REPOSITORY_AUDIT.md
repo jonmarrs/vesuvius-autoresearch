@@ -6857,8 +6857,9 @@ the additional cases below. No research results were regenerated.
    defaults. Prioritize the studies to support on other machines. The
    [label cube follow-up](#run-label-cube-statistics-explicitly) covers
    mask statistics. The [ink comparison follow-up](#read-ink-comparison-inputs-from-the-requested-arm)
-   covers the two placement readers. Check other historical readers before
-   using paths with wildcard characters.
+   covers the two placement readers. The [strip tile follow-up](#use-the-requested-render-for-strip-checks)
+   covers the non-blank control and periodicity. Check other historical
+   readers before using paths with wildcard characters.
 5. **Retention.** Decide how to archive the tracked 11 MiB `run.log.old`
    before rotation. Confirm the provenance of byte-identical
    `reports/scroll23_evidence/candidate_009/fiber_label.tif` and its
@@ -6926,3 +6927,17 @@ partial downloads and refuses an empty selection. A malformed input or
 linked report leaves the previous result intact. Verify that all intended
 masks are present before treating the rows as a population summary.
 This change does not rerun the historical study or measure CT quality.
+
+## Use the requested render for strip checks
+
+On `b962c4cf`, a black full tile in `outer_[1]` passed the
+[non-blank control](../scripts/check_strip_nonblank.py) with a p95 of
+255 from `outer_1`. A missing tile directory could also pass. The
+[periodicity reader](../scripts/measure_strip_periodicity.py) returned
+three columns of 128 from a sibling instead of the requested 0, 255, 255.
+
+Both readers now match only JPEG filenames within the selected directory.
+Synthetic tests in the curated suite distinguish blank and missing strips
+and check the concatenation order. The p95 rule, sliver exemption and
+period estimator are unchanged. Check the original paths before deciding
+whether any historical render checks need repeating.
