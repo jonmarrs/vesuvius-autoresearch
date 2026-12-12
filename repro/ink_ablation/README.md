@@ -7,9 +7,11 @@ pseudo-label density**. That controlled series is the reason this line of work i
 ## Environment: isolated, and pinned to 4.57.6
 
 ```bash
-uv venv --python 3.11 .venv
-uv pip install torch --index-url https://download.pytorch.org/whl/cu128
-uv pip install "transformers==4.57.6" safetensors numpy zarr fsspec aiohttp
+INK_ENV="$(mktemp -d)/venv"
+uv venv --python 3.11 "$INK_ENV"
+uv pip install --python "$INK_ENV/bin/python" torch --index-url https://download.pytorch.org/whl/cu128
+uv pip install --python "$INK_ENV/bin/python" "transformers==4.57.6" safetensors numpy zarr fsspec aiohttp
+source "$INK_ENV/bin/activate"
 ```
 
 Two things that each cost a run:
@@ -18,23 +20,24 @@ Two things that each cost a run:
   weights load (338/338) and then `from_pretrained` dies in `_finalize_model_loading` with
   `'InkDetectionModel' object has no attribute 'all_tied_weights_keys'`: 5.x renamed
   `_tied_weights_keys` and the released `modeling_inkdetection.py` predates it.
-* **Use a separate venv.** Installing `transformers` into this repository's venv fails on
-  `safetensors>=0.8.0 required, found 0.7.0`, and that venv is what 713 tests run against. It was
-  installed, the conflict appeared, and it was uninstalled again; do not repeat that.
+* **Use a separate venv.** An earlier install into the project environment failed with
+  `safetensors>=0.8.0 required, found 0.7.0`. The commands above create a temporary
+  environment outside the repository. Use its activated Python for the commands below.
 
 ## Input
 
-The checkpoints take `(B, 1, 62, 256, 256)`, z-score normalised per tile, and return
-`(B, 1, 64, 64)` logits, so the prediction is 4x downsampled from the input tile. (Corrected
-2026-10-17: the input is `clip(0, 200) / 255`, not z-score, which saturates three of the four
-members `reports/ink_ablation_scale_bug.md` measured; see the intensity convention below.)
+The checkpoints take `(B, 1, 62, 256, 256)` tiles and return `(B, 1, 64, 64)` logits.
+Use level 0 for model input. Clip intensities to [0, 200] and divide by 255.
+Per-tile z-score normalization saturated three of the four members measured in the
+[scale study](../../reports/ink_ablation_scale_bug.md). The runner requires a positive
+batch size and a square region within bounds whose side is a positive multiple of 256.
 
 Data comes from the open-data bucket, which is anonymous and region-addressable, so no bulk download
 is needed:
 
 ```
 s3://vesuvius-challenge-open-data/PHercParis4/segments/20231210121321/surface-volumes/
-  2.4um-0.22m-78keV-volume-20260411134726.zarr    level 2: (109, 12750, 9995) uint8, chunks (109,128,128)
+  2.4um-0.22m-78keV-volume-20260411134726.zarr    level 2 (registration): (109, 12750, 9995) uint8, chunks (109,128,128)
 ```
 
 Chunks carry full depth, so a `[:, y0:y1, x0:x1]` slice costs only the tiles it covers.
