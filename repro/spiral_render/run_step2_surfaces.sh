@@ -9,7 +9,10 @@ export RENDER_VENV=/home/jon/openclaw-workspace/Neo-VM/villa-spiral/spiral-fitti
 export INK_METRIC_SERIAL_FOLDS=1 RENDER_REUSE_FLATTEN=1
 unset FLATTEN_DETERMINISTIC
 say() { echo "$*  $(date -Is)"; }
-for p in /proc/[0-9]*; do [ "$(cat "$p/comm" 2>/dev/null)" = vc_render_tifxy ] && { say "STEP2_ABORTED a render is running"; exit 3; }; done
+for p in /proc/[0-9]*; do
+  IFS= read -r comm 2>/dev/null < "$p/comm" || continue
+  [ "$comm" = vc_render_tifxy ] && { say "STEP2_ABORTED a render is running"; exit 3; }
+done
 for A in s4 s5 s6; do
   SRC=$SO/detfit_$A; W=$SO/step2_$A; LOG=$W.render.log
   [ -e "$W" ] && { say "STEP2_ABORTED $W exists"; exit 5; }

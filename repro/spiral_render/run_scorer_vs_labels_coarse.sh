@@ -17,7 +17,10 @@ SEGS="20230702185753 20230929220926 20231007101619 20231012184424 20231016151002
 DISK_GUARD_GB=400
 say() { echo "$*  $(date -Is)"; }
 
-for p in /proc/[0-9]*; do [ "$(cat "$p/comm" 2>/dev/null)" = vc_render_tifxy ] && { say "SC_ABORTED a render is running"; exit 3; }; done
+for p in /proc/[0-9]*; do
+  IFS= read -r comm 2>/dev/null < "$p/comm" || continue
+  [ "$comm" = vc_render_tifxy ] && { say "SC_ABORTED a render is running"; exit 3; }
+done
 [ -e "$WORK" ] && { say "SC_ABORTED $WORK exists"; exit 5; }
 [ "$(docker run --rm --entrypoint cat $IMG /opt/vcsrc/SAMPLER_SHA)" = "$SHA" ] || { say "SC_ABORTED image sha"; exit 3; }
 grep -q INK_METRIC_KEEP_PROB "$SO/gt_interp/scorer_tree/spiral-fitting/get_ink_metrics.py" || { say "SC_ABORTED scorer tree lacks keep-prob"; exit 3; }

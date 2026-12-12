@@ -367,3 +367,89 @@ def test_preflight_rejects_failed_import_probe(tmp_path):
     )
     assert result.returncode != 0
     assert "SCORE_VENV import probe failed" in result.stdout
+
+
+def run_process_scan(tmp_path, driver, *, renderer=False, scorer=False):
+    # Replace the two absolute roots only in the test copy of the driver.
+    source = (SCRIPTS / driver).read_text()
+    root = "/home/jon/openclaw-workspace/Neo-VM/spiral_out"
+    assert root in source and "/proc/[0-9]*" in source
+    # Give the soft-count launcher's own PID a stable entry in the fixture.
+    source = source.replace("/proc/$$", "/proc/104")
+    script = tmp_path / driver
+    script.write_text(source.replace(root, "data").replace("/proc/", "proc/"))
+
+    proc = tmp_path / "proc"
+    for pid in ("100", "101", "102", "103"):
+        (proc / pid).mkdir(parents=True)
+    # Empty, vanished and near-match entries precede the job under test.
+    (proc / "100/comm").touch()
+    (proc / "100/cmdline").touch()
+    (proc / "102/comm").write_text("vc_render_tifx\n")
+    (proc / "102/cmdline").write_bytes(b"python\0other.py\0")
+    if not scorer:
+        (proc / "103/comm").write_text("vc_render_tifxy\n" if renderer else "python\n")
+    (proc / "103/cmdline").write_bytes(
+        b"python\0-u\0/path with spaces/get_ink_metrics.py\0" if scorer else b"python\0"
+    )
+
+    if driver == "run_soft_count_chain.sh":
+        (proc / "104").mkdir()
+        (proc / "104/comm").write_text("bash\n")
+        (proc / "104/cmdline").write_bytes(b"bash\0get_ink_metrics.py\0")
+
+    # The idle soft-count path still greps the scorer source after the scan.
+    for tool in ("cat", "tr", "grep"):
+        executable(
+            tmp_path / tool,
+            f'if [[ "$2" != INK_METRIC_KEEP_PROB ]]; then echo {tool} >> calls; fi\n'
+            f'exec /usr/bin/{tool} "$@"\n',
+        )
+    return run(script, cwd=tmp_path, PATH=f"{tmp_path}:{os.environ['PATH']}")
+
+
+@pytest.mark.parametrize(
+    "driver,output",
+    [
+        ("run_band_vs_labels.sh", "band_study"),
+        ("run_metric_band_vs_labels.sh", "route_study"),
+        ("run_interp_vs_labels.sh", "gt_interp/study"),
+        ("run_scorer_vs_labels.sh", "gt_interp/scorer_study"),
+        ("run_scorer_vs_labels_coarse.sh", "gt_interp/scorer_study_coarse"),
+        ("run_step2_surfaces.sh", "step2_s4"),
+        ("run_sampler_from_source_rerun.sh", None),
+    ],
+)
+@pytest.mark.parametrize("renderer", [False, True])
+def test_render_process_scan(tmp_path, driver, output, renderer):
+    if output:
+        (tmp_path / "data" / output).mkdir(parents=True)
+    result = run_process_scan(tmp_path, driver, renderer=renderer)
+    if renderer:
+        assert result.returncode == 3 and "a render is" in result.stdout
+    elif output:
+        assert result.returncode == 5 and "exists" in result.stdout
+    else:
+        assert result.returncode == 3 and "smp_pub has no result" in result.stdout
+    assert result.stderr == ""
+    assert not (tmp_path / "calls").exists()
+
+
+@pytest.mark.parametrize("job", ["idle", "renderer", "scorer"])
+def test_soft_count_process_scan(tmp_path, job):
+    tree = tmp_path / "data/gt_interp/scorer_tree/spiral-fitting"
+    tree.mkdir(parents=True)
+    (tree / "get_ink_metrics.py").touch()
+    result = run_process_scan(
+        tmp_path,
+        "run_soft_count_chain.sh",
+        renderer=job == "renderer",
+        scorer=job == "scorer",
+    )
+    assert result.returncode == 3
+    if job == "idle":
+        assert "scorer tree lacks keep-prob" in result.stdout
+    else:
+        assert "a render or scorer is already running" in result.stdout
+    assert not (tmp_path / "calls").exists()
+    assert result.stderr == ""
