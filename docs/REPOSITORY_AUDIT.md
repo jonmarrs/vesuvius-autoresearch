@@ -6791,3 +6791,13 @@ The balanced timing fixture includes the additional untimed read and keeps
 both readers' timing and initialization samples unchanged. Changes between
 reads, whole-source integrity and representative storage throughput remain
 open. [Volume benchmark scope](LOCAL_VOLUME_READS.md#comparable-repeated-read-timings)
+
+## Keep Make cleanup inside the project (2026-12-12 UTC)
+
+On main `58e52840`, `make -n clean-cache` still targeted the two shared
+logs identified in the [cleanup review](DESIGN_ARCHITECTURE_REVIEW_2026-10-21_MAKE_CLEAN.md).
+Both targets now leave those logs alone. The cache searches skip the
+top-level `.git`, `.venv` and `villa` trees and propagate errors.
+A temporary fixture checks both cache types in project and excluded
+directories. Custom environment locations remain outside the exclusion
+list. Archiving the tracked `run.log.old` remains a separate decision.
