@@ -6775,3 +6775,19 @@ C-order and slash-key Fortran-order arrays retain the same payload
 digest, report fields, and sample counts. Changes restored before
 the recheck, whole-source integrity, and representative storage
 throughput remain outside this validation.
+
+## Recheck the measured volume benchmark region before reporting (2026-12-12 UTC)
+
+On main `a43c7ef0`, changing the selected Zarr voxels immediately after
+the final timed read returned its array still produced a successful report.
+All eight timed reads agreed, and the paths and decoding settings still
+matched at the [metadata recheck](#recheck-volume-benchmark-source-metadata-after-reads-2026-12-08-utc).
+The benchmark now checks the selected region once more using the reopened
+array. It applies the same shape, dtype and SHA-256 checks outside the
+timing samples and refuses to publish on a mismatch.
+
+The regression changes one measured chunk without changing its metadata.
+The balanced timing fixture includes the additional untimed read and keeps
+both readers' timing and initialization samples unchanged. Changes between
+reads, whole-source integrity and representative storage throughput remain
+open. [Volume benchmark scope](LOCAL_VOLUME_READS.md#comparable-repeated-read-timings)
