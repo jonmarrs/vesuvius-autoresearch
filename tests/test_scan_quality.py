@@ -537,3 +537,76 @@ def test_mask_script_does_not_restate_the_superseded_ct_saturation():
     path = Path(quality.__file__).resolve().parent / "characterise_label_cubes.py"
     doc = ast.get_docstring(ast.parse(path.read_text(encoding="utf-8")))
     assert "is saturated" not in doc and "superseded" in doc
+
+
+def test_label_cube_import_does_not_scan_the_workstation(monkeypatch):
+    import os
+    import runpy
+
+    script = Path(quality.__file__).with_name("characterise_label_cubes.py")
+    listdir = os.listdir
+
+    def guard(path="."):
+        if str(path).endswith("scroll1_cubes/masks"):
+            pytest.fail("import scanned the workstation mask directory")
+        return listdir(path)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "listdir", guard)
+        runpy.run_path(str(script))
+
+
+def test_label_cube_command_reads_only_complete_masks(tmp_path):
+    root = tmp_path / "study [1]"
+    masks = root / "masks"
+    masks.mkdir(parents=True)
+    nrrd.write(str(masks / "b_mask.nrrd"), np.zeros((2, 2, 2), np.uint16))
+    nrrd.write(str(masks / "a_mask.nrrd"), np.array([[[1, 2, 0, 0]]], np.uint16))
+    (masks / "c_mask.nrrd.part").touch()
+    (masks / "a_volume.nrrd").touch()
+    script = Path(quality.__file__).with_name("characterise_label_cubes.py")
+    subprocess.run(
+        [sys.executable, str(script), "--data", root.name], cwd=tmp_path, check=True
+    )
+    assert json.loads((root / "mask_stats.json").read_text()) == [
+        {"cube": "a", "sheets": 2, "lab_pct": 50, "contact_pct": 50, "thickness": 2},
+        {"cube": "b", "sheets": 0, "lab_pct": 0, "contact_pct": 0, "thickness": 0},
+    ]
+
+
+@pytest.mark.parametrize("problem", ["partial", "malformed", "linked_report"])
+def test_label_cube_command_keeps_prior_report_on_failure(tmp_path, problem):
+    from scripts import characterise_label_cubes as cubes
+
+    masks = tmp_path / "masks"
+    masks.mkdir()
+    (masks / "cube_mask.nrrd.part").touch()
+    report = tmp_path / "mask_stats.json"
+    if problem == "malformed":
+        (masks / "bad_mask.nrrd").touch()
+    if problem == "linked_report":
+        nrrd.write(str(masks / "a_mask.nrrd"), slab())
+        report.symlink_to(tmp_path / "other.json")
+    report.write_text("previous report")
+    with pytest.raises(SystemExit) as exc:
+        cubes.main(["--data", str(tmp_path)])
+    assert exc.value.code == 2
+    assert report.read_text() == "previous report"
+
+
+def test_label_cube_report_survives_an_interrupted_write(tmp_path, monkeypatch):
+    from scripts import characterise_label_cubes as cubes
+
+    report = tmp_path / "mask_stats.json"
+    report.write_text("previous report")
+    write_text = Path.write_text
+
+    def interrupt(path, text, **kwargs):
+        write_text(path, text[:1], **kwargs)
+        raise OSError("injected write failure")
+
+    monkeypatch.setattr(Path, "write_text", interrupt)
+    with pytest.raises(OSError, match="injected write failure"):
+        cubes.write_report(report, [{"cube": "a"}])
+    assert report.read_text() == "previous report"
+    assert list(tmp_path.iterdir()) == [report]

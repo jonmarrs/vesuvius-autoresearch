@@ -6854,9 +6854,9 @@ the additional cases below. No research results were regenerated.
    GPU residency and throughput on a suitable host.
 4. **Portability.** 94 of 395 non-archive Python files under `scripts/`
    mention the original home or workstation path, including comments and
-   defaults. Prioritize the studies to support on other machines. For
-   example, `scripts/characterise_label_cubes.py` still reads and writes at
-   import. The [ink comparison follow-up](#read-ink-comparison-inputs-from-the-requested-arm)
+   defaults. Prioritize the studies to support on other machines. The
+   [label cube follow-up](#run-label-cube-statistics-explicitly) covers
+   mask statistics. The [ink comparison follow-up](#read-ink-comparison-inputs-from-the-requested-arm)
    covers the two placement readers. Check other historical readers before
    using paths with wildcard characters.
 5. **Retention.** Decide how to archive the tracked 11 MiB `run.log.old`
@@ -6911,3 +6911,18 @@ directory. The volume reader passes individual paths to tifffile so it
 cannot expand arm names into a file sequence. Synthetic PNG and TIFF tests
 cover all three cases. Historical studies were not rerun. Check their
 original directory names before deciding whether to repeat any comparisons.
+
+## Run label cube statistics explicitly
+
+On `c9064cb0`, importing [the mask analysis](../scripts/characterise_label_cubes.py)
+tried to list a fixed workstation directory and failed with `FileNotFoundError`
+on a clean checkout. With that directory present, import could overwrite
+`mask_stats.json`. Import now leaves the dataset and report alone.
+
+Run `python scripts/characterise_label_cubes.py --data /path/to/scroll1_cubes`
+to read `masks/*_mask.nrrd` and replace `mask_stats.json` under that root.
+Omitting `--data` keeps the original workstation default. The command skips
+partial downloads and refuses an empty selection. A malformed input or
+linked report leaves the previous result intact. Verify that all intended
+masks are present before treating the rows as a population summary.
+This change does not rerun the historical study or measure CT quality.
