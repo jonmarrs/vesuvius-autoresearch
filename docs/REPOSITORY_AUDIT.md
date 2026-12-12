@@ -7225,3 +7225,27 @@ The separate [stripmatch analysis](../scripts/analyse_stripmatch.py)
 still wrote `NaN` and marked its prediction as met with six constant ink
 counts. Review its decision rule separately because patch satisfaction
 can affect that study's verdict.
+
+## Require the comparisons that decide Stripmatch
+
+On `c9c15f84`, six identical ink counts produced a successful prediction
+and nonstandard JSON. With nonsignificant ink, the absence of a patch
+comparison also defaulted to `NULL` even though a significant patch gain
+would change that verdict to `FAILURE`.
+
+The [Stripmatch analysis](../scripts/analyse_stripmatch.py) now requires
+a valid ink test and, for nonsignificant ink, a valid satisfaction test
+across all six fits. Otherwise it stops before scoring the prediction or
+replacing a report. Significant ink still decides `WORKS` or `HARMS`
+independently. An unavailable patch comparison then appears as JSON
+`null`. The CLI labels the registered design estimate separately from
+the observed ink interval.
+
+[Regression cases](../tests/test_analyse_stripmatch.py) cover both
+branches. The six published counts reproduced the [archived ink
+statistics](../reports/stripmatch_verdict.json) and the rounded patch
+scores preserved the original verdict. Historical reports are unchanged.
+
+The [parent patch-bootstrap analysis](../scripts/analyse_patch_bootstrap.py)
+still wrote `NaN` for six identical ink counts. Review its prediction
+rule and optional baseline comparisons separately.
