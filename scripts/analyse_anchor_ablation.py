@@ -23,6 +23,7 @@ tree's 0.0421. Later measurements superseded that estimate. See
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -69,6 +70,11 @@ def load(spec: str) -> dict:
     row = {"tag": tag, INK: m[INK], **{k: m[k] for k in SECONDARY}}
     if sp:
         row[GEOM] = json.loads(Path(sp).read_text())["summary"][GEOM]
+    for metric in (INK, GEOM):
+        if metric in row:
+            value = row[metric]
+            if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
+                raise SystemExit(f"{tag} needs a finite nonnegative {metric}")
     return row
 
 
@@ -118,7 +124,13 @@ def relative_ci(base: list[float], abl: list[float], alpha: float = 0.05):
 
 def verdict(ink: dict, geom: dict | None) -> tuple[str, str]:
     """Only recovered ink determines the registered verdict."""
-    ink_sig = (not ink["degenerate"]) and ink["p"] < ALPHA
+    if ink["degenerate"]:
+        raise SystemExit(
+            f"{INK} has zero variance in both groups. No inference is possible."
+        )
+    if not math.isfinite(ink["p"]):
+        raise SystemExit(f"{INK} has no finite Welch p-value.")
+    ink_sig = ink["p"] < ALPHA
     if ink_sig and ink["rel_diff"] < 0:
         return "ANCHORS MATTER FOR READING", (
             f"cutting {N_ANCHORS_FULL} anchors to {N_ANCHORS_ABLATED} significantly "
@@ -194,10 +206,23 @@ def main() -> int:
         f"was {m:.1%} (registered CV {CURRENT_CV})."
     )
 
+    if not any(r[INK] for r in base):
+        raise SystemExit(f"{INK} has a zero baseline. Relative change is undefined.")
     ink = welch([r[INK] for r in base], [r[INK] for r in abl])
     geom = None
-    if all(GEOM in r for r in abl + base):
-        geom = welch([r[GEOM] for r in base], [r[GEOM] for r in abl])
+    if all(GEOM in r for r in rows):
+        if not any(r[GEOM] for r in base):
+            print("  Patch comparison unavailable with a zero baseline.")
+        else:
+            geom = welch([r[GEOM] for r in base], [r[GEOM] for r in abl])
+            if geom["degenerate"]:
+                # Keep descriptive statistics while replacing the shared helper's NaNs.
+                geom.update(t=None, p=None, df=None, ci=[None, None])
+                print(
+                    "  Patch inference unavailable with zero variance in both groups."
+                )
+
+    tag, why = verdict(ink, geom)
 
     print(f"\n{'endpoint':<30}{'BASELINE':>13}{'ABLATED':>13}{'rel':>9}{'p':>9}")
     print(
@@ -205,17 +230,17 @@ def main() -> int:
         f"{ink['rel_diff']:>9.2%}{ink['p']:>9.4f}"
     )
     if geom:
+        p = "-" if geom["degenerate"] else f"{geom['p']:.4f}"
         print(
             f"{'patch ' + GEOM:<30}{geom['mean_base']:>13.4f}{geom['mean_gap']:>13.4f}"
-            f"{geom['rel_diff']:>9.2%}{geom['p']:>9.4f}"
+            f"{geom['rel_diff']:>9.2%}{p:>9}"
         )
     print(
         f"  ink separation: {separation([r[INK] for r in base], [r[INK] for r in abl])}"
     )
 
-    tag, why = verdict(ink, geom)
     print(f"\nVERDICT: {tag}\n  {why}")
-    if not ((not ink["degenerate"]) and ink["p"] < ALPHA):
+    if tag == "NULL":
         print(f"  NULL READING on ink: design-stage MDE was about {m:.1%}.")
         ci = relative_ci([r[INK] for r in base], [r[INK] for r in abl])
         if ci:
@@ -244,6 +269,7 @@ def main() -> int:
                     "n_anchors": [N_ANCHORS_FULL, N_ANCHORS_ABLATED],
                 },
                 indent=1,
+                allow_nan=False,
             )
             + "\n"
         )
