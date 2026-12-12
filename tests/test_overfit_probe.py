@@ -1,6 +1,11 @@
-import torch
+import sys
 
-from scripts.overfit_probe import brightness_control_target
+import pytest
+import torch
+from torch import nn
+
+from scripts import control_fulldata_probe, overfit_probe
+from scripts.overfit_probe import brightness_control_target, overfit
 
 
 def test_brightness_control_target_thresholds_zmean_vs_patch_mean():
@@ -13,11 +18,6 @@ def test_brightness_control_target_thresholds_zmean_vs_patch_mean():
     assert t.shape == (1, 1, 2, 2)
     assert t[0, 0, 0, 0] == 1.0
     assert t[0, 0, 0, 1] == 0.0 and t[0, 0, 1, 0] == 0.0 and t[0, 0, 1, 1] == 0.0
-
-
-from torch import nn
-
-from scripts.overfit_probe import overfit
 
 
 class _TinyNet(nn.Module):
@@ -38,3 +38,55 @@ def test_overfit_drives_separable_target_auc_high():
     curve = overfit(model, x, target, steps=500, lr=3e-2, log_every=100)
     assert curve[-1][0] == 500
     assert curve[-1][1] > 0.9
+
+
+@pytest.mark.parametrize("probe", [overfit_probe, control_fulldata_probe])
+def test_probe_writes_local_csv(tmp_path, monkeypatch, probe):
+    from vesuvius_autoresearch.core import model_wrappers, vesuvius_loader
+
+    samples = [(torch.arange(32).reshape(1, 2, 4, 4).float(), torch.zeros(4, 4), 0)]
+    monkeypatch.setattr(
+        vesuvius_loader, "VesuviusLabeledDataset", lambda *a, **kw: samples
+    )
+    monkeypatch.setattr(
+        model_wrappers, "build_inference_model", lambda **kw: _TinyNet(1)
+    )
+    monkeypatch.chdir(tmp_path)
+    args = [
+        "probe",
+        "--num-layers",
+        "2",
+        "--steps",
+        "0",
+        "--device",
+        "cpu",
+        "--out-csv",
+        "curve.csv",
+    ]
+    if probe is control_fulldata_probe:
+        args.extend(["--batch", "1"])
+    else:
+        args.extend(["--target", "brightness"])
+    monkeypatch.setattr(sys, "argv", args)
+    probe.main()
+    header, row = (tmp_path / "curve.csv").read_text().splitlines()
+    assert header.startswith("step,")
+    assert row.startswith("0,")
+
+
+@pytest.mark.parametrize(
+    "probe,option,value",
+    [
+        (overfit_probe, "--steps", "-1"),
+        (overfit_probe, "--k", "0"),
+        (control_fulldata_probe, "--steps", "-1"),
+        (control_fulldata_probe, "--eval-every", "0"),
+        (control_fulldata_probe, "--batch", "0"),
+    ],
+)
+def test_probe_rejects_invalid_counts(monkeypatch, capsys, probe, option, value):
+    monkeypatch.setattr(sys, "argv", ["probe", option, value])
+    with pytest.raises(SystemExit) as exc:
+        probe.main()
+    assert exc.value.code == 2
+    assert option in capsys.readouterr().err

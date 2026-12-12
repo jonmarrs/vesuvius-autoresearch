@@ -77,8 +77,7 @@ def overfit(model, x, target, steps=2000, lr=1e-3, log_every=100):
 def build_fixed_batch(frag_dir, k, num_layers, patch_size, use_ridges, device, seed=7):
     """Load the first `k` ink-containing patches of `frag_dir` into ONE fixed
     batch (jitter=False, no augmentation). Returns (x [K,C,nl,H,W], ink [K,1,H,W])."""
-    from measure_ink_auc import _volume_uri
-
+    from scripts.measure_ink_auc import _volume_uri
     from vesuvius_autoresearch.core.inference import DEPTH_MARGIN, centre_window
     from vesuvius_autoresearch.core.vesuvius_loader import VesuviusLabeledDataset
 
@@ -96,6 +95,8 @@ def build_fixed_batch(frag_dir, k, num_layers, patch_size, use_ridges, device, s
         require_ink=True,
         jitter=False,
     )
+    if not len(ds):
+        raise ValueError("no ink-containing patches available for the probe")
     xs, ys = [], []
     for i in range(min(k, len(ds))):
         x_raw, t, _ = ds[i]
@@ -120,6 +121,10 @@ def main():
     ap.add_argument("--out-csv", default="experiments/overfit_probe/probe.csv")
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     args = ap.parse_args()
+    if args.steps < 0:
+        ap.error("--steps must be nonnegative")
+    if args.k <= 0:
+        ap.error("--k must be positive")
 
     device = torch.device(args.device)
     model = build_inference_model(
@@ -145,7 +150,7 @@ def main():
 
     curve = overfit(model, x, target, steps=args.steps, lr=args.lr, log_every=100)
 
-    os.makedirs(os.path.dirname(args.out_csv), exist_ok=True)
+    os.makedirs(os.path.dirname(args.out_csv) or ".", exist_ok=True)
     import csv
 
     with open(args.out_csv, "w", newline="") as f:
