@@ -27,17 +27,18 @@ two answers point in opposite directions, so this probe reports the whole
 sensitivity surface rather than a single number, and names which cell is the
 comparable one.
 
-Every radius is computed against the published umbilicus. No villa code is
+Every radius is computed against the umbilicus in the patch dataset. No villa code is
 involved here; this measures the data, not the metric.
 
 Run:
-    CUDA_VISIBLE_DEVICES="" uv run python scripts/probe_real_patch_scatter.py
+    CUDA_VISIBLE_DEVICES="" uv run python scripts/probe_real_patch_scatter.py [--root DATASET]
 """
 
+import argparse
 import glob
 import json
 import os
-import sys
+from pathlib import Path
 
 import numpy as np
 import tifffile
@@ -62,20 +63,30 @@ ONSETS = [(2.50, "fraction moves"), (3.25, "verdict flips"), (4.00, "reference f
 
 
 def load_umbilicus(path=UMBILICUS):
-    pts = json.load(open(path))["control_points"]
-    z = np.array([p["z"] for p in pts], dtype=np.float64)
-    x = np.array([p["x"] for p in pts], dtype=np.float64)
-    y = np.array([p["y"] for p in pts], dtype=np.float64)
+    try:
+        with open(path) as fh:
+            pts = json.load(fh)["control_points"]
+        coords = np.array([(p["z"], p["x"], p["y"]) for p in pts], dtype=np.float64)
+    except (KeyError, TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(f"invalid umbilicus control points in {path}") from exc
+    if coords.ndim != 2 or not np.isfinite(coords).all():
+        raise ValueError(f"expected finite umbilicus control points in {path}")
+    z, x, y = coords.T
     order = np.argsort(z)
     return z[order], x[order], y[order]
 
 
 def load_patch(directory):
     """Grid coordinates and a validity mask. Invalid cells are marked -1."""
-    xs = tifffile.imread(os.path.join(directory, "x.tif")).astype(np.float64)
-    ys = tifffile.imread(os.path.join(directory, "y.tif")).astype(np.float64)
-    zs = tifffile.imread(os.path.join(directory, "z.tif")).astype(np.float64)
+    # tifffile treats strings containing wildcards as file patterns.
+    xs, ys, zs = (
+        tifffile.imread(Path(directory) / f"{axis}.tif").astype(np.float64)
+        for axis in "xyz"
+    )
+    if xs.ndim != 2 or xs.shape != ys.shape or xs.shape != zs.shape:
+        raise ValueError(f"expected matching 2D coordinate grids in {directory}")
     valid = (xs > 0) & (ys > 0) & (zs > 0)
+    valid &= np.isfinite(xs) & np.isfinite(ys) & np.isfinite(zs)
     return xs, ys, zs, valid
 
 
@@ -136,14 +147,14 @@ def window_residuals(r, valid, h, w, order, rng, n_samples=SAMPLES_PER_CELL):
 
 def patch_dirs(root=DATA):
     return sorted(
-        d
-        for d in glob.glob(os.path.join(root, "*"))
-        if os.path.isdir(d) and os.path.exists(os.path.join(d, "x.tif"))
+        os.path.join(root, name)
+        for name in glob.iglob("*", root_dir=root)
+        if os.path.isfile(os.path.join(root, name, "x.tif"))
     )
 
 
 def collect(root=DATA):
-    umb = load_umbilicus()
+    umb = load_umbilicus(Path(root) / "umbilicus.json")
     rng = np.random.default_rng(SEED)
     per_patch, cells = [], {}
     for d in patch_dirs(root):
@@ -178,7 +189,13 @@ def closest_window(per_patch):
     winning by absolute difference.
     """
     steps = np.array([p["step"] for p in per_patch], dtype=np.float64)
+    if not per_patch or not np.isfinite(steps).any(axis=0).all():
+        raise ValueError("cannot measure grid steps on both axes")
     med = np.nanmedian(steps, axis=0)
+    if not np.isfinite(med).all() or (med <= 0).any():
+        raise ValueError(
+            "cannot match a window without positive grid steps on both axes"
+        )
     best, best_cost = None, float("inf")
     for h, w in WINDOWS:
         extent = (h * med[0], w * med[1])
@@ -197,11 +214,10 @@ def format_report(per_patch, cells, best, med_step):
     out.append(
         "Scatter is the per-point deviation of a patch's radius from the smooth local "
         "surface, in voxels: fit a trend across a grid window, take the RMS residual. "
-        "Radii are measured from the published umbilicus. No villa code is involved; this "
-        "measures the data, not the metric."
+        "Radii are measured from the dataset's umbilicus."
     )
     out.append("")
-    out.append(f"Patches: {len(per_patch)} from the published verified_patches set.")
+    out.append(f"Patches with valid coordinates: {len(per_patch)}.")
     out.append(
         "   patch                                              grid        valid   median r   step (i,j) vox"
     )
@@ -239,11 +255,8 @@ def format_report(per_patch, cells, best, med_step):
     out.append("")
     out.append(
         f"  The comparable window is {best[0]}x{best[1]} grid cells, whose real-space extent is "
-        f"closest to the synthetic patch's. A 12x16 window spans roughly "
-        f"{12 * med_step[0]:.0f}x{16 * med_step[1]:.0f} voxels, some five to fifteen times the "
-        "synthetic patch, and its residual is dominated by genuine surface curvature rather "
-        "than roughness. Reading the 12x16 row as 'real patch scatter' inverts the conclusion, "
-        "which is why every row is printed."
+        f"closest to the synthetic patch's. Its extent is approximately "
+        f"{best[0] * med_step[0]:.0f}x{best[1] * med_step[1]:.0f} voxels."
     )
     out.append("")
 
@@ -259,20 +272,31 @@ def format_report(per_patch, cells, best, med_step):
                 f"  share of windows at or above the {t:.2f}v onset ({label}): "
                 f"{100 * (v >= t).mean():.2f}%"
             )
+    else:
         out.append(
-            "  So the scatter real traced patches carry, at the scale the synthetic probes "
-            "operate on, sits below the level at which the metric begins to degrade. The "
-            "break located by the onset probe is real, and on this evidence it is not reached "
-            "by well-traced patches."
+            "No fully valid plane-fit windows were sampled at the comparable extent."
         )
     return "\n".join(out) + "\n"
 
 
 def main():
-    per_patch, cells = collect()
-    if not per_patch:
-        raise SystemExit(f"no patches found under {DATA}")
-    best, med_step = closest_window(per_patch)
+    parser = argparse.ArgumentParser(
+        description="Measure radial scatter across traced patches."
+    )
+    parser.add_argument(
+        "--root",
+        type=Path,
+        default=DATA,
+        help="Directory containing umbilicus.json and patch grids",
+    )
+    args = parser.parse_args()
+    try:
+        per_patch, cells = collect(args.root)
+        if not per_patch:
+            parser.error(f"no valid patches found under {args.root}")
+        best, med_step = closest_window(per_patch)
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
     print(format_report(per_patch, cells, best, med_step))
 
 

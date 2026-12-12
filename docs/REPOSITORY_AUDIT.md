@@ -6867,8 +6867,10 @@ the additional cases below. No research results were regenerated.
    [placement follow-up](#keep-placement-depth-layers-with-their-arm)
    covers the five mechanism analyses. The
    [spiral ROI follow-up](#match-spiral-patches-to-the-current-metadata-sweep)
-   covers patch selection and sizing. Check other historical readers
-   before using paths with wildcard characters.
+   covers patch selection and sizing. The
+   [scatter follow-up](#measure-patch-scatter-with-the-selected-scroll-axis)
+   covers real patch grids and their scroll axis. Check other historical
+   readers before using paths with wildcard characters.
 5. **Retention.** Decide how to archive the tracked 11 MiB `run.log.old`
    before rotation. Confirm the provenance of byte-identical
    `reports/scroll23_evidence/candidate_009/fiber_label.tif` and its
@@ -7082,3 +7084,21 @@ also cover invalid bounds and inclusive ROI edges.
 Compare historical fetch lists with their original server listings before
 reuse. Matching names alone cannot establish the freshness of a cached
 file. No datasets were downloaded or historical lists regenerated.
+
+## Measure patch scatter with the selected scroll axis
+
+On `a7ebaa11`, the [scatter probe](../scripts/probe_real_patch_scatter.py)
+found `run1/neighbor` when asked for `run[1]`. Even for an ordinary
+directory, `collect(root)` loaded the default checkout's umbilicus.
+The report claimed scatter was below onset even when both synthetic
+residuals (5 and 6 voxels) exceeded all three thresholds.
+
+Use `--root` to select a directory containing `umbilicus.json` and the
+patch directories. The reader uses literal paths, requires matching
+2D coordinate grids and excludes nonfinite cells. Reports give the
+matched window's measured extent and observed exceedance percentages.
+They flag an empty sample at that extent.
+
+The [regression tests](../tests/test_patch_scatter_inputs.py) use
+synthetic data. Confirm the source axis and grids before reusing a
+historical scatter estimate. Archived reports remain unchanged.
