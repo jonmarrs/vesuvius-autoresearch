@@ -10,6 +10,29 @@ import re
 import sys
 from pathlib import Path
 
+# The upstream fitter registration uses the first nine characters.
+UPSTREAM_FIT_SHA = "75c79ac5f506d4b9a89bcfbef8e8c0f2f0c3acb3"
+
+
+def is_upstream_fit_tree(revision):
+    """Check every supplied digit, allowing the registered abbreviation."""
+    return (
+        isinstance(revision, str)
+        and len(revision) >= 9
+        and UPSTREAM_FIT_SHA.startswith(revision)
+    )
+
+
+def record_fit_tree(source, destination):
+    """Write the validated bytes once, without replacing an existing record."""
+    if not source.is_file():
+        raise ValueError(f"missing fitter revision file: {source}")
+    data = source.read_bytes()
+    if not is_upstream_fit_tree(data.decode("ascii").strip()):
+        raise ValueError(f"expected upstream fit {UPSTREAM_FIT_SHA} in {source}")
+    with destination.open("xb") as output:
+        output.write(data)
+
 
 def _reject_constant(value):
     raise ValueError(f"non-finite JSON number: {value}")
@@ -101,6 +124,9 @@ def validate_arm(directory, first, last):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
+    tree = sub.add_parser("record-fit-tree")
+    tree.add_argument("source", type=Path)
+    tree.add_argument("destination", type=Path)
     metrics = sub.add_parser("metrics")
     metrics.add_argument("path")
     meshes = sub.add_parser("meshes")
@@ -119,7 +145,9 @@ def main(argv=None):
     arm.add_argument("last", type=int)
     args = parser.parse_args(argv)
     try:
-        if args.command == "metrics":
+        if args.command == "record-fit-tree":
+            record_fit_tree(args.source, args.destination)
+        elif args.command == "metrics":
             validate_metrics(args.path)
         elif args.command == "fit-meshes":
             print(fit_meshes(args.root, args.tag, args.first, args.last))

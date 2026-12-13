@@ -54,6 +54,9 @@ def test_partial_sample_is_refused():
         {"detfit_s4": {"image_id": "sha256:other"}},  # a different sampler
         {"detfit_up2": {"flatten_deterministic": "0"}},  # stochastic flatten
         {"detfit_up3": {"fit_tree": None}},  # provenance of the fit unknown
+        {"detfit_up1": {"fit_tree": "75c79ac5"}},
+        {"detfit_up2": {"fit_tree": "75c79ac5f-invalid"}},
+        {"detfit_up3": {"fit_tree": "75c79ac5f506d4b9a89bcfbef8e8c0f2f0c3acb0"}},
         {"detfit_up1": {"fit_tree": "be09a8503"}},  # fitted on the old tree
     ],
 )

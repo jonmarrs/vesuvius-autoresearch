@@ -7429,3 +7429,25 @@ place during the run. The installed launcher and GPU jobs still need
 verification on the research host. The chain also copies `VILLA_SHA`
 into `FIT_TREE` without checking the copy's exit status. Review that
 failure path before relying on the recorded provenance.
+
+## Require a recorded fitter revision before rendering
+
+On `3ea471c3`, removing the upstream `VILLA_SHA` in a temporary study
+made the copy fail, but the [launcher](../repro/spiral_render/run_upstream_fitter_chain.sh)
+still started the renderer. The [analysis](../scripts/analyse_upstream_fitter.py)
+also accepted a different final digit after the registered prefix.
+
+The [artifact helper](../repro/spiral_render/artifacts.py) now checks the
+supplied revision against [Villa 75c79ac5f](https://github.com/ScrollPrize/villa/commit/75c79ac5f506d4b9a89bcfbef8e8c0f2f0c3acb3)
+and creates `FIT_TREE` exclusively. Read, validation and write failures
+stop the chain before rendering. The analysis applies the same check to
+existing records. Abbreviations must match at least the nine registered
+digits. Replaying the [published scores](../reports/upstream_fitter_verdict.json)
+with synthetic provenance reproduced +4.82% and the original verdict.
+Update the installed helper and launcher together. The original study
+inputs and GPU jobs remain unverified.
+
+A separate probe with nine identical positive ink counts wrote an
+`INVALID` report and then raised `KeyError: 'rel'` while printing the
+unavailable interval. Review the analysis command's handling of
+undefined intervals before using it on constant scores.

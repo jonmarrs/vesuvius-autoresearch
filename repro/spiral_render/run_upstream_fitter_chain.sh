@@ -37,7 +37,8 @@ for S in 1 2 3; do
   echo "FIT_DONE $TAG $(date -Is)"
   ./setup_workdir.sh "$W" "$FITTED" 120 121 122 123 124 125 126 127 128 129 \
     || { echo "SETUP_FAILED $TAG"; exit 1; }
-  cp "$UPTREE/VILLA_SHA" "$W/FIT_TREE"
+  python3 "$HERE/artifacts.py" record-fit-tree "$UPTREE/VILLA_SHA" "$W/FIT_TREE" \
+    || { echo "FIT_TREE_FAILED $TAG" >&2; exit 1; }
   # The chain appends every arm to one log. Only this render's new output
   # can establish activation, even if the first poll follows a burst of logs.
   if [[ ! -f "$LOG" || ! -r "$LOG" ]] || ! start=$(stat -Lc %s -- "$LOG"); then

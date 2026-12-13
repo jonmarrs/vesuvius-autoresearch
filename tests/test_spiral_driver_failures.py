@@ -633,3 +633,43 @@ if [[ $MODE == failed ]]; then exit 9; fi
         assert result.returncode == 1, output
         assert "RENDER_FAILED upfit_s1" in output
         assert not scores.exists()
+
+
+@pytest.mark.parametrize("upstream_chain", ["fitter"], indirect=True)
+@pytest.mark.parametrize(
+    "case", ["missing", "empty", "wrong", "directory", "existing", "valid"]
+)
+def test_upstream_fit_tree_required_before_render(upstream_chain, tmp_path, case):
+    launch, staged = upstream_chain
+    upstream_fit(staged, "run")
+    scripts = tmp_path / "spiral_render"
+    source = tmp_path / "villa-spiral-upstream/VILLA_SHA"
+    source.parent.mkdir()
+    sha = "75c79ac5f506d4b9a89bcfbef8e8c0f2f0c3acb3"
+    if case != "missing":
+        source.write_text(
+            {"empty": "", "wrong": sha[:-1] + "0\n"}.get(case, sha + "\n")
+        )
+    setup = 'mkdir "$1"\n'
+    if case == "directory":
+        setup += 'mkdir "$1/FIT_TREE"\n'
+    if case == "existing":
+        setup += 'echo previous > "$1/FIT_TREE"\n'
+    executable(scripts / "setup_workdir.sh", setup)
+    (tmp_path / "spiral_out/upstream_fitter_chain.log").touch()
+    executable(scripts / "run_render.sh", 'touch "$ROOT/launched"\nexit 9\n')
+    executable(scripts / "sleep", "exec /bin/sleep 0.01\n")
+
+    result = launch()
+    recorded = tmp_path / "spiral_out/detfit_up1/FIT_TREE"
+    assert result.returncode != 0
+    if case == "valid":
+        assert (tmp_path / "launched").exists()
+        assert recorded.read_bytes() == source.read_bytes()
+    else:
+        assert not (tmp_path / "launched").exists(), result.stdout + result.stderr
+        assert "FIT_TREE_FAILED upfit_s1" in result.stdout + result.stderr
+        if case == "existing":
+            assert recorded.read_text() == "previous\n"
+        if case == "directory":
+            assert not list(recorded.iterdir())
