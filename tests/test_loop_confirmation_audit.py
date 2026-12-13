@@ -406,3 +406,50 @@ def test_the_daily_gap_the_report_names_is_the_load_tables():
     uncovered = _json(CYCLES)["uncovered"]
     text = " ".join(REPORT.read_text().split())
     assert f"({len(uncovered)} span the 23:50–00:00 gap it leaves each day;" in text
+
+
+@pytest.mark.parametrize("sibling", [False, True])
+def test_audit_reads_and_hashes_sprint_logs_under_literal_root(tmp_path, sibling):
+    source = tmp_path / "source"
+    source.mkdir()
+    confirmation = _logs(
+        source,
+        [(STANDING, 0.2661, 0.58), ("b", 0.2662, 0.59), (STANDING, 0.2663, 0.60)],
+    )
+    confirmation.update(
+        registered=ltr.REGISTERED,
+        verdict=ltr.registered_verdict(
+            confirmation["rows"], confirmation["tally"], INC
+        ),
+        sources={
+            "sprint_logs": ["sprint_logs/sprint_log_2026-10-2*.md", "sprint_logs/*.md"],
+            "run_logs": ["run.log.old", "run.log"],
+        },
+    )
+    logs = source.rename(tmp_path / "logs[1]")
+    if sibling:
+        other = tmp_path / "logs1"
+        other.mkdir()
+        _logs(other, [("wrong_tweak", 0.265, 0.5)])
+    conf, report, fixed = (
+        tmp_path / name for name in ("conf.json", "audit.json", "fixed.json")
+    )
+    conf.write_text(json.dumps(confirmation))
+    A.main(["--confirmation", str(conf), "--logs", str(logs), "--steps", str(ROOT / STEPS),
+            "--out", str(report), "--corrected", str(fixed)])  # fmt: skip
+    result = json.loads(report.read_text())
+    (sprint,) = (logs / "sprint_logs").iterdir()
+    assert result["sources"]["sprint_logs"] == [
+        {
+            "path": str(sprint.relative_to(logs)),
+            "sha256": hashlib.sha256(sprint.read_bytes()).hexdigest(),
+        }
+    ]
+    assert result["registered_matches"] == {"checked": 3, "header_agrees": 3}
+    assert json.loads(fixed.read_text())["rows"] == confirmation["rows"]
+
+
+def test_audit_names_the_missing_sprint_cycle(tmp_path):
+    confirmation = _logs(tmp_path, [("a", 0.2661, 0.58)])
+    with pytest.raises(SystemExit, match="2026-10-25T19:10:02.*sprint log"):
+        A.audit(confirmation, {}, {})

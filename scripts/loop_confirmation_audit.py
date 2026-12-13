@@ -48,7 +48,10 @@ def audit(confirmation: dict, runs: dict, numbers: dict) -> dict:
         claims[round(r["val_f1"], 6)].append(r["start"])
     rows, agrees, disagreeing, unmatched = [], 0, [], []
     for r in confirmation["rows"]:
-        key, want = round(r["val_f1"], 6), numbers[r["start"]]
+        key = round(r["val_f1"], 6)
+        want = numbers.get(r["start"])
+        if want is None:
+            raise SystemExit(f"{r['start']}: cycle missing from the sprint logs")
         if want[2] != r["tweak"]:
             raise SystemExit(
                 f"{r['start']}: the sprint log names {want[2]}, the row {r['tweak']}"
@@ -124,13 +127,22 @@ def main(argv=None):
     if "registered" not in confirmation:
         raise SystemExit("not the registered confirmation's output")
     src = confirmation["sources"]
-    patterns = [str(logs / p) for p in src["sprint_logs"]]
+    # Only the registered patterns are globs. Use the same files for the
+    # cycle join and the source hashes, even if another shift starts later.
+    sprint = sorted(
+        {
+            logs / path
+            for pattern in src["sprint_logs"]
+            for path in glob.glob(pattern, root_dir=logs)
+        },
+        key=str,
+    )
+    patterns = [glob.escape(str(path)) for path in sprint]
     run_logs = [str(logs / p) for p in src["run_logs"]]
     result = audit(confirmation, headed_runs(run_logs), numbered_cycles(patterns))
     fixed = corrected(confirmation, result)
     steps_raw = Path(args.steps).read_bytes()
     steps = json.loads(steps_raw)
-    sprint = sorted({p for pat in patterns for p in glob.glob(pat)})
     # #250's adjustment reads every row's steps
     adjusted = (
         svr.window_adjustment(fixed, steps) if not result["still_unmatched"] else None
@@ -145,8 +157,7 @@ def main(argv=None):
                 {"path": p, "sha256": _sha(logs / p)} for p in src["run_logs"]
             ],
             "sprint_logs": [
-                {"path": str(Path(p).relative_to(logs)), "sha256": _sha(Path(p))}
-                for p in sprint
+                {"path": str(p.relative_to(logs)), "sha256": _sha(p)} for p in sprint
             ],
             "steps": {
                 "path": args.steps,
