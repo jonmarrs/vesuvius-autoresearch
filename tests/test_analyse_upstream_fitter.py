@@ -178,3 +178,48 @@ def test_unavailable_image_ids_do_not_establish_a_shared_render(study, image_id)
     assert report["verdict"] == "INVALID"
     assert "relative_ci" not in report
     assert any("image_id" in failure for failure in report["failed_gates"])
+
+
+@pytest.mark.parametrize(
+    "base, up, reason",
+    [
+        ([100] * 6, [100] * 3, "no variance"),
+        ([100] * 6, [200] * 3, "no variance"),
+        ([0] * 6, [1, 2, 3], "zero baseline"),
+        ([0] * 6, [0] * 3, "zero baseline"),
+    ],
+)
+def test_unavailable_interval_is_explained_in_report_and_cli(
+    study, capsys, base, up, reason
+):
+    root, out = study
+    for arm, ink in zip(BASELINE + UPSTREAM, base + up, strict=True):
+        (root / arm / "ink_metric/metrics.json").write_text(
+            json.dumps({"summary": {"total_fg_pixels": ink}})
+        )
+    assert main() == 0
+    report = json.loads(out.read_text())
+    assert report["verdict"] == "INVALID"
+    assert "relative_ci" not in report
+    assert reason in report["reason"]
+    assert report["per_arm"] == dict(zip(BASELINE + UPSTREAM, base + up, strict=True))
+    if not any(base):
+        assert report["baseline_cv"] is None
+    stdout = capsys.readouterr().out
+    assert "INVALID" in stdout and report["reason"] in stdout
+    assert "95% CI" not in stdout
+
+
+def test_zero_upstream_mean_only_withholds_the_descriptive_cv():
+    res = decide(_arms(BASE, [0, 0, 0]))
+    assert res["verdict"] == "FITTER CHANGED READING (-)"
+    assert res["relative_ci"]["rel"] == -1
+    assert res["upstream_cv_df2"] is None
+
+
+def test_missing_scipy_does_not_imply_constant_scores(monkeypatch):
+    monkeypatch.setitem(sys.modules, "scipy", None)
+    res = decide(_arms(BASE, [3.0e6, 3.2e6, 3.1e6]))
+    assert res["verdict"] == "INVALID"
+    assert "relative_ci" not in res
+    assert "SciPy" in res["reason"]

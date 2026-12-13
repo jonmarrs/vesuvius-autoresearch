@@ -16,7 +16,9 @@ Gates, checked before any statistic:
   with `flatten_deterministic=1`;
 * every upstream arm records `FIT_TREE` = `75c79ac5f`.
 
-A failed gate yields INVALID and no verdict.
+A failed gate yields INVALID and no ink statistics. If the relative interval
+is unavailable after the gates pass, report INVALID with a reason and keep
+the descriptive scores. A zero mean makes the corresponding CV undefined.
 """
 
 import argparse
@@ -99,7 +101,13 @@ def gates(arms: dict[str, dict]) -> list[str]:
 def verdict(base: list[float], up: list[float]) -> tuple[str, dict]:
     ci = relative_ci(base, up)
     if ci is None:
-        return "INVALID", {"reason": "no variance; no interval can be formed"}
+        if st.mean(base) == 0:
+            reason = "zero baseline mean prevents a relative comparison"
+        elif len(set(base)) == len(set(up)) == 1:
+            reason = "no variance within either group"
+        else:
+            reason = "relative Welch interval unavailable (requires SciPy)"
+        return "INVALID", {"reason": reason}
     if ci["lo"] > 0:
         return "FITTER CHANGED READING (+)", ci
     if ci["hi"] < 0:
@@ -107,8 +115,9 @@ def verdict(base: list[float], up: list[float]) -> tuple[str, dict]:
     return "NO DETECTED CHANGE", ci
 
 
-def cv(xs: list[float]) -> float:
-    return st.stdev(xs) / st.mean(xs)
+def cv(xs: list[float]) -> float | None:
+    mean = st.mean(xs)
+    return st.stdev(xs) / mean if mean else None
 
 
 def decide(arms: dict[str, dict]) -> dict:
@@ -117,10 +126,10 @@ def decide(arms: dict[str, dict]) -> dict:
         return {"verdict": "INVALID", "failed_gates": fails}
     base = [arms[a]["ink"] for a in BASELINE]
     up = [arms[a]["ink"] for a in UPSTREAM]
-    head, ci = verdict(base, up)
+    head, detail = verdict(base, up)
     return {
         "verdict": head,
-        "relative_ci": ci,
+        **(detail if head == "INVALID" else {"relative_ci": detail}),
         "baseline_mean": st.mean(base),
         "upstream_mean": st.mean(up),
         "baseline_cv": cv(base),
@@ -157,6 +166,8 @@ def main() -> int:
         print(
             f"  {c['rel']:+.2%}  95% CI [{c['lo']:+.2%}, {c['hi']:+.2%}]  Welch df {c['df']:.1f}"
         )
+    if "reason" in res:
+        print(" ", res["reason"])
     for f in res.get("failed_gates", []):
         print("  GATE FAILED:", f)
     return 0
