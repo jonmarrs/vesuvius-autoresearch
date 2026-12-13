@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 import argparse
-import glob
 import os
+import shlex
 import subprocess
 import sys
+from pathlib import Path
 
 import yaml
 
@@ -21,37 +22,29 @@ def main():
     )
     args = parser.parse_args()
 
-    PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-    VILLA_PATH = os.path.join(PROJECT_ROOT, "villa/vesuvius/src")
-    sys.path.append(VILLA_PATH)
+    root = Path(__file__).resolve().parents[2]
+    villa_src = root / "villa/vesuvius/src"
+    data = root / "local_data"
+    patterns = (
+        "PHerc0125_Divisions/div_*/0",
+        "PHerc0332_Divisions/div_*/0",
+        "RealScroll_1/0",
+        "RealScroll_4_Large/0",
+    )
+    volumes = sorted(
+        {
+            str(path)
+            for pattern in patterns
+            for path in data.glob(pattern)
+            if path.is_dir()
+        }
+    )
 
-    # Target all unlabeled volumes (Scrolls 1-4)
-    local_data_dir = os.path.join(PROJECT_ROOT, "local_data")
-    search_patterns = [
-        os.path.join(local_data_dir, "PHerc0125_Divisions", "div_*", "0"),
-        os.path.join(local_data_dir, "PHerc0332_Divisions", "div_*", "0"),
-        os.path.join(local_data_dir, "RealScroll_1", "0"),
-        os.path.join(local_data_dir, "RealScroll_4_Large", "0"),
-    ]
-
-    UNLABELED_VOLUMES = []
-    for pattern in search_patterns:
-        # Exclude the nested /0/0 directory edge case
-        matches = [
-            m for m in glob.glob(pattern) if os.path.isdir(m) and not m.endswith("/0/0")
-        ]
-        UNLABELED_VOLUMES.extend(matches)
-
-    # Sort and deduplicate
-    UNLABELED_VOLUMES = sorted(list(set(UNLABELED_VOLUMES)))
-
-    if not UNLABELED_VOLUMES:
+    if not volumes:
         print("Warning: No unlabeled volumes found in local_data.")
         sys.exit(1)
 
-    print(
-        f"Found {len(UNLABELED_VOLUMES)} unlabeled volumes for Foundation Pretraining."
-    )
+    print(f"Found {len(volumes)} unlabeled volumes for Foundation Pretraining.")
 
     config = {
         "tr_setup": {
@@ -73,7 +66,7 @@ def main():
         "dataset_config": {
             "data_format": "zarr",
             "num_workers": 4,
-            "volumes": [{"image": v} for v in UNLABELED_VOLUMES],
+            "volumes": [{"image": v} for v in volumes],
         },
     }
 
@@ -84,12 +77,11 @@ def main():
         yaml.dump(config, f)
 
     print(f"LeJEPA Config written to {config_path}")
-    print("Launching official Vesuvius LeJEPA trainer...")
 
     # Command to run the official trainer CLI
     cmd = [
         sys.executable,
-        "villa/vesuvius/src/vesuvius/models/training/cli.py",
+        str(villa_src / "vesuvius/models/training/cli.py"),
         "--config",
         config_path,
         "--trainer",
@@ -100,9 +92,18 @@ def main():
 
     if args.execute:
         print("Executing training command...")
-        subprocess.run(cmd, check=True)
+        # The child imports vesuvius from the same checkout as the CLI.
+        env = os.environ.copy()
+        inherited = env.get("PYTHONPATH")
+        env["PYTHONPATH"] = str(villa_src) + (
+            os.pathsep + inherited if inherited else ""
+        )
+        subprocess.run(cmd, check=True, env=env)
     else:
-        print(f"Dry run. Use --execute to start pretraining:\n{' '.join(cmd)}")
+        print("Dry run. Use --execute to start pretraining:")
+        print(
+            f"PYTHONPATH={shlex.quote(str(villa_src))}${{PYTHONPATH:+:$PYTHONPATH}} {shlex.join(cmd)}"
+        )
 
 
 if __name__ == "__main__":

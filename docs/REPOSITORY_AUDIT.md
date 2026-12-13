@@ -7724,3 +7724,21 @@ and repeated filenames in different directories.
 Temporary space must accommodate the selected logs. The captures happen
 one file at a time. Use a stable readout to establish that all the logs
 belong to the same instant. The original readout was unavailable.
+
+## Resolve LeJEPA pretraining inputs from the launcher checkout
+
+The [portability review](#integrated-project-review-2026-12-12-utc)
+also applies to [LeJEPA pretraining](../scripts/training/launch_lejepa.py).
+On `27a7aa59`, the launcher searched under `scripts/local_data` and
+interpreted the checkout name as a glob. A dry run from `my run[1]`
+selected a volume under `my run1/scripts/local_data` even when the
+requested checkout had no volumes. Execution looked for Villa under
+the caller's working directory.
+
+Discovery now uses the four existing patterns relative to the checkout's
+literal `local_data` directory. Both the printed command and `--execute`
+use the same checkout's Villa CLI and put its Python sources first on
+`PYTHONPATH`. Config and checkpoint paths remain relative to the caller.
+The [launcher tests](../tests/test_villa_baselines_launchers.py) use
+temporary volumes and a stub trainer. Verify the real Zarr inputs and
+GPU training separately before relying on a pretraining run.
