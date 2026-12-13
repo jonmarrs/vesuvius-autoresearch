@@ -33,6 +33,7 @@ from analyse_spiralcheck_validation import (  # noqa: E402
     metric_row,
     q3_verdict,
     r_critical,
+    resolve_fit_dirs,
 )
 
 # fit tag -> config. Stock-flatten ink lives in outer_<tag>.
@@ -117,9 +118,10 @@ def collect(out_dir: Path) -> dict:
     ).stdout.strip()  # fmt: skip
     if head != SPIRALCHECK_COMMIT:
         raise RuntimeError(f"spiralcheck at {head}, registered {SPIRALCHECK_COMMIT}")
+    run_dirs = resolve_fit_dirs(SPIRAL_OUT, ARMS)
     fits = {}
     for tag in ARMS:
-        run_dir = next(SPIRAL_OUT.glob(f"*-patch_{tag}"))
+        run_dir = run_dirs[tag]
         fitted = run_dir / "meshes" / f"fitted_{tag}"
         scored_in = _scored_subset(fitted, tag, out_dir / tag / "scored_in")
         a = _run_intrinsic(scored_in, out_dir / tag / "run1")
