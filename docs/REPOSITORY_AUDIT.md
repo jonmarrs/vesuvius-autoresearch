@@ -7297,3 +7297,26 @@ scores. Historical reports and the shared Welch calculation are unchanged.
 The [first look](../scripts/analyse_gap_ink_arm.py) still wrote `NaN`
 for a constant secondary line score. Review its separate sample rules
 and prediction based on direction before changing that CLI.
+
+## Keep the first gap-ink report usable with constant secondary scores
+
+On `c7715804`, a constant line score wrote `NaN` statistics. A zero
+baseline for that score crashed the analysis even with valid ink counts.
+The [first look](../scripts/analyse_gap_ink_arm.py) now shares input
+validation and metric reporting with the [second look](../scripts/analyse_gap_ink_second_look.py).
+Undefined secondary tests retain descriptive values and write JSON
+`null` for unavailable statistics. The first look checks that at least
+two fits remain per arm after exclusions and stops before replacing a
+report when the primary comparison is undefined.
+
+The seven [published fits](../reports/gap_fix_ink_six_fits.md) reproduced
+−9.25% with p = 0.0637. The negative direction met the [first prediction](preregistration/2026-09-02_gap_fix_ink_six_fits.md)
+even though the change did not reach significance. The CLI distinguishes
+the 9.0% design estimate from the observed interval of −19.35% to +0.85%.
+[Tests](../tests/test_analyse_gap_ink_arm.py) cover the separate 0.05
+threshold. The Welch calculation and historical reports are unchanged.
+
+The [exploratory contrast analysis](../scripts/analyse_gap_contrast_exploratory.py)
+still wrote `NaN` and recorded a miss for seven constant contrast scores.
+Review whether to guard this historical command or retire it along with
+the exploratory metric.
