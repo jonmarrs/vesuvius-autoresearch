@@ -270,7 +270,7 @@ def test_sibling_log_cannot_validate_reconstruction(tmp_path, monkeypatch, capsy
 
 
 @pytest.mark.parametrize("sha", ["d", "d8c5f488ag", ""])
-@pytest.mark.parametrize("source", ["log", "work"])
+@pytest.mark.parametrize("source", ["log", "work", "outer"])
 def test_incomplete_or_invalid_revision_cannot_validate(
     tmp_path, monkeypatch, capsys, sha, source
 ):
@@ -279,7 +279,7 @@ def test_incomplete_or_invalid_revision_cannot_validate(
     if source == "log":
         record += f"[setup_workdir] villa origin/main -> {sha}\n"
     else:
-        work = tmp_path / "work_seed02"
+        work = tmp_path / f"{source}_seed02"
         work.mkdir()
         (work / "VILLA_SHA").write_text(sha + "\n")
     (tmp_path / "sequence_seed02.log").write_text(record)
@@ -290,3 +290,89 @@ def test_incomplete_or_invalid_revision_cannot_validate(
     output = capsys.readouterr()
     assert "seed02" in output.err and "SHA" in output.err
     assert not output.out
+
+
+def _write_sha(root, folder, sha):
+    path = root / folder
+    path.mkdir()
+    (path / "VILLA_SHA").write_text(sha + "\n")
+
+
+@pytest.mark.parametrize("folder", ["outer_a1", "work_a1"])
+@pytest.mark.parametrize("sha", ["d8c5f488a", "be09a8503"])
+def test_file_without_ref_neither_validates_nor_disproves_reconstruction(
+    tmp_path, monkeypatch, capsys, folder, sha
+):
+    monkeypatch.setattr(rrp, "reflog", lambda villa: MOVES)
+    _write_sha(tmp_path, folder, sha + "1" * 31)
+    (tmp_path / "sequence_a1.log").write_text("[render] a1 2026-09-07T21:26:04+00:00\n")
+    monkeypatch.setattr("sys.argv", ["x", "a1", "--spiral-out", str(tmp_path)])
+    assert rrp.main() == 2
+    output = capsys.readouterr().out
+    row = next(line for line in output.splitlines() if line.startswith("a1 "))
+    assert sha in row and "ref unknown" in row and "2026-09-07" in row
+    assert "logged+checked" not in row and "MISMATCH" not in row
+    assert "nothing validated the method" in output
+
+
+def test_file_without_render_time_still_reports_recorded_sha(
+    tmp_path, monkeypatch, capsys
+):
+    monkeypatch.setattr(rrp, "reflog", lambda villa: MOVES)
+    _write_sha(tmp_path, "outer_a1", "be09a8503")
+    monkeypatch.setattr("sys.argv", ["x", "a1", "--spiral-out", str(tmp_path)])
+    assert rrp.main() == 2
+    output = capsys.readouterr().out
+    assert "be09a8503" in output and "no [render]" in output
+
+
+@pytest.mark.parametrize("ref", ["origin/main", "be09a8503"])
+def test_matching_directories_preserve_setup_ref(tmp_path, ref):
+    sha = "be09a8503" + "1" * 31
+    for folder in ("outer_a1", "work_a1"):
+        _write_sha(tmp_path, folder, sha)
+    (tmp_path / "sequence_a1.log").write_text(f"[setup_workdir] villa {ref} -> {sha}\n")
+    assert rrp.logged(str(tmp_path), "a1") == (sha[:9], ref)
+
+
+@pytest.mark.parametrize("other", ["setup", "work"])
+def test_conflicting_file_evidence_stops_before_table(
+    tmp_path, monkeypatch, capsys, other
+):
+    monkeypatch.setattr(rrp, "reflog", lambda villa: MOVES)
+    _write_sha(tmp_path, "outer_a1", "be09a8503aaa")
+    if other == "setup":
+        (tmp_path / "sequence_a1.log").write_text(
+            "[setup_workdir] villa origin/main -> be09a8503bbb\n"
+        )
+    else:
+        _write_sha(tmp_path, "work_a1", "be09a8503bbb")
+    monkeypatch.setattr("sys.argv", ["x", "a0", "a1", "--spiral-out", str(tmp_path)])
+    with pytest.raises(SystemExit) as exc:
+        rrp.main()
+    assert exc.value.code == 2
+    output = capsys.readouterr()
+    assert "a1" in output.err and "conflicting" in output.err and not output.out
+
+
+@pytest.mark.parametrize("known_sha, expected", [("d8c5f488a", 0), ("be09a8503", 1)])
+def test_only_known_floating_ref_counts_in_mixed_report(
+    tmp_path, monkeypatch, capsys, known_sha, expected
+):
+    monkeypatch.setattr(rrp, "reflog", lambda villa: MOVES)
+    for arm in ("known", "unknown"):
+        (tmp_path / f"sequence_{arm}.log").write_text(
+            f"[render] {arm} 2026-09-07T21:26:04+00:00\n"
+        )
+    (tmp_path / "outer_known_render.log").write_text(
+        f"[setup_workdir] villa origin/main -> {known_sha}\n"
+    )
+    _write_sha(tmp_path, "outer_known", known_sha)
+    _write_sha(tmp_path, "work_unknown", "be09a8503")
+    monkeypatch.setattr(
+        "sys.argv", ["x", "known", "unknown", "--spiral-out", str(tmp_path)]
+    )
+    assert rrp.main() == expected
+    output = capsys.readouterr().out
+    assert "ref unknown" in output
+    assert ("1/1 arm" if expected else "method reproduces all 1") in output

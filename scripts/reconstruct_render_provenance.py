@@ -10,9 +10,12 @@ so the extracted tree cannot be hashed either. But two things survive:
   it, with timestamps.
 
 Intersecting the two recovers the SHA. This is reconstruction, not a record, so it
-is validated against the arms that DO carry a logged `VILLA_SHA`: if the method
+is validated against arms whose setup logs record `origin/main`: if the method
 cannot reproduce those, it is not trusted for the others. As of 2026-09-14 it
 reproduces `curbase_s6` (bfef6abe0) and `curbase_s7` (be09a8503) exactly.
+
+A VILLA_SHA file alone records the revision but leaves the ref unknown.
+Report it without using it to validate or reject the reconstruction.
 
 Why it matters: a study comparing arms rendered from different trees is confounded
 unless those trees are equivalent on the render path. Pair this with
@@ -121,13 +124,15 @@ def logged(spiral_out: str, arm: str) -> tuple[str | None, str | None]:
                 records.add((_recorded_sha(sha, log), ref.strip()))
     if len(records) > 1:
         raise ValueError(f"{arm}: conflicting Villa setup records in {root}")
-    if records:
-        sha, ref = records.pop()
-        return sha[:9], ref
-    f = root / f"work_{arm}" / "VILLA_SHA"
-    if f.exists():
-        return _recorded_sha(f.read_text(), f)[:9], None
-    return None, None
+    sha, ref = records.pop() if records else (None, None)
+    for folder in (f"outer_{arm}", f"work_{arm}"):
+        path = root / folder / "VILLA_SHA"
+        if path.exists():
+            recorded = _recorded_sha(path.read_text(), path)
+            if sha is not None and recorded != sha:
+                raise ValueError(f"{arm}: conflicting Villa SHA in {path}")
+            sha = recorded
+    return (sha[:9] if sha else None), ref
 
 
 def resolve(moves: list[tuple[datetime, str]], when: datetime) -> tuple[str, str]:
@@ -169,21 +174,23 @@ def main() -> int:
         f"origin/main reflog: {len(moves)} moves, "
         f"{moves[0][0]:%Y-%m-%d} to {moves[-1][0]:%Y-%m-%d}\n"
     )
-    print(f"{'arm':<14}{'render start':<22}{'sha':<11}{'source':<17}note")
+    print(f"{'arm':<14}{'render start':<24}{'sha':<11}{'source':<17}note")
 
     checked = failed = 0
     for arm, when, (truth, ref) in observations:
-        pinned = ref is not None and ref != "origin/main"
-        if when is None:
-            print(
-                f"{arm:<14}{'-':<22}{truth or '?':<11}"
-                f"{'logged' if truth else '-':<17}no [render] line in sequence log"
+        start = when.strftime("%Y-%m-%d %H:%M:%S") if when else "-"
+        if truth and ref is None:
+            src, sha = "VILLA_SHA", truth
+            note = (
+                "ref unknown, reflog N/A" if when else "ref unknown, no [render] line"
             )
-            continue
-        sha, note = resolve(moves, when)
-        if truth and pinned:
+        elif when is None:
+            src, sha = "logged" if truth else "-", truth or "?"
+            note = "no [render] line in sequence log"
+        elif truth and ref != "origin/main":
             src, note, sha = "logged (pinned)", f"VILLA_REF={ref}; reflog N/A", truth
         elif truth:
+            sha, note = resolve(moves, when)
             checked += 1
             ok = truth == sha
             failed += not ok
@@ -191,29 +198,30 @@ def main() -> int:
             note = note if ok else f"reconstructed {sha}, logged {truth}"
             sha = truth
         else:
+            sha, note = resolve(moves, when)
             src = "reconstructed"
             if "next move in" in note:
                 mins = float(note.rsplit("next move in", 1)[1].split()[0])
                 if mins < 60:
                     note += "  <-- TIGHT, verify by hand"
-        print(f"{arm:<14}{when:%Y-%m-%d %H:%M:%S}     {sha:<11}{src:<17}{note}")
+        print(f"{arm:<14}{start:<24}{sha:<11}{src:<17}{note}")
 
     print()
     if failed:
         print(
-            f"METHOD FAILED on {failed}/{checked} arm(s) with a logged SHA. "
+            f"METHOD FAILED on {failed}/{checked} arm(s) with a logged origin/main SHA. "
             "Do NOT trust the reconstructed rows."
         )
         return 1
     if checked:
         print(
-            f"method reproduces all {checked} logged SHA(s); reconstructed rows "
+            f"method reproduces all {checked} logged origin/main SHA(s). Reconstructed rows "
             "carry the same validation."
         )
     else:
         print(
-            "no arm with a logged SHA was passed, so nothing validated the method. "
-            "Include one that has VILLA_SHA before trusting these."
+            "No arm had both a render time and a logged origin/main revision, "
+            "so nothing validated the method. Include one before trusting these."
         )
         return 2
     return 0
