@@ -215,3 +215,14 @@ def test_scored_arm_search_uses_literal_root(tmp_path):
     _scored(tmp_path / "run[1]", "outer_curbase_s1")
     _scored(tmp_path / "run1", "other")
     assert arms_on_disk(str(tmp_path / "run[1]")) == ["outer_curbase_s1"]
+
+
+def test_only_complete_arm_literals_count_in_formatted_strings():
+    assert arm_tags_in_code('arm = f"seed02{suffix}"') == set()
+    assert arm_tags_in_code('arm = f"{prefix}seed02"') == set()
+    assert arm_tags_in_code('arm = f"seed02"') == {"seed02"}
+    assert arm_tags_in_code("arm = f\"{lookup['seed02']}\"") == {"seed02"}
+
+
+def test_a_tag_with_a_trailing_newline_is_not_an_exact_match():
+    assert arm_tags_in_code(r'arm = "seed02\n"') == set()

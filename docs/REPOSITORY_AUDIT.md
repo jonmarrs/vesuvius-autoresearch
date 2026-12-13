@@ -7608,6 +7608,8 @@ equal to an arm tag no longer hides an assignment of the same string
 from the missing-arm check. The [regressions](../tests/test_audit_arm_coverage.py)
 run in the curated suite. The original fit corpus was unavailable.
 
-A separate probe found that the scanner treats the fixed part of
-`f"seed02{suffix}"` as a complete `seed02` reference. Review how to handle
-dynamically constructed names before relying on that finding.
+Review also found that the scanner treated the fixed part of
+`f"seed02{suffix}"` as a complete `seed02` reference. It now skips those
+fragments and requires a whole-string match. Check names constructed
+at runtime against the original study inputs before drawing conclusions
+about missing arms.

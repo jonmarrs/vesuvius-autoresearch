@@ -84,7 +84,7 @@ def arm_tags_in_code(source: str) -> set[str]:
         tree = ast.parse(source)
     except SyntaxError:
         return set()
-    docstrings = set()
+    excluded: set[ast.expr] = set()
     for node in ast.walk(tree):
         if isinstance(
             node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
@@ -93,14 +93,19 @@ def arm_tags_in_code(source: str) -> set[str]:
                 # A separate assignment can contain the exact same string.
                 first = node.body[0]
                 if isinstance(first, ast.Expr):
-                    docstrings.add(first.value)
+                    excluded.add(first.value)
+        elif isinstance(node, ast.JoinedStr) and any(
+            isinstance(part, ast.FormattedValue) for part in node.values
+        ):
+            # Skip literal fragments, keeping complete strings inside expressions.
+            excluded.update(node.values)
     return {
         n.value
         for n in ast.walk(tree)
         if isinstance(n, ast.Constant)
         and isinstance(n.value, str)
-        and n not in docstrings
-        and ARM_TAG.match(n.value)
+        and n not in excluded
+        and ARM_TAG.fullmatch(n.value)
     }
 
 
@@ -200,7 +205,7 @@ def main() -> int:
 
     r = audit(a.spiral_out)
     print(f"{r['on_disk']} scored arms on disk\n")
-    print(f"  tag named in analysis or report : {len(r['used'])}")
+    print(f"  tag named by analysis/report  : {len(r['used'])}")
     print(f"  expected one-offs             : {len(r['expected_one_off'])}")
     print(f"  ORPHANS (scored, never named) : {len(r['orphans'])}")
     print(f"  PHANTOMS (named, not on disk) : {len(r['phantoms'])}")
