@@ -106,6 +106,7 @@ def test_the_real_baseline_arms_pass_the_render_gates():
     rows = [read_arm(root / a) for a in BASELINE]
     assert {r["villa_sha"] for r in rows} == {RENDER_TREE}
     assert {r["flatten_deterministic"] for r in rows} == {"1"}
+    assert all(r["image_id"] not in (None, "", "unknown") for r in rows)
     assert len({r["image_id"] for r in rows}) == 1
 
 
@@ -163,8 +164,8 @@ def test_optional_geometry_uses_only_the_matching_fit(study):
     assert before == after
 
 
-@pytest.mark.parametrize("image_id", [None, ""])
-def test_matching_missing_image_ids_do_not_establish_a_shared_render(study, image_id):
+@pytest.mark.parametrize("image_id", [None, "", "unknown"])
+def test_unavailable_image_ids_do_not_establish_a_shared_render(study, image_id):
     root, out = study
     for arm in BASELINE + UPSTREAM:
         image = "" if image_id is None else f"image_id={image_id}"

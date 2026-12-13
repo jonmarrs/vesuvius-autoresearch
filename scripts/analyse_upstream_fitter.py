@@ -77,8 +77,9 @@ def gates(arms: dict[str, dict]) -> list[str]:
     for a, r in arms.items():
         if r["villa_sha"] != RENDER_TREE:
             fails.append(f"{a}: render tree {r['villa_sha']} != {RENDER_TREE}")
-        if not r["image_id"]:
-            fails.append(f"{a}: missing render image_id")
+        # setup_workdir.sh records "unknown" when Docker inspection fails.
+        if r["image_id"] in (None, "", "unknown"):
+            fails.append(f"{a}: missing or unknown render image_id")
         if r["flatten_deterministic"] != "1":
             fails.append(f"{a}: flatten not deterministic")
     ids = {r["image_id"] for r in arms.values()}

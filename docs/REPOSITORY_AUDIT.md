@@ -7375,8 +7375,9 @@ The [fit selector](../scripts/spiral_fit_inputs.py) now checks directories
 before reading scores. Multiple runs for one upstream tag stop the command
 before it replaces a report. A missing geometry score remains optional
 under the [registered rule](preregistration/2026-09-24_upstream_fitter.md).
-Both spiralcheck studies still require every fit. Missing render image IDs
-now yield `INVALID` without an ink comparison.
+Both spiralcheck studies still require every fit. Missing or empty image
+IDs and the [setup script](../repro/spiral_render/setup_workdir.sh)'s
+`unknown` fallback now yield `INVALID` without an ink comparison.
 
 [Regression tests](../tests/test_analyse_upstream_fitter.py) cover these
 cases. Replaying the [published values](../reports/upstream_fitter_verdict.json)
