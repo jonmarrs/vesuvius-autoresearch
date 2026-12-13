@@ -11,15 +11,16 @@ nothing validates it.
 """
 
 import importlib.util
+import os
+import subprocess
+import sys
 from datetime import UTC, datetime, timezone
 from pathlib import Path
 
-SPEC = importlib.util.spec_from_file_location(
-    "rrp",
-    Path(__file__).resolve().parents[1]
-    / "scripts"
-    / "reconstruct_render_provenance.py",
+SCRIPT = (
+    Path(__file__).resolve().parents[1] / "scripts" / "reconstruct_render_provenance.py"
 )
+SPEC = importlib.util.spec_from_file_location("rrp", SCRIPT)
 assert SPEC and SPEC.loader
 rrp = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(rrp)
@@ -81,3 +82,111 @@ def test_exit_code_2_when_nothing_validated_the_method(tmp_path, capsys, monkeyp
     )
     assert rrp.main() == 2
     assert "nothing validated the method" in capsys.readouterr().out
+
+
+_GIT_ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")} | {
+    "GIT_CONFIG_GLOBAL": os.devnull,
+    "GIT_CONFIG_NOSYSTEM": "1",
+    "GIT_AUTHOR_DATE": "2026-09-07T10:09:00+00:00",
+    "GIT_COMMITTER_DATE": "2026-09-07T10:09:00+00:00",
+}
+
+
+def _git(repo, *args):
+    return subprocess.check_output(
+        [
+            "git",
+            "-C",
+            str(repo),
+            "-c",
+            "user.name=Tester",
+            "-c",
+            "user.email=t@example.com",
+            *args,
+        ],
+        env=_GIT_ENV,
+        text=True,
+    ).strip()
+
+
+def _repo(path):
+    path.mkdir(exist_ok=True)
+    _git(path, "init", "-q")
+    _git(path, "commit", "--allow-empty", "-qm", path.name)
+    _git(path, "update-ref", "--create-reflog", "refs/remotes/origin/main", "HEAD")
+    return _git(path, "rev-parse", "HEAD")
+
+
+def _reconstruct(root, villa, sha, **env):
+    (root / "sequence_a1.log").write_text("[render] a1 2026-09-07T21:26:04+00:00\n")
+    (root / "outer_a1_render.log").write_text(
+        f"[setup_workdir] villa origin/main -> {sha}\n"
+    )
+    return subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            SCRIPT,
+            "a1",
+            "--spiral-out",
+            root,
+            "--villa",
+            villa,
+        ],
+        env=_GIT_ENV | env,
+        text=True,
+        capture_output=True,
+    )
+
+
+def test_empty_submodule_cannot_validate_against_parent_reflog(tmp_path):
+    parent_sha = _repo(tmp_path)
+    villa = tmp_path / "villa"
+    villa.mkdir()
+    result = _reconstruct(tmp_path, villa, parent_sha)
+    assert result.returncode == 2
+    assert "not a repository of its own" in result.stderr
+    assert not result.stdout
+
+
+def test_selected_reflog_ignores_inherited_git_dir(tmp_path):
+    _repo(tmp_path)
+    villa = tmp_path / "villa"
+    sha = _repo(villa)
+    result = _reconstruct(tmp_path, villa, sha, GIT_DIR=str(tmp_path / ".git"))
+    assert result.returncode == 0, result.stderr
+    assert "logged+checked" in result.stdout
+    assert "method reproduces all 1" in result.stdout
+
+
+def test_empty_reflog_stops_before_provenance_table(tmp_path):
+    villa = tmp_path / "villa"
+    sha = _repo(villa)
+    _git(villa, "reflog", "expire", "--expire=all", "--all")
+    result = _reconstruct(tmp_path, villa, sha)
+    assert result.returncode == 2
+    assert "origin/main" in result.stderr and "reflog" in result.stderr
+    assert "Traceback" not in result.stderr
+    assert not result.stdout
+
+
+def test_short_git_abbreviation_cannot_validate_a_different_sha(tmp_path):
+    villa = tmp_path / "villa"
+    sha = _repo(villa)
+    _git(villa, "config", "core.abbrev", "4")
+    different = sha[:4] + ("0" if sha[4] != "0" else "1") + sha[5:]
+    result = _reconstruct(tmp_path, villa, different)
+    assert result.returncode == 1
+    assert "MISMATCH" in result.stdout
+    assert f"reconstructed {sha[:9]}" in result.stdout
+
+
+def test_same_second_moves_follow_reflog_order_instead_of_sha_order(tmp_path):
+    villa = tmp_path / "villa"
+    first = _repo(villa)
+    _git(villa, "commit", "--allow-empty", "-qm", "second")
+    low, high = sorted([first, _git(villa, "rev-parse", "HEAD")])
+    _git(villa, "update-ref", "refs/remotes/origin/main", high)
+    _git(villa, "update-ref", "refs/remotes/origin/main", low)
+    result = _reconstruct(tmp_path, villa, low)
+    assert result.returncode == 0, result.stdout
