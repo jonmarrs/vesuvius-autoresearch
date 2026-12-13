@@ -7613,3 +7613,21 @@ Review also found that the scanner treated the fixed part of
 fragments and requires a whole-string match. Check names constructed
 at runtime against the original study inputs before drawing conclusions
 about missing arms.
+
+## Reconstruct render history from the selected Villa checkout
+
+On `5ce51137`, the [reconstructor](../scripts/reconstruct_render_provenance.py)
+validated a synthetic render against the parent repository when `villa/`
+was empty, confirming the [render-equivalence review](DESIGN_ARCHITECTURE_REVIEW_2026-10-18_RENDER_EQUIVALENCE.md).
+The command now checks the repository root, ignores inherited Git directory
+overrides and reads the remote-tracking ref explicitly. Missing or empty
+history stops the command before the provenance table.
+
+The [regressions](../tests/test_render_provenance_reconstruction.py) also
+cover short Git abbreviations and multiple updates in a single second.
+The nine-character comparison now uses full Git IDs as input, and tied
+timestamps retain reflog order. The original render logs and historical
+Villa reflog were unavailable.
+
+A separate probe with only `outer_seed020_render.log` returned that log's
+SHA for `seed02`. Review log selection before using overlapping arm names.

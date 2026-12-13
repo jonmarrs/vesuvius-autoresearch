@@ -30,6 +30,9 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from check_villa_render_path import git, not_own_repository  # noqa: E402
+
 RENDER_RE = re.compile(
     r"^\[render\]\s+(\S+)\s+(\d{4}-\d{2}-\d{2}T[\d:]{8}[+-]\d{2}:\d{2})"
 )
@@ -38,22 +41,32 @@ REFLOG_RE = re.compile(r"^(\w+) \S+@\{([\d-]+ [\d:]+ [+-]\d{4})\}")
 
 def reflog(villa: str) -> list[tuple[datetime, str]]:
     """(when origin/main became this sha, sha), oldest first."""
-    out = subprocess.run(
-        ["git", "-C", villa, "reflog", "show", "origin/main", "--date=iso"],
-        capture_output=True,
-        text=True,
+    repo = Path(villa)
+    refusal = not_own_repository(repo)
+    if refusal:
+        raise ValueError(refusal)
+    # Use the remote-tracking ref and full IDs regardless of core.abbrev.
+    out = git(
+        repo,
+        "reflog",
+        "show",
+        "--date=iso",
+        "--format=%H %gD",
+        "refs/remotes/origin/main",
+        "--",
         timeout=60,
     )
-    if out.returncode != 0:
-        raise SystemExit(f"cannot read reflog in {villa}: {out.stderr.strip()}")
     moves = []
-    for line in out.stdout.splitlines():
+    for line in out.splitlines():
         m = REFLOG_RE.match(line)
         if m:
             moves.append(
                 (datetime.strptime(m.group(2), "%Y-%m-%d %H:%M:%S %z"), m.group(1))
             )
-    return sorted(moves)
+    if not moves:
+        raise ValueError(f"no usable origin/main reflog entries in {repo}")
+    # Git lists newest first. Preserve update order for timestamps tied to the second.
+    return sorted(reversed(moves), key=lambda move: move[0])
 
 
 def render_start(spiral_out: str, arm: str) -> datetime | None:
@@ -113,7 +126,10 @@ def main() -> int:
     )
     args = ap.parse_args()
 
-    moves = reflog(args.villa)
+    try:
+        moves = reflog(args.villa)
+    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+        ap.error(str(exc))
     print(
         f"origin/main reflog: {len(moves)} moves, "
         f"{moves[0][0]:%Y-%m-%d} to {moves[-1][0]:%Y-%m-%d}\n"
