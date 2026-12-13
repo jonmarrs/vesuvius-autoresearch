@@ -7669,3 +7669,23 @@ A synthetic sequence with a failed render followed by a successful retry
 returned the first start time. Review which timestamp can establish the
 setup revision when [retries](../repro/spiral_render/run_with_retry.sh)
 reuse an existing work directory.
+
+## Match render starts to the latest recorded setup
+
+On `d6c9d104`, a failed attempt followed by a new setup and a retry
+across a reflog move produced a false mismatch. A setup without a later
+render could even validate against an earlier attempt.
+
+The [outer-arm driver](../repro/spiral_render/run_outer_arms.sh) reuses
+the extracted Villa tree while its meshes directory exists. The
+[reconstructor](../scripts/reconstruct_render_provenance.py) now uses
+the first matching start after the last Villa setup in the sequence.
+Without a setup marker it keeps the first start. A new setup without
+a subsequent start contributes no validation. The command reads the
+sequence once per arm and checks the entire log for conflicting records.
+
+The [regressions](../tests/test_render_provenance_reconstruction.py)
+cover reuse, fresh and unfinished setups, conflicting records and an
+append during analysis. Historical sequence logs were unavailable.
+Render time remains an approximation. Check the setup logs when a fetch
+may have moved the ref between extraction and rendering.

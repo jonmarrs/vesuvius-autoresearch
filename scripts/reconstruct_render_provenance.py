@@ -4,8 +4,8 @@
 before that left no direct record, and their work dirs are deleted after scoring,
 so the extracted tree cannot be hashed either. But two things survive:
 
-* `sequence_<arm>.log` carries `[render] <arm> <ISO timestamp>` -- the moment
-  `setup_workdir.sh` resolved the ref;
+* `sequence_<arm>.log` carries `[render] <arm> <ISO timestamp>`. The first
+  start after setup approximates when `setup_workdir.sh` resolved the ref.
 * the villa checkout's **reflog for `origin/main`** records every fetch that moved
   it, with timestamps.
 
@@ -36,6 +36,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_villa_render_path import git, not_own_repository  # noqa: E402
 
+SETUP_MARKER = "[setup_workdir] villa "
 RENDER_RE = re.compile(
     r"^\[render\]\s+(\S+)\s+(\d{4}-\d{2}-\d{2}T[\d:]{8}[+-]\d{2}:\d{2})"
 )
@@ -76,7 +77,15 @@ def render_start(spiral_out: str, arm: str) -> datetime | None:
     p = Path(spiral_out) / f"sequence_{arm}.log"
     if not p.exists():
         return None
-    for line in p.read_text(errors="replace").splitlines():
+    return _first_render(p.read_text(errors="replace"), arm)
+
+
+def _first_render(sequence: str, arm: str) -> datetime | None:
+    # Retries reuse the extracted tree until setup runs again. A new setup
+    # invalidates earlier starts even if the new render never starts. With
+    # no setup marker, rpartition retains the entire historical sequence.
+    sequence = sequence.rpartition(SETUP_MARKER)[2]
+    for line in sequence.splitlines():
         m = RENDER_RE.match(line)
         if m and m.group(1) == arm:
             return datetime.fromisoformat(m.group(2))
@@ -110,13 +119,24 @@ def logged(spiral_out: str, arm: str) -> tuple[str | None, str | None]:
     origin/main, so intersecting its render time with the reflog is meaningless.
     Validating the method against a PINNED arm reports a mismatch that is an
     artefact of the check, not of the method -- which is how this was found."""
+    return _read_evidence(spiral_out, arm)[1]
+
+
+def _read_evidence(
+    spiral_out: str, arm: str
+) -> tuple[str, tuple[str | None, str | None]]:
+    """Read the sequence once so its timestamps and setup records stay together."""
     root = Path(spiral_out)
+    sequence = ""
     records = set()
     for log in root.glob("*.log"):
         if _log_arm(log.name) != arm:
             continue
-        for line in log.read_text(errors="replace").splitlines():
-            _, marker, setup = line.partition("[setup_workdir] villa ")
+        content = log.read_text(errors="replace")
+        if log.name == f"sequence_{arm}.log":
+            sequence = content
+        for line in content.splitlines():
+            _, marker, setup = line.partition(SETUP_MARKER)
             if marker:
                 ref, arrow, sha = setup.rpartition("->")
                 if not arrow or not ref.strip():
@@ -132,7 +152,7 @@ def logged(spiral_out: str, arm: str) -> tuple[str | None, str | None]:
             if sha is not None and recorded != sha:
                 raise ValueError(f"{arm}: conflicting Villa SHA in {path}")
             sha = recorded
-    return (sha[:9] if sha else None), ref
+    return sequence, (sha[:9] if sha else None, ref)
 
 
 def resolve(moves: list[tuple[datetime, str]], when: datetime) -> tuple[str, str]:
@@ -164,10 +184,10 @@ def main() -> int:
 
     try:
         moves = reflog(args.villa)
-        observations = [
-            (arm, render_start(args.spiral_out, arm), logged(args.spiral_out, arm))
-            for arm in args.arms
-        ]
+        observations = []
+        for arm in args.arms:
+            sequence, record = _read_evidence(args.spiral_out, arm)
+            observations.append((arm, _first_render(sequence, arm), record))
     except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
         ap.error(str(exc))
     print(
@@ -186,7 +206,11 @@ def main() -> int:
             )
         elif when is None:
             src, sha = "logged" if truth else "-", truth or "?"
-            note = "no [render] line in sequence log"
+            note = (
+                "no [render] start for this setup"
+                if truth
+                else "no [render] line in sequence log"
+            )
         elif truth and ref != "origin/main":
             src, note, sha = "logged (pinned)", f"VILLA_REF={ref}; reflog N/A", truth
         elif truth:
