@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -673,3 +674,30 @@ def test_upstream_fit_tree_required_before_render(upstream_chain, tmp_path, case
             assert recorded.read_text() == "previous\n"
         if case == "directory":
             assert not list(recorded.iterdir())
+
+
+def test_upstream_fit_tree_short_write_cannot_publish_a_valid_prefix(tmp_path):
+    pytest.importorskip("resource")
+    source = tmp_path / "VILLA_SHA"
+    source.write_text("75c79ac5f506d4b9a89bcfbef8e8c0f2f0c3acb3\n")
+    recorded = tmp_path / "FIT_TREE"
+    # Limit only the child process. Nine bytes alone look like the registered ID.
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-B",
+            "-c",
+            "import resource, runpy, sys; "
+            "resource.setrlimit(resource.RLIMIT_FSIZE, (9, 9)); "
+            "sys.argv.pop(0); runpy.run_path(sys.argv[0], run_name='__main__')",
+            str(SCRIPTS / "artifacts.py"),
+            "record-fit-tree",
+            str(source),
+            str(recorded),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert result.returncode == 1 and "[artifact]" in result.stderr, result.stderr
+    assert not recorded.exists()

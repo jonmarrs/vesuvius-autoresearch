@@ -7439,7 +7439,10 @@ also accepted a different final digit after the registered prefix.
 
 The [artifact helper](../repro/spiral_render/artifacts.py) now checks the
 supplied revision against [Villa 75c79ac5f](https://github.com/ScrollPrize/villa/commit/75c79ac5f506d4b9a89bcfbef8e8c0f2f0c3acb3)
-and creates `FIT_TREE` exclusively. Read, validation and write failures
+and publishes the complete `FIT_TREE` with a same-filesystem hard link.
+A nine-byte write limit had left a valid-looking abbreviation during
+review. The [regression test](../tests/test_spiral_driver_failures.py)
+now verifies that no record appears. Read, validation and write failures
 stop the chain before rendering. The analysis applies the same check to
 existing records. Abbreviations must match at least the nine registered
 digits. Replaying the [published scores](../reports/upstream_fitter_verdict.json)

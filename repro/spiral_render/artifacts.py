@@ -6,8 +6,10 @@ completed. Keep these checks beside the drivers so frozen snapshots include them
 
 import argparse
 import json
+import os
 import re
 import sys
+import tempfile
 from pathlib import Path
 
 # The upstream fitter registration uses the first nine characters.
@@ -30,8 +32,12 @@ def record_fit_tree(source, destination):
     data = source.read_bytes()
     if not is_upstream_fit_tree(data.decode("ascii").strip()):
         raise ValueError(f"expected upstream fit {UPSTREAM_FIT_SHA} in {source}")
-    with destination.open("xb") as output:
-        output.write(data)
+    # A short write could leave a valid-looking abbreviation. Publish only
+    # after close, using a hard link so a concurrent record is never replaced.
+    with tempfile.TemporaryDirectory(dir=destination.parent) as staging:
+        staged = Path(staging) / "FIT_TREE"
+        staged.write_bytes(data)
+        os.link(staged, destination)
 
 
 def _reject_constant(value):
