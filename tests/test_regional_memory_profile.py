@@ -714,3 +714,64 @@ def test_ensemble_releases_normalized_planes_once_copied_to_the_host(
         expected = np.full((11, 13), 0.5)
     for task in ("ink", "fiber"):
         np.testing.assert_array_equal(np.load(output / f"{stem}_{task}.npy"), expected)
+
+
+# --- review of #611: the ink tensor is gone at the mask's host copy, and after a failed scorer import ---
+@pytest.mark.parametrize("scorer", ["available", "unavailable"])
+def test_single_drops_the_ink_tensor_before_the_mask_copy_or_after_a_failed_import(
+    tmp_path, monkeypatch, scorer
+):
+    """#611 keeps the normalized ink tensor only for requested uncertainty scoring, and drops it as soon as scoring
+    ends or the scorer cannot be imported. Its test observes the tensor at scoring and when metadata is ready, so a
+    tensor kept through the mask's host copy and Zarr staging, or after a failed import, passed it. Host copies of
+    the normalized planes get their own storage here, as a CUDA transfer would give them."""
+    run, argv, _, _, _ = setup_prediction(tmp_path, monkeypatch, "single")
+    argv.remove("--skip_active_learning")
+    argv.extend(["--artifact_stem", "region"])
+    normalize = single.normalize_blend
+    original_cpu = torch.Tensor.cpu
+    score = active_learning_sampler.identify_uncertain_patches
+    stage_metadata = single.stage_prediction_metadata
+    planes = []
+    mask_pointers = []
+    ink_alive = {}
+
+    def capture_normalized(*args, **kwargs):
+        plane = normalize(*args, **kwargs)
+        planes.append((ref(plane), ref(plane.untyped_storage())))
+        return plane
+
+    def copy_to_host(tensor, *args, **kwargs):
+        result = original_cpu(tensor, *args, **kwargs)
+        if any(plane() is tensor for plane, _ in planes):
+            return result.clone()
+        if mask_pointers and tensor.data_ptr() == mask_pointers[0]:
+            ink_alive["mask copy"] = planes[0][1]() is not None
+        return result
+
+    def capture_mask(*args, **kwargs):
+        mask = score(*args, **kwargs)
+        mask_pointers.append(mask.data_ptr())
+        return mask
+
+    def observe_metadata(*args, **kwargs):
+        ink_alive.setdefault("metadata", planes[0][1]() is not None)
+        return stage_metadata(*args, **kwargs)
+
+    monkeypatch.setattr(single, "normalize_blend", capture_normalized)
+    monkeypatch.setattr(torch.Tensor, "cpu", copy_to_host)
+    monkeypatch.setattr(
+        active_learning_sampler, "identify_uncertain_patches", capture_mask
+    )
+    monkeypatch.setattr(single, "stage_prediction_metadata", observe_metadata)
+    if scorer == "unavailable":
+        monkeypatch.setitem(sys.modules, "scripts.active_learning_sampler", None)
+    run()
+
+    expected = {"metadata": False}
+    if scorer == "available":
+        expected["mask copy"] = False
+    assert ink_alive == expected
+    metadata = json.loads((tmp_path / "out" / "region_meta.json").read_text())
+    status = "EXPORTED" if scorer == "available" else "UNAVAILABLE"
+    assert metadata["uncertainty_export"]["status"] == status
