@@ -11,6 +11,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 REPO = Path(__file__).resolve().parents[1]
 SCRIPT = REPO / "scripts" / "analyse_pooled_fit_only_floor.py"
 sys.path.insert(0, str(REPO / "scripts"))
@@ -46,9 +48,9 @@ def _tree(root: Path, spread: float = 0.05, **over) -> Path:
     return root
 
 
-def run(root: Path):
+def run(root: Path, *args: str):
     return subprocess.run(
-        [sys.executable, str(SCRIPT), "--spiral-out", str(root)],
+        [sys.executable, str(SCRIPT), "--spiral-out", str(root), *args],
         capture_output=True,
         text=True,
     )
@@ -114,3 +116,39 @@ def test_the_twelve_arms_give_df_9_not_11(tmp_path):
     assert "df=9" in pooled, pooled
     lo, hi = ci(0.06, 9)
     assert 2.6 < hi / lo < 2.7
+
+
+@pytest.mark.parametrize(
+    "file,record",
+    [
+        ("RENDER_IMAGE", "image_id=unknown"),
+        ("RENDER_IMAGE", "image_id=UNKNOWN"),
+        ("RENDER_IMAGE", "image_id="),
+        ("RENDER_IMAGE", "image=vc-render:local"),
+        ("RENDER_IMAGE", f"image_id={IMG}\nimage_id=other"),
+        ("VILLA_SHA", ""),
+        ("VILLA_SHA", "unknown"),
+        ("VILLA_SHA", f"{SHA}\nother"),
+    ],
+)
+def test_unverified_instrument_cannot_replace_a_pooled_report(tmp_path, file, record):
+    _tree(tmp_path)
+    for arms in GROUPS.values():
+        for arm in arms:
+            (tmp_path / arm / file).write_text(record + "\n")
+    out = tmp_path / "report.json"
+    out.write_text("prior report")
+    result = run(tmp_path, "--json", str(out))
+    assert result.returncode == 1 and "NOT POOLED" in result.stdout
+    assert "detfit_s4" in result.stdout and file in result.stdout
+    assert "POOLED fit-only CV" not in result.stdout
+    assert out.read_text() == "prior report"
+
+
+def test_identical_image_records_still_allow_pooling(tmp_path):
+    _tree(tmp_path)
+    (tmp_path / "detfit_s4/RENDER_IMAGE").write_text(
+        f"image_id={IMG}\nimage_id={IMG}\n"
+    )
+    result = run(tmp_path)
+    assert result.returncode == 0 and "POOLED fit-only CV" in result.stdout

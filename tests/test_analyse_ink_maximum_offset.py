@@ -11,6 +11,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 REPO = Path(__file__).resolve().parents[1]
 SCRIPT = REPO / "scripts" / "analyse_ink_maximum_offset.py"
 sys.path.insert(0, str(REPO / "scripts"))
@@ -33,9 +35,9 @@ def _sweep(root: Path, f, **kw) -> Path:
     return root
 
 
-def run(root: Path):
+def run(root: Path, *args: str):
     return subprocess.run(
-        [sys.executable, str(SCRIPT), "--spiral-out", str(root)],
+        [sys.executable, str(SCRIPT), "--spiral-out", str(root), *args],
         capture_output=True,
         text=True,
     )
@@ -143,3 +145,29 @@ def test_constants_match_the_registration():
     src = SCRIPT.read_text()
     assert "PRED_LO, PRED_HI = 0.4, 2.4" in src
     assert "R2_MIN = 0.8" in src
+
+
+@pytest.mark.parametrize(
+    "record", ["image_id=unknown", "image_id=", f"image_id={IMG} image_id=other"]
+)
+def test_unknown_or_conflicting_images_void_the_sweep(tmp_path, record):
+    _sweep(tmp_path, _asymmetric_peak_at_zero)
+    for arm in ARMS.values():
+        (tmp_path / arm / "RENDER_IMAGE").write_text(record + "\n")
+    out = tmp_path / "report.json"
+    out.write_text("prior report")
+    result = run(tmp_path, "--json", str(out))
+    assert result.returncode == 1 and "VOID" in result.stdout
+    assert "RENDER_IMAGE" in result.stdout and "flat_study_in" in result.stdout
+    assert "best displaced arm" not in result.stdout
+    assert out.read_text() == "prior report"
+
+
+@pytest.mark.parametrize("filename", ["VILLA_SHA", "RENDER_IMAGE"])
+def test_one_missing_record_voids_the_sweep(tmp_path, filename):
+    _sweep(tmp_path, _asymmetric_peak_at_zero)
+    (tmp_path / "offset_p3" / filename).unlink()
+    result = run(tmp_path)
+    assert result.returncode == 1 and "VOID" in result.stdout
+    assert "offset_p3" in result.stdout and filename in result.stdout
+    assert "Traceback" not in result.stderr

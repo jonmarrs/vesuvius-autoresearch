@@ -29,6 +29,11 @@ from pathlib import Path
 
 import numpy as np
 
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from scripts.spiral_fit_inputs import render_provenance
+
 # offset (vx) -> work dir. -4/0/+4 come from the displacement study.
 ARMS = {
     -4.0: "flat_study_in",
@@ -72,18 +77,7 @@ def require_all_scored(so: Path) -> None:
 
 
 def provenance(so: Path) -> tuple[set[str], set[str]]:
-    shas, imgs = set(), set()
-    for a in ARMS.values():
-        shas.add((so / a / "VILLA_SHA").read_text().strip())
-        ri = (so / a / "RENDER_IMAGE").read_text()
-        imgs.add(
-            next(
-                ln.split("=", 1)[1]
-                for ln in ri.splitlines()
-                if ln.startswith("image_id=")
-            )
-        )
-    return shas, imgs
+    return render_provenance(so, ARMS.values())
 
 
 def main() -> int:
@@ -96,7 +90,11 @@ def main() -> int:
     so = Path(a.spiral_out)
 
     require_all_scored(so)
-    shas, imgs = provenance(so)
+    try:
+        shas, imgs = provenance(so)
+    except ValueError as exc:
+        print(f"VERDICT: VOID -- {exc}")
+        return 1
     print("INK MAXIMUM OFFSET: seven displacements of one flattened surface\n")
     print(f"  provenance: {len(shas)} VILLA_SHA, {len(imgs)} image_id")
     if len(shas) != 1 or len(imgs) != 1:

@@ -7762,3 +7762,29 @@ directories were unavailable, so this does not verify their image IDs.
 Check the shared-image rule in the [pooled floor](../scripts/analyse_pooled_fit_only_floor.py)
 and [offset sweep](../scripts/analyse_ink_maximum_offset.py) before reusing
 those commands. Both count distinct IDs and take the first matching entry.
+
+## Require one recorded tree and image for pooling and offset comparisons
+
+On `597279fc`, the [pooled floor](../scripts/analyse_pooled_fit_only_floor.py)
+and [offset sweep](../scripts/analyse_ink_maximum_offset.py) both issued
+conclusions with `image_id=unknown` in every arm. A second conflicting
+ID was ignored. A missing field raised `StopIteration`.
+
+The [shared reader](../scripts/spiral_fit_inputs.py) now requires one
+nonempty, unambiguous Villa revision and image ID per arm before either
+study checks agreement across arms. The setup script's `unknown` fallback
+cannot establish identity. Identical repeats are allowed. Missing or
+unreadable records, empty values and conflicts trigger `NOT POOLED` or
+`VOID` without replacing the JSON report. Both [pooling tests](../tests/test_analyse_pooled_fit_only_floor.py)
+and [sweep tests](../tests/test_analyse_ink_maximum_offset.py) run in
+the curated suite.
+
+With synthetic provenance and the archived [pooling](../reports/pooled_fit_only_floor.json)
+and [offset](../reports/ink_maximum_offset.json) counts, both commands
+produced byte-identical JSON to the base revision. Original render
+directories were unavailable. The checks compare recorded identifiers
+and cannot establish which binaries ran.
+
+A separate sweep with seven identical positive scores raised
+`ZeroDivisionError` when computing the quadratic fit's R². Review how
+to report an undefined fit alongside the observed gain.

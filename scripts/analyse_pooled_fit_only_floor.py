@@ -27,6 +27,11 @@ from pathlib import Path
 
 from scipy import stats
 
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from scripts.spiral_fit_inputs import render_provenance
+
 GROUPS = {
     "curbase": [f"detfit_s{i}" for i in range(4, 10)],
     "nosamecur": ["detfit_ns1", "detfit_ns2", "detfit_ns3"],
@@ -57,18 +62,7 @@ def ink(so: Path, arm: str) -> float:
 
 
 def provenance(so: Path, arms: list[str]) -> tuple[set[str], set[str]]:
-    shas, imgs = set(), set()
-    for a in arms:
-        shas.add((so / a / "VILLA_SHA").read_text().strip())
-        ri = (so / a / "RENDER_IMAGE").read_text()
-        imgs.add(
-            next(
-                ln.split("=", 1)[1]
-                for ln in ri.splitlines()
-                if ln.startswith("image_id=")
-            )
-        )
-    return shas, imgs
+    return render_provenance(so, arms)
 
 
 def pooled_cv(by_group: dict[str, list[float]]) -> tuple[float, int]:
@@ -104,7 +98,11 @@ def main() -> int:
     so = Path(a.spiral_out)
     all_arms = [x for g in GROUPS.values() for x in g]
 
-    shas, imgs = provenance(so, all_arms)
+    try:
+        shas, imgs = provenance(so, all_arms)
+    except ValueError as exc:
+        print(f"VERDICT: NOT POOLED -- {exc}")
+        return 1
     print("POOLED FIT-ONLY FLOOR: three configs, flatten held deterministic\n")
     print(
         f"  provenance: {len(shas)} distinct VILLA_SHA, {len(imgs)} distinct image_id"
