@@ -1,4 +1,4 @@
-"""Which scored arms on disk does no analysis actually use?
+"""Which scored directories on disk does no analysis actually use?
 
 **Two corrections in one day came from the same root cause**, and neither was
 caught by a failing test -- the numbers simply changed when someone looked:
@@ -17,6 +17,10 @@ The shared shape is **data on disk exceeding what the analysis used, silently**.
 A test cannot catch it, because nothing is wrong with the code -- the sample is
 just smaller than it could be. So this reports rather than asserts, and is meant
 to be READ when starting a study, and run in CI to keep the orphan list honest.
+
+Each scored directory gets a row. References are matched by tag, so a
+shared tag cannot establish which directory an analysis actually read.
+The CLI lists such directories together and the JSON records shared_tags.
 
 Two failure directions, both worth knowing:
 
@@ -80,28 +84,36 @@ def arm_tags_in_code(source: str) -> set[str]:
         tree = ast.parse(source)
     except SyntaxError:
         return set()
-    docstrings = set()
+    excluded: set[ast.expr] = set()
     for node in ast.walk(tree):
         if isinstance(
             node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
         ):
-            d = ast.get_docstring(node, clean=False)
-            if d is not None:
-                docstrings.add(d)
+            if ast.get_docstring(node, clean=False) is not None:
+                # A separate assignment can contain the exact same string.
+                first = node.body[0]
+                if isinstance(first, ast.Expr):
+                    excluded.add(first.value)
+        elif isinstance(node, ast.JoinedStr) and any(
+            isinstance(part, ast.FormattedValue) for part in node.values
+        ):
+            # Skip literal fragments, keeping complete strings inside expressions.
+            excluded.update(node.values)
     return {
         n.value
         for n in ast.walk(tree)
         if isinstance(n, ast.Constant)
         and isinstance(n.value, str)
-        and n.value not in docstrings
-        and ARM_TAG.match(n.value)
+        and n not in excluded
+        and ARM_TAG.fullmatch(n.value)
     }
 
 
 def arms_on_disk(spiral_out: str) -> list[str]:
     out = []
     for p in glob.glob("*/ink_metric/metrics.json", root_dir=spiral_out):
-        out.append(Path(p).parent.parent.name)
+        if (Path(spiral_out) / p).is_file():
+            out.append(Path(p).parent.parent.name)
     return sorted(set(out))
 
 
@@ -122,12 +134,14 @@ def searchable_files() -> dict[Path, str]:
 
 def audit(spiral_out: str) -> dict:
     disk = arms_on_disk(spiral_out)
-    tags = {tag_of(a): a for a in disk}
+    dirs_by_tag: dict[str, list[str]] = {}
+    for arm in disk:
+        dirs_by_tag.setdefault(tag_of(arm), []).append(arm)
     texts = searchable_files()
 
-    named: dict[str, list[str]] = {t: [] for t in tags}
+    named: dict[str, list[str]] = {t: [] for t in dirs_by_tag}
     for f, txt in texts.items():
-        for t in tags:
+        for t in dirs_by_tag:
             # word-ish boundary so `seed02` does not match inside `seed020`
             if re.search(rf"(?<![A-Za-z0-9_]){re.escape(t)}(?![A-Za-z0-9_])", txt):
                 named[t].append(str(f.relative_to(REPO)))
@@ -137,13 +151,14 @@ def audit(spiral_out: str) -> dict:
         why = next(
             (v for k, v in EXPECTED_ONE_OFF.items() if t.startswith(k) or t == k), None
         )
-        row = {"tag": t, "dir": tags[t], "referenced_by": files, "note": why}
         if files:
-            used.append(row)
+            category = used
         elif why:
-            expected.append(row)
+            category = expected
         else:
-            orphans.append(row)
+            category = orphans
+        for arm in dirs_by_tag[t]:
+            category.append({"tag": t, "dir": arm, "referenced_by": files, "note": why})
 
     # PHANTOMS: tags a script names that have no directory on disk. See
     # arm_tags_in_code() for why this is an AST walk and not a grep. A tag is on
@@ -159,16 +174,20 @@ def audit(spiral_out: str) -> dict:
         for p in glob.glob("*-patch_*", root_dir=spiral_out)
         if (Path(spiral_out) / p).is_dir()
     }
-    for s in sorted(cand - set(tags) - fits):
+    for s in sorted(cand - set(dirs_by_tag) - fits):
         phantom.append(s)
 
-    return {
+    result = {
         "on_disk": len(disk),
         "used": used,
         "expected_one_off": expected,
         "orphans": orphans,
         "phantoms": phantom,
     }
+    shared = {tag: dirs for tag, dirs in dirs_by_tag.items() if len(dirs) > 1}
+    if shared:
+        result["shared_tags"] = shared
+    return result
 
 
 def main() -> int:
@@ -185,12 +204,16 @@ def main() -> int:
     a = ap.parse_args()
 
     r = audit(a.spiral_out)
-    print(f"{r['on_disk']} scored arms on disk\n")
-    print(f"  used by an analysis or report : {len(r['used'])}")
+    print(f"{r['on_disk']} scored directories on disk\n")
+    print(f"  directories with a named tag : {len(r['used'])}")
     print(f"  expected one-offs             : {len(r['expected_one_off'])}")
     print(f"  ORPHANS (scored, never named) : {len(r['orphans'])}")
     print(f"  PHANTOMS (named, not on disk) : {len(r['phantoms'])}")
 
+    if r.get("shared_tags"):
+        print("\nSHARED TAGS -- check which directory each reference uses:")
+        for tag, dirs in sorted(r["shared_tags"].items()):
+            print(f"    {tag:<24} {', '.join(dirs)}")
     if r["orphans"]:
         print("\nORPHANS -- scored but named by nothing. Each is either a deliberate")
         print("one-off (add it to EXPECTED_ONE_OFF with a reason) or a replicate that")
