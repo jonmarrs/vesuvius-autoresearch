@@ -27,7 +27,10 @@ import statistics as st
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from repro.spiral_render.artifacts import read_ink_count  # noqa: E402
 
 try:
     from scipy import stats
@@ -110,7 +113,10 @@ def load(spiral_out: str) -> dict[str, float]:
     out = {}
     for metrics in Path(spiral_out).glob("outer_*/ink_metric/metrics.json"):
         tag = metrics.parents[1].name.removeprefix("outer_")
-        out[tag] = json.loads(metrics.read_text())["summary"][INK]
+        try:
+            out[tag] = read_ink_count(metrics, allow_summary_only=True)
+        except (OSError, ValueError) as exc:
+            raise ValueError(f"{tag}: cannot read {INK} from {metrics}: {exc}") from exc
     return out
 
 
@@ -122,10 +128,12 @@ def pooled_cv(values_by_group: dict[str, list[float]]) -> tuple[float, int]:
     """
     devs: list[float] = []
     df = 0
-    for v in values_by_group.values():
+    for group, v in values_by_group.items():
         if len(v) < 2:
             continue
         m = st.mean(v)
+        if m == 0:
+            raise ValueError(f"{group}: relative spread is undefined for zero mean ink")
         devs += [(x - m) / m for x in v]
         df += len(v) - 1
     if df == 0:
@@ -156,20 +164,34 @@ def main() -> int:
     ap.add_argument("--json", default=None)
     args = ap.parse_args()
 
-    D = load(args.spiral_out)
+    try:
+        D = load(args.spiral_out)
+    except ValueError as exc:
+        ap.error(str(exc))
     if not D:
         raise SystemExit(f"no metrics under {args.spiral_out}/outer_*/ink_metric/")
 
-    result = {}
+    estimates = {}
     for tier, groups in TIERS.items():
         by_group = {g: [D[t] for t in ts if t in D] for g, ts in groups.items()}
         by_group = {g: v for g, v in by_group.items() if len(v) >= 2}
         if not by_group:
+            continue
+        try:
+            cv, df = pooled_cv(by_group)
+        except ValueError as exc:
+            ap.error(f"{tier}: {exc}")
+        estimates[tier] = by_group, cv, df
+
+    # Only print estimates once every replicated group has passed validation.
+    result = {}
+    for tier in TIERS:
+        if tier not in estimates:
             print(f"{tier}: no fits found, skipped")
             continue
-        cv, df = pooled_cv(by_group)
+        by_group, cv, df = estimates[tier]
         lo, hi = cv_ci(cv, df)
-        result[tier] = {
+        row = {
             "cv": cv,
             "df": df,
             "ci95": [lo, hi],
@@ -180,17 +202,16 @@ def main() -> int:
             },
             "mde_3v3": mde(cv, 3, 3),
         }
-        print(
-            f"\n=== tier: {tier}  ({result[tier]['n_fits']} fits, {len(by_group)} arms)"
-        )
+        result[tier] = row
+        print(f"\n=== tier: {tier}  ({row['n_fits']} fits, {len(row['groups'])} arms)")
         print(f"{'arm':<14}{'n':>3}{'mean':>13}{'CV':>9}")
-        for g, v in by_group.items():
+        for g, summary in row["groups"].items():
             print(
-                f"{g:<14}{len(v):>3}{st.mean(v):>13,.0f}{st.stdev(v) / st.mean(v):>9.4f}"
+                f"{g:<14}{summary['n']:>3}{summary['mean']:>13,.0f}{summary['cv']:>9.4f}"
             )
         print(f"  pooled within-arm CV {cv:.4f}  df={df}  95% CI [{lo:.4f}, {hi:.4f}]")
         print(
-            f"  -> smallest detectable relative effect at 3v3, 80% power: {mde(cv, 3, 3):.1%}"
+            f"  -> smallest detectable relative effect at 3v3, 80% power: {row['mde_3v3']:.1%}"
         )
 
     if "pinned" in result:

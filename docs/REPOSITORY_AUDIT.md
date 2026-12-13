@@ -7544,3 +7544,20 @@ still require strips. The original scored corpus was unavailable.
 A separate probe found that the [noise floor loader](../scripts/measure_noise_floor.py)
 accepted −1 for `baseline01`. Review its count handling before using
 unverified inputs to estimate seed noise.
+
+## Validate counts before estimating seed noise
+
+On `35c9499e`, replacing the [published](../reports/outer_winding_noise_floor.md)
+baseline count with −1 or JSON true changed the four-fit CV from 0.0421
+to 0.6677 and replaced the report. The [noise-floor loader](../scripts/measure_noise_floor.py)
+now uses the [shared reader](../repro/spiral_render/artifacts.py) to check
+integer counts, pixel totals and strip sums when supplied. Summary-only
+inputs remain supported. A genuine zero is valid, but a replicated
+group with zero mean has no relative spread estimate. Both invalid
+inputs and zero means stop the command before it prints estimates or
+replaces a report. The [tests](../tests/test_measure_noise_floor.py)
+now run in the curated suite. The original fit corpus was unavailable.
+
+A separate comparison with pinned counts of 10 and 12 and current counts
+of 20 and 20 still divided by zero. Review how to report the tier ratio
+and F test when a tier has zero variance but a positive mean.

@@ -109,3 +109,91 @@ def test_load_uses_arm_names_relative_to_the_requested_root(tmp_path, name):
         (folder / "metrics.json").write_text(json.dumps({"summary": {mod.INK: ink}}))
 
     assert mod.load(str(tmp_path / name)) == {"seed02": 100}
+
+
+def _write_metrics(root, tag, ink):
+    folder = root / f"outer_{tag}" / "ink_metric"
+    folder.mkdir(parents=True)
+    path = folder / "metrics.json"
+    path.write_text(json.dumps({"summary": {mod.INK: ink}}))
+    return path
+
+
+@pytest.mark.parametrize(
+    "ink", [-1, True, False, 1.5, "12", None, float("nan"), float("inf")]
+)
+def test_load_refuses_invalid_pixel_counts(tmp_path, ink):
+    _write_metrics(tmp_path, "seed02", ink)
+    with pytest.raises(ValueError, match="seed02.*total_fg_pixels"):
+        mod.load(str(tmp_path))
+
+
+def test_load_retains_zero_and_checks_supplied_strip_counts(tmp_path):
+    _write_metrics(tmp_path, "baseline01", 0)
+    path = _write_metrics(tmp_path, "seed02", 12)
+    data = {
+        "summary": {mod.INK: 12, "total_pixels": 20},
+        "strips": [{"fg_pixels": 6, "total_pixels": 10}] * 2,
+    }
+    path.write_text(json.dumps(data))
+    assert mod.load(str(tmp_path)) == {"baseline01": 0, "seed02": 12}
+
+    data["summary"][mod.INK] = 11
+    path.write_text(json.dumps(data))
+    with pytest.raises(ValueError, match="seed02.*scored strips"):
+        mod.load(str(tmp_path))
+
+
+@pytest.mark.parametrize(
+    "document",
+    [
+        '{"summary": {"total_fg_pixels": -1}}',
+        '{"summary": {"total_fg_pixels": 4, "total_pixels": 3}}',
+        '{"summary": {}}',
+        "{",
+    ],
+)
+def test_bad_ink_stops_before_printing_or_replacing_report(
+    tmp_path, monkeypatch, capsys, document
+):
+    _write_metrics(tmp_path, "baseline01", 100)
+    _write_metrics(tmp_path, "seed02", 120)
+    _write_metrics(tmp_path, "curbase_s1", 150).write_text(document)
+    report = tmp_path / "floor.json"
+    report.write_text("previous")
+    monkeypatch.setattr(
+        sys, "argv", ["noise", "--spiral-out", str(tmp_path), "--json", str(report)]
+    )
+    with pytest.raises(SystemExit) as exc:
+        mod.main()
+    assert exc.value.code == 2
+    output = capsys.readouterr()
+    assert "curbase_s1" in output.err and "total_fg_pixels" in output.err
+    assert not output.out
+    assert report.read_text() == "previous"
+
+
+def test_zero_ink_is_valid_but_zero_group_mean_has_no_relative_spread(
+    tmp_path, monkeypatch, capsys
+):
+    _write_metrics(tmp_path, "baseline01", 0)
+    _write_metrics(tmp_path, "seed02", 120)
+    _write_metrics(tmp_path, "curbase_s1", 0)
+    path = _write_metrics(tmp_path, "curbase_s2", 100)
+    report = tmp_path / "floor.json"
+    monkeypatch.setattr(
+        sys, "argv", ["noise", "--spiral-out", str(tmp_path), "--json", str(report)]
+    )
+    assert mod.main() == 0
+    prior = report.read_bytes()
+    assert json.loads(prior)["pinned"]["cv"] == pytest.approx(2**0.5)
+    capsys.readouterr()
+
+    path.write_text(json.dumps({"summary": {mod.INK: 0}}))
+    with pytest.raises(SystemExit) as exc:
+        mod.main()
+    assert exc.value.code == 2
+    output = capsys.readouterr()
+    assert "curbase_d8c5f488a" in output.err and "zero mean" in output.err
+    assert not output.out
+    assert report.read_bytes() == prior
