@@ -7454,3 +7454,22 @@ A separate probe with nine identical positive ink counts wrote an
 `INVALID` report and then raised `KeyError: 'rel'` while printing the
 unavailable interval. Review the analysis command's handling of
 undefined intervals before using it on constant scores.
+
+## Explain unavailable upstream fitter intervals
+
+On `bc8a985b`, the [analysis](../scripts/analyse_upstream_fitter.py)
+treated a reason as a Welch interval. With all nine ink counts set to
+100, the command wrote the report and then failed with `KeyError: 'rel'`.
+An all-zero group also caused division by zero when computing its CV.
+
+The [regression tests](../tests/test_analyse_upstream_fitter.py) now
+cover both failures and missing SciPy. An unavailable interval yields
+`INVALID` with a top-level `reason` and no `relative_ci`. The command
+prints that reason and exits successfully. A zero mean gives a null CV.
+A varying baseline still supports a comparison against zero upstream
+ink. Replaying the [published scores](../reports/upstream_fitter_verdict.json)
+with synthetic provenance reproduced +4.82% and the original verdict.
+
+One separate probe supplied 1.5 for `satisfied_area_fraction` and the
+report repeated it for all three fits. Review how the analysis should
+handle out-of-range optional geometry without changing the ink verdict.
