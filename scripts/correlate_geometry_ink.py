@@ -44,6 +44,7 @@ from arm_tiers import (  # noqa: E402  (re-exported; callers import it here)
     TIERS,
     tier_of,
 )
+from spiral_fit_inputs import is_satisfied_area_fraction  # noqa: E402
 
 __all__ = ["collect", "pearson", "tier_of"]
 
@@ -63,12 +64,21 @@ def collect(spiral_out):
         sat = root / fits[0] / "satisfaction_metrics_fitted.json"
         if not sat.is_file():
             continue
+        # Dropping a corrupt score would silently change the correlation sample.
+        try:
+            area = json.loads(sat.read_text())["summary"]["satisfied_area_fraction"]
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError(
+                f"{tag}: cannot read satisfied_area_fraction from {sat}"
+            ) from exc
+        if not is_satisfied_area_fraction(area):
+            raise ValueError(
+                f"{tag}: satisfied_area_fraction must be a number in [0, 1]"
+            )
         rows.append(
             {
                 "tag": tag,
-                "satisfied_area": json.loads(sat.read_text())["summary"][
-                    "satisfied_area_fraction"
-                ],
+                "satisfied_area": area,
                 "total_fg_pixels": json.loads(metrics.read_text())["summary"][
                     "total_fg_pixels"
                 ],

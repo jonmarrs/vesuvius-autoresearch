@@ -32,7 +32,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from analyse_anchor_ablation import relative_ci  # noqa: E402
-from spiral_fit_inputs import resolve_fit_dirs  # noqa: E402
+from spiral_fit_inputs import is_satisfied_area_fraction, resolve_fit_dirs  # noqa: E402
 
 from repro.spiral_render.artifacts import UPSTREAM_FIT_SHA, is_upstream_fit_tree
 
@@ -159,8 +159,7 @@ def main() -> int:
         path = runs[tag] / "satisfaction_metrics_fitted.json"
         if path.exists():
             score = json.loads(path.read_text())["summary"]["satisfied_area_fraction"]
-            # JSON booleans compare equal to 0 and 1 in Python.
-            if type(score) in (int, float) and 0 <= score <= 1:
+            if is_satisfied_area_fraction(score):
                 sat[arm] = score
             else:
                 geometry_warnings[arm] = (

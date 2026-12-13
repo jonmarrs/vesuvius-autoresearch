@@ -7489,3 +7489,23 @@ A separate probe found that the [geometry and ink correlation](../scripts/correl
 collector accepted 1.5 for a synthetic `baseline01` fit. Review validation
 there before recomputing the correlation. Omitting a fit would change
 the sample used in that analysis.
+
+## Reject invalid geometry before computing correlations
+
+On `ee328137`, changing the first satisfied area fraction from 0 to 1.5
+in a synthetic four-fit study changed the reported correlation from
++0.720 to −0.355. The [collector](../scripts/correlate_geometry_ink.py)
+now identifies the affected fit and stops before printing any table.
+Dropping a corrupt score would change the sample. Fits with no
+satisfaction file still follow the existing exclusion rule.
+
+Both analyses use the [same check](../scripts/spiral_fit_inputs.py)
+for a number in [0, 1]. The [upstream fitter](../scripts/analyse_upstream_fitter.py)
+still warns and omits invalid geometry because it only uses ink for its
+verdict. The [correlation tests](../tests/test_correlate_geometry_ink.py)
+now run in the curated suite. The original corpus was unavailable.
+
+A separate four-fit probe with every fraction set to 0.5 printed
+`nan` and then raised `TypeError` while indexing an unavailable Fisher
+interval. Review the table and tier summary for constant inputs and
+perfect correlations before quoting a bound.

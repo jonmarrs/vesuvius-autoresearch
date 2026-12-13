@@ -144,9 +144,9 @@ def test_an_upstream_fit_is_reported_in_its_own_tier(monkeypatch, capsys):
     rows = [
         {"tag": t, "satisfied_area": a, "total_fg_pixels": ink}
         for t, a, ink in (
-            ("baseline01", 1.0e6, 1.8e6),
-            ("curbase_s1", 1.1e6, 2.9e6),
-            ("upfit_s1", 1.2e6, 3.0e6),
+            ("baseline01", 0.8, 1.8e6),
+            ("curbase_s1", 0.85, 2.9e6),
+            ("upfit_s1", 0.9, 3.0e6),
         )
     ]
     monkeypatch.setattr(mod, "collect", lambda spiral_out: rows)
@@ -205,3 +205,57 @@ def test_collect_skips_incomplete_arms_and_ignores_non_directory_matches(tmp_pat
     _scored_fit(tmp_path, "seed03", 900, 0.1)
     (tmp_path / "a-patch_seed03/satisfaction_metrics_fitted.json").unlink()
     assert [row["tag"] for row in mod.collect(tmp_path)] == ["seed02"]
+
+
+@pytest.mark.parametrize("area", [0, 0.0, 1, 1.0])
+def test_collect_includes_fraction_endpoints(tmp_path, area):
+    _scored_fit(tmp_path, "baseline01", 100, area)
+    assert mod.collect(tmp_path) == [
+        {"tag": "baseline01", "satisfied_area": area, "total_fg_pixels": 100}
+    ]
+
+
+@pytest.mark.parametrize(
+    "area",
+    [
+        1.5,
+        -0.01,
+        float("nan"),
+        float("inf"),
+        -float("inf"),
+        True,
+        False,
+        "0.8",
+        None,
+        [],
+        {},
+    ],
+)
+def test_collect_refuses_invalid_fractions(tmp_path, area):
+    _scored_fit(tmp_path, "baseline01", 100, area)
+    with pytest.raises(ValueError, match="baseline01.*satisfied_area_fraction"):
+        mod.collect(tmp_path)
+
+
+def test_invalid_fraction_stops_the_whole_table(tmp_path, monkeypatch, capsys):
+    _scored_fit(tmp_path, "baseline01", 100, 0.5)
+    _scored_fit(tmp_path, "seed02", 120, 0.6)
+    _scored_fit(tmp_path, "seed03", 110, 0.8)
+    _scored_fit(tmp_path, "seed04", 180, 1.5)
+    monkeypatch.setattr(sys, "argv", ["correlate", "--spiral-out", str(tmp_path)])
+    with pytest.raises(SystemExit) as exc:
+        mod.main()
+    assert exc.value.code == 2
+    output = capsys.readouterr()
+    assert not output.out
+    assert "seed04" in output.err and "satisfied_area_fraction" in output.err
+
+
+@pytest.mark.parametrize(
+    "document", ["{", "[]", '{"summary": {}}', '{"summary": null}']
+)
+def test_present_but_unscored_geometry_identifies_the_fit(tmp_path, document):
+    _scored_fit(tmp_path, "seed02", 100, 0.8)
+    (tmp_path / "a-patch_seed02/satisfaction_metrics_fitted.json").write_text(document)
+    with pytest.raises(ValueError, match="seed02.*satisfied_area_fraction"):
+        mod.collect(tmp_path)

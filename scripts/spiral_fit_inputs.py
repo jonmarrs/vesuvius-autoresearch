@@ -1,7 +1,16 @@
-"""Select fit runs for analyses that pair geometry with rendered ink."""
+"""Inputs for analyses that pair fit geometry with rendered ink."""
 
 from collections.abc import Iterable
 from pathlib import Path
+
+
+def is_satisfied_area_fraction(value: object) -> bool:
+    """Accept JSON numbers in [0, 1], excluding booleans even at the endpoints."""
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and 0 <= value <= 1
+    )
 
 
 def resolve_fit_dirs(
