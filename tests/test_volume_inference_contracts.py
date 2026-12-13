@@ -2278,3 +2278,18 @@ def test_successful_preview_render_closes_its_figure(tmp_path, monkeypatch, mode
         plt.close(existing)
     [(number, images)] = rendered
     assert number not in figures_before and images == [1, 1, 2]
+
+
+# --- review of #610: the coherence case of the preview CT lifetime runs without villa ---
+def test_preview_ct_lifetime_with_coherence_needs_no_villa(tmp_path, monkeypatch):
+    """#610's coherence case imports the structure-tensor scorer, which needs the villa checkout, so it skips where
+    there is none, as in a clone without submodules. With a stand-in module in its place, the case checks that the
+    scorer gets the original slice, which stays alive through rendering and export and is gone at the metadata."""
+    stand_in = ModuleType("scripts.compute_fiber_coherence")
+    stand_in.compute_coherence = lambda *args, **kwargs: pytest.fail(
+        "the case did not install its scorer"
+    )
+    monkeypatch.setitem(sys.modules, "scripts.compute_fiber_coherence", stand_in)
+    test_preview_ct_lifetime_follows_last_consumer(
+        tmp_path, monkeypatch, "single", True
+    )
