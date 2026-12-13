@@ -38,13 +38,32 @@ for S in 1 2 3; do
   ./setup_workdir.sh "$W" "$FITTED" 120 121 122 123 124 125 126 127 128 129 \
     || { echo "SETUP_FAILED $TAG"; exit 1; }
   cp "$UPTREE/VILLA_SHA" "$W/FIT_TREE"
+  # The chain appends every arm to one log. Only this render's new output
+  # can establish activation, even if the first poll follows a burst of logs.
+  if [[ ! -f "$LOG" || ! -r "$LOG" ]] || ! start=$(stat -Lc %s -- "$LOG"); then
+    echo "GUARD_FAILED $TAG: cannot read chain log $LOG"
+    exit 2
+  fi
   VENV="$RENDER_VENV" ./run_render.sh "$W" &
   RP=$!
-  for i in $(seq 1 36); do
+  activated=
+  for _ in {1..36}; do
     sleep 5
-    grep -q "determinism-shim\] torch.use_deterministic" <(tail -c 200000 "$LOG") && break
-    if [ "$i" -eq 36 ]; then echo "GUARD_FAILED $TAG: shim never activated"; kill $RP; exit 2; fi
+    # Check liveness before the final read so a fast exit cannot hide its line.
+    running=1
+    kill -0 "$RP" 2>/dev/null || running=0
+    if tail -c "+$((start + 1))" -- "$LOG" |
+        grep -F '[determinism-shim] torch.use_deterministic_algorithms(True' >/dev/null; then
+      activated=1
+      break
+    fi
+    [ "$running" -eq 1 ] || break
   done
+  if [ -z "$activated" ]; then
+    echo "GUARD_FAILED $TAG: shim never activated"
+    if [ "$running" -eq 1 ]; then kill "$RP" 2>/dev/null || true; fi
+    exit 2
+  fi
   echo "GUARD_OK $TAG"
   wait $RP || { echo "RENDER_FAILED $TAG"; exit 1; }
   ./score_arms.sh "$W" || { echo "SCORE_FAILED $TAG"; exit 1; }

@@ -7409,3 +7409,23 @@ the ten input meshes match the original render. Also review the fitter
 chain's determinism check, which searches the shared log tail and could
 accept a previous arm's message. The render comparison already requires
 a new message for each arm.
+
+## Check determinism activation for each upstream render
+
+On `7f213e5a`, the [fitter chain](../repro/spiral_render/run_upstream_fitter_chain.sh)
+scored the second synthetic arm after its shim reported failure because
+the first arm's success was still in the log tail. A valid activation
+followed by 210,000 bytes of output failed the same check.
+
+The launcher records the byte offset before each render and searches
+only the new output for the [shim](../repro/spiral_render/determinism_shim/sitecustomize.py)
+activation message. It refuses an unreadable log and still requires a
+successful render before scoring. [Driver tests](../tests/test_spiral_driver_failures.py)
+cover stale and noisy logs, a missing log, timeout and renderer failure.
+
+Use a dedicated append-only chain log, with stdout and stderr redirected
+to the file named by `CHAIN_LOG` or the default path. Keep that file in
+place during the run. The installed launcher and GPU jobs still need
+verification on the research host. The chain also copies `VILLA_SHA`
+into `FIT_TREE` without checking the copy's exit status. Review that
+failure path before relying on the recorded provenance.

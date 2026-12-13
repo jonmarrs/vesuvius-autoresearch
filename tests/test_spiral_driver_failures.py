@@ -563,3 +563,73 @@ def test_upstream_fitter_still_requires_all_120_directories(upstream_chain, tmp_
     assert result.returncode != 0
     assert "FIT_WINDINGS_WRONG" in result.stdout
     assert not (tmp_path / "setup").exists()
+
+
+@pytest.mark.parametrize("upstream_chain", ["fitter"], indirect=True)
+@pytest.mark.parametrize("mode", ["stale", "noisy", "failed", "missing_log", "timeout"])
+def test_upstream_shim_guard_is_per_render(upstream_chain, tmp_path, mode):
+    # Exercise the real loop with an append-only chain log and fast stand-ins.
+    scripts = tmp_path / "spiral_render"
+    tree = tmp_path / "villa-spiral-upstream"
+    tree.mkdir()
+    (tree / "VILLA_SHA").write_text("75c79ac5f\n")
+    executable(
+        tmp_path / "spiral_fits/fit_upfit.sh",
+        'tag=upfit_s$1\nmkdir -p "$ROOT/spiral_out/run-patch_$tag/meshes/fitted_$tag"/w{010..129}_spliced_"$tag"\n',
+    )
+    executable(scripts / "setup_workdir.sh", 'mkdir "$1"\n')
+    executable(scripts / "sleep", "exec /bin/sleep 0.01\n")
+    executable(
+        scripts / "run_render.sh",
+        """
+touch "$ROOT/launched"
+if [[ $MODE == timeout ]]; then exec /bin/sleep 5; fi
+if [[ $MODE == stale && $1 == */detfit_up2 ]]; then
+    echo "[determinism-shim] FAILED to enable"
+    exit 0
+fi
+echo "[determinism-shim] torch.use_deterministic_algorithms(True, warn_only=True)"
+if [[ $MODE == noisy ]]; then printf '%210000s\\n' x; fi
+if [[ $MODE == failed ]]; then exit 9; fi
+""",
+    )
+    executable(scripts / "score_arms.sh", 'echo "${1##*/}" >> "$ROOT/scored"\n')
+    log = tmp_path / "chain log"
+    with log.open("a") as stream:
+        result = subprocess.run(
+            ["bash", str(scripts / "run_upstream_fitter_chain.sh")],
+            env={
+                **os.environ,
+                "ROOT": str(tmp_path),
+                "MODE": mode,
+                "CHAIN_LOG": str(tmp_path / "absent" if mode == "missing_log" else log),
+                "PATH": f"{scripts}:{os.environ['PATH']}",
+            },
+            stdout=stream,
+            stderr=subprocess.STDOUT,
+            timeout=10,
+        )
+    output = log.read_text()
+    scores = tmp_path / "scored"
+    if mode in ("missing_log", "timeout"):
+        assert result.returncode == 2, output
+        assert "GUARD_FAILED upfit_s1" in output
+        assert (tmp_path / "launched").exists() == (mode == "timeout")
+        assert not scores.exists()
+    elif mode == "stale":
+        assert result.returncode == 2, output
+        assert "GUARD_FAILED upfit_s2" in output
+        assert "GUARD_OK upfit_s2" not in output
+        assert scores.read_text().splitlines() == ["detfit_up1"]
+    elif mode == "noisy":
+        assert result.returncode == 0, output[-500:]
+        assert output.count("GUARD_OK") == 3
+        assert scores.read_text().splitlines() == [
+            "detfit_up1",
+            "detfit_up2",
+            "detfit_up3",
+        ]
+    else:
+        assert result.returncode == 1, output
+        assert "RENDER_FAILED upfit_s1" in output
+        assert not scores.exists()
