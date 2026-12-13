@@ -24,16 +24,20 @@ def test_metrics_accepts_coherent_zero_and_positive_ink(tmp_path, foreground):
     validate_metrics(path)
 
 
-@pytest.mark.parametrize("change", [
-    lambda m: m.update(strips=[]),
-    lambda m: m["summary"].update(total_fg_pixels=31),
-    lambda m: m["summary"].update(total_pixels=0),
-    lambda m: m["summary"].update(total_pixels=True),
-    lambda m: m["summary"].update(total_pixels=float("nan")),
-    lambda m: m["summary"].update(total_fg_pixels=1),
-    lambda m: m["strips"][0].update(fg_pixels=-1),
-    lambda m: m["strips"][0].update(total_pixels=11),
-])
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda m: m.pop("strips"),
+        lambda m: m.update(strips=[]),
+        lambda m: m["summary"].update(total_fg_pixels=31),
+        lambda m: m["summary"].update(total_pixels=0),
+        lambda m: m["summary"].update(total_pixels=True),
+        lambda m: m["summary"].update(total_pixels=float("nan")),
+        lambda m: m["summary"].update(total_fg_pixels=1),
+        lambda m: m["strips"][0].update(fg_pixels=-1),
+        lambda m: m["strips"][0].update(total_pixels=11),
+    ],
+)
 def test_metrics_rejects_incomplete_or_inconsistent_counts(tmp_path, change):
     data = metrics()
     change(data)

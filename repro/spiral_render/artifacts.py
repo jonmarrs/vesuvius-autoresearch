@@ -59,17 +59,33 @@ def _counts(row, foreground_key):
 
 def validate_metrics(path):
     """Reject incomplete/invalid scorer output; a genuine zero-ink result is valid."""
+    read_ink_count(path)
+
+
+def read_ink_count(path, *, allow_summary_only=False):
+    """Read the foreground count, checking all supplied totals and scored strips."""
     with Path(path).open() as f:
         metrics = json.load(f, parse_constant=_reject_constant)
     if not isinstance(metrics, dict):
         raise ValueError("metrics must be a JSON object")
-    total, foreground = _counts(metrics.get("summary"), "total_fg_pixels")
+    summary = metrics.get("summary")
+    if allow_summary_only and "strips" not in metrics:
+        # Some analysis inputs retain only the foreground count.
+        if isinstance(summary, dict) and "total_pixels" not in summary:
+            foreground = summary.get("total_fg_pixels")
+            if type(foreground) is not int or foreground < 0:
+                raise ValueError("total_fg_pixels must be a non-negative integer")
+            return foreground
+        return _counts(summary, "total_fg_pixels")[1]
+
+    total, foreground = _counts(summary, "total_fg_pixels")
     strips = metrics.get("strips")
     if not isinstance(strips, list) or not strips:
         raise ValueError("metrics must contain at least one scored strip")
     counts = [_counts(strip, "fg_pixels") for strip in strips]
     if sum(n for n, _ in counts) != total or sum(fg for _, fg in counts) != foreground:
         raise ValueError("summary pixel counts do not match scored strips")
+    return foreground
 
 
 def validate_meshes(directory, first, last, *, exact=False):

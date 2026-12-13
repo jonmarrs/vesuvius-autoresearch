@@ -25,6 +25,7 @@ import statistics as st
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 ALL_FITS = "all fits in tier"
@@ -46,6 +47,8 @@ from arm_tiers import (  # noqa: E402  (re-exported; callers import it here)
     tier_of,
 )
 from spiral_fit_inputs import is_satisfied_area_fraction  # noqa: E402
+
+from repro.spiral_render.artifacts import read_ink_count  # noqa: E402
 
 __all__ = ["collect", "pearson", "tier_of"]
 
@@ -76,15 +79,13 @@ def collect(spiral_out):
             raise ValueError(
                 f"{tag}: satisfied_area_fraction must be a number in [0, 1]"
             )
-        rows.append(
-            {
-                "tag": tag,
-                "satisfied_area": area,
-                "total_fg_pixels": json.loads(metrics.read_text())["summary"][
-                    "total_fg_pixels"
-                ],
-            }
-        )
+        try:
+            ink = read_ink_count(metrics, allow_summary_only=True)
+        except (OSError, ValueError) as exc:
+            raise ValueError(
+                f"{tag}: cannot read total_fg_pixels from {metrics}: {exc}"
+            ) from exc
+        rows.append({"tag": tag, "satisfied_area": area, "total_fg_pixels": ink})
     return rows
 
 
