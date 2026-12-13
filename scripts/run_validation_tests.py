@@ -65,6 +65,8 @@ VALIDATION_TESTS = [
     "tests/test_analyse_anchor_ablation.py",
     "tests/test_analyse_upstream_fitter.py",
     "tests/test_analyse_upstream_render_path.py",
+    "tests/test_analyse_pooled_fit_only_floor.py",
+    "tests/test_analyse_ink_maximum_offset.py",
     "tests/test_correlate_geometry_ink.py",
     "tests/test_measure_noise_floor.py",
     "tests/test_audit_arm_coverage.py",

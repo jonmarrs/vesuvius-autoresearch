@@ -31,3 +31,29 @@ def resolve_fit_dirs(
             )
         fits[tag] = matches[0]
     return fits
+
+
+def _render_id(path: Path, prefix: str = "") -> str:
+    """Require one known value, allowing identical repeated records."""
+    try:
+        fields = path.read_text().split()
+    except (OSError, UnicodeError) as exc:
+        raise ValueError(f"{path}: cannot read render provenance: {exc}") from exc
+    values = {
+        field.removeprefix(prefix) for field in fields if field.startswith(prefix)
+    }
+    # setup_workdir.sh writes "unknown" if Docker inspection fails.
+    if len(values) != 1 or any(value.lower() in ("", "unknown") for value in values):
+        raise ValueError(
+            f"{path}: missing, unknown or conflicting {prefix.rstrip('=') or 'revision'}"
+        )
+    return values.pop()
+
+
+def render_provenance(root: Path, arms: Iterable[str]) -> tuple[set[str], set[str]]:
+    """Validate each arm before counting distinct trees and images across arms."""
+    shas, images = set(), set()
+    for arm in arms:
+        shas.add(_render_id(root / arm / "VILLA_SHA"))
+        images.add(_render_id(root / arm / "RENDER_IMAGE", "image_id="))
+    return shas, images
