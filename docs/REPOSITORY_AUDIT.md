@@ -7651,3 +7651,21 @@ The [outer-arm driver](../repro/spiral_render/run_outer_arms.sh) also
 uses `outer_<arm>/VILLA_SHA`. A probe with only this file found no logged
 revision. Review how to report that evidence when the setup log is missing
 and the file alone cannot distinguish an explicit pin from a floating ref.
+
+## Report Villa revision files without assuming the ref
+
+On `2b907b32`, the [reconstructor](../scripts/reconstruct_render_provenance.py)
+ignored `outer_seed02/VILLA_SHA` and printed a different SHA from the
+reflog. With only `work_seed02/VILLA_SHA`, it reported success or failure
+based on whether that file matched the reflog. Neither file records the ref.
+
+Both directories now supply the recorded SHA. Without a setup log the
+table marks the ref unknown. Only a timed render with a setup record for
+`origin/main` counts toward validation. Conflicting recorded IDs stop the
+command before output. The [regressions](../tests/test_render_provenance_reconstruction.py)
+cover both layouts and mixed reports. Original render inputs were unavailable.
+
+A synthetic sequence with a failed render followed by a successful retry
+returned the first start time. Review which timestamp can establish the
+setup revision when [retries](../repro/spiral_render/run_with_retry.sh)
+reuse an existing work directory.
