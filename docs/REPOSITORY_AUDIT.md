@@ -7742,3 +7742,23 @@ use the same checkout's Villa CLI and put its Python sources first on
 The [launcher tests](../tests/test_villa_baselines_launchers.py) use
 temporary volumes and a stub trainer. Verify the real Zarr inputs and
 GPU training separately before relying on a pretraining run.
+
+## Require a known image for the upstream render comparison
+
+The [shared-image issue in the fitter study](#check-upstream-fit-and-render-provenance)
+also affected the [render comparison](../scripts/analyse_upstream_render_path.py).
+On `a2457d15`, four missing, empty or `unknown` image IDs passed the
+[one-image rule](preregistration/2026-09-25_upstream_render_path.md).
+Conflicting image IDs or flatten settings passed when the last value
+matched the other arms.
+
+The comparison now returns `INVALID` before calculating an effect if any
+arm lacks a known image ID or has conflicting records. Identical repeats
+are accepted. The [CLI tests](../tests/test_analyse_upstream_render_path.py)
+reproduce the entire [published verdict](../reports/upstream_render_path_verdict.json)
+using the archived counts and synthetic provenance. The original render
+directories were unavailable, so this does not verify their image IDs.
+
+Check the shared-image rule in the [pooled floor](../scripts/analyse_pooled_fit_only_floor.py)
+and [offset sweep](../scripts/analyse_ink_maximum_offset.py) before reusing
+those commands. Both count distinct IDs and take the first matching entry.
