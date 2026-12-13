@@ -25,13 +25,16 @@ import statistics as st
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from analyse_anchor_ablation import relative_ci  # noqa: E402
 from spiral_fit_inputs import resolve_fit_dirs  # noqa: E402
 
+from repro.spiral_render.artifacts import UPSTREAM_FIT_SHA, is_upstream_fit_tree
+
 SPIRAL_OUT = Path("/home/jon/openclaw-workspace/Neo-VM/spiral_out")
 RENDER_TREE = "be09a85035059fd83471b1632b5898c62f2c65b1"
-UPSTREAM_TREE = "75c79ac5f"
+UPSTREAM_TREE = UPSTREAM_FIT_SHA[:9]
 BASELINE = (
     "detfit_s4",
     "detfit_s5",
@@ -64,7 +67,7 @@ def read_arm(work: Path) -> dict:
         "villa_sha": (work / "VILLA_SHA").read_text().strip(),
         "image_id": img.get("image_id"),
         "flatten_deterministic": img.get("flatten_deterministic"),
-        "fit_tree": fit_tree.read_text().strip() if fit_tree.exists() else None,
+        "fit_tree": fit_tree.read_text().strip() if fit_tree.is_file() else None,
     }
 
 
@@ -86,8 +89,10 @@ def gates(arms: dict[str, dict]) -> list[str]:
     if len(ids) != 1:
         fails.append(f"render images differ across arms: {sorted(map(str, ids))}")
     for a in UPSTREAM:
-        if not (arms[a]["fit_tree"] or "").startswith(UPSTREAM_TREE):
-            fails.append(f"{a}: FIT_TREE {arms[a]['fit_tree']} is not {UPSTREAM_TREE}")
+        if not is_upstream_fit_tree(arms[a]["fit_tree"]):
+            fails.append(
+                f"{a}: FIT_TREE {arms[a]['fit_tree']} does not match {UPSTREAM_FIT_SHA}"
+            )
     return fails
 
 
