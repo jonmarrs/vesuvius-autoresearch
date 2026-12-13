@@ -376,3 +376,96 @@ def test_only_known_floating_ref_counts_in_mixed_report(
     output = capsys.readouterr().out
     assert "ref unknown" in output
     assert ("1/1 arm" if expected else "method reproduces all 1") in output
+
+
+_FIRST_ATTEMPT = (
+    "[render] a1 2026-09-07T21:26:04+00:00\n"
+    "[render] a1 rc=1 2026-09-07T21:28:04+00:00\n"
+)
+_RETRY = (
+    "[render] a1 2026-09-08T21:26:04+00:00\n"
+    "[render] a1 rc=0 2026-09-08T21:28:04+00:00\n"
+)
+_SETUP = "[setup_workdir] villa origin/main -> "
+
+
+@pytest.mark.parametrize(
+    "sequence, expected_start, expected_exit",
+    [
+        pytest.param(_FIRST_ATTEMPT + _RETRY, "2026-09-07", 2, id="legacy"),
+        pytest.param(
+            _SETUP + "d8c5f488a\n" + _FIRST_ATTEMPT + _RETRY,
+            "2026-09-07",
+            0,
+            id="reused-workdir",
+        ),
+        pytest.param(
+            _FIRST_ATTEMPT + _SETUP + "5bcc4dd0f\n" + _RETRY,
+            "2026-09-08",
+            0,
+            id="fresh-setup",
+        ),
+        pytest.param(
+            _FIRST_ATTEMPT + _SETUP + "d8c5f488a\n" + _RETRY,
+            "2026-09-08",
+            1,
+            id="real-mismatch",
+        ),
+        pytest.param(
+            (
+                _SETUP + "d8c5f488a\n" + _FIRST_ATTEMPT + _SETUP + "d8c5f488a\n"
+                "[render] a10 2026-09-08T21:26:04+00:00\n"
+                "[render] a1 rc=1 2026-09-08T21:28:04+00:00\n"
+            ),
+            "-",
+            2,
+            id="no-start-after-repeated-setup",
+        ),
+    ],
+)
+def test_retries_use_first_render_after_latest_setup(
+    tmp_path, monkeypatch, capsys, sequence, expected_start, expected_exit
+):
+    monkeypatch.setattr(rrp, "reflog", lambda villa: MOVES)
+    (tmp_path / "sequence_a1.log").write_text(sequence)
+    monkeypatch.setattr("sys.argv", ["x", "a1", "--spiral-out", str(tmp_path)])
+    assert rrp.main() == expected_exit
+    output = capsys.readouterr().out
+    row = next(line for line in output.splitlines() if line.startswith("a1 "))
+    assert row.split()[1] == expected_start
+    if expected_start == "-":
+        assert "d8c5f488a" in row and "no [render]" in row
+    if expected_exit == 2:
+        assert "nothing validated the method" in output
+
+
+def test_setup_appended_after_sequence_read_cannot_validate_earlier_render(
+    tmp_path, monkeypatch, capsys
+):
+    monkeypatch.setattr(rrp, "reflog", lambda villa: MOVES)
+    sequence = tmp_path / "sequence_a1.log"
+    sequence.write_text(_FIRST_ATTEMPT)
+    original = Path.read_text
+
+    def append_setup(path, *args, **kwargs):
+        text = original(path, *args, **kwargs)
+        if path == sequence:
+            with path.open("a") as log:
+                log.write(_SETUP + "d8c5f488a\n")
+        return text
+
+    monkeypatch.setattr(Path, "read_text", append_setup)
+    monkeypatch.setattr("sys.argv", ["x", "a1", "--spiral-out", str(tmp_path)])
+    assert rrp.main() == 2
+    assert "nothing validated the method" in capsys.readouterr().out
+
+
+def test_fresh_setup_does_not_hide_conflicting_records(tmp_path):
+    (tmp_path / "sequence_a1.log").write_text(
+        _SETUP + "d8c5f488a\n" + _FIRST_ATTEMPT + _SETUP + "5bcc4dd0f\n" + _RETRY
+    )
+    assert rrp.render_start(str(tmp_path), "a1") == datetime(
+        2026, 9, 8, 21, 26, 4, tzinfo=UTC
+    )
+    with pytest.raises(ValueError, match="conflicting"):
+        rrp.logged(str(tmp_path), "a1")
