@@ -453,3 +453,113 @@ def test_soft_count_process_scan(tmp_path, job):
         assert "a render or scorer is already running" in result.stdout
     assert not (tmp_path / "calls").exists()
     assert result.stderr == ""
+
+
+@pytest.fixture(params=["fitter", "render_path"])
+def upstream_chain(tmp_path, request):
+    """Run the installed layout through mesh selection, stopping at setup."""
+    source = SCRIPTS / f"run_upstream_{request.param}_chain.sh"
+    scripts = tmp_path / "spiral_render"
+    scripts.mkdir()
+    driver = scripts / source.name
+    driver.write_text(
+        source.read_text().replace("/home/jon/openclaw-workspace/Neo-VM", "$ROOT")
+    )
+    shutil.copy(SCRIPTS / "artifacts.py", scripts)
+    fits = tmp_path / "spiral_fits"
+    fits.mkdir()
+    executable(
+        fits / "fit_upfit.sh",
+        'touch "$ROOT/fit_called"\nmv "$ROOT/staged/"* "$ROOT/spiral_out/"\n',
+    )
+    executable(scripts / "git", "exit 0\n")
+    executable(
+        scripts / "setup_workdir.sh", 'printf "%s\\n" "$@" > "$ROOT/setup"\nexit 7\n'
+    )
+    output = tmp_path / "spiral_out"
+    output.mkdir()
+    staged = tmp_path / "staged"
+    staged.mkdir()
+
+    def launch():
+        return run(driver, ROOT=str(tmp_path), PATH=f"{scripts}:{os.environ['PATH']}")
+
+    return launch, staged if request.param == "fitter" else output
+
+
+def upstream_fit(root, prefix):
+    meshes = root / f"{prefix}-patch_upfit_s1/meshes/fitted_upfit_s1"
+    for w in range(10, 130):
+        (meshes / f"w{w:03d}_spliced_upfit_s1").mkdir(parents=True)
+    return meshes
+
+
+@pytest.mark.parametrize("partial", [True, False])
+def test_upstream_rejects_ambiguous_runs(upstream_chain, tmp_path, partial):
+    launch, root = upstream_chain
+    upstream_fit(root, "first")
+    if partial:
+        (root / "partial-patch_upfit_s1").mkdir()
+    else:
+        upstream_fit(root, "second")
+    result = launch()
+    assert result.returncode != 0
+    assert not (tmp_path / "setup").exists(), result.stdout
+    assert "upfit_s1" in result.stderr and "found 2" in result.stderr
+
+
+def test_upstream_selects_one_fit_and_the_registered_windings(upstream_chain, tmp_path):
+    launch, root = upstream_chain
+    meshes = upstream_fit(root, "study [1]")
+    (root / "file-patch_upfit_s1").touch()
+    (root / "other-patch_upfit_s10").mkdir()
+    result = launch()
+    assert "SETUP_FAILED" in result.stdout, result.stderr
+    args = (tmp_path / "setup").read_text().splitlines()
+    expected = tmp_path / "spiral_out" / meshes.relative_to(root)
+    assert args[1:] == [str(expected), *map(str, range(120, 130))]
+
+
+@pytest.mark.parametrize("upstream_chain", ["fitter"], indirect=True)
+def test_upstream_refuses_preexisting_fit_before_launch(upstream_chain, tmp_path):
+    launch, _ = upstream_chain
+    (tmp_path / "spiral_out/old-patch_upfit_s1").mkdir()
+    result = launch()
+    assert result.returncode != 0
+    assert not (tmp_path / "fit_called").exists()
+    assert not (tmp_path / "setup").exists()
+
+
+@pytest.mark.parametrize("extra", [True, False])
+def test_upstream_selects_only_meshes_from_its_tag(upstream_chain, tmp_path, extra):
+    launch, root = upstream_chain
+    meshes = upstream_fit(root, "run")
+    if not extra:
+        (meshes / "w129_spliced_upfit_s1").rename(meshes / "w130_spliced_upfit_s1")
+    (meshes / "w129_spliced_other").mkdir()
+    result = launch()
+    assert result.returncode != 0
+    assert not (tmp_path / "setup").exists(), result.stdout
+    assert "129" in result.stderr
+
+
+def test_upstream_rejects_missing_run(upstream_chain, tmp_path):
+    launch, root = upstream_chain
+    (root / "other-patch_upfit_s10").mkdir()
+    result = launch()
+    assert result.returncode != 0
+    assert "upfit_s1" in result.stderr and "found 0" in result.stderr
+    assert not (tmp_path / "setup").exists()
+
+
+@pytest.mark.parametrize("upstream_chain", ["fitter"], indirect=True)
+def test_upstream_fitter_still_requires_all_120_directories(upstream_chain, tmp_path):
+    launch, root = upstream_chain
+    meshes = upstream_fit(root, "run")
+    other = meshes / "w010_spliced_upfit_s1"
+    other.rmdir()
+    other.touch()
+    result = launch()
+    assert result.returncode != 0
+    assert "FIT_WINDINGS_WRONG" in result.stdout
+    assert not (tmp_path / "setup").exists()

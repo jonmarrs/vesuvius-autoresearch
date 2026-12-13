@@ -20,15 +20,19 @@ export VILLA_REF_EXPLICIT=1
 export VILLA=/home/jon/openclaw-workspace/Neo-VM/projects/vesuvius-autoresearch/villa
 git -C "$VILLA" cat-file -e "$VILLA_REF^{commit}" || { echo "VILLA_REF_MISSING in $VILLA"; exit 2; }
 cd "$HERE"
+shopt -s nullglob dotglob
 for S in 1 2 3; do
   TAG=upfit_s$S
   W=$OUT/detfit_up$S
   echo "=========== ARM $TAG starting $(date -Is) ==========="
   if [ -e "$W" ]; then echo "WORKDIR_EXISTS $W -- refusing to overwrite"; exit 3; fi
+  # A successful process exit cannot establish that an existing fit is new.
+  prior=("$OUT"/*-patch_"$TAG"/)
+  [ "${#prior[@]}" -eq 0 ] || { echo "FIT_OUTPUT_EXISTS $TAG" >&2; exit 3; }
   bash "$FITS/fit_upfit.sh" "$S" || { echo "FIT_FAILED $TAG"; exit 1; }
-  FITTED=$(ls -d "$OUT"/*-patch_"$TAG"/meshes/fitted_"$TAG" 2>/dev/null | tail -1)
-  [ -n "$FITTED" ] || { echo "FIT_OUTPUT_MISSING $TAG"; exit 1; }
-  N=$(ls -d "$FITTED"/w*_spliced_"$TAG" | wc -l)
+  FITTED=$(python3 "$HERE/artifacts.py" fit-meshes "$OUT" "$TAG" 120 129) || exit 1
+  windings=("$FITTED"/w*_spliced_"$TAG"/)
+  N=${#windings[@]}
   [ "$N" -eq 120 ] || { echo "FIT_WINDINGS_WRONG $TAG: $N spliced (want 120)"; exit 1; }
   echo "FIT_DONE $TAG $(date -Is)"
   ./setup_workdir.sh "$W" "$FITTED" 120 121 122 123 124 125 126 127 128 129 \

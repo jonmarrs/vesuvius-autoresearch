@@ -7387,3 +7387,25 @@ with synthetic provenance reproduced +4.82% and the 95% interval from
 The [render chain](../repro/spiral_render/run_upstream_fitter_chain.sh)
 still selects a mesh directory with `tail -1`. Check the installed launcher
 and verify the source meshes before repeating that study.
+
+## Select one upstream fit before render setup
+
+On `4e711727`, the [fitter chain](../repro/spiral_render/run_upstream_fitter_chain.sh)
+and [render comparison](../repro/spiral_render/run_upstream_render_path_chain.sh)
+both reached setup with two synthetic runs for the same tag. A second
+run with no meshes went unnoticed. The setup wildcard also accepted
+another tag's w129 alongside or in place of the requested winding.
+
+Both launchers now use [artifacts.py](../repro/spiral_render/artifacts.py)
+to require one run directory and exactly the requested mesh directory
+for each of w120–w129. The fitter refuses a pre-existing run before
+launch and counts directories for its 120-winding check.
+[Driver tests](../tests/test_spiral_driver_failures.py) stop at setup
+and exercise both installed layouts with temporary inputs.
+
+Install the updated helper with the launchers before a live rerun.
+The research host and original meshes were unavailable. Verify that
+the ten input meshes match the original render. Also review the fitter
+chain's determinism check, which searches the shared log tail and could
+accept a previous arm's message. The render comparison already requires
+a new message for each arm.

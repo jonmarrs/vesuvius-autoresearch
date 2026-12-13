@@ -22,7 +22,9 @@ def _counts(row, foreground_key):
     if type(total) is not int or total <= 0:
         raise ValueError("total_pixels must be a positive integer")
     if type(foreground) is not int or not 0 <= foreground <= total:
-        raise ValueError(f"{foreground_key} must be an integer between 0 and total_pixels")
+        raise ValueError(
+            f"{foreground_key} must be an integer between 0 and total_pixels"
+        )
     return total, foreground
 
 
@@ -57,9 +59,36 @@ def validate_meshes(directory, first, last, *, exact=False):
             found[winding] = found.get(winding, 0) + 1
     invalid = sorted(w for w in expected if found.get(w, 0) != 1)
     if invalid:
-        raise ValueError(f"expected exactly one mesh for winding(s): {', '.join(invalid)}")
+        raise ValueError(
+            f"expected exactly one mesh for winding(s): {', '.join(invalid)}"
+        )
     if exact and set(found) != expected:
-        raise ValueError(f"unexpected winding(s): {', '.join(sorted(set(found) - expected))}")
+        raise ValueError(
+            f"unexpected winding(s): {', '.join(sorted(set(found) - expected))}"
+        )
+
+
+def fit_meshes(root, tag, first, last):
+    """Resolve one run before checking its outputs, including unfinished reruns."""
+    runs = [
+        p for p in root.iterdir() if p.name.endswith(f"-patch_{tag}") and p.is_dir()
+    ]
+    if len(runs) != 1:
+        raise ValueError(
+            f"{tag}: expected one fit directory under {root}, found {len(runs)}"
+        )
+    meshes = runs[0] / "meshes" / f"fitted_{tag}"
+    if first < 0 or last < first:
+        raise ValueError("windings must be ordered non-negative integers")
+    entries = list(meshes.iterdir())
+    for winding in range(first, last + 1):
+        # setup_workdir.sh copies *every* match, even one from another tag.
+        prefix = f"w{winding:03d}_spliced_"
+        expected = meshes / f"{prefix}{tag}"
+        matches = [p for p in entries if p.name.startswith(prefix)]
+        if matches != [expected] or not expected.is_dir():
+            raise ValueError(f"expected only {expected} for winding {winding}")
+    return meshes
 
 
 def validate_arm(directory, first, last):
@@ -79,6 +108,11 @@ def main(argv=None):
     meshes.add_argument("first", type=int)
     meshes.add_argument("last", type=int)
     meshes.add_argument("--exact", action="store_true")
+    fit = sub.add_parser("fit-meshes")
+    fit.add_argument("root", type=Path)
+    fit.add_argument("tag")
+    fit.add_argument("first", type=int)
+    fit.add_argument("last", type=int)
     arm = sub.add_parser("arm")
     arm.add_argument("directory")
     arm.add_argument("first", type=int)
@@ -87,6 +121,8 @@ def main(argv=None):
     try:
         if args.command == "metrics":
             validate_metrics(args.path)
+        elif args.command == "fit-meshes":
+            print(fit_meshes(args.root, args.tag, args.first, args.last))
         elif args.command == "arm":
             validate_arm(args.directory, args.first, args.last)
         else:

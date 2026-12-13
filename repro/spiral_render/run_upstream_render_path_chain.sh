@@ -13,8 +13,7 @@ export VILLA_REF_EXPLICIT=1
 export VILLA=/home/jon/openclaw-workspace/Neo-VM/projects/vesuvius-autoresearch/villa
 PIN=be09a85035059fd83471b1632b5898c62f2c65b1
 UP=75c79ac5f506d4b9a89bcfbef8e8c0f2f0c3acb3
-MESHES=$(ls -d "$OUT"/*-patch_upfit_s1/meshes/fitted_upfit_s1 | tail -1)
-[ -n "$MESHES" ] || { echo "MESHES_MISSING"; exit 2; }
+MESHES=$(python3 "$HERE/artifacts.py" fit-meshes "$OUT" upfit_s1 120 129) || exit 2
 cd "$HERE"
 for SPEC in "rpath_up_a:$UP" "rpath_up_b:$UP" "rpath_pin_a:$PIN"; do
   ARM=${SPEC%%:*}; REF=${SPEC#*:}
