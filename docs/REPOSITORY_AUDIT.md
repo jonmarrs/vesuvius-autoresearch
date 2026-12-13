@@ -7579,3 +7579,17 @@ SciPy. The original fit corpus was unavailable.
 A separate run with only `baseline01` reported no fits, exited successfully
 and wrote an empty object. Review whether to preserve the previous report
 and signal insufficient replication when no group has two fits.
+
+## Require replication before writing a noise-floor report
+
+On `5e7867f8`, a single `baseline01` fit replaced a previous report with
+`{}` and returned success. Adding one fit each from `gap133` and
+`curbase_s1` gave the same result. The [noise-floor command](../scripts/measure_noise_floor.py)
+now exits with status 2 before printing estimates or writing a report
+if metrics exist but no known group has two fits. One replicated group
+still suffices for its own tier. The [tests](../tests/test_measure_noise_floor.py)
+cover both outcomes with synthetic counts. The original corpus was unavailable.
+
+A separate [arm coverage audit](../scripts/audit_arm_coverage.py) counted
+two scored directories for `seed02` and `outer_seed02` but listed only
+`seed02`. Review how to account for directories that share a tag.

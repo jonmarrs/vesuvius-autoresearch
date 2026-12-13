@@ -279,3 +279,43 @@ def test_ratio_uses_pinned_as_numerator_even_below_published_cv(
     assert comparison["F"] == pytest.approx(0.25**2)
     assert 0 < comparison["p"] < 1
     assert "pinned/current" in stdout and "OPTIMISTIC" not in stdout
+
+
+@pytest.mark.parametrize(
+    "tags",
+    [
+        ("baseline01",),
+        ("baseline01", "gap133", "curbase_s1"),
+        ("unlisted_s1", "unlisted_s2"),
+    ],
+)
+def test_no_replicated_group_stops_before_output(tmp_path, monkeypatch, capsys, tags):
+    for tag in tags:
+        _write_metrics(tmp_path, tag, 10)
+    report = tmp_path / "floor.json"
+    report.write_text("previous")
+    monkeypatch.setattr(
+        sys, "argv", ["noise", "--spiral-out", str(tmp_path), "--json", str(report)]
+    )
+    with pytest.raises(SystemExit) as exc:
+        mod.main()
+    assert exc.value.code == 2
+    output = capsys.readouterr()
+    assert "two or more fits" in output.err and "group" in output.err
+    assert not output.out
+    assert report.read_text() == "previous"
+
+
+def test_one_replicated_group_is_enough_for_its_tier(tmp_path, monkeypatch, capsys):
+    for tag, count in [("baseline01", 10), ("curbase_s1", 20), ("curbase_s2", 24)]:
+        _write_metrics(tmp_path, tag, count)
+    report = tmp_path / "floor.json"
+    monkeypatch.setattr(
+        sys, "argv", ["noise", "--spiral-out", str(tmp_path), "--json", str(report)]
+    )
+    assert mod.main() == 0
+    data = json.loads(report.read_text())
+    assert set(data) == {"current"}
+    assert data["current"]["n_fits"] == 2
+    assert data["current"]["df"] == 1
+    assert "pinned: no group with two or more fits" in capsys.readouterr().out
