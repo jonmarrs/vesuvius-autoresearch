@@ -7509,3 +7509,20 @@ A separate four-fit probe with every fraction set to 0.5 printed
 `nan` and then raised `TypeError` while indexing an unavailable Fisher
 interval. Review the table and tier summary for constant inputs and
 perfect correlations before quoting a bound.
+
+## Withhold unavailable correlation bounds
+
+On `51145d83`, four fits with constant geometry, constant ink or an
+exact Pearson correlation of +1 or −1 all triggered a sample-size
+warning and a crash. The [correlation report](../scripts/correlate_geometry_ink.py)
+now distinguishes an undefined correlation from an unavailable Fisher
+interval and a small sample. The tier summary reuses the interval
+from the full tier row and quotes an upper bound only when one exists.
+[Regression tests](../tests/test_correlate_geometry_ink.py) check that
+later tiers still print and a subgroup cannot replace the tier bound.
+The original scored corpus was unavailable.
+
+A separate synthetic probe supplied −1 for `total_fg_pixels` and the
+collector still reported a correlation of +0.762. Review ink counts
+against the [scorer checks](../repro/spiral_render/artifacts.py) before
+using the collector on unverified files.

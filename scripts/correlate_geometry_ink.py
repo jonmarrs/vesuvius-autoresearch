@@ -27,6 +27,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+ALL_FITS = "all fits in tier"
 BASELINES = ("baseline01", "seed02", "seed03", "seed04", "seed05", "seed06")
 
 # Fits come in two NON-COMPARABLE tiers. Current villa recovers 67.6% more ink
@@ -97,7 +98,7 @@ def pearson(xs, ys):
 
 
 def fisher_ci(r, n, z=1.96):
-    """95% interval on r. Returns None below n=4, where it is meaningless."""
+    """Fisher interval for n >= 4 and -1 < r < 1, otherwise None."""
     if n < 4 or not -1 < r < 1:
         return None
     zz = 0.5 * math.log((1 + r) / (1 - r))
@@ -107,7 +108,7 @@ def fisher_ci(r, n, z=1.96):
 
 def subgroups(rows):
     return {
-        "all fits in tier": rows,
+        ALL_FITS: rows,
         "seed-only baselines": [r for r in rows if r["tag"] in BASELINES],
         "patch-selection arms": [
             r for r in rows if r["tag"].startswith(("boot090", "rand090", "strip090"))
@@ -153,27 +154,35 @@ def main() -> int:
             f"ink {min(inks):,.0f} .. {max(inks):,.0f} ==="
         )
         print(f"  {'group':<26}{'n':>4}{'r':>9}{'95% CI':>22}")
+        tier_ci = None
         for name, g in subgroups(trows).items():
             if len(g) < 3:
                 continue
             r = pearson(
                 [x["satisfied_area"] for x in g], [x["total_fg_pixels"] for x in g]
             )
-            c = fisher_ci(r, len(g))
-            cs = f"[{c[0]:+.2f}, {c[1]:+.2f}]" if c else "n too small for a CI"
-            print(f"  {name:<26}{len(g):>4}{r:>9.3f}{cs:>22}")
-        if len(trows) >= 4:
-            r_t = pearson(
-                [x["satisfied_area"] for x in trows],
-                [x["total_fg_pixels"] for x in trows],
-            )
-            c = fisher_ci(r_t, len(trows))
+            ci = fisher_ci(r, len(g))
+            if name == ALL_FITS:
+                tier_ci = ci
+            estimate = f"{r:.3f}" if math.isfinite(r) else "n/a"
+            if ci is not None:
+                interval = f"[{ci[0]:+.2f}, {ci[1]:+.2f}]"
+            elif not math.isfinite(r):
+                interval = "undefined correlation"
+            elif len(g) < 4:
+                interval = "n too small for a CI"
+            else:
+                interval = "no finite Fisher CI"
+            print(f"  {name:<26}{len(g):>4}{estimate:>9}{interval:>22}")
+        if tier_ci is not None:
             print(
                 f"  a guard needs a meaningfully POSITIVE r; this tier tops out "
-                f"at {c[1]:+.2f}"
+                f"at {tier_ci[1]:+.2f}"
             )
-        else:
+        elif len(trows) < 4:
             print("  too few fits in this tier for a tier-level interval")
+        else:
+            print("  no tier-level bound available")
 
     print(
         "\n  Observational across heterogeneous manipulations -- not a controlled "

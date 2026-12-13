@@ -6,6 +6,7 @@ when n is too small to mean anything. A bare r of -0.12 read without its interva
 would overclaim in the direction we already believe.
 """
 
+import math
 import os
 import sys
 
@@ -22,8 +23,8 @@ def test_pearson_matches_a_known_value():
     assert mod.pearson([1, 2, 3, 4], [8, 6, 4, 2]) == pytest.approx(-1.0)
 
 
-def test_pearson_is_zero_for_an_uncorrelated_pair():
-    assert mod.pearson([1, 2, 3, 4], [1, 1, 1, 1]) != mod.pearson([1, 2], [1, 2])
+def test_pearson_is_undefined_for_a_constant_input():
+    assert math.isnan(mod.pearson([1, 2, 3, 4], [1, 1, 1, 1]))
 
 
 def test_a_ci_is_refused_below_n_equals_four():
@@ -259,3 +260,46 @@ def test_present_but_unscored_geometry_identifies_the_fit(tmp_path, document):
     (tmp_path / "a-patch_seed02/satisfaction_metrics_fitted.json").write_text(document)
     with pytest.raises(ValueError, match="seed02.*satisfied_area_fraction"):
         mod.collect(tmp_path)
+
+
+@pytest.mark.parametrize(
+    "areas, inks, expected",
+    [
+        ([0.5] * 4, [1, 2, 3, 4], "n/a undefined correlation"),
+        ([0, 0.25, 0.5, 0.75], [3] * 4, "n/a undefined correlation"),
+        ([0, 0.25, 0.5, 0.75], [1, 2, 3, 4], "1.000 no finite Fisher CI"),
+        ([0, 0.25, 0.5, 0.75], [4, 3, 2, 1], "-1.000 no finite Fisher CI"),
+    ],
+)
+def test_unavailable_tier_interval_does_not_stop_later_tiers(
+    tmp_path, monkeypatch, capsys, areas, inks, expected
+):
+    for i, (area, ink) in enumerate(zip(areas, inks, strict=True), 2):
+        _scored_fit(tmp_path, f"seed0{i}", ink, area)
+    current_fits = [(100, 0), (140, 0.2), (120, 0.75), (175, 1)]
+    for i, (ink, area) in enumerate(current_fits, 1):
+        _scored_fit(tmp_path, f"curbase_s{i}", ink, area)
+    monkeypatch.setattr(sys, "argv", ["correlate", "--spiral-out", str(tmp_path)])
+    assert mod.main() == 0
+    pinned, current = capsys.readouterr().out.split("=== current tree")
+    assert "all fits in tier 4 " + expected in " ".join(pinned.split())
+    assert "n too small" not in pinned and "nan" not in pinned
+    assert "no tier-level bound available" in pinned
+    assert "tops out" not in pinned
+    assert "0.720" in current and "[-0.78, +0.99]" in current
+    assert "tops out at +0.99" in current
+
+
+def test_unavailable_subgroup_interval_does_not_replace_tier_bound(
+    tmp_path, monkeypatch, capsys
+):
+    for i in range(2, 6):
+        _scored_fit(tmp_path, f"seed0{i}", i, 0.5)
+    for i, area in enumerate([0.25, 0.5, 1], 1):
+        _scored_fit(tmp_path, f"boot090s{i}", i, area)
+    monkeypatch.setattr(sys, "argv", ["correlate", "--spiral-out", str(tmp_path)])
+    assert mod.main() == 0
+    table = " ".join(capsys.readouterr().out.split())
+    assert "seed-only baselines 4 n/a undefined correlation" in table
+    assert "n too small for a CI" in table
+    assert "tops out at +0.86" in table
