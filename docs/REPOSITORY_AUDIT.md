@@ -7729,9 +7729,9 @@ belong to the same instant. The original readout was unavailable.
 
 The [portability review](#integrated-project-review-2026-12-12-utc)
 also applies to [LeJEPA pretraining](../scripts/training/launch_lejepa.py).
-On `27a7aa59`, the launcher searched under `scripts/local_data` and
+On `27a7aa59`, the launcher looked for `local_data` inside `scripts` and
 interpreted the checkout name as a glob. A dry run from `my run[1]`
-selected a volume under `my run1/scripts/local_data` even when the
+selected a volume from the sibling `my run1` even when the
 requested checkout had no volumes. Execution looked for Villa under
 the caller's working directory.
 
