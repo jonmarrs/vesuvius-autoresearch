@@ -7341,3 +7341,25 @@ printed `primary rc=0 secondary rc=1` but exited zero. Check failure
 propagation in the live launcher before relying on its exit status.
 The [driver archive](../repro/spiral_fits/README.md) records copies
 from another workspace and is unchanged.
+
+## Keep spiralcheck inputs with the selected fit
+
+On `afffc3f3`, switching between two synthetic fits with the same tag
+and reusing the work directory left all ten scored links pointing at
+the first fit. Both collectors also took the first matching directory
+when a rerun shared a tag.
+
+The [validation](../scripts/analyse_spiralcheck_validation.py) and
+[pinned replication](../scripts/analyse_spiralcheck_pinned_replication.py)
+collectors now require one fit directory per tag before scoring. They
+check the ten sources for w120–w129 and every existing scored link before
+adding missing links. A stale or unexpected entry stops collection and
+leaves the directory intact. Use a fresh `--work` for a different fit.
+[Regression tests](../tests/test_spiralcheck_collection.py) cover both
+collectors and reuse of complete and partial link sets.
+
+Replaying the archived JSON reproduced both verdicts. Check the original
+mesh inputs before reusing historical scores. The
+[upstream fitter analysis](../scripts/analyse_upstream_fitter.py) still
+takes the last matching satisfaction file for its descriptive summary.
+Review how to handle multiple runs there.
