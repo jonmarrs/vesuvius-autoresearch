@@ -10,9 +10,8 @@ Two things it refuses to do, both of which would be easy and wrong:
   differ on satisfied_area -- that difference is finding 12 -- so a pooled gate
   would test the effect that defines the arms. Pooled, the seven fits span 0.0098
   against a 0.01 band and would scrape through by 0.0002. Gates are per arm.
-* report a null as "no effect". At the measured outer CV the arm can only see
-  effects of about 9% or larger, so a null is "no effect larger than ~9%" and the
-  script prints the detectable size next to it.
+* confuse the design's detectable effect with an observed bound. The registered
+  CV gives the design estimate. The Welch interval describes the supplied fits.
 """
 
 import argparse
@@ -138,7 +137,80 @@ def load(spec: str) -> dict:
         row["satisfied_area_fraction"] = json.loads(Path(sp).read_text())["summary"][
             "satisfied_area_fraction"
         ]
+    for metric, value in row.items():
+        if metric == "tag":
+            continue
+        if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
+            raise SystemExit(f"{tag} needs a finite nonnegative {metric}")
     return row
+
+
+def _comparison(metric: str, base: list[float], gap: list[float]) -> dict:
+    """Require the primary test. Keep descriptive data for untestable secondaries."""
+    if not any(base):
+        reason = "zero baseline"
+        result: dict = {
+            "mean_base": 0,
+            "mean_gap": statistics.mean(gap),
+            "rel_diff": None,
+        }
+    else:
+        result = welch(base, gap)
+        if result["degenerate"]:
+            reason = "zero variance in both arms"
+        elif not all(
+            math.isfinite(v)
+            for v in (
+                result["rel_diff"],
+                result["p"],
+                result["t"],
+                result["df"],
+                *result["ci"],
+            )
+        ):
+            reason = "nonfinite Welch statistics"
+        else:
+            return result
+
+    if metric == PRIMARY:
+        raise SystemExit(f"{metric} has {reason}. No prediction can be scored.")
+    if result["rel_diff"] is not None and not math.isfinite(result["rel_diff"]):
+        result["rel_diff"] = None
+    result.update(
+        degenerate=True, ci=[None, None], t=None, p=None, df=None, reason=reason
+    )
+    return result
+
+
+def report_metrics(base: list[dict], gap: list[dict], *, alpha: float) -> dict:
+    """Report the same endpoints at the calling study's significance threshold."""
+    results = {}
+    print(
+        f"\n{'metric':<24}{'BASE mean':>13}{'GAP mean':>13}{'rel':>9}{'p':>9}  verdict"
+    )
+    for metric in METRICS:
+        control = [r[metric] for r in base]
+        treatment = [r[metric] for r in gap]
+        w = _comparison(metric, control, treatment)
+        if w["degenerate"]:
+            verdict = "degenerate"
+            rel = prob = "-"
+            detail = f" ({w['reason']})"
+        else:
+            verdict = "not established"
+            if w["p"] < alpha:
+                verdict = "REDUCES" if w["rel_diff"] < 0 else "INCREASES"
+            rel = f"{w['rel_diff']:.2%}"
+            prob = f"{w['p']:.4f}"
+            detail = " <- PRIMARY" if metric == PRIMARY else ""
+        w["verdict"] = verdict
+        w["separation"] = separation(control, treatment)
+        results[metric] = w
+        print(
+            f"{metric:<24}{w['mean_base']:>13,.4g}{w['mean_gap']:>13,.4g}"
+            f"{rel:>9}{prob:>9}  {verdict}{detail}"
+        )
+    return results
 
 
 def main():
@@ -179,6 +251,11 @@ def main():
     )
     base, gap = quality_gate(base, "BASE"), quality_gate(gap, "GAP")
 
+    if len(base) < 2 or len(gap) < 2:
+        raise SystemExit(
+            f"need >=2 fits per arm after the quality gate, have BASE={len(base)} GAP={len(gap)}"
+        )
+
     s3 = next((r for r in gap if r["tag"] == "gap133s3"), None)
     if s3 and "satisfied_area_fraction" in s3:
         ok = s3["satisfied_area_fraction"] > BASE_SAT_MAX
@@ -189,37 +266,11 @@ def main():
 
     mde = detectable_effect(len(base), len(gap))
     print(
-        f"\nn = {len(base)} BASE vs {len(gap)} GAP; smallest effect at 80% power: {mde:.1%}"
+        f"\nn = {len(base)} BASE vs {len(gap)} GAP. Minimum detectable ink change at 80% power (design estimate): {mde:.1%}"
     )
 
-    results = {}
-    print(
-        f"\n{'metric':<24}{'BASE mean':>13}{'GAP mean':>13}{'rel':>9}{'p':>9}  verdict"
-    )
-    for metric in METRICS:
-        w = welch([r[metric] for r in base], [r[metric] for r in gap])
-        if w["degenerate"]:
-            verdict = "degenerate, zero variance in both arms"
-        elif w["p"] < ALPHA:
-            verdict = "REDUCES" if w["rel_diff"] < 0 else "INCREASES"
-        else:
-            verdict = f"not established (>{mde:.0%} only)"
-        w["verdict"] = verdict
-        w["separation"] = separation(
-            [r[metric] for r in base], [r[metric] for r in gap]
-        )
-        results[metric] = w
-        star = " <- PRIMARY" if metric == PRIMARY else ""
-        print(
-            f"{metric:<24}{w['mean_base']:>13,.4g}{w['mean_gap']:>13,.4g}"
-            f"{w['rel_diff']:>9.2%}{w['p']:>9.4f}  {verdict}{star}"
-        )
-
+    results = report_metrics(base, gap, alpha=ALPHA)
     p = results[PRIMARY]
-    if p["degenerate"]:
-        raise SystemExit(
-            f"{PRIMARY} has zero variance in both arms; no inference is possible"
-        )
     print(
         f"\nPRIMARY {PRIMARY}: rel {p['rel_diff']:.2%}, 95% CI {p['ci'][0]:.2%} to {p['ci'][1]:.2%}, "
         f"t={p['t']:.3f}, df={p['df']:.2f}, p={p['p']:.4f}"
@@ -230,9 +281,7 @@ def main():
         f"{'MET' if p['rel_diff'] < 0 else 'MISS, recorded as a miss'}"
     )
     if p["p"] >= ALPHA:
-        print(
-            f"  NULL READING: no effect larger than about {mde:.0%}. NOT 'no effect'."
-        )
+        print("  NULL READING: the ink change is not established at this power.")
 
     if args.out:
         Path(args.out).write_text(
@@ -244,6 +293,7 @@ def main():
                     "results": results,
                 },
                 indent=1,
+                allow_nan=False,
             )
             + "\n"
         )
