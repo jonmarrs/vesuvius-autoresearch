@@ -7788,3 +7788,21 @@ and cannot establish which binaries ran.
 A separate sweep with seven identical positive scores raised
 `ZeroDivisionError` when computing the quadratic fit's R². Review how
 to report an undefined fit alongside the observed gain.
+
+## Keep the observed result when every ink offset ties
+
+On `ecf3cd95`, seven scores of 1,000,000 crashed the [offset analysis](../scripts/analyse_ink_maximum_offset.py).
+Seven copies of 0.1 could instead produce a spurious R² through rounding
+in the mean. Under the [amended study rule](preregistration/2026-09-22_ink_maximum_offset.md),
+equal positive scores give zero observed gain and `NO FREE LEVER`.
+The analysis now checks equality directly, writes `null` for R² and the
+best displaced offset, and omits the vertex and model gain. The
+[CLI tests](../tests/test_analyse_ink_maximum_offset.py) distinguish a
+one-pixel change and verify that invalid scores or a zero baseline
+leave an existing report intact.
+
+A separate [pooled floor](../scripts/analyse_pooled_fit_only_floor.py)
+run with every fit-only score in the `curbase` group set to zero raised
+`ZeroDivisionError` while printing its coefficient of variation.
+Review how to refuse groups with an undefined relative spread before
+reporting pooled results.
