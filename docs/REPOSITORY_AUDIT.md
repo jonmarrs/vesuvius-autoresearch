@@ -7320,3 +7320,24 @@ The [exploratory contrast analysis](../scripts/analyse_gap_contrast_exploratory.
 still wrote `NaN` and recorded a miss for seven constant contrast scores.
 Review whether to guard this historical command or retire it along with
 the exploratory metric.
+
+## Guard the historical gap-contrast prediction
+
+On `439ba99f`, seven identical contrast scores produced a miss and
+`NaN` statistics. A partial sample could earn a hit. A significant
+increase printed the interpretation intended for a reduction.
+
+The [exploratory command](../scripts/analyse_gap_contrast_exploratory.py)
+remains available to reproduce [Addendum A](preregistration/2026-09-02_gap_fix_ink_six_fits.md).
+It requires four BASE and three GAP scores in the scorer's range
+from zero to one. An undefined comparison stops before scoring or
+replacing a report. Only a significant reduction meets the prediction.
+[Regression tests](../tests/test_analyse_gap_contrast_exploratory.py)
+cover both directions and invalid inputs. The [published miss](../reports/gap_fix_ink_six_fits.md)
+stands and the hypothesis remains retired.
+
+With synthetic inputs and temporary paths, the [archived launcher](../repro/spiral_fits/run_gap_analysis.sh)
+printed `primary rc=0 secondary rc=1` but exited zero. Check failure
+propagation in the live launcher before relying on its exit status.
+The [driver archive](../repro/spiral_fits/README.md) records copies
+from another workspace and is unchanged.

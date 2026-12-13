@@ -145,8 +145,10 @@ def load(spec: str) -> dict:
     return row
 
 
-def _comparison(metric: str, base: list[float], gap: list[float]) -> dict:
-    """Require the primary test. Keep descriptive data for untestable secondaries."""
+def compare_metric(
+    metric: str, base: list[float], gap: list[float], *, required: bool
+) -> dict:
+    """Require a test for a prediction. Keep descriptive data for optional metrics."""
     if not any(base):
         reason = "zero baseline"
         result: dict = {
@@ -172,7 +174,7 @@ def _comparison(metric: str, base: list[float], gap: list[float]) -> dict:
         else:
             return result
 
-    if metric == PRIMARY:
+    if required:
         raise SystemExit(f"{metric} has {reason}. No prediction can be scored.")
     if result["rel_diff"] is not None and not math.isfinite(result["rel_diff"]):
         result["rel_diff"] = None
@@ -191,7 +193,7 @@ def report_metrics(base: list[dict], gap: list[dict], *, alpha: float) -> dict:
     for metric in METRICS:
         control = [r[metric] for r in base]
         treatment = [r[metric] for r in gap]
-        w = _comparison(metric, control, treatment)
+        w = compare_metric(metric, control, treatment, required=metric == PRIMARY)
         if w["degenerate"]:
             verdict = "degenerate"
             rel = prob = "-"
