@@ -66,6 +66,7 @@ VALIDATION_TESTS = [
     "tests/test_analyse_upstream_fitter.py",
     "tests/test_correlate_geometry_ink.py",
     "tests/test_measure_noise_floor.py",
+    "tests/test_audit_arm_coverage.py",
     "tests/test_analyse_gap_contrast_exploratory.py",
     "tests/test_analyse_gap_ink_arm.py",
     "tests/test_analyse_gap_ink_second_look.py",

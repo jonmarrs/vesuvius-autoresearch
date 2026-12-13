@@ -7593,3 +7593,21 @@ cover both outcomes with synthetic counts. The original corpus was unavailable.
 A separate [arm coverage audit](../scripts/audit_arm_coverage.py) counted
 two scored directories for `seed02` and `outer_seed02` but listed only
 `seed02`. Review how to account for directories that share a tag.
+
+## Keep every scored directory in the arm coverage audit
+
+On `564e61a8`, the [coverage audit](../scripts/audit_arm_coverage.py)
+counted six scored directories but listed three when each tag appeared
+with and without the `outer_` prefix. It now lists each directory once,
+flags shared tags in the CLI and includes `shared_tags` in JSON when
+needed. References apply to the tag. Check the original study paths
+to establish which directory an analysis read.
+
+The audit now requires a file at `ink_metric/metrics.json`. A docstring
+equal to an arm tag no longer hides an assignment of the same string
+from the missing-arm check. The [regressions](../tests/test_audit_arm_coverage.py)
+run in the curated suite. The original fit corpus was unavailable.
+
+A separate probe found that the scanner treats the fixed part of
+`f"seed02{suffix}"` as a complete `seed02` reference. Review how to handle
+dynamically constructed names before relying on that finding.
