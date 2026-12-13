@@ -184,11 +184,14 @@ def main() -> int:
             ap.error(f"{tier}: {exc}")
         estimates[tier] = by_group, cv, df
 
+    if not estimates:
+        ap.error("no known group has two or more fits to estimate seed noise")
+
     # Only print estimates once every replicated group has passed validation.
     result: dict[str, Any] = {}
     for tier in TIERS:
         if tier not in estimates:
-            print(f"{tier}: no fits found, skipped")
+            print(f"{tier}: no group with two or more fits, skipped")
             continue
         by_group, cv, df = estimates[tier]
         ci = cv_ci(cv, df)
