@@ -80,23 +80,54 @@ def render_start(spiral_out: str, arm: str) -> datetime | None:
     return None
 
 
+def _log_arm(name: str) -> str | None:
+    """Read the whole tag, including underscores, from a per-arm log name."""
+    if name.endswith(".render.log"):
+        return name.removesuffix(".render.log")
+    prefix, _, rest = name.partition("_")
+    if prefix == "sequence":
+        return rest.removesuffix(".log")
+    # Outer renders and older <prefix>_<arm>_render.log files.
+    if rest.endswith("_render.log"):
+        return rest.removesuffix("_render.log")
+    return None
+
+
+def _recorded_sha(value: str, path: Path) -> str:
+    """Keep the full record for conflict checks, with at least nine digits to compare."""
+    sha = value.strip().lower()
+    if not re.fullmatch(r"[0-9a-f]{9,64}", sha):
+        raise ValueError(f"{path}: invalid Villa SHA (expected at least 9 hex digits)")
+    return sha
+
+
 def logged(spiral_out: str, arm: str) -> tuple[str | None, str | None]:
     """(sha, ref) as actually recorded. The REF decides whether reconstruction
     even applies: an arm built with an explicit VILLA_REF never consulted
     origin/main, so intersecting its render time with the reflog is meaningless.
     Validating the method against a PINNED arm reports a mismatch that is an
     artefact of the check, not of the method -- which is how this was found."""
-    sha = ref = None
-    for log in Path(spiral_out).glob(f"*{arm}*.log"):
+    root = Path(spiral_out)
+    records = set()
+    for log in root.glob("*.log"):
+        if _log_arm(log.name) != arm:
+            continue
         for line in log.read_text(errors="replace").splitlines():
-            if "[setup_workdir] villa" in line and "->" in line:
-                head, tail = line.rsplit("->", 1)
-                sha = tail.strip()[:9]
-                ref = head.split("villa", 1)[1].strip()
-    f = Path(spiral_out) / f"work_{arm}" / "VILLA_SHA"
-    if sha is None and f.exists():
-        sha = f.read_text().strip()[:9]
-    return sha, ref
+            _, marker, setup = line.partition("[setup_workdir] villa ")
+            if marker:
+                ref, arrow, sha = setup.rpartition("->")
+                if not arrow or not ref.strip():
+                    raise ValueError(f"{log}: invalid Villa setup record")
+                records.add((_recorded_sha(sha, log), ref.strip()))
+    if len(records) > 1:
+        raise ValueError(f"{arm}: conflicting Villa setup records in {root}")
+    if records:
+        sha, ref = records.pop()
+        return sha[:9], ref
+    f = root / f"work_{arm}" / "VILLA_SHA"
+    if f.exists():
+        return _recorded_sha(f.read_text(), f)[:9], None
+    return None, None
 
 
 def resolve(moves: list[tuple[datetime, str]], when: datetime) -> tuple[str, str]:
@@ -128,23 +159,25 @@ def main() -> int:
 
     try:
         moves = reflog(args.villa)
+        observations = [
+            (arm, render_start(args.spiral_out, arm), logged(args.spiral_out, arm))
+            for arm in args.arms
+        ]
     except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
         ap.error(str(exc))
     print(
         f"origin/main reflog: {len(moves)} moves, "
         f"{moves[0][0]:%Y-%m-%d} to {moves[-1][0]:%Y-%m-%d}\n"
     )
-    print(f"{'arm':<14}{'render start':<22}{'sha':<11}{'source':<14}note")
+    print(f"{'arm':<14}{'render start':<22}{'sha':<11}{'source':<17}note")
 
     checked = failed = 0
-    for arm in args.arms:
-        when = render_start(args.spiral_out, arm)
-        truth, ref = logged(args.spiral_out, arm)
+    for arm, when, (truth, ref) in observations:
         pinned = ref is not None and ref != "origin/main"
         if when is None:
             print(
                 f"{arm:<14}{'-':<22}{truth or '?':<11}"
-                f"{'logged' if truth else '-':<14}no [render] line in sequence log"
+                f"{'logged' if truth else '-':<17}no [render] line in sequence log"
             )
             continue
         sha, note = resolve(moves, when)
@@ -152,7 +185,7 @@ def main() -> int:
             src, note, sha = "logged (pinned)", f"VILLA_REF={ref}; reflog N/A", truth
         elif truth:
             checked += 1
-            ok = truth.startswith(sha) or sha.startswith(truth)
+            ok = truth == sha
             failed += not ok
             src = "logged+checked" if ok else "MISMATCH"
             note = note if ok else f"reconstructed {sha}, logged {truth}"
@@ -163,7 +196,7 @@ def main() -> int:
                 mins = float(note.rsplit("next move in", 1)[1].split()[0])
                 if mins < 60:
                     note += "  <-- TIGHT, verify by hand"
-        print(f"{arm:<14}{when:%Y-%m-%d %H:%M:%S}     {sha:<11}{src:<14}{note}")
+        print(f"{arm:<14}{when:%Y-%m-%d %H:%M:%S}     {sha:<11}{src:<17}{note}")
 
     print()
     if failed:

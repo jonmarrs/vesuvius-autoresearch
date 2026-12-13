@@ -17,6 +17,8 @@ import sys
 from datetime import UTC, datetime, timezone
 from pathlib import Path
 
+import pytest
+
 SCRIPT = (
     Path(__file__).resolve().parents[1] / "scripts" / "reconstruct_render_provenance.py"
 )
@@ -190,3 +192,101 @@ def test_same_second_moves_follow_reflog_order_instead_of_sha_order(tmp_path):
     _git(villa, "update-ref", "refs/remotes/origin/main", low)
     result = _reconstruct(tmp_path, villa, low)
     assert result.returncode == 0, result.stdout
+
+
+@pytest.mark.parametrize(
+    "arm, other_log",
+    [
+        ("seed02", "outer_seed020_render.log"),
+        ("curbase_s1", "outer_curbase_s1rr_render.log"),
+        ("s1", "outer_curbase_s1_render.log"),
+        ("seed02", "sequence_seed02_extra.log"),
+        ("seed02", "sequence_seed02_render.log"),
+        ("run[1]", "outer_run1_render.log"),
+    ],
+)
+def test_other_arm_cannot_supply_logged_revision(tmp_path, arm, other_log):
+    (tmp_path / other_log).write_text(
+        "[setup_workdir] villa origin/main -> 123456789abc\n"
+    )
+    assert rrp.logged(str(tmp_path), arm) == (None, None)
+
+
+@pytest.mark.parametrize(
+    "name", ["sequence_run[1].log", "outer_run[1]_render.log", "run[1].render.log"]
+)
+def test_literal_log_name_and_repeated_setup_records(tmp_path, name):
+    (tmp_path / name).write_text(
+        "[setup_workdir] villa origin/main -> 123456789abc\n" * 2
+    )
+    assert rrp.logged(str(tmp_path), "run[1]") == ("123456789", "origin/main")
+
+
+def test_sibling_log_cannot_override_work_directory_sha(tmp_path):
+    work = tmp_path / "work_seed02"
+    work.mkdir()
+    (work / "VILLA_SHA").write_text("abc123def456\n")
+    (tmp_path / "outer_seed020_render.log").write_text(
+        "[setup_workdir] villa origin/main -> 123456789abc\n"
+    )
+    assert rrp.logged(str(tmp_path), "seed02") == ("abc123def", None)
+
+
+@pytest.mark.parametrize(
+    "second", ["origin/main -> 123456789bbb", "pinned -> 123456789aaa"]
+)
+def test_conflicting_records_stop_before_any_table(
+    tmp_path, monkeypatch, capsys, second
+):
+    monkeypatch.setattr(rrp, "reflog", lambda villa: MOVES)
+    (tmp_path / "sequence_seed02.log").write_text(
+        "[setup_workdir] villa origin/main -> 123456789aaa\n"
+    )
+    (tmp_path / "outer_seed02_render.log").write_text(
+        f"[setup_workdir] villa {second}\n"
+    )
+    monkeypatch.setattr(
+        "sys.argv", ["x", "seed01", "seed02", "--spiral-out", str(tmp_path)]
+    )
+    with pytest.raises(SystemExit) as exc:
+        rrp.main()
+    assert exc.value.code == 2
+    output = capsys.readouterr()
+    assert "seed02" in output.err and "conflicting" in output.err
+    assert not output.out
+
+
+def test_sibling_log_cannot_validate_reconstruction(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(rrp, "reflog", lambda villa: MOVES)
+    (tmp_path / "sequence_seed02.log").write_text(
+        "[render] seed02 2026-09-07T21:26:04+00:00\n"
+    )
+    (tmp_path / "outer_seed020_render.log").write_text(
+        "[setup_workdir] villa origin/main -> d8c5f488a\n"
+    )
+    monkeypatch.setattr("sys.argv", ["x", "seed02", "--spiral-out", str(tmp_path)])
+    assert rrp.main() == 2
+    assert "nothing validated the method" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("sha", ["d", "d8c5f488ag", ""])
+@pytest.mark.parametrize("source", ["log", "work"])
+def test_incomplete_or_invalid_revision_cannot_validate(
+    tmp_path, monkeypatch, capsys, sha, source
+):
+    monkeypatch.setattr(rrp, "reflog", lambda villa: MOVES)
+    record = "[render] seed02 2026-09-07T21:26:04+00:00\n"
+    if source == "log":
+        record += f"[setup_workdir] villa origin/main -> {sha}\n"
+    else:
+        work = tmp_path / "work_seed02"
+        work.mkdir()
+        (work / "VILLA_SHA").write_text(sha + "\n")
+    (tmp_path / "sequence_seed02.log").write_text(record)
+    monkeypatch.setattr("sys.argv", ["x", "seed02", "--spiral-out", str(tmp_path)])
+    with pytest.raises(SystemExit) as exc:
+        rrp.main()
+    assert exc.value.code == 2
+    output = capsys.readouterr()
+    assert "seed02" in output.err and "SHA" in output.err
+    assert not output.out
