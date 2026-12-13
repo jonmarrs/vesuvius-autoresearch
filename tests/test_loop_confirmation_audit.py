@@ -408,10 +408,7 @@ def test_the_daily_gap_the_report_names_is_the_load_tables():
     assert f"({len(uncovered)} span the 23:50–00:00 gap it leaves each day;" in text
 
 
-@pytest.mark.parametrize("sibling", [False, True])
-def test_audit_reads_and_hashes_sprint_logs_under_literal_root(tmp_path, sibling):
-    source = tmp_path / "source"
-    source.mkdir()
+def _registered_logs(source):
     confirmation = _logs(
         source,
         [(STANDING, 0.2661, 0.58), ("b", 0.2662, 0.59), (STANDING, 0.2663, 0.60)],
@@ -426,6 +423,14 @@ def test_audit_reads_and_hashes_sprint_logs_under_literal_root(tmp_path, sibling
             "run_logs": ["run.log.old", "run.log"],
         },
     )
+    return confirmation
+
+
+@pytest.mark.parametrize("sibling", [False, True])
+def test_audit_reads_and_hashes_sprint_logs_under_literal_root(tmp_path, sibling):
+    source = tmp_path / "source"
+    source.mkdir()
+    confirmation = _registered_logs(source)
     logs = source.rename(tmp_path / "logs[1]")
     if sibling:
         other = tmp_path / "logs1"
@@ -453,3 +458,51 @@ def test_audit_names_the_missing_sprint_cycle(tmp_path):
     confirmation = _logs(tmp_path, [("a", 0.2661, 0.58)])
     with pytest.raises(SystemExit, match="2026-10-25T19:10:02.*sprint log"):
         A.audit(confirmation, {}, {})
+
+
+@pytest.mark.parametrize("stage", ["between_reads", "after_parsing"])
+def test_log_hashes_describe_the_bytes_used_for_the_join(tmp_path, monkeypatch, stage):
+    confirmation = _registered_logs(tmp_path)
+    conf = tmp_path / "conf.json"
+    conf.write_text(json.dumps(confirmation))
+    report, fixed = tmp_path / "audit.json", tmp_path / "fixed.json"
+    (sprint,) = (tmp_path / "sprint_logs").iterdir()
+    run = tmp_path / "run.log"
+    run.write_bytes(run.read_bytes().replace(b"\n", b"\r\n") + b"\xff\r\n")
+    expected = {
+        str(p.relative_to(tmp_path)): hashlib.sha256(p.read_bytes()).hexdigest()
+        for p in (tmp_path / "run.log.old", run, sprint)
+    }
+    # headed_runs reads the headers before calling runs to read the metrics.
+    module, name = (ltr, "runs") if stage == "between_reads" else (A, "audit")
+    original = getattr(module, name)
+
+    def rotate(*args):
+        run.replace(tmp_path / "run.log.old")
+        run.write_text("next shift\n" + "\n".join(_run("DAY", 1, "new", 0.28)))
+        with sprint.open("a") as stream:
+            stream.write("next cycle\n")
+        return original(*args)
+
+    monkeypatch.setattr(module, name, rotate)
+    A.main(["--confirmation", str(conf), "--logs", str(tmp_path), "--steps", str(ROOT / STEPS),
+            "--out", str(report), "--corrected", str(fixed)])  # fmt: skip
+    assert run.read_text().startswith("next shift\n")
+    sources = json.loads(report.read_text())["sources"]
+    actual = {
+        s["path"]: s["sha256"] for s in sources["run_logs"] + sources["sprint_logs"]
+    }
+    assert actual == expected
+    assert json.loads(fixed.read_text())["rows"] == confirmation["rows"]
+
+
+def test_log_copies_keep_equal_basenames_separate(tmp_path):
+    first, second = (tmp_path / name / "run.log" for name in ("one", "two"))
+    for path, data in [(first, b"x" * (1024 * 1024) + b"end"), (second, b"")]:
+        path.parent.mkdir()
+        path.write_bytes(data)
+    copies, hashes = A._capture_logs([first, second, first], tmp_path)
+    for path in (first, second):
+        assert copies[path].name == path.name
+        assert copies[path].read_bytes() == path.read_bytes()
+        assert hashes[path] == hashlib.sha256(path.read_bytes()).hexdigest()

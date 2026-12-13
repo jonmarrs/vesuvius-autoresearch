@@ -7706,3 +7706,21 @@ corrected rows and the relative path and SHA-256 of the selected log.
 The original readout snapshot was unavailable. Use a stable copy when
 replaying a study, since the contents of a selected file can still change
 between parsing and hashing.
+
+## Hash the log bytes used by the confirmation audit
+
+On `4cf8c4f7`, rotating the run logs and appending to a sprint log after
+parsing left all three synthetic cycle matches intact, but the audit
+published hashes for three different file contents. The registered
+readers also make multiple passes over their inputs.
+
+The [confirmation audit](../scripts/loop_confirmation_audit.py) now
+copies each selected log to a private temporary directory, computing
+SHA-256 as it copies. The readers use those copies and the report keeps
+the original source paths. The [tests](../tests/test_loop_confirmation_audit.py)
+cover rotation between passes and after parsing, raw bytes, empty logs
+and repeated filenames in different directories.
+
+Temporary space must accommodate the selected logs. The captures happen
+one file at a time. Use a stable readout to establish that all the logs
+belong to the same instant. The original readout was unavailable.
