@@ -27,6 +27,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from analyse_anchor_ablation import relative_ci  # noqa: E402
+from spiral_fit_inputs import resolve_fit_dirs  # noqa: E402
 
 SPIRAL_OUT = Path("/home/jon/openclaw-workspace/Neo-VM/spiral_out")
 RENDER_TREE = "be09a85035059fd83471b1632b5898c62f2c65b1"
@@ -76,6 +77,9 @@ def gates(arms: dict[str, dict]) -> list[str]:
     for a, r in arms.items():
         if r["villa_sha"] != RENDER_TREE:
             fails.append(f"{a}: render tree {r['villa_sha']} != {RENDER_TREE}")
+        # setup_workdir.sh records "unknown" when Docker inspection fails.
+        if r["image_id"] in (None, "", "unknown"):
+            fails.append(f"{a}: missing or unknown render image_id")
         if r["flatten_deterministic"] != "1":
             fails.append(f"{a}: flatten not deterministic")
     ids = {r["image_id"] for r in arms.values()}
@@ -127,14 +131,17 @@ def main() -> int:
     args = ap.parse_args()
     arms = {a: read_arm(args.spiral_out / a) for a in BASELINE + UPSTREAM}
     res = decide(arms)
-    # descriptive: villa's own geometry score for the upstream fits
+    # Geometry is optional. Resolve runs before looking for completed scores.
+    runs = resolve_fit_dirs(
+        args.spiral_out, UPSTREAM_FIT_TAG.values(), allow_missing=True
+    )
     sat = {}
-    for a, tag in UPSTREAM_FIT_TAG.items():
-        hits = sorted(
-            args.spiral_out.glob(f"*-patch_{tag}/satisfaction_metrics_fitted.json")
-        )
-        if hits:
-            sat[a] = json.loads(hits[-1].read_text())["summary"][
+    for arm, tag in UPSTREAM_FIT_TAG.items():
+        if tag not in runs:
+            continue
+        path = runs[tag] / "satisfaction_metrics_fitted.json"
+        if path.exists():
+            sat[arm] = json.loads(path.read_text())["summary"][
                 "satisfied_area_fraction"
             ]
     res["upstream_satisfied_area_fraction"] = sat
