@@ -7631,3 +7631,23 @@ Villa reflog were unavailable.
 
 A separate probe with only `outer_seed020_render.log` returned that log's
 SHA for `seed02`. Review log selection before using overlapping arm names.
+
+## Match render provenance logs to the complete arm name
+
+On `25f7e2a9`, a setup line from `outer_seed020_render.log` could validate
+a render of `seed02`. A one-character SHA could also pass the comparison.
+The [reconstructor](../scripts/reconstruct_render_provenance.py) now matches
+literal arm names in `sequence_<arm>.log`, `<prefix>_<arm>_render.log`
+and `<arm>.render.log`. Repeated identical records are allowed. Conflicting
+setup records or invalid SHAs stop the command before the table. Logged
+IDs and the existing `work_<arm>/VILLA_SHA` fallback must provide at least
+nine hexadecimal digits for the nine-character comparison.
+
+The [tests](../tests/test_render_provenance_reconstruction.py) cover
+overlapping tags, literal brackets, repeated records and malformed IDs.
+The original render logs were unavailable.
+
+The [outer-arm driver](../repro/spiral_render/run_outer_arms.sh) also
+uses `outer_<arm>/VILLA_SHA`. A probe with only this file found no logged
+revision. Review how to report that evidence when the setup log is missing
+and the file alone cannot distinguish an explicit pin from a floating ref.
