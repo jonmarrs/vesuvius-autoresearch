@@ -7363,3 +7363,26 @@ mesh inputs before reusing historical scores. The
 [upstream fitter analysis](../scripts/analyse_upstream_fitter.py) still
 takes the last matching satisfaction file for its descriptive summary.
 Review how to handle multiple runs there.
+
+## Check upstream fit and render provenance
+
+On `5b3c3d1b`, the [upstream fitter analysis](../scripts/analyse_upstream_fitter.py)
+took the last geometry score by directory name and ignored an incomplete
+rerun of the same tag. Nine missing or empty render image IDs also passed
+the shared-image gate.
+
+The [fit selector](../scripts/spiral_fit_inputs.py) now checks directories
+before reading scores. Multiple runs for one upstream tag stop the command
+before it replaces a report. A missing geometry score remains optional
+under the [registered rule](preregistration/2026-09-24_upstream_fitter.md).
+Both spiralcheck studies still require every fit. Missing render image IDs
+now yield `INVALID` without an ink comparison.
+
+[Regression tests](../tests/test_analyse_upstream_fitter.py) cover these
+cases. Replaying the [published values](../reports/upstream_fitter_verdict.json)
+with synthetic provenance reproduced +4.82% and the 95% interval from
+−7.51% to +17.15%. This replay cannot verify the original meshes.
+
+The [render chain](../repro/spiral_render/run_upstream_fitter_chain.sh)
+still selects a mesh directory with `tail -1`. Check the installed launcher
+and verify the source meshes before repeating that study.

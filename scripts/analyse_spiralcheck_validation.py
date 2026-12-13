@@ -24,12 +24,14 @@ import json
 import math
 import subprocess
 import sys
-from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 from scipy import stats
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from spiral_fit_inputs import resolve_fit_dirs  # noqa: E402
 
 SPIRAL_OUT = Path("/home/jon/openclaw-workspace/Neo-VM/spiral_out")
 UMBILICUS = Path("/home/jon/openclaw-workspace/Neo-VM/data/spiral_s1/umbilicus.json")
@@ -228,22 +230,6 @@ def _run_intrinsic(meshes: Path, out: Path) -> dict:
     ]  # fmt: skip
     subprocess.run(cmd, check=True, capture_output=True, text=True)
     return json.loads((out / "report.json").read_text())
-
-
-def resolve_fit_dirs(root: Path, tags: Iterable[str]) -> dict[str, Path]:
-    """Require a unique directory per arm, including incomplete reruns in the count."""
-    entries = list(root.iterdir())
-    fits = {}
-    for tag in tags:
-        matches = [
-            p for p in entries if p.name.endswith(f"-patch_{tag}") and p.is_dir()
-        ]
-        if len(matches) != 1:
-            raise ValueError(
-                f"{tag}: expected one fit directory under {root}, found {len(matches)}"
-            )
-        fits[tag] = matches[0]
-    return fits
 
 
 def _scored_subset(fitted: Path, tag: str, dest: Path) -> Path:
