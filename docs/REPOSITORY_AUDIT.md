@@ -7689,3 +7689,20 @@ cover reuse, fresh and unfinished setups, conflicting records and an
 append during analysis. Historical sequence logs were unavailable.
 Render time remains an approximation. Check the setup logs when a fetch
 may have moved the ref between extraction and rendering.
+
+## Keep confirmation sprint logs under the requested directory
+
+The [portability review](#integrated-project-review-2026-12-12-utc)
+identified historical readers that interpret directory names as patterns.
+On `d9147c65`, the [confirmation audit](../scripts/loop_confirmation_audit.py)
+read the tweak from `logs1` when given `--logs 'logs[1]'`. Without that
+sibling directory the same command raised a `KeyError` for the first cycle.
+
+The audit now expands the registered patterns relative to the literal
+log directory and uses the same list of files for cycle matching and
+source hashes. Missing sprint cycles are reported by timestamp. The
+[regression tests](../tests/test_loop_confirmation_audit.py) check the
+corrected rows and the relative path and SHA-256 of the selected log.
+The original readout snapshot was unavailable. Use a stable copy when
+replaying a study, since the contents of a selected file can still change
+between parsing and hashing.
