@@ -24,6 +24,7 @@ import glob
 import hashlib
 import json
 import sys
+import tempfile
 from collections import defaultdict
 from pathlib import Path
 
@@ -102,8 +103,24 @@ def corrected(confirmation: dict, result: dict) -> dict:
     return out
 
 
-def _sha(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+def _capture_logs(
+    paths: list[Path], directory: Path
+) -> tuple[dict[Path, Path], dict[Path, str]]:
+    """Give the multi-pass readers and the manifest the same bytes."""
+    copies, hashes = {}, {}
+    for index, path in enumerate(dict.fromkeys(paths)):
+        # The sprint reader derives date and shift from the basename.
+        # Separate directories keep equal basenames from overwriting one another.
+        copy = directory / str(index) / path.name
+        copy.parent.mkdir()
+        digest = hashlib.sha256()
+        with path.open("rb") as source, copy.open("xb") as target:
+            while chunk := source.read(1024 * 1024):
+                digest.update(chunk)
+                target.write(chunk)
+        copies[path] = copy
+        hashes[path] = digest.hexdigest()
+    return copies, hashes
 
 
 def main(argv=None):
@@ -137,9 +154,21 @@ def main(argv=None):
         },
         key=str,
     )
-    patterns = [glob.escape(str(path)) for path in sprint]
-    run_logs = [str(logs / p) for p in src["run_logs"]]
-    result = audit(confirmation, headed_runs(run_logs), numbered_cycles(patterns))
+    run_logs = [logs / p for p in src["run_logs"]]
+    with tempfile.TemporaryDirectory(prefix="loop-confirmation-") as tmp:
+        copies, hashes = _capture_logs(run_logs + sprint, Path(tmp))
+        runs = headed_runs([str(copies[p]) for p in run_logs])
+        try:
+            numbers = numbered_cycles([glob.escape(str(copies[p])) for p in sprint])
+        except SystemExit as exc:
+            # The reader may name a copy that disappears on exit.
+            message = str(exc)
+            for path in sprint:
+                prefix = f"{copies[path]}:"
+                if message.startswith(prefix):
+                    raise SystemExit(f"{path}:{message.removeprefix(prefix)}") from None
+            raise
+    result = audit(confirmation, runs, numbers)
     fixed = corrected(confirmation, result)
     steps_raw = Path(args.steps).read_bytes()
     steps = json.loads(steps_raw)
@@ -154,10 +183,10 @@ def main(argv=None):
                 "sha256": hashlib.sha256(raw).hexdigest(),
             },
             "run_logs": [
-                {"path": p, "sha256": _sha(logs / p)} for p in src["run_logs"]
+                {"path": p, "sha256": hashes[logs / p]} for p in src["run_logs"]
             ],
             "sprint_logs": [
-                {"path": str(p.relative_to(logs)), "sha256": _sha(p)} for p in sprint
+                {"path": str(p.relative_to(logs)), "sha256": hashes[p]} for p in sprint
             ],
             "steps": {
                 "path": args.steps,
