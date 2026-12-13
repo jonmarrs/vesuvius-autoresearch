@@ -60,6 +60,7 @@ VALIDATION_TESTS = [
     "tests/test_patch_scatter_inputs.py",
     "tests/test_anchor_gate_coverage.py",
     "tests/test_analyse_anchor_ablation.py",
+    "tests/test_analyse_gap_ink_second_look.py",
     "tests/test_analyse_patch_bootstrap.py",
     "tests/test_analyse_stripmatch.py",
     "tests/test_analyse_same_winding.py",
