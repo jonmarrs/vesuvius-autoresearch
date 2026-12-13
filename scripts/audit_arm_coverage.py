@@ -1,4 +1,4 @@
-"""Which scored arms on disk does no analysis actually use?
+"""Which scored directories on disk does no analysis actually use?
 
 **Two corrections in one day came from the same root cause**, and neither was
 caught by a failing test -- the numbers simply changed when someone looked:
@@ -204,8 +204,8 @@ def main() -> int:
     a = ap.parse_args()
 
     r = audit(a.spiral_out)
-    print(f"{r['on_disk']} scored arms on disk\n")
-    print(f"  tag named by analysis/report  : {len(r['used'])}")
+    print(f"{r['on_disk']} scored directories on disk\n")
+    print(f"  directories with a named tag : {len(r['used'])}")
     print(f"  expected one-offs             : {len(r['expected_one_off'])}")
     print(f"  ORPHANS (scored, never named) : {len(r['orphans'])}")
     print(f"  PHANTOMS (named, not on disk) : {len(r['phantoms'])}")

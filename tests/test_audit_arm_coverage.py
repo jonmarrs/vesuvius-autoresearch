@@ -138,6 +138,8 @@ def test_shared_tags_keep_every_directory_and_warn_in_cli(
     assert data["on_disk"] == sum(len(data[key]) for key in groups) == 6
     assert data["phantoms"] == []
     stdout = capsys.readouterr().out
+    assert "6 scored directories on disk" in stdout
+    assert "directories with a named tag : 2" in stdout
     for key, tag in groups.items():
         directories = sorted([tag, "outer_" + tag])
         assert [row["dir"] for row in data[key]] == directories
