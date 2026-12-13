@@ -7799,7 +7799,9 @@ The analysis now checks equality directly, writes `null` for R² and the
 best displaced offset, and omits the vertex and model gain. The
 [CLI tests](../tests/test_analyse_ink_maximum_offset.py) distinguish a
 one-pixel change and verify that invalid scores or a zero baseline
-leave an existing report intact.
+leave an existing report intact. The CLI also follows the
+[study correction](../reports/no_free_offset_lever.md) by warning that
+rescoring noise can hide small gains on displaced content.
 
 A separate [pooled floor](../scripts/analyse_pooled_fit_only_floor.py)
 run with every fit-only score in the `curbase` group set to zero raised

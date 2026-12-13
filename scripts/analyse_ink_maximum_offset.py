@@ -180,8 +180,9 @@ def main() -> int:
     else:
         v = "NO FREE LEVER"
         read = (
-            f"No displaced offset beats the fitted surface by {MARGIN:g} x F; a global "
-            f"offset cannot move the objective at this resolution."
+            f"No observed gain reaches {MARGIN:g} x F. F measures variation across repeats "
+            "of identical content. With displaced content, rescoring noise can "
+            "hide small gains."
         )
     print(f"\nVERDICT: {v}\n  {read}")
     if x0 is not None:

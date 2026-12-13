@@ -198,6 +198,8 @@ def test_one_pixel_change_is_not_a_constant_sweep(tmp_path):
     report = json.loads(out.read_text())
     assert report["r2"] is not None and report["best_displaced_offset"] == 1.0
     assert report["observed_gain"] == pytest.approx(1e-6)
+    assert "NO FREE LEVER" in r.stdout and "rescoring noise" in r.stdout
+    assert "cannot move the objective" not in r.stdout
 
 
 @pytest.mark.parametrize(
