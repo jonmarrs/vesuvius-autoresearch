@@ -171,7 +171,7 @@ def main() -> int:
     if not D:
         raise SystemExit(f"no metrics under {args.spiral_out}/outer_*/ink_metric/")
 
-    result = {}
+    estimates = {}
     for tier, groups in TIERS.items():
         by_group = {g: [D[t] for t in ts if t in D] for g, ts in groups.items()}
         by_group = {g: v for g, v in by_group.items() if len(v) >= 2}
@@ -181,8 +181,17 @@ def main() -> int:
             cv, df = pooled_cv(by_group)
         except ValueError as exc:
             ap.error(f"{tier}: {exc}")
+        estimates[tier] = by_group, cv, df
+
+    # Only print estimates once every replicated group has passed validation.
+    result = {}
+    for tier in TIERS:
+        if tier not in estimates:
+            print(f"{tier}: no fits found, skipped")
+            continue
+        by_group, cv, df = estimates[tier]
         lo, hi = cv_ci(cv, df)
-        result[tier] = {
+        row = {
             "cv": cv,
             "df": df,
             "ci95": [lo, hi],
@@ -193,15 +202,7 @@ def main() -> int:
             },
             "mde_3v3": mde(cv, 3, 3),
         }
-
-    # Only print estimates once every replicated group has passed validation.
-    for tier in TIERS:
-        if tier not in result:
-            print(f"{tier}: no fits found, skipped")
-            continue
-        row = result[tier]
-        cv, df = row["cv"], row["df"]
-        lo, hi = row["ci95"]
+        result[tier] = row
         print(f"\n=== tier: {tier}  ({row['n_fits']} fits, {len(row['groups'])} arms)")
         print(f"{'arm':<14}{'n':>3}{'mean':>13}{'CV':>9}")
         for g, summary in row["groups"].items():
