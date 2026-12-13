@@ -23,8 +23,9 @@ silently diverge in how they compute the same quantity.
 import argparse
 import json
 import sys
-from math import comb
+from math import comb, isfinite
 from pathlib import Path
+from statistics import mean
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -57,7 +58,45 @@ def load(spec: str) -> dict:
         row["satisfied_area_fraction"] = json.loads(Path(sp).read_text())["summary"][
             "satisfied_area_fraction"
         ]
+    for metric, value in row.items():
+        if metric == "tag":
+            continue
+        if type(value) not in (int, float) or not isfinite(value) or value < 0:
+            raise SystemExit(f"{tag} needs a finite nonnegative {metric}")
     return row
+
+
+def _comparison(metric: str, base: list[float], gap: list[float]) -> dict:
+    """Require the primary test. Keep descriptive data for untestable secondaries."""
+    if not any(base):
+        reason = "zero baseline"
+        result: dict = {"mean_base": 0, "mean_gap": mean(gap), "rel_diff": None}
+    else:
+        result = welch(base, gap)
+        if result["degenerate"]:
+            reason = "zero variance in both arms"
+        elif not all(
+            isfinite(v)
+            for v in (
+                result["rel_diff"],
+                result["p"],
+                result["t"],
+                result["df"],
+                *result["ci"],
+            )
+        ):
+            reason = "nonfinite Welch statistics"
+        else:
+            return result
+
+    if metric == PRIMARY:
+        raise SystemExit(f"{metric} has {reason}. No prediction can be scored.")
+    if result["rel_diff"] is not None and not isfinite(result["rel_diff"]):
+        result["rel_diff"] = None
+    result.update(
+        degenerate=True, ci=[None, None], t=None, p=None, df=None, reason=reason
+    )
+    return result
 
 
 def main() -> int:
@@ -85,6 +124,14 @@ def main() -> int:
         )
 
     print(f"SECOND LOOK, alpha = {ALPHA} (Pocock, two looks). Look 1 was {LOOK1}")
+    print(f"\nquality gates, per arm (band {QUALITY_BAND}, never pooled across arms)")
+    base, gap = quality_gate(base, "BASE"), quality_gate(gap, "GAP")
+    if len(base) != REQUIRED_PER_ARM or len(gap) != REQUIRED_PER_ARM:
+        raise SystemExit(
+            f"The quality gate left BASE={len(base)} GAP={len(gap)}. "
+            f"The second look requires {REQUIRED_PER_ARM} eligible fits per arm."
+        )
+
     print(
         f"\n{'fit':<12}{'arm':<6}{'sat':>8}{'total_fg':>12}{'fg_frac':>10}{'line':>8}{'col':>8}"
     )
@@ -97,35 +144,31 @@ def main() -> int:
             f"{r['overall_line_score']:>8.3f}{r['overall_column_score']:>8.3f}"
         )
 
-    print(f"\nquality gates, per arm (band {QUALITY_BAND}, never pooled across arms)")
-    base, gap = quality_gate(base, "BASE"), quality_gate(gap, "GAP")
-    if len(base) != REQUIRED_PER_ARM or len(gap) != REQUIRED_PER_ARM:
-        print(
-            "\nWARNING: the quality gate dropped a fit, so this is no longer the 6-and-6 "
-            "sample the alpha was sized for. Report the reduced power explicitly."
-        )
-
     results = {}
     print(
         f"\n{'metric':<24}{'BASE mean':>13}{'GAP mean':>13}{'rel':>9}{'p':>9}  verdict"
     )
     for metric in METRICS:
-        w = welch([r[metric] for r in base], [r[metric] for r in gap])
+        control = [r[metric] for r in base]
+        treatment = [r[metric] for r in gap]
+        w = _comparison(metric, control, treatment)
         if w["degenerate"]:
             verdict = "degenerate"
-        elif w["p"] < ALPHA:
-            verdict = "REDUCES" if w["rel_diff"] < 0 else "INCREASES"
+            rel = prob = "-"
+            detail = f" ({w['reason']})"
         else:
             verdict = "not established"
+            if w["p"] < ALPHA:
+                verdict = "REDUCES" if w["rel_diff"] < 0 else "INCREASES"
+            rel = f"{w['rel_diff']:.2%}"
+            prob = f"{w['p']:.4f}"
+            detail = " <- PRIMARY" if metric == PRIMARY else ""
         w["verdict"] = verdict
-        w["separation"] = separation(
-            [r[metric] for r in base], [r[metric] for r in gap]
-        )
+        w["separation"] = separation(control, treatment)
         results[metric] = w
-        star = " <- PRIMARY" if metric == PRIMARY else ""
         print(
             f"{metric:<24}{w['mean_base']:>13,.4g}{w['mean_gap']:>13,.4g}"
-            f"{w['rel_diff']:>9.2%}{w['p']:>9.4f}  {verdict}{star}"
+            f"{rel:>9}{prob:>9}  {verdict}{detail}"
         )
 
     p = results[PRIMARY]
@@ -137,7 +180,7 @@ def main() -> int:
     print(f"  complete separation: {p['separation']}  (null probability {n_sep:.3%})")
     print("  separation is CONFIRMATORY ONLY and never replaces the test above")
 
-    met = (not p["degenerate"]) and p["p"] < ALPHA and p["rel_diff"] < 0
+    met = p["verdict"] == "REDUCES"
     print(f"\nregistered prediction: {PREDICTION}")
     print(f"  -> {'MET' if met else 'MISS, recorded as a miss'}")
     if p["p"] >= ALPHA:
@@ -158,6 +201,7 @@ def main() -> int:
                     "prediction_met": met,
                 },
                 indent=1,
+                allow_nan=False,
             )
             + "\n"
         )

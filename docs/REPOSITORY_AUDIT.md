@@ -7275,3 +7275,25 @@ Historical reports are unchanged.
 The [second gap-ink analysis](../scripts/analyse_gap_ink_second_look.py)
 still wrote `NaN` and scored a prediction miss with twelve identical ink
 counts. Review its separate two-look rule and secondary metrics next.
+
+## Require a valid six-per-arm comparison for the second gap-ink analysis
+
+On `1b463df7`, twelve identical ink counts produced a prediction miss and
+`NaN` statistics. The CLI also scored a five-against-six comparison when
+the satisfaction check excluded one fit. The [registered second look](preregistration/2026-09-02_gap_ink_second_look.md)
+requires six eligible fits per arm and a two-sided Welch test at 0.0294.
+
+The [analysis](../scripts/analyse_gap_ink_second_look.py) now stops before
+scoring or replacing a report if a fit is excluded or the primary test
+is undefined. For untestable secondary comparisons it keeps the means,
+labels the reason and writes JSON `null` for unavailable statistics.
+[Tests](../tests/test_analyse_gap_ink_second_look.py) cover both paths.
+
+The twelve [archived counts](../reports/spiralcheck_pinned/collected.json)
+reproduced the [published result](../reports/gap_fix_costs_ink_established.md)
+of −10.35% with p = 0.0018. The comparison used synthetic secondary
+scores. Historical reports and the shared Welch calculation are unchanged.
+
+The [first look](../scripts/analyse_gap_ink_arm.py) still wrote `NaN`
+for a constant secondary line score. Review its separate sample rules
+and prediction based on direction before changing that CLI.
