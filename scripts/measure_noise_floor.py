@@ -26,6 +26,7 @@ import json
 import statistics as st
 import sys
 from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -141,11 +142,11 @@ def pooled_cv(values_by_group: dict[str, list[float]]) -> tuple[float, int]:
     return (sum(d * d for d in devs) / df) ** 0.5, df
 
 
-def cv_ci(cv: float, df: int, alpha: float = 0.05) -> tuple[float, float]:
+def cv_ci(cv: float, df: int, alpha: float = 0.05) -> tuple[float, float] | None:
     """Chi-square CI. A CV is an interval, not a number -- the lesson of
     `outer_winding_noise_floor.md`, which resolved UNRESOLVED for exactly this."""
-    if stats is None:
-        return (float("nan"), float("nan"))
+    if cv == 0 or stats is None:
+        return None
     return (
         cv * (df / stats.chi2.ppf(1 - alpha / 2, df)) ** 0.5,
         cv * (df / stats.chi2.ppf(alpha / 2, df)) ** 0.5,
@@ -184,23 +185,23 @@ def main() -> int:
         estimates[tier] = by_group, cv, df
 
     # Only print estimates once every replicated group has passed validation.
-    result = {}
+    result: dict[str, Any] = {}
     for tier in TIERS:
         if tier not in estimates:
             print(f"{tier}: no fits found, skipped")
             continue
         by_group, cv, df = estimates[tier]
-        lo, hi = cv_ci(cv, df)
+        ci = cv_ci(cv, df)
         row = {
             "cv": cv,
             "df": df,
-            "ci95": [lo, hi],
+            "ci95": ci,
             "n_fits": sum(len(v) for v in by_group.values()),
             "groups": {
                 g: {"n": len(v), "mean": st.mean(v), "cv": st.stdev(v) / st.mean(v)}
                 for g, v in by_group.items()
             },
-            "mde_3v3": mde(cv, 3, 3),
+            "mde_3v3": mde(cv, 3, 3) if cv > 0 else None,
         }
         result[tier] = row
         print(f"\n=== tier: {tier}  ({row['n_fits']} fits, {len(row['groups'])} arms)")
@@ -209,7 +210,16 @@ def main() -> int:
             print(
                 f"{g:<14}{summary['n']:>3}{summary['mean']:>13,.0f}{summary['cv']:>9.4f}"
             )
-        print(f"  pooled within-arm CV {cv:.4f}  df={df}  95% CI [{lo:.4f}, {hi:.4f}]")
+        spread = f"  pooled within-arm CV {cv:.4f}  df={df}"
+        if cv == 0:
+            print(f"{spread}  zero variance, 95% CI and MDE unavailable")
+            continue
+        interval = (
+            f"[{ci[0]:.4f}, {ci[1]:.4f}]"
+            if ci is not None
+            else "unavailable (requires SciPy)"
+        )
+        print(f"{spread}  95% CI {interval}")
         print(
             f"  -> smallest detectable relative effect at 3v3, 80% power: {row['mde_3v3']:.1%}"
         )
@@ -220,33 +230,47 @@ def main() -> int:
             f"\nthe hardcoded constant is {PUBLISHED_PINNED_CV:.4f} at df=3; this tier's "
             f"pooled estimate is {p['cv']:.4f} at df={p['df']}"
         )
-        print(
-            f"  MDE at 3v3: hardcoded {mde(PUBLISHED_PINNED_CV, 3, 3):.1%} vs "
-            f"measured {p['mde_3v3']:.1%} -- the hardcoded one is OPTIMISTIC, so "
-            f"pinned-tier nulls bound LESS than they claimed"
-        )
+        if p["mde_3v3"] is not None:
+            print(
+                f"  MDE at 3v3: hardcoded {mde(PUBLISHED_PINNED_CV, 3, 3):.1%} vs "
+                f"measured {p['mde_3v3']:.1%}"
+            )
 
-    if {"pinned", "current"} <= result.keys() and stats is not None:
+    if {"pinned", "current"} <= result.keys():
         a, b = result["pinned"], result["current"]
-        F = (a["cv"] ** 2) / (b["cv"] ** 2)
-        pv = 2 * min(stats.f.cdf(F, a["df"], b["df"]), stats.f.sf(F, a["df"], b["df"]))
-        result["tier_comparison"] = {
-            "F": F,
-            "df": [a["df"], b["df"]],
-            "p": pv,
-            "ratio": a["cv"] / b["cv"],
-        }
-        print(
-            f"\ncurrent vs pinned: CV ratio {a['cv'] / b['cv']:.1f}x  "
-            f"F({a['df']},{b['df']})={F:.2f}  p={pv:.4f}"
-        )
-        print(
-            "  POST-HOC: noticed in the data, not registered. Reported as a "
-            "refinement, never as a result."
-        )
+        constant = [tier for tier in TIERS if result[tier]["cv"] == 0]
+        if constant or stats is None:
+            reason = (
+                "zero variance in " + " and ".join(constant)
+                if constant
+                else "SciPy unavailable"
+            )
+            result["tier_comparison_unavailable"] = reason
+            print(f"\nTier comparison unavailable: {reason}")
+        else:
+            F = (a["cv"] ** 2) / (b["cv"] ** 2)
+            # Both tails can round just above 0.5 at the median.
+            tail = min(
+                stats.f.cdf(F, a["df"], b["df"]), stats.f.sf(F, a["df"], b["df"])
+            )
+            pv = min(2 * tail, 1.0)
+            result["tier_comparison"] = {
+                "F": F,
+                "df": [a["df"], b["df"]],
+                "p": pv,
+                "ratio": a["cv"] / b["cv"],
+            }
+            print(
+                f"\npinned/current: CV ratio {a['cv'] / b['cv']:.1f}x  "
+                f"F({a['df']},{b['df']})={F:.2f}  p={pv:.4f}"
+            )
+            print(
+                "  POST-HOC: noticed in the data, not registered. Reported as a "
+                "refinement, never as a result."
+            )
 
     if args.json:
-        Path(args.json).write_text(json.dumps(result, indent=1) + "\n")
+        Path(args.json).write_text(json.dumps(result, indent=1, allow_nan=False) + "\n")
         print(f"\nwrote {args.json}")
     return 0
 

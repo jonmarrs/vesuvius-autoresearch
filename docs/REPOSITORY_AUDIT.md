@@ -7561,3 +7561,21 @@ now run in the curated suite. The original fit corpus was unavailable.
 A separate comparison with pinned counts of 10 and 12 and current counts
 of 20 and 20 still divided by zero. Review how to report the tier ratio
 and F test when a tier has zero variance but a positive mean.
+
+## Report zero variance in seed noise
+
+On `10e850ea`, a constant current tier caused a division by zero. A
+constant pinned tier paired with a varying current tier gave a p-value
+of zero. The [noise-floor report](../scripts/measure_noise_floor.py)
+now keeps both observed CVs, counts and degrees of freedom. For a tier
+with zero within-arm variance, it returns null for the confidence interval
+and minimum detectable effect. It explains why it omits the comparison
+when either tier has zero variance or SciPy is unavailable.
+
+The [regressions](../tests/test_measure_noise_floor.py) cover both directions,
+two constant tiers, equal and unequal positive CVs, and strict JSON without
+SciPy. The original fit corpus was unavailable.
+
+A separate run with only `baseline01` reported no fits, exited successfully
+and wrote an empty object. Review whether to preserve the previous report
+and signal insufficient replication when no group has two fits.

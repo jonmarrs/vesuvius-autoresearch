@@ -197,3 +197,85 @@ def test_zero_ink_is_valid_but_zero_group_mean_has_no_relative_spread(
     assert "curbase_d8c5f488a" in output.err and "zero mean" in output.err
     assert not output.out
     assert report.read_bytes() == prior
+
+
+def _tier_report(tmp_path, monkeypatch, capsys, pinned, current):
+    for tag, count in zip(
+        ("baseline01", "seed02", "curbase_s1", "curbase_s2"),
+        pinned + current,
+        strict=True,
+    ):
+        _write_metrics(tmp_path, tag, count)
+    report = tmp_path / "floor.json"
+    monkeypatch.setattr(
+        sys, "argv", ["noise", "--spiral-out", str(tmp_path), "--json", str(report)]
+    )
+    assert mod.main() == 0
+    data = json.loads(report.read_text())
+    json.dumps(data, allow_nan=False)
+    return data, capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "pinned, current, constant",
+    [
+        ((10, 12), (20, 20), {"current"}),
+        ((10, 10), (20, 24), {"pinned"}),
+        ((10, 10), (20, 20), {"pinned", "current"}),
+    ],
+)
+def test_zero_variance_withholds_inference_but_preserves_tiers(
+    tmp_path, monkeypatch, capsys, pinned, current, constant
+):
+    data, stdout = _tier_report(tmp_path, monkeypatch, capsys, pinned, current)
+    for tier in ("pinned", "current"):
+        row = data[tier]
+        assert row["n_fits"] == 2 and row["df"] == 1
+        if tier in constant:
+            assert row["cv"] == 0
+            assert row["ci95"] is None and row["mde_3v3"] is None
+        else:
+            assert row["ci95"][0] < row["cv"] < row["ci95"][1]
+            assert row["mde_3v3"] > 0
+    assert "tier_comparison" not in data
+    reason = data["tier_comparison_unavailable"]
+    assert "zero variance" in reason and reason in stdout
+    assert all(tier in reason for tier in constant)
+    assert "CV ratio" not in stdout and "p=" not in stdout
+    assert "95% CI [0.0000, 0.0000]" not in stdout
+    if "pinned" in constant:
+        assert "OPTIMISTIC" not in stdout
+
+
+def test_equal_positive_cvs_give_a_valid_two_sided_probability(
+    tmp_path, monkeypatch, capsys
+):
+    data, stdout = _tier_report(tmp_path, monkeypatch, capsys, (10, 12), (20, 24))
+    comparison = data["tier_comparison"]
+    assert comparison["ratio"] == comparison["F"] == 1
+    assert 0 <= comparison["p"] <= 1
+    assert comparison["p"] == pytest.approx(1)
+    assert "tier_comparison_unavailable" not in data
+    assert "CV ratio" in stdout
+
+
+def test_missing_scipy_keeps_a_strict_json_report(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(mod, "stats", None)
+    data, stdout = _tier_report(tmp_path, monkeypatch, capsys, (10, 12), (20, 24))
+    for tier in ("pinned", "current"):
+        assert data[tier]["ci95"] is None
+        assert data[tier]["mde_3v3"] > 0
+    assert "tier_comparison" not in data
+    assert "SciPy" in data["tier_comparison_unavailable"]
+    assert "SciPy" in stdout and "nan" not in stdout
+
+
+def test_ratio_uses_pinned_as_numerator_even_below_published_cv(
+    tmp_path, monkeypatch, capsys
+):
+    data, stdout = _tier_report(tmp_path, monkeypatch, capsys, (99, 101), (96, 104))
+    comparison = data["tier_comparison"]
+    assert comparison["ratio"] == pytest.approx(0.25)
+    assert comparison["F"] == pytest.approx(0.25**2)
+    assert 0 < comparison["p"] < 1
+    assert "pinned/current" in stdout and "OPTIMISTIC" not in stdout
