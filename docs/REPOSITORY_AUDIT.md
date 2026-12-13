@@ -7473,3 +7473,19 @@ with synthetic provenance reproduced +4.82% and the original verdict.
 One separate probe supplied 1.5 for `satisfied_area_fraction` and the
 report repeated it for all three fits. Review how the analysis should
 handle out-of-range optional geometry without changing the ink verdict.
+
+## Keep invalid geometry out of the upstream fitter report
+
+On `e96ba0f6`, the [upstream fitter analysis](../scripts/analyse_upstream_fitter.py)
+copied a satisfied area fraction of 1.5 into the report. The
+[registered comparison](preregistration/2026-09-24_upstream_fitter.md)
+uses ink alone. The command now omits any supplied fraction that is
+not a number in [0, 1] and identifies the affected arm and fit in
+`geometry_warnings` and on stderr. Missing files remain optional.
+[Regression tests](../tests/test_analyse_upstream_fitter.py) preserve
+both endpoints, the other fits and the complete ink comparison.
+
+A separate probe found that the [geometry and ink correlation](../scripts/correlate_geometry_ink.py)
+collector accepted 1.5 for a synthetic `baseline01` fit. Review validation
+there before recomputing the correlation. Omitting a fit would change
+the sample used in that analysis.

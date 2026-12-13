@@ -19,6 +19,8 @@ Gates, checked before any statistic:
 A failed gate yields INVALID and no ink statistics. If the relative interval
 is unavailable after the gates pass, report INVALID with a reason and keep
 the descriptive scores. A zero mean makes the corresponding CV undefined.
+Optional geometry scores must be numbers in [0, 1]. Omit invalid values
+and identify the affected arms in geometry_warnings and on stderr.
 """
 
 import argparse
@@ -150,16 +152,26 @@ def main() -> int:
         args.spiral_out, UPSTREAM_FIT_TAG.values(), allow_missing=True
     )
     sat = {}
+    geometry_warnings = {}
     for arm, tag in UPSTREAM_FIT_TAG.items():
         if tag not in runs:
             continue
         path = runs[tag] / "satisfaction_metrics_fitted.json"
         if path.exists():
-            sat[arm] = json.loads(path.read_text())["summary"][
-                "satisfied_area_fraction"
-            ]
+            score = json.loads(path.read_text())["summary"]["satisfied_area_fraction"]
+            # JSON booleans compare equal to 0 and 1 in Python.
+            if type(score) in (int, float) and 0 <= score <= 1:
+                sat[arm] = score
+            else:
+                geometry_warnings[arm] = (
+                    f"omitted satisfied_area_fraction for {tag} (expected a number in [0, 1])"
+                )
+    if geometry_warnings:
+        res["geometry_warnings"] = geometry_warnings
     res["upstream_satisfied_area_fraction"] = sat
     args.out.write_text(json.dumps(res, indent=2) + "\n")
+    for arm, message in geometry_warnings.items():
+        print(f"WARNING: {arm}: {message}", file=sys.stderr)
     print(res["verdict"])
     if "relative_ci" in res:
         c = res["relative_ci"]

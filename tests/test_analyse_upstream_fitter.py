@@ -167,6 +167,51 @@ def test_optional_geometry_uses_only_the_matching_fit(study):
     assert before == after
 
 
+@pytest.mark.parametrize(
+    "value",
+    [
+        1.5,
+        -0.01,
+        float("nan"),
+        float("inf"),
+        -float("inf"),
+        True,
+        False,
+        "0.8",
+        None,
+        [],
+        {},
+    ],
+)
+def test_bad_geometry_warns_without_changing_ink(study, capsys, value):
+    root, out = study
+    assert main() == 0
+    before = json.loads(out.read_text())
+    before.pop("upstream_satisfied_area_fraction")
+    stdout = capsys.readouterr().out
+
+    _fit(root / "run-patch_upfit_s1", 0)
+    bad = root / "run-patch_upfit_s2"
+    bad.mkdir()
+    (bad / "satisfaction_metrics_fitted.json").write_text(
+        json.dumps({"summary": {"satisfied_area_fraction": value}})
+    )
+    _fit(root / "run-patch_upfit_s3", 1.0)
+    assert main() == 0
+    after = json.loads(out.read_text())
+    assert after.pop("upstream_satisfied_area_fraction") == {
+        "detfit_up1": 0,
+        "detfit_up3": 1.0,
+    }
+    warnings = after.pop("geometry_warnings")
+    assert set(warnings) == {"detfit_up2"}
+    assert "satisfied_area_fraction" in warnings["detfit_up2"]
+    assert after == before
+    output = capsys.readouterr()
+    assert output.out == stdout
+    assert "detfit_up2" in output.err and warnings["detfit_up2"] in output.err
+
+
 @pytest.mark.parametrize("image_id", [None, "", "unknown"])
 def test_unavailable_image_ids_do_not_establish_a_shared_render(study, image_id):
     root, out = study
