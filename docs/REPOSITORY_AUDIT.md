@@ -7526,3 +7526,21 @@ A separate synthetic probe supplied −1 for `total_fg_pixels` and the
 collector still reported a correlation of +0.762. Review ink counts
 against the [scorer checks](../repro/spiral_render/artifacts.py) before
 using the collector on unverified files.
+
+## Validate ink counts before reporting correlations
+
+On `9956d5a2`, the [correlation report](../scripts/correlate_geometry_ink.py)
+accepted −1 and JSON true as foreground pixel counts in a synthetic
+four-fit study. Both produced a correlation of +0.762. Invalid counts
+now identify the affected fit and stop the command before any table
+is printed. A genuine zero remains valid.
+
+The [shared reader](../repro/spiral_render/artifacts.py) checks non-negative
+integer counts, any supplied pixel total and the sums of scored strips.
+The [correlation tests](../tests/test_correlate_geometry_ink.py) retain
+support for summary-only inputs. The [render completion checks](../tests/test_spiral_artifacts.py)
+still require strips. The original scored corpus was unavailable.
+
+A separate probe found that the [noise floor loader](../scripts/measure_noise_floor.py)
+accepted −1 for `baseline01`. Review its count handling before using
+unverified inputs to estimate seed noise.

@@ -6,6 +6,7 @@ when n is too small to mean anything. A bare r of -0.12 read without its interva
 would overclaim in the direction we already believe.
 """
 
+import json
 import math
 import os
 import sys
@@ -159,8 +160,6 @@ def test_an_upstream_fit_is_reported_in_its_own_tier(monkeypatch, capsys):
 
 
 def _scored_fit(root, tag, ink, area, prefix="a"):
-    import json
-
     metrics = root / f"outer_{tag}" / "ink_metric"
     metrics.mkdir(parents=True, exist_ok=True)
     (metrics / "metrics.json").write_text(
@@ -303,3 +302,51 @@ def test_unavailable_subgroup_interval_does_not_replace_tier_bound(
     assert "seed-only baselines 4 n/a undefined correlation" in table
     assert "n too small for a CI" in table
     assert "tops out at +0.86" in table
+
+
+@pytest.mark.parametrize(
+    "ink", [-1, True, False, 1.0, 0.5, "12", None, [], {}, float("inf"), float("nan")]
+)
+def test_bad_ink_count_stops_the_whole_table(tmp_path, monkeypatch, capsys, ink):
+    _scored_fit(tmp_path, "baseline01", 120, 0.2)
+    _scored_fit(tmp_path, "seed02", ink, 0.4)
+    monkeypatch.setattr(sys, "argv", ["correlate", "--spiral-out", str(tmp_path)])
+    with pytest.raises(SystemExit) as exc:
+        mod.main()
+    assert exc.value.code == 2
+    output = capsys.readouterr()
+    assert not output.out
+    assert "seed02" in output.err and "total_fg_pixels" in output.err
+
+
+@pytest.mark.parametrize(
+    "document",
+    [
+        "{",
+        "[]",
+        '{"summary": null}',
+        '{"summary": {}}',
+        '{"summary": {"total_fg_pixels": 2, "total_pixels": 1}}',
+        '{"summary": {"total_fg_pixels": 0, "total_pixels": false}}',
+        '{"summary": {"total_fg_pixels": 0, "total_pixels": 1}, "strips": null}',
+        '{"summary": {"total_fg_pixels": 0, "total_pixels": 1}, "strips": []}',
+        '{"summary": {"total_fg_pixels": 0, "total_pixels": 1}, "strips": [{"total_pixels": 1, "fg_pixels": 1}]}',
+    ],
+)
+def test_invalid_ink_metrics_identify_the_fit(tmp_path, document):
+    _scored_fit(tmp_path, "seed02", 100, 0.8)
+    (tmp_path / "outer_seed02/ink_metric/metrics.json").write_text(document)
+    with pytest.raises(ValueError, match="seed02.*total_fg_pixels"):
+        mod.collect(tmp_path)
+
+
+def test_accepts_zero_ink_and_checks_supplied_counts(tmp_path):
+    _scored_fit(tmp_path, "baseline01", 0, 0.3)
+    _scored_fit(tmp_path, "seed02", 2, 0.5)
+    path = tmp_path / "outer_seed02/ink_metric/metrics.json"
+    data = {"summary": {"total_fg_pixels": 2, "total_pixels": 2}}
+    path.write_text(json.dumps(data))
+    assert [row["total_fg_pixels"] for row in mod.collect(tmp_path)] == [0, 2]
+    data["strips"] = [{"fg_pixels": 1, "total_pixels": 1}] * 2
+    path.write_text(json.dumps(data))
+    assert [row["total_fg_pixels"] for row in mod.collect(tmp_path)] == [0, 2]
