@@ -480,8 +480,12 @@ def test_log_hashes_describe_the_bytes_used_for_the_join(tmp_path, monkeypatch, 
     def rotate(*args):
         run.replace(tmp_path / "run.log.old")
         run.write_text("next shift\n" + "\n".join(_run("DAY", 1, "new", 0.28)))
-        with sprint.open("a") as stream:
-            stream.write("next cycle\n")
+        if stage == "between_reads":
+            # Leave a valid sprint header but remove every cycle.
+            sprint.write_text(sprint.read_text().split("## Cycle")[0])
+        else:
+            with sprint.open("a") as stream:
+                stream.write("next cycle\n")
         return original(*args)
 
     monkeypatch.setattr(module, name, rotate)
@@ -494,6 +498,18 @@ def test_log_hashes_describe_the_bytes_used_for_the_join(tmp_path, monkeypatch, 
     }
     assert actual == expected
     assert json.loads(fixed.read_text())["rows"] == confirmation["rows"]
+
+
+def test_rejected_sprint_names_the_original_log(tmp_path, monkeypatch):
+    conf = tmp_path / "conf.json"
+    conf.write_text(json.dumps(_registered_logs(tmp_path)))
+    (sprint,) = (tmp_path / "sprint_logs").iterdir()
+    # Simulate a disagreement between the two registered sprint readers.
+    monkeypatch.setattr(ltr.ebo, "cycles", lambda pattern: [])
+    with pytest.raises(SystemExit, match="numbered cycles") as err:
+        A.main(["--confirmation", str(conf), "--logs", str(tmp_path), "--steps", str(ROOT / STEPS),
+                "--out", str(tmp_path / "audit.json"), "--corrected", str(tmp_path / "fixed.json")])  # fmt: skip
+    assert str(err.value).startswith(f"{sprint}:")
 
 
 def test_log_copies_keep_equal_basenames_separate(tmp_path):

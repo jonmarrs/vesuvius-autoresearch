@@ -158,7 +158,16 @@ def main(argv=None):
     with tempfile.TemporaryDirectory(prefix="loop-confirmation-") as tmp:
         copies, hashes = _capture_logs(run_logs + sprint, Path(tmp))
         runs = headed_runs([str(copies[p]) for p in run_logs])
-        numbers = numbered_cycles([glob.escape(str(copies[p])) for p in sprint])
+        try:
+            numbers = numbered_cycles([glob.escape(str(copies[p])) for p in sprint])
+        except SystemExit as exc:
+            # The reader may name a copy that disappears on exit.
+            message = str(exc)
+            for path in sprint:
+                prefix = f"{copies[path]}:"
+                if message.startswith(prefix):
+                    raise SystemExit(f"{path}:{message.removeprefix(prefix)}") from None
+            raise
     result = audit(confirmation, runs, numbers)
     fixed = corrected(confirmation, result)
     steps_raw = Path(args.steps).read_bytes()
