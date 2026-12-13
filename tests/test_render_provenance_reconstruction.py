@@ -17,12 +17,10 @@ import sys
 from datetime import UTC, datetime, timezone
 from pathlib import Path
 
-SPEC = importlib.util.spec_from_file_location(
-    "rrp",
-    Path(__file__).resolve().parents[1]
-    / "scripts"
-    / "reconstruct_render_provenance.py",
+SCRIPT = (
+    Path(__file__).resolve().parents[1] / "scripts" / "reconstruct_render_provenance.py"
 )
+SPEC = importlib.util.spec_from_file_location("rrp", SCRIPT)
 assert SPEC and SPEC.loader
 rrp = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(rrp)
@@ -128,7 +126,7 @@ def _reconstruct(root, villa, sha, **env):
         [
             sys.executable,
             "-I",
-            rrp.__file__,
+            SCRIPT,
             "a1",
             "--spiral-out",
             root,
