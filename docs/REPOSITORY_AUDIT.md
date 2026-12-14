@@ -7808,3 +7808,22 @@ run with every fit-only score in the `curbase` group set to zero raised
 `ZeroDivisionError` while printing its coefficient of variation.
 Review how to refuse groups with an undefined relative spread before
 reporting pooled results.
+
+## Reject undefined group spreads before reporting pooled results
+
+On `b6d55d8c`, an all-zero fit-only or stock group crashed the
+[pooled-floor analysis](../scripts/analyse_pooled_fit_only_floor.py).
+Negative and boolean counts could instead produce an estimate.
+The analysis now uses the [shared count reader](../repro/spiral_render/artifacts.py)
+and checks both series before printing the comparison. An invalid
+arm or zero-mean group produces `NOT POOLED` and leaves an existing
+report intact. The [tests](../tests/test_analyse_pooled_fit_only_floor.py)
+also verify that an individual zero contributes to a positive-mean
+group. Replaying the archived counts with synthetic provenance reproduced
+the [published JSON](../reports/pooled_fit_only_floor.json) byte for byte.
+The original render directories were unavailable.
+
+A separate run with identical positive counts within each fit-only
+group gave all three groups zero spread. The analysis selected the
+first group, `curbase`, and marked prediction 2 as met. Review how to
+report ties under the [registered prediction](preregistration/2026-09-22_pooled_fit_only_floor.md).
