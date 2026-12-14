@@ -214,3 +214,53 @@ def test_one_zero_count_still_contributes_to_relative_spread(tmp_path):
 def test_undefined_relative_spread_has_no_estimate(groups):
     with pytest.raises(ValueError, match="fit-only"):
         pooled_cv(groups)
+
+
+def _ranking(root, **groups):
+    _tree(root, spread=0)
+    for group, counts in groups.items():
+        for arm, count in zip(GROUPS[group], counts, strict=True):
+            _arm(root, arm, count)
+    out = root / "report.json"
+    result = run(root, "--json", str(out))
+    assert result.returncode == 0, result.stderr
+    prediction = next(
+        line for line in result.stdout.splitlines() if line.startswith("prediction 2 ")
+    )
+    return prediction, json.loads(out.read_text())
+
+
+def test_zero_spread_does_not_credit_the_first_group(tmp_path):
+    prediction, report = _ranking(tmp_path)
+    assert "TIE" in prediction and "MET" not in prediction and "MISS" not in prediction
+    assert report["noisiest"] is None
+    assert report["tied_noisiest"] == sorted(GROUPS)
+    assert report["pooled_cv"] == 0 and report["df"] == 9
+
+
+def test_curbase_can_share_the_highest_nonzero_cv(tmp_path):
+    # Both sample CVs are 0.2 despite different group sizes and means.
+    prediction, report = _ranking(
+        tmp_path, curbase=[7, 9, 10, 10, 11, 13], nosamecur=[16, 20, 24]
+    )
+    assert "TIE" in prediction and "curbase, nosamecur" in prediction
+    assert report["noisiest"] is None
+    assert report["tied_noisiest"] == ["curbase", "nosamecur"]
+
+
+def test_tied_leaders_above_curbase_still_mean_a_miss(tmp_path):
+    # Rescaling preserves CV, even if float stdev / mean differs by one ulp.
+    prediction, report = _ranking(tmp_path, nosamecur=[1, 1, 3], anchor10cov=[3, 3, 9])
+    assert "MISS" in prediction and "anchor10cov, nosamecur" in prediction
+    assert report["noisiest"] is None
+    assert report["tied_noisiest"] == ["anchor10cov", "nosamecur"]
+
+
+def test_same_displayed_cv_does_not_force_a_tie(tmp_path):
+    prediction, report = _ranking(
+        tmp_path,
+        curbase=[700000, 900000, 1000000, 1000000, 1100000, 1300000],
+        nosamecur=[800000, 1000000, 1200001],
+    )
+    assert "MISS" in prediction and "nosamecur" in prediction
+    assert report["noisiest"] == "nosamecur" and "tied_noisiest" not in report

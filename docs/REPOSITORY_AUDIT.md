@@ -7827,3 +7827,24 @@ A separate run with identical positive counts within each fit-only
 group gave all three groups zero spread. The analysis selected the
 first group, `curbase`, and marked prediction 2 as met. Review how to
 report ties under the [registered prediction](preregistration/2026-09-22_pooled_fit_only_floor.md).
+
+## Report tied noise rankings explicitly
+
+On `1f5b91f0`, the [pooled-floor analysis](../scripts/analyse_pooled_fit_only_floor.py)
+credited `curbase` with prediction 2 when all three groups had zero
+spread. Proportional counts such as [1, 1, 3] and [3, 3, 9] could
+also appear to differ through floating-point rounding.
+
+The [registration](preregistration/2026-09-22_pooled_fit_only_floor.md)
+does not specify a tie breaker. The analysis compares squared sample
+coefficients of variation exactly. It reports `TIE` when `curbase`
+shares the highest value and `MISS` when it trails the tied groups.
+For a shared maximum, JSON uses `null` for `noisiest` and lists the
+leaders alphabetically in `tied_noisiest`. The [tests](../tests/test_analyse_pooled_fit_only_floor.py)
+also cover a one-pixel difference hidden by display rounding. Replaying
+the archived counts with synthetic provenance reproduced the
+[published JSON](../reports/pooled_fit_only_floor.json) byte for byte.
+
+The zero-spread run also printed a 95% interval of [0, 0]. The
+[tier analysis](../scripts/measure_noise_floor.py) withholds its interval
+at zero. Review that reporting difference separately from the ranking.
