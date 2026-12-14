@@ -553,6 +553,16 @@ estimated axis are marked unreliable, and, as predicted, the raw windings there 
 excess 0.0449 against 0.0782, by area). At the middle slice the papyrus runs to the fit's last winding and beyond it at
 some angles. Seven eligible bands now wait for the owner's reading, linked from one local page.
 
+**A band fit does not reliably flag a wrong scroll axis (December 13).** PHerc. 0813's and 0826's bands were refitted
+on `vc_gen_umbilicus`'s estimates, which miss their hand-placed axes by up to 1,400 voxels within the band. The
+registered sign was the median excess of the windings within 500 voxels of the axis the fit used, at or below zero.
+It flagged PHerc. 0826 by a hair (−0.003, 28 windings) and not PHerc. 0813 (0.0249, against 0.0245 on its published
+axis): `CHECK_FLAGS_ONE`, against the predicted `CHECK_FLAGS_BOTH`
+([report](../reports/first_letters_axis_check.md), finding 145). As registered, the check is not used. No fit-only
+test stands before a read on an estimated axis, PHerc. 0268's included, and windings near such an axis stay marked
+unreliable in advance. PHerc. 0826's fit was rerun once after systemd-oomd killed its first attempt before any step;
+with the kill unnoticed, the loop was paused for 3 d 16 h.
+
 **Kill criterion.** If three scrolls show nothing by the end of February 2027 with the positive control
 reproduced, stop, publish the nulls and meshes, and reassess.
 
