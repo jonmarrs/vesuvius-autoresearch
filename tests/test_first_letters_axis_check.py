@@ -92,7 +92,9 @@ def _winding(folder, radius):
         tifffile.imwrite(folder / f"{c}.tif", a.astype(np.float32))
 
 
-def test_measure_run_reads_the_fit_s_own_axis_and_refuses_another(tmp_path):
+def test_measure_run_reads_the_fit_s_own_axis_and_refuses_another(
+    tmp_path, monkeypatch
+):
     run = tmp_path / "pherc0813_band"
     arm = "full-axisvcgen"
     (run / "dataset").mkdir(parents=True)
@@ -112,10 +114,52 @@ def test_measure_run_reads_the_fit_s_own_axis_and_refuses_another(tmp_path):
         )
     )
     sha = hashlib.sha256(own.read_bytes()).hexdigest()
+    # w012 was left unscored: it has no mesh, and it must not be read.
+    quality = json.loads((run / f"work/quality_{arm}.json").read_text())
+    quality["windings"]["w012"] = None
+    (run / f"work/quality_{arm}.json").write_text(json.dumps(quality))
+    loaded = []
+    real_load = C.band_index.analysis.load_tifxyz
+
+    def load(path):
+        loaded.append(Path(path).name)
+        return real_load(path)
+
+    monkeypatch.setattr(C.band_index.analysis, "load_tifxyz", load)
     rows = C.measure_run(run, arm, sha)
+    assert loaded == ["w010", "w011"]
+    assert "w012" not in rows
     assert rows["w010"]["r_hand"] == pytest.approx(320.0, abs=1.0)
     assert rows["w010"]["r_own"] < 200.0  # the winding passes close to the estimate
     assert rows["w011"]["r_own"] > 1500.0
     assert C.scroll_verdict(rows, 500.0)["verdict"] == "FLAGGED"
     with pytest.raises(SystemExit, match="registered"):
         C.measure_run(run, arm, "0" * 64)
+
+
+def _own_axis_only(tmp_path):
+    """A fit whose own axis is registered, with no hand axis and no meshes."""
+    run = tmp_path / "pherc0813_band"
+    arm = "full-axisvcgen"
+    (run / f"work/fit_{arm}/dataset").mkdir(parents=True)
+    own = run / f"work/fit_{arm}/dataset/umbilicus.json"
+    _axis(own, 300.0, 0.0)
+    return run, arm, hashlib.sha256(own.read_bytes()).hexdigest()
+
+
+def test_no_scored_winding_is_reported_before_any_companion_read(tmp_path):
+    run, arm, sha = _own_axis_only(tmp_path)
+    (run / f"work/quality_{arm}.json").write_text(
+        json.dumps({"windings": {"w010": None, "w011": None}})
+    )
+    assert C.measure_run(run, arm, sha) == {}
+    assert C.scroll_verdict({}, 500.0)["verdict"] == "NO_INNER_WINDINGS"
+
+
+@pytest.mark.parametrize("windings", [None, "missing"])
+def test_a_missing_winding_table_stops_before_any_companion_read(tmp_path, windings):
+    run, arm, sha = _own_axis_only(tmp_path)
+    quality = {} if windings == "missing" else {"windings": None}
+    (run / f"work/quality_{arm}.json").write_text(json.dumps(quality))
+    with pytest.raises(SystemExit, match="no windings table"):
+        C.measure_run(run, arm, sha)

@@ -79,14 +79,22 @@ def measure_run(run: Path, arm: str, expected_sha: str) -> dict[str, dict]:
     got = sha256(own)
     if got != expected_sha:
         raise SystemExit(f"{own}: sha256 {got}, registered {expected_sha}")
-    quality = json.loads((run / f"work/quality_{arm}.json").read_text())
+    quality_path = run / f"work/quality_{arm}.json"
+    quality = json.loads(quality_path.read_text())
+    windings = quality.get("windings")
+    if not isinstance(windings, dict):
+        raise SystemExit(f"{quality_path} has no windings table")
+    # An unscored winding has no excess. Leave it out before any mesh or hand-axis read.
+    scored = [(name, q) for name, q in sorted(windings.items()) if q is not None]
+    if not scored:
+        return {}
     mesh_dir = Path(quality["meshes"])
     axes = {
         "r_own": band_index.axis(own),
         "r_hand": band_index.axis(run / "dataset/umbilicus.json"),
     }
     rows = {}
-    for name, q in sorted(quality["windings"].items()):
+    for name, q in scored:
         xyz, valid = band_index.analysis.load_tifxyz(mesh_dir / name)
         rows[name] = {"excess": q["excess"]}
         for key, ax in axes.items():
