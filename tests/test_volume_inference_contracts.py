@@ -20,6 +20,7 @@ from scripts.validate_prize_artifact import validate
 from vesuvius_autoresearch.core import (
     inference as inference_helpers,
     model_wrappers,
+    tensor_validation,
     vesuvius_loader,
 )
 from vesuvius_autoresearch.core.inference import (
@@ -118,6 +119,23 @@ def test_blend_normalization_preserves_empty_and_nonreal_inputs():
     torch.testing.assert_close(
         inference_helpers.normalize_blend(values, weights), values / weights
     )
+
+
+@pytest.mark.parametrize(
+    "make",
+    [
+        pytest.param(lambda: torch.ones((2, 2)).to_sparse(), id="sparse"),
+        pytest.param(lambda: torch.empty(3, device="meta"), id="meta"),
+        pytest.param(lambda: torch.tensor([1, 2]), id="int64"),
+        pytest.param(lambda: torch.tensor([True, False]), id="bool"),
+        pytest.param(lambda: torch.tensor([1 + 2j]), id="complex"),
+        pytest.param(lambda: torch.empty(0), id="empty"),
+    ],
+)
+def test_validation_extent_returns_other_tensors_for_a_direct_check(make):
+    # Only dense, nonempty floating-point tensors on CPU or CUDA reduce to extrema.
+    tensor = make()
+    assert tensor_validation.validation_extent(tensor) is tensor
 
 
 def test_float32_shard_reuses_denominator_storage(monkeypatch):
