@@ -7960,3 +7960,29 @@ Separately, the fitter still converted JSON `true` in `total_fg_pixels`
 to `1.0` and issued a comparison on synthetic counts. Review count
 validation against the [ink reader](../repro/spiral_render/artifacts.py)
 before using new scores.
+
+## Validate ink counts in both upstream comparisons
+
+On `f264b0dd`, a JSON `true` in `total_fg_pixels` became one pixel in
+both the [fitter](../scripts/analyse_upstream_fitter.py) and the
+[render-path comparison](../scripts/analyse_upstream_render_path.py).
+The fitter issued a change verdict. The render-path comparison replaced
+the previous report and printed a repeat difference of +327954400.0000%.
+
+The [shared input reader](../scripts/spiral_fit_inputs.py) now uses the
+[scorer validator](../repro/spiral_render/artifacts.py) before converting
+counts to the reports' floating-point format. Summary-only integer counts
+remain supported. Invalid counts, inconsistent totals and mismatched strip
+sums stop the commands before publication. A measured zero is valid.
+When a repeat comparison would divide by zero, the render-path report
+keeps the measured counts and records `INVALID` with the affected arm.
+
+The [fitter tests](../tests/test_analyse_upstream_fitter.py) and
+[render-path tests](../tests/test_analyse_upstream_render_path.py) cover
+these cases. Both published reports matched byte for byte with archived
+scores and synthetic setup records. Original render directories were unavailable.
+
+The [spiralcheck validation](../scripts/analyse_spiralcheck_validation.py)
+still issued `GEOMETRY-ONLY` with a boolean foreground count for
+`anchor10cov_pilot` in a synthetic study. Review count validation during
+collection and when reading a saved study.

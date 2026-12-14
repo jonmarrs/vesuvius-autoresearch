@@ -34,7 +34,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from analyse_anchor_ablation import relative_ci  # noqa: E402
 from spiral_fit_inputs import (  # noqa: E402
     is_satisfied_area_fraction,
-    read_render_settings,
+    read_scored_render,
     resolve_fit_dirs,
 )
 
@@ -58,16 +58,13 @@ UPSTREAM_FIT_TAG = {
     "detfit_up2": "upfit_s2",
     "detfit_up3": "upfit_s3",
 }
-INK = "total_fg_pixels"
 
 
 def read_arm(work: Path) -> dict:
     """Everything the rule needs from one work dir; missing files raise."""
-    ink = json.loads((work / "ink_metric" / "metrics.json").read_text())["summary"][INK]
     fit_tree = work / "FIT_TREE"
     return {
-        "ink": float(ink),
-        **read_render_settings(work),
+        **read_scored_render(work),
         "fit_tree": fit_tree.read_text().strip() if fit_tree.is_file() else None,
     }
 
@@ -145,7 +142,10 @@ def main() -> int:
     ap.add_argument("--spiral-out", type=Path, default=SPIRAL_OUT)
     ap.add_argument("--out", type=Path, required=True)
     args = ap.parse_args()
-    arms = {a: read_arm(args.spiral_out / a) for a in BASELINE + UPSTREAM}
+    try:
+        arms = {a: read_arm(args.spiral_out / a) for a in BASELINE + UPSTREAM}
+    except (OSError, ValueError) as exc:
+        ap.error(str(exc))
     res = decide(arms)
     # Geometry is optional. Resolve runs before looking for completed scores.
     runs = resolve_fit_dirs(
