@@ -153,7 +153,7 @@ def test_main_skips_a_winding_the_quality_step_left_unscored(
     printed = json.loads(capsys.readouterr().out)
     assert printed["near"]["windings"] == 2
     assert printed["skipped_unscored"] == 1
-    assert "skipped_unscored" not in record
+    assert record["skipped_unscored"] == 1
 
 
 @pytest.mark.parametrize("windings", [None, {}, {"w010": None}, MISSING])
@@ -181,4 +181,53 @@ def test_main_reports_no_scores_before_reading_missing_companions(
     with pytest.raises(SystemExit, match="nothing to split"):
         A.main()
 
+    assert not out.exists()
+
+
+def test_main_records_the_skipped_unscored_count_in_the_written_record(
+    tmp_path, monkeypatch, capsys
+):
+    windings = {
+        "w010": {"excess": 0.05},
+        "w011": None,
+        "w012": {"excess": -0.01},
+        "w013": None,
+    }
+    out, _ = _run_main(tmp_path, monkeypatch, windings)
+    A.main()
+    record = json.loads(out.read_text())
+    assert record["skipped_unscored"] == 2
+    assert json.loads(capsys.readouterr().out)["skipped_unscored"] == 2
+
+
+def test_main_records_zero_skipped_when_every_winding_was_scored(tmp_path, monkeypatch):
+    out, _ = _run_main(tmp_path, monkeypatch, {"w010": {"excess": 0.05}})
+    A.main()
+    assert json.loads(out.read_text())["skipped_unscored"] == 0
+
+
+NON_DICT = ["unscored", 3, [0.1], True]
+
+
+@pytest.mark.parametrize("entry", NON_DICT)
+def test_main_skips_a_non_dict_winding_entry_as_studio_band_does(
+    tmp_path, monkeypatch, capsys, entry
+):
+    windings = {"w010": {"excess": 0.05}, "w011": entry, "w012": {"excess": -0.01}}
+    out, loaded = _run_main(tmp_path, monkeypatch, windings)
+    A.main()
+    record = json.loads(out.read_text())
+    assert sorted(record["windings"]) == ["w010", "w012"]
+    assert loaded == ["w010", "w012"]
+    assert record["skipped_unscored"] == 1
+    assert json.loads(capsys.readouterr().out)["skipped_unscored"] == 1
+
+
+@pytest.mark.parametrize("entry", NON_DICT)
+def test_main_stops_with_a_message_when_every_entry_is_a_non_dict(
+    tmp_path, monkeypatch, entry
+):
+    out, _ = _run_main(tmp_path, monkeypatch, {"w010": entry})
+    with pytest.raises(SystemExit, match="nothing to split"):
+        A.main()
     assert not out.exists()
