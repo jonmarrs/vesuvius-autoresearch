@@ -20,18 +20,15 @@ Two rules this file enforces structurally:
 
 import argparse
 import json
-import math
 import statistics as st
 import sys
 from fractions import Fraction
 from pathlib import Path
 
-from scipy import stats
-
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from repro.spiral_render.artifacts import read_ink_count
+from scripts.fit_floor_stats import ci, fmt, fmt_cv, fmt_mde, ink, mde_3v3
 from scripts.spiral_fit_inputs import render_provenance
 
 GROUPS = {
@@ -50,16 +47,6 @@ STOCK = {
 }
 LO, HI = 0.055, 0.075  # registered band boundaries
 PRED_LO, PRED_HI = 0.040, 0.075  # registered prediction 1
-
-
-def ink(so: Path, arm: str) -> int:
-    p = so / arm / "ink_metric" / "metrics.json"
-    try:
-        return read_ink_count(p, allow_summary_only=True)
-    except FileNotFoundError as exc:
-        raise ValueError(f"{arm} not scored. A partial sample is refused.") from exc
-    except (OSError, ValueError) as exc:
-        raise ValueError(f"{arm}: cannot read ink count: {exc}") from exc
 
 
 def provenance(so: Path, arms: list[str]) -> tuple[set[str], set[str]]:
@@ -90,36 +77,6 @@ def squared_cv(counts: list[int]) -> Fraction:
     n, total = len(counts), sum(counts)
     # Each relative deviation is (n * x - total) / total.
     return Fraction(sum((n * x - total) ** 2 for x in counts), (n - 1) * total**2)
-
-
-def ci(cv: float, df: int, alpha: float = 0.05) -> tuple[float, float] | None:
-    if cv == 0:
-        return None
-    return (
-        cv * math.sqrt(df / stats.chi2.ppf(1 - alpha / 2, df)),
-        cv * math.sqrt(df / stats.chi2.ppf(alpha / 2, df)),
-    )
-
-
-def fmt_cv(value: float) -> str:
-    """Keep small positive spreads distinguishable from zero."""
-    return f"{value:.3g}" if 0 < value < 0.0001 else f"{value:.4f}"
-
-
-def fmt(cv: float, df: int) -> str:
-    interval = ci(cv, df)
-    if interval is None:
-        return f"0.0000  [95% CI unavailable (zero variance)]  df={df}"
-    lo, hi = interval
-    return f"{fmt_cv(cv)}  [95% CI {fmt_cv(lo)}, {fmt_cv(hi)}]  df={df}"
-
-
-def mde_3v3(cv: float) -> float | None:
-    return 2.802 * cv * math.sqrt(2 / 3) if cv > 0 else None
-
-
-def fmt_mde(value: float) -> str:
-    return f"{100 * value:.3g}%" if value < 0.001 else f"{value:.1%}"
 
 
 def main() -> int:

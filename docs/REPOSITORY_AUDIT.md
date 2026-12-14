@@ -7870,3 +7870,25 @@ The separate [six-fit analysis](../scripts/analyse_fit_only_floor.py)
 still raised `ZeroDivisionError` when dividing the interval endpoints
 for six identical positive counts. Review that case before using it on
 constant samples.
+
+## Report constant six-fit samples without dividing interval endpoints
+
+On `81e9fed7`, the [six-fit study](../scripts/analyse_fit_only_floor.py)
+divided zero by zero for six identical positive counts. The six-fit
+and pooled studies now [share count and interval handling](../scripts/fit_floor_stats.py).
+The six-fit report keeps the observed CV, five degrees of freedom and
+[registered band](preregistration/2026-09-21_fit_only_noise_floor.md).
+Zero spread gives `null` for `ci` and `mde_3v3` and no design advice.
+A shared maximum gives `null` for `top` and lists `tied_top`. Prediction 2
+is a tie when the predicted seed shares the lead and a miss if it trails.
+
+A zero deterministic mean or zero stock denominator prevents a complete
+comparison. Both stop the command before it replaces a report. The
+[regressions](../tests/test_analyse_fit_only_floor.py) now run in the
+curated suite. Replaying archived counts reproduced both the
+[six-fit](../reports/fit_only_floor.json) and [pooled](../reports/pooled_fit_only_floor.json)
+JSON byte for byte. The original render directories were unavailable.
+
+The six-fit replay accepted metrics alone. Unlike the pooled analysis,
+it does not verify that the deterministic fits share a recorded Villa
+revision and render image. Review that assumption before using new runs.
