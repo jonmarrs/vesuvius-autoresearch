@@ -7914,3 +7914,26 @@ IDs does not establish which binary ran or verify the historical stock runs.
 The [pooled study](../scripts/analyse_pooled_fit_only_floor.py) still
 printed a pooled estimate with `flatten_deterministic=0` on `detfit_s9`
 and `1` on every other fit-only arm. Review its mode checks separately.
+
+## Check deterministic flattening before pooling twelve fits
+
+On `1c077283`, the [pooled analysis](../scripts/analyse_pooled_fit_only_floor.py)
+printed a fit-only estimate and overwrote the previous report when
+`detfit_s9` alone recorded `flatten_deterministic=0`. It also accepted
+twelve matching Villa revisions that differed from the
+[registered revision](preregistration/2026-09-22_pooled_fit_only_floor.md).
+
+The [six-fit and pooled analyses now share a check](../scripts/fit_floor_stats.py)
+for deterministic flattening, the registered Villa revision and one
+common image ID across the fit-only arms. The [pooled CLI tests](../tests/test_analyse_pooled_fit_only_floor.py)
+cover all three groups, including missing, unknown and conflicting modes.
+Invalid records stop the comparison and leave the prior JSON intact.
+Archived counts with synthetic setup records reproduced both published
+reports byte for byte. The original render directories were unavailable.
+This checks recorded settings only and leaves historical stock counts alone.
+
+The [upstream-fitter analysis](../scripts/analyse_upstream_fitter.py)
+has a separate reader. With conflicting `flatten_deterministic=0` and
+`flatten_deterministic=1` lines in that order on `detfit_up1`, it kept
+the last value and issued a verdict on synthetic counts. Review its
+handling of conflicting records before reusing that comparison.

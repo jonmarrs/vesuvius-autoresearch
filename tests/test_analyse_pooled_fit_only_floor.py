@@ -20,6 +20,7 @@ from analyse_pooled_fit_only_floor import GROUPS, STOCK, ci, pooled_cv  # noqa: 
 
 SHA = "be09a85035059fd83471b1632b5898c62f2c65b1"
 IMG = "sha256:deadbeef"
+MODE = "flatten_deterministic=1"
 
 
 def _arm(root: Path, name: str, val: int, sha: str = SHA, img: str = IMG) -> None:
@@ -27,8 +28,9 @@ def _arm(root: Path, name: str, val: int, sha: str = SHA, img: str = IMG) -> Non
     d.mkdir(parents=True, exist_ok=True)
     (d / "metrics.json").write_text(json.dumps({"summary": {"total_fg_pixels": val}}))
     (root / name / "VILLA_SHA").write_text(sha + "\n")
+    mode = MODE if name.startswith("detfit_") else "flatten_deterministic=0"
     (root / name / "RENDER_IMAGE").write_text(
-        f"image=vc-render:local\nimage_id={img}\n"
+        f"image=vc-render:local\nimage_id={img}\n{mode}\n"
     )
 
 
@@ -77,9 +79,12 @@ def test_mixed_villa_sha_refuses_to_pool(tmp_path):
 
 def test_mixed_image_id_refuses_to_pool(tmp_path):
     _tree(tmp_path)
-    (tmp_path / "detfit_ns2" / "RENDER_IMAGE").write_text("image_id=sha256:other\n")
+    (tmp_path / "detfit_ns2" / "RENDER_IMAGE").write_text(
+        f"image_id=sha256:other\n{MODE}\n"
+    )
     r = run(tmp_path)
     assert r.returncode == 1 and "NOT POOLED" in r.stdout
+    assert "image_id" in r.stdout and "detfit_ns2" in r.stdout
 
 
 def test_no_cv_is_printed_without_its_interval(tmp_path):
@@ -137,6 +142,8 @@ def test_the_twelve_arms_give_df_9_not_11(tmp_path):
 )
 def test_unverified_instrument_cannot_replace_a_pooled_report(tmp_path, file, record):
     _tree(tmp_path)
+    if file == "RENDER_IMAGE":
+        record += "\n" + MODE
     for arms in GROUPS.values():
         for arm in arms:
             (tmp_path / arm / file).write_text(record + "\n")
@@ -152,7 +159,7 @@ def test_unverified_instrument_cannot_replace_a_pooled_report(tmp_path, file, re
 def test_identical_image_records_still_allow_pooling(tmp_path):
     _tree(tmp_path)
     (tmp_path / "detfit_s4/RENDER_IMAGE").write_text(
-        f"image_id={IMG}\nimage_id={IMG}\n"
+        f"image_id={IMG}\n{MODE}\nimage_id={IMG}\n{MODE}\n"
     )
     result = run(tmp_path)
     assert result.returncode == 0 and "POOLED fit-only CV" in result.stdout
@@ -170,6 +177,26 @@ def _assert_refused(root, *details):
     assert "det CV" not in result.stdout and "POOLED fit-only CV" not in result.stdout
     assert "BAND:" not in result.stdout
     assert out.read_text() == "prior report"
+
+
+@pytest.mark.parametrize(
+    "arm,mode",
+    [
+        ("detfit_s9", "flatten_deterministic=0"),
+        ("detfit_ns3", ""),
+        ("detfit_an3", f"{MODE}\nflatten_deterministic=0"),
+        ("detfit_an1", "flatten_deterministic=unknown"),
+    ],
+)
+def test_unverified_flatten_mode_refuses_pooling(tmp_path, arm, mode):
+    _tree(tmp_path)
+    (tmp_path / arm / "RENDER_IMAGE").write_text(f"image_id={IMG}\n{mode}\n")
+    _assert_refused(tmp_path, arm, "RENDER_IMAGE", "flatten_deterministic")
+
+
+def test_shared_but_unregistered_tree_refuses_pooling(tmp_path):
+    _tree(tmp_path, sha="a" * 40)
+    _assert_refused(tmp_path, "detfit_s4", "VILLA_SHA", SHA)
 
 
 @pytest.mark.parametrize(
