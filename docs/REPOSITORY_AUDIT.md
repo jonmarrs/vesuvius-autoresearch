@@ -7848,3 +7848,25 @@ the archived counts with synthetic provenance reproduced the
 The zero-spread run also printed a 95% interval of [0, 0]. The
 [tier analysis](../scripts/measure_noise_floor.py) withholds its interval
 at zero. Review that reporting difference separately from the ranking.
+
+## Withhold uncertainty estimates for zero observed spread
+
+On `be7201ea`, constant positive counts within each group gave the
+[pooled analysis](../scripts/analyse_pooled_fit_only_floor.py) a 95%
+interval of [0, 0] and a minimum detectable effect of 0.0%. Following
+the [tier analysis](../scripts/measure_noise_floor.py), zero fit-only
+spread now gives `null` for `ci` and `mde_3v3`. The observed spread,
+degrees of freedom, [registered band](preregistration/2026-09-22_pooled_fit_only_floor.md)
+and predictions remain available. The CLI warns against using zero
+observed spread to plan future studies.
+
+The [tests](../tests/test_analyse_pooled_fit_only_floor.py) check the
+stock and fit-only intervals independently and distinguish a one-pixel
+change from zero. The standalone curbase comparison now uses the supplied
+counts. With synthetic provenance the archived counts reproduced the
+[published JSON](../reports/pooled_fit_only_floor.json) byte for byte.
+
+The separate [six-fit analysis](../scripts/analyse_fit_only_floor.py)
+still raised `ZeroDivisionError` when dividing the interval endpoints
+for six identical positive counts. Review that case before using it on
+constant samples.

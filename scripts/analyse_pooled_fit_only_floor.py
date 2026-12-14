@@ -10,7 +10,7 @@ written out, the same estimator `measure_noise_floor.py` uses.
 
 Two rules this file enforces structurally:
 
-* **Each pooled CV is printed with its chi-square interval.** At df=9 that
+* **Each positive pooled CV is printed with its chi-square interval.** At df=9 that
   interval still spans 2.65x. Three published floors were retracted after being
   quoted as bare point estimates.
 * **The failure branch refuses to pool across instruments.** If the twelve arms
@@ -92,16 +92,34 @@ def squared_cv(counts: list[int]) -> Fraction:
     return Fraction(sum((n * x - total) ** 2 for x in counts), (n - 1) * total**2)
 
 
-def ci(cv: float, df: int, alpha: float = 0.05) -> tuple[float, float]:
+def ci(cv: float, df: int, alpha: float = 0.05) -> tuple[float, float] | None:
+    if cv == 0:
+        return None
     return (
         cv * math.sqrt(df / stats.chi2.ppf(1 - alpha / 2, df)),
         cv * math.sqrt(df / stats.chi2.ppf(alpha / 2, df)),
     )
 
 
+def fmt_cv(value: float) -> str:
+    """Keep small positive spreads distinguishable from zero."""
+    return f"{value:.3g}" if 0 < value < 0.0001 else f"{value:.4f}"
+
+
 def fmt(cv: float, df: int) -> str:
-    lo, hi = ci(cv, df)
-    return f"{cv:.4f}  [95% CI {lo:.4f}, {hi:.4f}]  df={df}"
+    interval = ci(cv, df)
+    if interval is None:
+        return f"0.0000  [95% CI unavailable (zero variance)]  df={df}"
+    lo, hi = interval
+    return f"{fmt_cv(cv)}  [95% CI {fmt_cv(lo)}, {fmt_cv(hi)}]  df={df}"
+
+
+def mde_3v3(cv: float) -> float | None:
+    return 2.802 * cv * math.sqrt(2 / 3) if cv > 0 else None
+
+
+def fmt_mde(value: float) -> str:
+    return f"{100 * value:.3g}%" if value < 0.001 else f"{value:.1%}"
 
 
 def main() -> int:
@@ -145,14 +163,13 @@ def main() -> int:
         d, s = det[g], stock[g]
         print(
             f"{g:<14}{len(d):>3}{st.mean(d):>13,.0f}"
-            f"{st.stdev(d) / st.mean(d):>9.4f}{st.stdev(s) / st.mean(s):>10.4f}"
+            f" {fmt_cv(st.stdev(d) / st.mean(d)):>8} {fmt_cv(st.stdev(s) / st.mean(s)):>9}"
         )
 
     print(f"\n  POOLED fit-only CV   {fmt(cv, df)}")
     print(f"  pooled stock CV      {fmt(scv, sdf)}   (same twelve fits)")
-    print(
-        f"  curbase alone        {fmt(st.stdev(det['curbase']) / st.mean(det['curbase']), 5)}"
-    )
+    curbase_cv = st.stdev(det["curbase"]) / st.mean(det["curbase"])
+    print(f"  curbase alone        {fmt(curbase_cv, 5)}")
 
     if cv < LO:
         band, read = (
@@ -176,6 +193,10 @@ def main() -> int:
                 "~20% at 3v3 stands as the current-tier floor. Fit comparisons are expensive, full stop."
             ),
         )
+    if cv == 0:
+        read = (
+            "Zero observed variance cannot establish a noise floor for future designs."
+        )
     print(f"\nBAND: {band}\n  {read}")
     met = PRED_LO <= cv <= PRED_HI
     print(
@@ -197,15 +218,24 @@ def main() -> int:
         "prediction 3: significance WITHHELD by registration; df=2 groups establish nothing."
     )
 
-    mde = 2.802 * cv * math.sqrt(2 / 3)
-    print(f"\n  MDE at 3v3 from the pooled CV: {mde:.1%}  (curbase alone gave 20.8%)")
+    mde = mde_3v3(cv)
+    if mde is None:
+        print("\n  MDE at 3v3 unavailable (zero variance)")
+    else:
+        baseline = mde_3v3(curbase_cv)
+        comparison = (
+            f"  (curbase alone gave {fmt_mde(baseline)})"
+            if baseline is not None
+            else ""
+        )
+        print(f"\n  MDE at 3v3 from the pooled CV: {fmt_mde(mde)}{comparison}")
 
     if a.json:
         Path(a.json).write_text(
             json.dumps(
                 {
                     "pooled_cv": cv,
-                    "ci": list(ci(cv, df)),
+                    "ci": ci(cv, df),
                     "df": df,
                     "stock_pooled_cv": scv,
                     "band": band,

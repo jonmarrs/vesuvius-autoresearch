@@ -1,6 +1,6 @@
 """The pooled-floor rule, tested before any arm of the study scored.
 
-Two properties carry the study: a CV never appears without its interval, and
+Two properties carry the study: positive pooled CVs include intervals, and
 the failure branch refuses to pool arms from different instruments. Both are
 structural answers to things that went wrong earlier this week.
 """
@@ -101,7 +101,9 @@ def test_thresholds_match_the_registration():
 
 
 def test_interval_is_chi_square_at_df11():
-    lo, hi = ci(0.06, 11)
+    interval = ci(0.06, 11)
+    assert interval is not None
+    lo, hi = interval
     assert 0.041 < lo < 0.043 and 0.099 < hi < 0.104
     assert 2.3 < hi / lo < 2.5
 
@@ -114,7 +116,9 @@ def test_the_twelve_arms_give_df_9_not_11(tmp_path):
     r = run(_tree(tmp_path))
     pooled = next(ln for ln in r.stdout.splitlines() if "POOLED fit-only CV" in ln)
     assert "df=9" in pooled, pooled
-    lo, hi = ci(0.06, 9)
+    interval = ci(0.06, 9)
+    assert interval is not None
+    lo, hi = interval
     assert 2.6 < hi / lo < 2.7
 
 
@@ -216,18 +220,23 @@ def test_undefined_relative_spread_has_no_estimate(groups):
         pooled_cv(groups)
 
 
+def _floor_report(root):
+    out = root / "report.json"
+    result = run(root, "--json", str(out))
+    assert result.returncode == 0, result.stderr
+    return result.stdout, json.loads(out.read_text())
+
+
 def _ranking(root, **groups):
     _tree(root, spread=0)
     for group, counts in groups.items():
         for arm, count in zip(GROUPS[group], counts, strict=True):
             _arm(root, arm, count)
-    out = root / "report.json"
-    result = run(root, "--json", str(out))
-    assert result.returncode == 0, result.stderr
+    stdout, report = _floor_report(root)
     prediction = next(
-        line for line in result.stdout.splitlines() if line.startswith("prediction 2 ")
+        line for line in stdout.splitlines() if line.startswith("prediction 2 ")
     )
-    return prediction, json.loads(out.read_text())
+    return prediction, report
 
 
 def test_zero_spread_does_not_credit_the_first_group(tmp_path):
@@ -264,3 +273,45 @@ def test_same_displayed_cv_does_not_force_a_tie(tmp_path):
     )
     assert "MISS" in prediction and "nosamecur" in prediction
     assert report["noisiest"] == "nosamecur" and "tied_noisiest" not in report
+
+
+def test_zero_fit_spread_withholds_interval_and_design_advice(tmp_path):
+    stdout, report = _floor_report(_tree(tmp_path, spread=0))
+    assert report["pooled_cv"] == 0 and report["df"] == 9
+    assert report["ci"] is None and report["mde_3v3"] is None
+    assert report["band"] == "CURBASE WAS UNREPRESENTATIVE"
+    assert report["prediction1_met"] is False
+    assert stdout.count("95% CI unavailable") == 2  # fit-only and curbase
+    assert "MDE at 3v3 unavailable" in stdout and "zero variance" in stdout
+    assert "Quote the pooled figure" not in stdout
+    assert "20.8%" not in stdout and "95% CI 0.0000, 0.0000" not in stdout
+    assert report["stock_pooled_cv"] > 0 and "[95% CI 0." in stdout
+
+
+def test_zero_stock_spread_preserves_fit_interval(tmp_path):
+    _tree(tmp_path)
+    for arms in STOCK.values():
+        for arm in arms:
+            _arm(tmp_path, arm, 100)
+    stdout, report = _floor_report(tmp_path)
+    stock = next(line for line in stdout.splitlines() if "pooled stock CV" in line)
+    assert report["stock_pooled_cv"] == 0
+    assert "95% CI unavailable" in stock and "df=9" in stock
+    assert report["ci"][0] < report["pooled_cv"] < report["ci"][1]
+    assert report["mde_3v3"] > 0
+    # Six scores spaced by 25,000 around a mean of 2,987,500.
+    assert "curbase alone gave 3.6%" in stdout
+
+
+def test_one_pixel_of_spread_is_not_printed_as_zero(tmp_path):
+    _tree(tmp_path, spread=0)
+    _arm(tmp_path, GROUPS["nosamecur"][0], 2_900_001)
+    stdout, report = _floor_report(tmp_path)
+    assert 0 < report["ci"][0] < report["pooled_cv"] < report["ci"][1]
+    assert report["mde_3v3"] > 0
+    pooled = next(line for line in stdout.splitlines() if "POOLED fit-only CV" in line)
+    assert "0.0000" not in pooled and "unavailable" not in pooled
+    assert "MDE at 3v3 from the pooled CV: 0.0%" not in stdout
+    assert "20.8%" not in stdout
+    curbase = next(line for line in stdout.splitlines() if "curbase alone" in line)
+    assert "95% CI unavailable" in curbase and "df=5" in curbase
