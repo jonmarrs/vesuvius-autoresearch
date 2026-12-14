@@ -1,6 +1,9 @@
 """Finding 140's runner: which blocks meet, the registered verdict lines, and the summary's arithmetic."""
 
 import importlib.util
+import json
+import sys
+import types
 from pathlib import Path
 
 import numpy as np
@@ -767,3 +770,380 @@ def test_the_patch_turns_the_joins_only_file_into_the_guard(tmp_path):
         == sr.GUARD_STITCH_SHA256
         == sr.sha(GUARD_PINS / "stitch_cfd5ae0cf.py")
     )
+
+
+def test_read_boxes_that_only_touch_do_not_meet():
+    # Read boxes are half-open, so two that share a face share no voxel.
+    touching = [
+        (np.array([0, 0, 0]), np.array([10, 10, 10])),
+        (np.array([10, 0, 0]), np.array([20, 10, 10])),
+    ]
+    assert sr.meeting([(*b, None, None, None, None) for b in touching]) == [[], []]
+
+
+@pytest.mark.parametrize(
+    "s3,expected",
+    [
+        (
+            {"up_tol4": 7, "median_gain_tol4": 0.06, "lost": 190},
+            "REPAIR_KEEPS_THE_GAIN",
+        ),
+        ({"up_tol4": 7, "median_gain_tol4": 0.0599, "lost": 190}, "REPAIR_PARTLY"),
+        ({"up_tol4": 7, "median_gain_tol4": 0.06, "lost": 191}, "REPAIR_PARTLY"),
+        ({"up_tol4": 6, "median_gain_tol4": 0.03, "lost": 0}, "REPAIR_PARTLY"),
+        (
+            {"up_tol4": 6, "median_gain_tol4": 0.0299, "lost": 0},
+            "REPAIR_LOSES_THE_GAIN",
+        ),
+    ],
+)
+def test_the_verdict_lines_include_their_registered_bounds(s3, expected):
+    # "at least +6%", "at most 190" and "under +3%", each at the line itself.
+    s3 = {**s3, "lost_crossings": {"repaired": s3.pop("lost")}}
+    assert sr.verdict(s3) == expected
+
+
+GENERATOR = "vesuvius.afv_spline_generator"
+
+
+def _generator_modules(monkeypatch, splines, events):
+    """Stand-ins for the generator modules the runner imports, recording what they are handed."""
+
+    def extract_splines(field, threshold):
+        events.append(("fit", field, threshold))
+        return splines[field]
+
+    class Stitcher:
+        def __init__(self, scratch):
+            self.traces = []
+
+        def add_block(self, name, low, size, traces, core):
+            events.append(
+                ("add", name, low, size, _plain(traces), [c.tolist() for c in core])
+            )
+            self.traces += traces
+
+        def stitched(self):
+            return self.traces
+
+        def close(self):
+            events.append(("close",))
+
+    def clean(traces, max_join_angle, min_length, black, black_distance):
+        events.append(("clean", max_join_angle, min_length, black, black_distance))
+        return ["cleaned", *traces]
+
+    target = types.SimpleNamespace(load_fiber_target=lambda path: ("truth", None, None))
+    modules = {
+        "vesuvius": types.ModuleType("vesuvius"),
+        GENERATOR: types.SimpleNamespace(cli="the cli"),
+        f"{GENERATOR}.cli": "the cli",
+        f"{GENERATOR}.cleanup": types.SimpleNamespace(
+            clean=clean, ExteriorBlack=_Black
+        ),
+        f"{GENERATOR}.splines": types.SimpleNamespace(
+            extract_splines=extract_splines, threshold_to_u8=lambda t: ("u8", t)
+        ),
+        f"{GENERATOR}.extend": types.ModuleType(f"{GENERATOR}.extend"),
+        f"{GENERATOR}.extend.stitch": types.SimpleNamespace(Stitcher=Stitcher),
+        f"{GENERATOR}.extend.catalog": types.SimpleNamespace(Catalog="the catalogue"),
+        "scrollgt": types.ModuleType("scrollgt"),
+        "scrollgt.fibers": types.ModuleType("scrollgt.fibers"),
+        "scrollgt.fibers.target": target,
+    }
+    for name, module in modules.items():
+        monkeypatch.setitem(sys.modules, name, module)
+
+
+class _Black:
+    def __init__(self, low=None, high=None):
+        self.added = []
+
+    def add(self, block, low):
+        self.added.append((block, low.tolist()))
+
+
+def _plain(traces):
+    return [(family, np.asarray(points).tolist()) for family, points in traces]
+
+
+def test_the_repaired_stitch_trims_each_block_against_its_neighbours_untrimmed_splines(
+    monkeypatch,
+):
+    # Blocks 0 and 1 read overlapping boxes, given in XYZ; block 2 reads a box neither meets.
+    lows = [np.array([0, 1, 2]), np.array([6, 1, 2]), np.array([40, 1, 2])]
+    blocks = [(low, low + np.array([10, 10, 10]), low + 1, np.array([8, 8, 8]), f"ct{i}", lambda i=i: f"field{i}")
+              for i, low in enumerate(lows)]  # fmt: skip
+    splines = {  # block-local ZYX points, as the generator fits them
+        "field0": [
+            ("H", np.array([[0.0, 0.0, 1.0], [0.0, 0.0, 2.0], [0.0, 0.0, 3.0]]))
+        ],
+        "field1": [
+            ("V", np.array([[1.0, 1.0, 1.0], [2.0, 2.0, 2.0], [3.0, 3.0, 3.0]]))
+        ],
+        "field2": [
+            ("H", np.array([[5.0, 5.0, 5.0], [6.0, 6.0, 6.0], [7.0, 7.0, 7.0]]))
+        ],
+    }
+    events = []
+    _generator_modules(monkeypatch, splines, events)
+
+    def trim(traces, low, high, reach_low, reach_high, neighbours):
+        events.append(("trim", _plain(traces), list(low), list(high), list(reach_low), list(reach_high),
+                       [(f, p.tolist(), list(lo), list(hi)) for f, p, lo, hi in neighbours]))  # fmt: skip
+        return [(family, points[:-1]) for family, points in traces]
+
+    black = _Black()
+    reach_low, reach_high = np.array([0, 1, 2]), np.array([50, 11, 12])
+    out = sr.stitch_repaired(blocks, trim, reach_low, reach_high, black)
+
+    def zyx(v):
+        return list(v[::-1])
+
+    neighbour = {j: (f, (p + lows[j][::-1]).tolist(), zyx(lows[j]), zyx(lows[j] + 10))
+                 for j in range(3) for f, p in splines[f"field{j}"]}  # fmt: skip
+    fitted = [("fit", f"field{i}", ("u8", sr.bs.THRESHOLD)) for i in range(3)]
+    trims = [("trim", _plain(splines[f"field{i}"]), zyx(lows[i]), zyx(lows[i] + 10), [2, 1, 0], [12, 11, 50],
+              [neighbour[j] for j in ((1,), (0,), ())[i]]) for i in range(3)]  # fmt: skip
+    trimmed = [_plain([(f, p[:-1]) for f, p in splines[f"field{i}"]]) for i in range(3)]
+    adds = [("add", f"block-{i}", lows[i].tolist(), [10, 10, 10], trimmed[i],
+             [(lows[i] + 1).tolist(), (lows[i] + 9).tolist()]) for i in range(3)]  # fmt: skip
+    clean = (
+        "clean",
+        sr.bs.MAX_JOIN_ANGLE,
+        sr.bs.MIN_LENGTH,
+        black,
+        sr.bs.BLACK_DISTANCE,
+    )
+    # Every block is fitted before any is trimmed, so each sees its neighbours' splines untrimmed.
+    assert events[:3] == fitted
+    assert events[3::2][:3] == trims
+    assert events[4::2][:3] == adds
+    assert events[9:] == [("close",), clean]
+    assert black.added == [(f"ct{i}", lows[i].tolist()) for i in range(3)]
+    assert out[0] == "cleaned" and _plain(out[1:]) == [t for ts in trimmed for t in ts]
+
+
+def _arm_row(value):
+    return {"tol4": {"erl_merge_penalized": value, "merges": 0}, "written": 1, "duplicated_share": 0.0,
+            "crossings": {"whole": 0, "broken": 0, "lost": 0}}  # fmt: skip
+
+
+def _arms(monkeypatch, trims):
+    """Each arm's stitch writes one fiber whose second point names the trim it was given."""
+    code = {sr.sc.untrimmed: 1.0, **trims}
+
+    def stitch_blocks(blocks, trim, reach_low, reach_high, black, catalogue):
+        assert catalogue == "the catalogue" and isinstance(black, _Black)
+        return [{"points": [[0.0, 0.0, 0.0], [code[trim], 0.0, 0.0]], "family": 1}]
+
+    def stitch_repaired(blocks, trim, reach_low, reach_high, black):
+        return [{"points": [[0.0, 0.0, 0.0], [code[trim], 0.0, 0.0]], "family": 1}]
+
+    monkeypatch.setattr(sr.xd, "stitch_blocks", stitch_blocks)
+    monkeypatch.setattr(sr, "stitch_repaired", stitch_repaired)
+    monkeypatch.setattr(sr.bs, "load", lambda *paths: None)
+    monkeypatch.setattr(sr.sc, "scrollgt_on_path", lambda: None)
+
+
+def _files(tmp_path, names):
+    paths = {}
+    for name in names:
+        paths[name] = tmp_path / f"{name}.py"
+        paths[name].write_text(f"# {name}\n")
+    return paths
+
+
+def _confirm_run(tmp_path, monkeypatch, recorded_rows, cube=None):
+    cube = cube or sr.sc.CUBES[0]
+    _generator_modules(monkeypatch, {}, [])
+    trims = {name: types.SimpleNamespace(trim_cut_ends=lambda *a, name=name: name) for name in ("first", "zone", "repaired")}  # fmt: skip
+    _arms(monkeypatch, {trims["first"].trim_cut_ends: 3.0, trims["zone"].trim_cut_ends: 2.0,
+                        trims["repaired"].trim_cut_ends: 4.0})  # fmt: skip
+    files = _files(tmp_path, ("first", "zone", "repaired"))
+    monkeypatch.setattr(sr, "module", lambda path, name: trims[path.stem])
+    ct = np.zeros((8, 8, 8), np.uint8)
+    monkeypatch.setattr(sr.sc, "cube_image", lambda c: ct)
+    monkeypatch.setattr(sr.sc, "ground_truth", lambda c: "truth")
+    monkeypatch.setattr(sr.sc, "blocks_of", lambda cli, arm, image, field_of: [
+        (np.zeros(3, int), np.full(3, 8), np.zeros(3, int), np.full(3, 8), image, None)])  # fmt: skip
+
+    def score(fibers, families, skel, reference, n):
+        assert skel == "truth" and n == 8 and reference[1] == [1]
+        return _arm_row(float(fibers[0][1][0]))
+
+    monkeypatch.setattr(sr, "score", score)
+    fields = tmp_path / "fields" / cube
+    fields.mkdir(parents=True, exist_ok=True)
+    (fields / "result.json").write_text(json.dumps({"rows": recorded_rows}))
+    np.savez(fields / "one_main_fibers.npz", points=np.zeros((2, 3)), offsets=np.array([0, 2]), family=np.array([1]))  # fmt: skip
+    args = types.SimpleNamespace(set="confirm", cube=cube, fields=tmp_path / "fields", out=tmp_path / "out",
+                                 pr=tmp_path, old_first=files["first"], old_zone=files["zone"],
+                                 repaired=files["repaired"])  # fmt: skip
+    sr.run(args)
+    return (
+        json.loads((args.out / "confirm" / cube / "result.json").read_text()),
+        files,
+        args,
+    )
+
+
+@pytest.mark.parametrize(
+    "recorded,problems",
+    [
+        ({"real/main": _arm_row(1.0), "real/trim": _arm_row(2.0)}, []),
+        (
+            {"real/main": _arm_row(1.0), "real/trim": _arm_row(1.0)},
+            ["trim does not reproduce the recorded real/trim row"],
+        ),
+        (
+            {"real/main": _arm_row(2.0), "real/trim": _arm_row(2.0)},
+            ["main does not reproduce the recorded real/main row"],
+        ),
+    ],
+)
+def test_a_run_reproduces_main_and_the_old_trim_before_its_repaired_row_counts(
+    tmp_path, monkeypatch, recorded, problems
+):
+    # On Scrolls 1 and 5 the old trim is the zone form; main trims nothing.
+    out, files, _ = _confirm_run(tmp_path, monkeypatch, recorded)
+    assert {arm: row["tol4"]["erl_merge_penalized"] for arm, row in out["rows"].items()} == {
+        "main": 1.0, "trim": 2.0, "repaired": 4.0}  # fmt: skip
+    assert out["problems"] == problems and out["reproduced"] is (not problems)
+    assert out["sha256"] == {"old_first": sr.sha(files["first"]), "old_zone": sr.sha(files["zone"]),
+                             "repaired_stitch": sr.sha(files["repaired"])}  # fmt: skip
+
+
+def test_each_cube_runs_once_and_only_in_its_set(tmp_path, monkeypatch):
+    rows = {"real/main": _arm_row(1.0), "real/trim": _arm_row(2.0)}
+    out, _, args = _confirm_run(tmp_path, monkeypatch, rows)
+    result = args.out / "confirm" / args.cube / "result.json"
+    before = result.read_bytes()
+    with pytest.raises(SystemExit, match="each cube runs once"):
+        sr.run(args)
+    assert result.read_bytes() == before
+    with pytest.raises(SystemExit, match="is not in set confirm"):
+        sr.run(types.SimpleNamespace(**{**vars(args), "cube": sr.bs.HELD_OUT[0]}))
+
+
+def _zone_row(value):
+    return {"zone": {"written": 1, "duplicated_share": 0.0},
+            "cube": {"duplicated_share": 0.0, "tol2": {"erl_merge_penalized": value, "merges": 0},
+                     "tol4": {"erl_merge_penalized": value, "merges": 0}}}  # fmt: skip
+
+
+def _zone(tmp_path, monkeypatch, recorded_rows, trim_pinned=True, context=None):
+    import afv_generator_default_zone as dz
+
+    _generator_modules(monkeypatch, {}, [])
+    trims = {name: types.SimpleNamespace(trim_cut_ends=lambda *a, name=name: name) for name in ("zone", "repaired")}  # fmt: skip
+    _arms(
+        monkeypatch,
+        {trims["zone"].trim_cut_ends: 2.0, trims["repaired"].trim_cut_ends: 4.0},
+    )
+    files = _files(tmp_path, ("zone", "repaired"))
+    monkeypatch.setattr(sr, "module", lambda path, name: trims[path.stem])
+    if trim_pinned:
+        monkeypatch.setattr(dz, "PATCHED_STITCH_SHA256", sr.sha(files["zone"]))
+    monkeypatch.setattr(dz, "read_box", lambda shape: (np.zeros(3, int), shape))
+    monkeypatch.setattr(dz, "block_crops", lambda cli, shape: [(np.zeros(3, int), shape, np.zeros(3, int), shape)])  # fmt: skip
+    monkeypatch.setattr(sr, "zone_row", lambda fibers, families, skel, mod: _zone_row(float(fibers[0][1][0])))  # fmt: skip
+    work = tmp_path / "work"
+    work.mkdir(exist_ok=True)
+    np.save(work / "context.npy", np.zeros((4, 4, 4), np.uint8))
+    for i in range(8):
+        np.save(work / f"prob_block_{i}.npy", np.zeros((2, 2, 2), np.uint8))
+    (work / "result.json").write_text(json.dumps({
+        "identity_problems": [], "rows": recorded_rows,
+        "context_sha256": context or dz.file_sha256(work / "context.npy")}))  # fmt: skip
+    args = types.SimpleNamespace(out=tmp_path / "out", work=work, pr=tmp_path, old_zone=files["zone"],
+                                 repaired=files["repaired"])  # fmt: skip
+    sr.zone(args)
+    return json.loads((args.out / "zone" / "result.json").read_text()), args
+
+
+@pytest.mark.parametrize(
+    "recorded,problems",
+    [
+        ({"main": _zone_row(1.0), "patched": _zone_row(2.0)}, []),
+        (
+            {"main": _zone_row(1.0), "patched": _zone_row(1.0)},
+            ["patched does not reproduce finding 107's row"],
+        ),
+        (
+            {"main": _zone_row(2.0), "patched": _zone_row(2.0)},
+            ["main does not reproduce finding 107's row"],
+        ),
+    ],
+)
+def test_the_zone_reproduces_finding_107s_main_and_trim_rows(
+    tmp_path, monkeypatch, recorded, problems
+):
+    out, args = _zone(tmp_path, monkeypatch, recorded)
+    rows = {
+        v: row["cube"]["tol2"]["erl_merge_penalized"] for v, row in out["rows"].items()
+    }
+    assert rows == {"main": 1.0, "patched": 2.0, "repaired": 4.0}
+    assert out["problems"] == problems and out["reproduced"] is (not problems)
+    result = args.out / "zone" / "result.json"
+    before = result.read_bytes()
+    with pytest.raises(SystemExit, match="the zone runs once"):
+        sr.zone(args)
+    assert result.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    "gate,message",
+    [
+        ({"trim_pinned": False}, "gate failed: fields missing"),
+        ({"context": "0" * 64}, "the scan is not finding 107's"),
+    ],
+)
+def test_the_zone_runs_only_on_finding_107s_trim_and_scan(
+    tmp_path, monkeypatch, gate, message
+):
+    rows = {"main": _zone_row(1.0), "patched": _zone_row(2.0)}
+    with pytest.raises(SystemExit, match=message):
+        _zone(tmp_path, monkeypatch, rows, **gate)
+    assert not (tmp_path / "out" / "zone" / "result.json").exists()
+
+
+def _verdict(tmp_path, monkeypatch, confirm, problem=None):
+    """The verdict command over every Scroll-3 cube and CONFIRM's cubes, one of them with PROBLEM."""
+    out = tmp_path / "out"
+    for s, cubes in (("scroll3", sr.SETS["scroll3"][0]), ("confirm", confirm)):
+        for cube, result in zip(
+            cubes, _results([0.1] * len(cubes)).values(), strict=True
+        ):
+            result["problems"] = [problem] if problem and cube == confirm[0] else []
+            (out / s / cube).mkdir(parents=True)
+            (out / s / cube / "result.json").write_text(json.dumps(result))
+    record = tmp_path / "record.json"
+    argv = ["afv_generator_seam_repair.py", "verdict", "--out", str(out), "--record", str(record)]  # fmt: skip
+    monkeypatch.setattr(sys, "argv", argv)
+    sr.main()
+    return json.loads(record.read_text())
+
+
+def test_the_verdict_needs_every_cube_reproduced(tmp_path, monkeypatch):
+    every = sr.SETS["confirm"][0]
+    record = _verdict(tmp_path / "all", monkeypatch, every)
+    assert record["verdict"] == "REPAIR_KEEPS_THE_GAIN"
+    assert record["problems"] == record["missing"] == []
+    record = _verdict(tmp_path / "missing", monkeypatch, every[:-1])
+    assert record["verdict"] == "DOES_NOT_RUN" and record["missing"] == [
+        f"confirm/{every[-1]}"
+    ]
+    record = _verdict(
+        tmp_path / "problem", monkeypatch, every, "trim does not reproduce"
+    )
+    assert record["verdict"] == "DOES_NOT_RUN"
+    assert record["problems"] == [f"confirm/{every[0]}: trim does not reproduce"]
+
+
+def test_the_verdict_record_is_written_once(tmp_path, monkeypatch):
+    _verdict(tmp_path, monkeypatch, sr.SETS["confirm"][0])
+    before = (tmp_path / "record.json").read_bytes()
+    with pytest.raises(SystemExit, match="the record is written once"):
+        sr.main()
+    assert (tmp_path / "record.json").read_bytes() == before
