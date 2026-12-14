@@ -4,9 +4,11 @@ For each scroll refitted on vc_gen_umbilicus's estimated axis (run_fit.sh's full
 quality step scored is placed by its area-weighted median distance from the axis THAT FIT USED (axis_split.py's
 measure, finding 142's correction). The registered number is the median excess of the windings closer than 500
 voxels to that axis: FLAGGED if it is at or below 0, else NOT_FLAGGED, and NO_INNER_WINDINGS if no winding is that
-close (then the check cannot flag). Both scrolls flagged is CHECK_FLAGS_BOTH; one, CHECK_FLAGS_ONE; none,
-CHECK_FLAGS_NEITHER. Described beside it, never part of the verdict: the same windings binned by distance from both
-the estimated and the hand-placed (published) axis. Reads meshes and JSON only and writes one JSON.
+close (then the check cannot flag). A quality file that scored no winding stops: that missing measurement is not
+NO_INNER_WINDINGS and is not a scroll verdict. Windings left unscored are omitted and counted as skipped_unscored.
+Both scrolls flagged is CHECK_FLAGS_BOTH; one, CHECK_FLAGS_ONE; none, CHECK_FLAGS_NEITHER. Described beside it, never
+part of the verdict: the same windings binned by distance from both the estimated and the hand-placed (published)
+axis. Reads meshes and JSON only and writes one JSON.
 
 usage: python -I axis_check.py OUT.json --run SCROLL=RUN_DIR=AXIS_SHA256 [--run ...] [--arm full-axisvcgen]
        [--within 500]
@@ -73,8 +75,12 @@ def overall(verdicts: list[str]) -> str:
     return "CHECK_FLAGS_ONE" if flagged == 1 else "CHECK_FLAGS_NEITHER"
 
 
-def measure_run(run: Path, arm: str, expected_sha: str) -> dict[str, dict]:
-    """Each scored winding's excess and its distance from the fit's own axis and from the hand-placed one."""
+def measure_run(run: Path, arm: str, expected_sha: str) -> tuple[dict[str, dict], int]:
+    """Scored windings' excess and distances, and how many windings were left unscored.
+
+    A quality file that scored nothing stops before any mesh or hand-axis read. That is a missing
+    measurement, not NO_INNER_WINDINGS.
+    """
     own = run / f"work/fit_{arm}/dataset/umbilicus.json"
     got = sha256(own)
     if got != expected_sha:
@@ -87,7 +93,7 @@ def measure_run(run: Path, arm: str, expected_sha: str) -> dict[str, dict]:
     # An unscored winding has no excess. Leave it out before any mesh or hand-axis read.
     scored = [(name, q) for name, q in sorted(windings.items()) if q is not None]
     if not scored:
-        return {}
+        raise SystemExit(f"{quality_path} scored no windings; nothing to check")
     mesh_dir = Path(quality["meshes"])
     axes = {
         "r_own": band_index.axis(own),
@@ -101,7 +107,7 @@ def measure_run(run: Path, arm: str, expected_sha: str) -> dict[str, dict]:
             rows[name][key] = axis_split.winding_distance(xyz, valid, ax)[
                 "area_weighted_median_r"
             ]
-    return rows
+    return rows, len(windings) - len(scored)
 
 
 def main() -> None:
@@ -116,11 +122,12 @@ def main() -> None:
     scrolls = {}
     for spec in a.run:
         scroll, run, sha = spec.split("=")
-        rows = measure_run(Path(run), a.arm, sha)
+        rows, skipped_unscored = measure_run(Path(run), a.arm, sha)
         scrolls[scroll] = {
             "run": run,
             "arm": a.arm,
             "axis_sha256": sha,
+            "skipped_unscored": skipped_unscored,
             **scroll_verdict(rows, a.within),
             "described_bins_from_own_axis": bins(rows, "r_own"),
             "described_bins_from_hand_axis": bins(rows, "r_hand"),
@@ -140,7 +147,11 @@ def main() -> None:
             {
                 "verdict": record["verdict"],
                 **{
-                    k: {"verdict": s["verdict"], "inner": s["inner"]}
+                    k: {
+                        "verdict": s["verdict"],
+                        "inner": s["inner"],
+                        "skipped_unscored": s["skipped_unscored"],
+                    }
                     for k, s in scrolls.items()
                 },
             }

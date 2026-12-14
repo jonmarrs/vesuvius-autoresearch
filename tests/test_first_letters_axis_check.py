@@ -126,13 +126,21 @@ def test_measure_run_reads_the_fit_s_own_axis_and_refuses_another(
         return real_load(path)
 
     monkeypatch.setattr(C.band_index.analysis, "load_tifxyz", load)
-    rows = C.measure_run(run, arm, sha)
+    rows, skipped = C.measure_run(run, arm, sha)
     assert loaded == ["w010", "w011"]
-    assert "w012" not in rows
+    assert skipped == 1 and "w012" not in rows
     assert rows["w010"]["r_hand"] == pytest.approx(320.0, abs=1.0)
     assert rows["w010"]["r_own"] < 200.0  # the winding passes close to the estimate
     assert rows["w011"]["r_own"] > 1500.0
     assert C.scroll_verdict(rows, 500.0)["verdict"] == "FLAGGED"
+    out = tmp_path / "check.json"
+    monkeypatch.setattr(
+        sys, "argv", ["axis_check", str(out), "--run", f"PHerc0813={run}={sha}"]
+    )
+    C.main()
+    scroll = json.loads(out.read_text())["scrolls"]["PHerc0813"]
+    assert scroll["skipped_unscored"] == 1
+    assert set(scroll["windings"]) == {"w010", "w011"}
     with pytest.raises(SystemExit, match="registered"):
         C.measure_run(run, arm, "0" * 64)
 
@@ -147,13 +155,21 @@ def _own_axis_only(tmp_path):
     return run, arm, hashlib.sha256(own.read_bytes()).hexdigest()
 
 
-def test_no_scored_winding_is_reported_before_any_companion_read(tmp_path):
+@pytest.mark.parametrize("windings", [{}, {"w010": None, "w011": None}])
+def test_no_scored_winding_stops_before_any_companion_read(
+    tmp_path, monkeypatch, windings
+):
     run, arm, sha = _own_axis_only(tmp_path)
-    (run / f"work/quality_{arm}.json").write_text(
-        json.dumps({"windings": {"w010": None, "w011": None}})
+    (run / f"work/quality_{arm}.json").write_text(json.dumps({"windings": windings}))
+    with pytest.raises(SystemExit, match="scored no windings"):
+        C.measure_run(run, arm, sha)
+    out = tmp_path / "check.json"
+    monkeypatch.setattr(
+        sys, "argv", ["axis_check", str(out), "--run", f"PHerc0813={run}={sha}"]
     )
-    assert C.measure_run(run, arm, sha) == {}
-    assert C.scroll_verdict({}, 500.0)["verdict"] == "NO_INNER_WINDINGS"
+    with pytest.raises(SystemExit, match="scored no windings"):
+        C.main()
+    assert not out.exists()
 
 
 @pytest.mark.parametrize("windings", [None, "missing"])
