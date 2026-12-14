@@ -10,7 +10,8 @@ and this project has quoted a point estimate three times (0.0125, 0.0263,
 The band is decided on the point estimate, as registered, with zero spread
 marked explicitly when the interval is unavailable.
 
-Six arms are required. A partial sample is refused, not reported.
+All six deterministic arms must record the registered Villa tree,
+one shared render image and deterministic flattening.
 """
 
 import argparse
@@ -23,11 +24,26 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from scripts.fit_floor_stats import ci as cv_ci, fmt, fmt_mde, ink, mde_3v3
+from scripts.spiral_fit_inputs import render_ids
 
+RENDER_TREE = "be09a85035059fd83471b1632b5898c62f2c65b1"
 ARMS = tuple(f"detfit_s{i}" for i in range(4, 10))
 STOCK_TAGS = tuple(f"curbase_s{i}" for i in range(4, 10))
 STOCK_CV = 0.0742  # the same six fits, stock flattens, df=5
 LO, HI = 0.030, 0.055  # registered bands
+
+
+def check_renders(root: Path) -> None:
+    images = {}
+    for arm in ARMS:
+        sha, image_id = render_ids(root / arm, require_deterministic=True)
+        if sha != RENDER_TREE:
+            raise ValueError(f"{arm}/VILLA_SHA: expected {RENDER_TREE}, got {sha}")
+        images[arm] = image_id
+    if len(set(images.values())) != 1:
+        raise ValueError(
+            f"RENDER_IMAGE image_id differs across deterministic fits: {images}"
+        )
 
 
 def main() -> int:
@@ -42,6 +58,7 @@ def main() -> int:
     try:
         det = {tag: ink(so, arm) for arm, tag in zip(ARMS, STOCK_TAGS, strict=True)}
         stock = {tag: ink(so, f"outer_{tag}") for tag in STOCK_TAGS}
+        check_renders(so)
     except ValueError as exc:
         ap.error(str(exc))
     for tag, count in stock.items():

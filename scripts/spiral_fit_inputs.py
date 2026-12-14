@@ -33,12 +33,15 @@ def resolve_fit_dirs(
     return fits
 
 
-def _render_id(path: Path, prefix: str = "") -> str:
-    """Require one known value, allowing identical repeated records."""
+def _render_fields(path: Path) -> list[str]:
     try:
-        fields = path.read_text().split()
+        return path.read_text().split()
     except (OSError, UnicodeError) as exc:
         raise ValueError(f"{path}: cannot read render provenance: {exc}") from exc
+
+
+def _recorded_value(path: Path, fields: list[str], prefix: str = "") -> str:
+    """Require one known value, allowing identical repeated records."""
     values = {
         field.removeprefix(prefix) for field in fields if field.startswith(prefix)
     }
@@ -50,10 +53,26 @@ def _render_id(path: Path, prefix: str = "") -> str:
     return values.pop()
 
 
+def render_ids(work: Path, *, require_deterministic: bool = False) -> tuple[str, str]:
+    """Read one arm's Villa revision and image ID from its setup records."""
+    tree = work / "VILLA_SHA"
+    sha = _recorded_value(tree, _render_fields(tree))
+    image = work / "RENDER_IMAGE"
+    fields = _render_fields(image)
+    image_id = _recorded_value(image, fields, "image_id=")
+    if (
+        require_deterministic
+        and _recorded_value(image, fields, "flatten_deterministic=") != "1"
+    ):
+        raise ValueError(f"{image}: expected flatten_deterministic=1")
+    return sha, image_id
+
+
 def render_provenance(root: Path, arms: Iterable[str]) -> tuple[set[str], set[str]]:
     """Validate each arm before counting distinct trees and images across arms."""
     shas, images = set(), set()
     for arm in arms:
-        shas.add(_render_id(root / arm / "VILLA_SHA"))
-        images.add(_render_id(root / arm / "RENDER_IMAGE", "image_id="))
+        sha, image_id = render_ids(root / arm)
+        shas.add(sha)
+        images.add(image_id)
     return shas, images

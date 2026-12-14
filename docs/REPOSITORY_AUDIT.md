@@ -7892,3 +7892,25 @@ JSON byte for byte. The original render directories were unavailable.
 The six-fit replay accepted metrics alone. Unlike the pooled analysis,
 it does not verify that the deterministic fits share a recorded Villa
 revision and render image. Review that assumption before using new runs.
+
+## Check render records before reporting the six-fit floor
+
+On `77f81811`, changing only the render image ID for `detfit_s9`
+still gave `FIT RNG DOMINATES` and replaced the prior report. The
+[six-fit analysis](../scripts/analyse_fit_only_floor.py) now checks
+the six deterministic arms against the [registered Villa revision and mode](preregistration/2026-09-21_fit_only_noise_floor.md).
+The [shared reader](../scripts/spiral_fit_inputs.py) requires one
+unambiguous image ID per arm, and all six IDs must agree. Missing,
+unknown or conflicting records stop the analysis before any scores
+are printed or a report is written. Identical repeats are accepted.
+
+The [CLI tests](../tests/test_analyse_fit_only_floor.py) cover these
+refusals and preservation of a prior report. Replaying archived counts
+with synthetic setup records reproduced both the [six-fit](../reports/fit_only_floor.json)
+and [pooled](../reports/pooled_fit_only_floor.json) JSON byte for byte.
+The original render directories were unavailable. Checking the recorded
+IDs does not establish which binary ran or verify the historical stock runs.
+
+The [pooled study](../scripts/analyse_pooled_fit_only_floor.py) still
+printed a pooled estimate with `flatten_deterministic=0` on `detfit_s9`
+and `1` on every other fit-only arm. Review its mode checks separately.
