@@ -43,6 +43,12 @@ case "$SCROLL" in
   # Catalog metadata/history/20261208T032723Z: z_direction_is_top_to_bottom false, left_handed_coordinates false,
   # so clockwise; tracked range z 4500-17500 (extract.json, read 2026-12-07).
   PHerc0191) VOLUME_ID=20250821151635; UMBILICUS_STAMP=; SENSE=CW ;;
+  # No scroll axis is published either (representations/umbilicus empty, read 2026-12-13), so FL_AXIS as for 0257.
+  # Catalog metadata/history/20261209T205506Z: z_direction_is_top_to_bottom false, left_handed_coordinates false,
+  # so clockwise. Scanned at 8.64 um, 116 keV, as PHerc. 0800; tracked range z 4500-14833 (extract.json, read
+  # 2026-12-13), whose middle 1,500 slices are z 8916-10416, not the default band: set FL_Z_BEGIN and FL_Z_END.
+  PHerc0268) VOLUME_ID=20251110183117; UMBILICUS_STAMP=; SENSE=CW
+             SCAN=8.640um-1.2m-116keV ;;
   *) echo "unknown scroll $SCROLL" >&2; return 2 2>/dev/null || exit 2 ;;
 esac
 SCAN=${SCAN:-9.362um-1.2m-113keV}  # the scan's resolution, distance and energy, as in its volume name
