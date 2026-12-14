@@ -1,0 +1,1602 @@
+{
+ "finding": 145,
+ "registration": "docs/preregistration/2026-12-09_first_letters_axis_check.md",
+ "registration_commit": "73c4bda3",
+ "measure": "area-weighted median distance from the estimated axis: each node weighted by a quarter of the areas of the grid cells it bounds, so the fit's node spacing does not count (finding 142's correction, 2026-12-05); the median excess (band_fit_quality.py) of the raw windings closer than 500 voxels to the axis the fit used",
+ "verdict": "CHECK_FLAGS_ONE",
+ "prediction": "CHECK_FLAGS_BOTH",
+ "prediction_held": false,
+ "scrolls": {
+  "PHerc0813": {
+   "band": "pherc0813_band",
+   "arm": "full-axisvcgen",
+   "axis_sha256": "b7e48eb036a61ba097b58808533d25c5fa279b5a2c24d8ec68c54169ee4008c2",
+   "within_voxels": 500.0,
+   "inner": {
+    "windings": 29,
+    "excess_median": 0.0249,
+    "positive_share": 0.5862,
+    "first": "w010",
+    "last": "w038"
+   },
+   "verdict": "NOT_FLAGGED",
+   "described_bins_from_own_axis": {
+    "0-500": {
+     "windings": 29,
+     "excess_median": 0.0249,
+     "positive_share": 0.5862,
+     "first": "w010",
+     "last": "w038"
+    },
+    "500-1000": {
+     "windings": 15,
+     "excess_median": 0.1003,
+     "positive_share": 0.9333,
+     "first": "w039",
+     "last": "w053"
+    },
+    "1000-1500": {
+     "windings": 24,
+     "excess_median": 0.053,
+     "positive_share": 1.0,
+     "first": "w054",
+     "last": "w077"
+    },
+    "1500-": {
+     "windings": 52,
+     "excess_median": 0.1132,
+     "positive_share": 1.0,
+     "first": "w078",
+     "last": "w129"
+    }
+   },
+   "described_bins_from_hand_axis": {
+    "0-500": {
+     "windings": 4,
+     "excess_median": 0.041,
+     "positive_share": 0.5,
+     "first": "w011",
+     "last": "w014"
+    },
+    "500-1000": {
+     "windings": 33,
+     "excess_median": 0.0364,
+     "positive_share": 0.697,
+     "first": "w010",
+     "last": "w046"
+    },
+    "1000-1500": {
+     "windings": 14,
+     "excess_median": 0.0583,
+     "positive_share": 0.9286,
+     "first": "w047",
+     "last": "w060"
+    },
+    "1500-": {
+     "windings": 69,
+     "excess_median": 0.0998,
+     "positive_share": 1.0,
+     "first": "w061",
+     "last": "w129"
+    }
+   },
+   "windings": {
+    "w010": {
+     "excess": -0.0095,
+     "r_own": 64.2,
+     "r_hand": 504.3
+    },
+    "w011": {
+     "excess": 0.1226,
+     "r_own": 76.7,
+     "r_hand": 468.1
+    },
+    "w012": {
+     "excess": -0.0476,
+     "r_own": 88.1,
+     "r_hand": 461.1
+    },
+    "w013": {
+     "excess": -0.033,
+     "r_own": 103.8,
+     "r_hand": 456.0
+    },
+    "w014": {
+     "excess": 0.115,
+     "r_own": 109.9,
+     "r_hand": 498.0
+    },
+    "w015": {
+     "excess": 0.0764,
+     "r_own": 115.9,
+     "r_hand": 510.6
+    },
+    "w016": {
+     "excess": -0.0358,
+     "r_own": 122.1,
+     "r_hand": 518.3
+    },
+    "w017": {
+     "excess": -0.0482,
+     "r_own": 129.0,
+     "r_hand": 527.2
+    },
+    "w018": {
+     "excess": -0.039,
+     "r_own": 134.1,
+     "r_hand": 533.0
+    },
+    "w019": {
+     "excess": -0.0279,
+     "r_own": 141.6,
+     "r_hand": 539.6
+    },
+    "w020": {
+     "excess": -0.0379,
+     "r_own": 147.7,
+     "r_hand": 545.6
+    },
+    "w021": {
+     "excess": -0.0105,
+     "r_own": 153.5,
+     "r_hand": 551.2
+    },
+    "w022": {
+     "excess": 0.0596,
+     "r_own": 161.4,
+     "r_hand": 557.5
+    },
+    "w023": {
+     "excess": 0.0556,
+     "r_own": 169.5,
+     "r_hand": 561.0
+    },
+    "w024": {
+     "excess": 0.0058,
+     "r_own": 179.4,
+     "r_hand": 566.4
+    },
+    "w025": {
+     "excess": -0.03,
+     "r_own": 191.4,
+     "r_hand": 565.0
+    },
+    "w026": {
+     "excess": 0.0285,
+     "r_own": 210.7,
+     "r_hand": 558.1
+    },
+    "w027": {
+     "excess": 0.0249,
+     "r_own": 234.0,
+     "r_hand": 581.7
+    },
+    "w028": {
+     "excess": 0.0334,
+     "r_own": 256.6,
+     "r_hand": 606.6
+    },
+    "w029": {
+     "excess": -0.0002,
+     "r_own": 286.8,
+     "r_hand": 637.3
+    },
+    "w030": {
+     "excess": -0.0073,
+     "r_own": 327.0,
+     "r_hand": 650.5
+    },
+    "w031": {
+     "excess": 0.0408,
+     "r_own": 351.8,
+     "r_hand": 684.8
+    },
+    "w032": {
+     "excess": 0.0066,
+     "r_own": 368.3,
+     "r_hand": 708.8
+    },
+    "w033": {
+     "excess": 0.0355,
+     "r_own": 387.0,
+     "r_hand": 732.2
+    },
+    "w034": {
+     "excess": 0.055,
+     "r_own": 412.6,
+     "r_hand": 769.6
+    },
+    "w035": {
+     "excess": 0.0364,
+     "r_own": 430.5,
+     "r_hand": 791.1
+    },
+    "w036": {
+     "excess": 0.0406,
+     "r_own": 461.5,
+     "r_hand": 816.8
+    },
+    "w037": {
+     "excess": 0.0528,
+     "r_own": 477.9,
+     "r_hand": 831.1
+    },
+    "w038": {
+     "excess": 0.1131,
+     "r_own": 489.2,
+     "r_hand": 833.8
+    },
+    "w039": {
+     "excess": 0.1656,
+     "r_own": 515.3,
+     "r_hand": 856.8
+    },
+    "w040": {
+     "excess": 0.1257,
+     "r_own": 532.7,
+     "r_hand": 872.7
+    },
+    "w041": {
+     "excess": 0.0386,
+     "r_own": 551.3,
+     "r_hand": 898.8
+    },
+    "w042": {
+     "excess": 0.1474,
+     "r_own": 580.2,
+     "r_hand": 925.9
+    },
+    "w043": {
+     "excess": 0.1003,
+     "r_own": 595.0,
+     "r_hand": 943.3
+    },
+    "w044": {
+     "excess": 0.0506,
+     "r_own": 620.1,
+     "r_hand": 968.6
+    },
+    "w045": {
+     "excess": 0.1108,
+     "r_own": 641.6,
+     "r_hand": 979.2
+    },
+    "w046": {
+     "excess": 0.1406,
+     "r_own": 678.4,
+     "r_hand": 993.7
+    },
+    "w047": {
+     "excess": -0.0244,
+     "r_own": 709.7,
+     "r_hand": 1008.3
+    },
+    "w048": {
+     "excess": 0.1091,
+     "r_own": 747.8,
+     "r_hand": 1015.0
+    },
+    "w049": {
+     "excess": 0.0907,
+     "r_own": 788.0,
+     "r_hand": 1040.8
+    },
+    "w050": {
+     "excess": 0.0933,
+     "r_own": 830.6,
+     "r_hand": 1054.3
+    },
+    "w051": {
+     "excess": 0.1303,
+     "r_own": 858.7,
+     "r_hand": 1064.5
+    },
+    "w052": {
+     "excess": 0.028,
+     "r_own": 897.3,
+     "r_hand": 1100.9
+    },
+    "w053": {
+     "excess": 0.0973,
+     "r_own": 968.6,
+     "r_hand": 1215.9
+    },
+    "w054": {
+     "excess": 0.0367,
+     "r_own": 1007.8,
+     "r_hand": 1297.8
+    },
+    "w055": {
+     "excess": 0.0623,
+     "r_own": 1045.5,
+     "r_hand": 1326.7
+    },
+    "w056": {
+     "excess": 0.0876,
+     "r_own": 1070.9,
+     "r_hand": 1367.1
+    },
+    "w057": {
+     "excess": 0.0411,
+     "r_own": 1132.1,
+     "r_hand": 1403.5
+    },
+    "w058": {
+     "excess": 0.0543,
+     "r_own": 1162.2,
+     "r_hand": 1435.0
+    },
+    "w059": {
+     "excess": 0.0395,
+     "r_own": 1188.4,
+     "r_hand": 1447.1
+    },
+    "w060": {
+     "excess": 0.0017,
+     "r_own": 1201.1,
+     "r_hand": 1460.2
+    },
+    "w061": {
+     "excess": 0.0652,
+     "r_own": 1224.7,
+     "r_hand": 1504.5
+    },
+    "w062": {
+     "excess": 0.0928,
+     "r_own": 1241.7,
+     "r_hand": 1511.2
+    },
+    "w063": {
+     "excess": 0.0328,
+     "r_own": 1259.3,
+     "r_hand": 1541.3
+    },
+    "w064": {
+     "excess": 0.0085,
+     "r_own": 1267.4,
+     "r_hand": 1551.5
+    },
+    "w065": {
+     "excess": 0.0171,
+     "r_own": 1279.3,
+     "r_hand": 1562.7
+    },
+    "w066": {
+     "excess": 0.0786,
+     "r_own": 1305.3,
+     "r_hand": 1581.5
+    },
+    "w067": {
+     "excess": 0.0544,
+     "r_own": 1321.2,
+     "r_hand": 1587.5
+    },
+    "w068": {
+     "excess": 0.0792,
+     "r_own": 1346.2,
+     "r_hand": 1595.5
+    },
+    "w069": {
+     "excess": 0.0339,
+     "r_own": 1371.4,
+     "r_hand": 1605.2
+    },
+    "w070": {
+     "excess": 0.0243,
+     "r_own": 1391.4,
+     "r_hand": 1626.5
+    },
+    "w071": {
+     "excess": 0.0533,
+     "r_own": 1406.0,
+     "r_hand": 1641.1
+    },
+    "w072": {
+     "excess": 0.0849,
+     "r_own": 1425.1,
+     "r_hand": 1657.4
+    },
+    "w073": {
+     "excess": 0.0585,
+     "r_own": 1441.2,
+     "r_hand": 1672.9
+    },
+    "w074": {
+     "excess": 0.0172,
+     "r_own": 1453.6,
+     "r_hand": 1682.1
+    },
+    "w075": {
+     "excess": 0.0528,
+     "r_own": 1467.6,
+     "r_hand": 1696.7
+    },
+    "w076": {
+     "excess": 0.1007,
+     "r_own": 1483.1,
+     "r_hand": 1709.3
+    },
+    "w077": {
+     "excess": 0.0348,
+     "r_own": 1494.4,
+     "r_hand": 1717.6
+    },
+    "w078": {
+     "excess": 0.1409,
+     "r_own": 1508.9,
+     "r_hand": 1733.0
+    },
+    "w079": {
+     "excess": 0.1173,
+     "r_own": 1527.6,
+     "r_hand": 1750.2
+    },
+    "w080": {
+     "excess": 0.0741,
+     "r_own": 1540.9,
+     "r_hand": 1761.4
+    },
+    "w081": {
+     "excess": 0.0639,
+     "r_own": 1555.5,
+     "r_hand": 1774.4
+    },
+    "w082": {
+     "excess": 0.0326,
+     "r_own": 1566.1,
+     "r_hand": 1782.1
+    },
+    "w083": {
+     "excess": 0.1416,
+     "r_own": 1579.9,
+     "r_hand": 1801.1
+    },
+    "w084": {
+     "excess": 0.0955,
+     "r_own": 1596.1,
+     "r_hand": 1812.1
+    },
+    "w085": {
+     "excess": 0.1235,
+     "r_own": 1611.5,
+     "r_hand": 1818.1
+    },
+    "w086": {
+     "excess": 0.0998,
+     "r_own": 1626.5,
+     "r_hand": 1830.7
+    },
+    "w087": {
+     "excess": 0.0849,
+     "r_own": 1639.9,
+     "r_hand": 1847.5
+    },
+    "w088": {
+     "excess": 0.1458,
+     "r_own": 1657.8,
+     "r_hand": 1863.1
+    },
+    "w089": {
+     "excess": 0.0724,
+     "r_own": 1679.1,
+     "r_hand": 1879.0
+    },
+    "w090": {
+     "excess": 0.0945,
+     "r_own": 1695.0,
+     "r_hand": 1889.3
+    },
+    "w091": {
+     "excess": 0.0417,
+     "r_own": 1710.2,
+     "r_hand": 1909.0
+    },
+    "w092": {
+     "excess": 0.1588,
+     "r_own": 1727.9,
+     "r_hand": 1918.6
+    },
+    "w093": {
+     "excess": 0.1344,
+     "r_own": 1748.4,
+     "r_hand": 1934.8
+    },
+    "w094": {
+     "excess": 0.1797,
+     "r_own": 1767.4,
+     "r_hand": 1949.9
+    },
+    "w095": {
+     "excess": 0.0657,
+     "r_own": 1784.5,
+     "r_hand": 1962.8
+    },
+    "w096": {
+     "excess": 0.1197,
+     "r_own": 1800.4,
+     "r_hand": 1974.7
+    },
+    "w097": {
+     "excess": 0.1328,
+     "r_own": 1816.8,
+     "r_hand": 1987.3
+    },
+    "w098": {
+     "excess": 0.1741,
+     "r_own": 1832.7,
+     "r_hand": 2004.2
+    },
+    "w099": {
+     "excess": 0.0549,
+     "r_own": 1851.6,
+     "r_hand": 2022.8
+    },
+    "w100": {
+     "excess": 0.1374,
+     "r_own": 1868.3,
+     "r_hand": 2044.5
+    },
+    "w101": {
+     "excess": 0.047,
+     "r_own": 1886.6,
+     "r_hand": 2069.2
+    },
+    "w102": {
+     "excess": 0.1709,
+     "r_own": 1905.6,
+     "r_hand": 2095.3
+    },
+    "w103": {
+     "excess": 0.1234,
+     "r_own": 1926.4,
+     "r_hand": 2114.8
+    },
+    "w104": {
+     "excess": 0.1523,
+     "r_own": 1946.9,
+     "r_hand": 2130.9
+    },
+    "w105": {
+     "excess": 0.1103,
+     "r_own": 1966.0,
+     "r_hand": 2150.7
+    },
+    "w106": {
+     "excess": 0.1138,
+     "r_own": 1985.7,
+     "r_hand": 2170.3
+    },
+    "w107": {
+     "excess": 0.1088,
+     "r_own": 2007.8,
+     "r_hand": 2184.9
+    },
+    "w108": {
+     "excess": 0.1047,
+     "r_own": 2035.4,
+     "r_hand": 2202.0
+    },
+    "w109": {
+     "excess": 0.1787,
+     "r_own": 2060.3,
+     "r_hand": 2219.7
+    },
+    "w110": {
+     "excess": 0.1325,
+     "r_own": 2083.8,
+     "r_hand": 2242.1
+    },
+    "w111": {
+     "excess": 0.1305,
+     "r_own": 2108.1,
+     "r_hand": 2259.8
+    },
+    "w112": {
+     "excess": 0.1503,
+     "r_own": 2133.6,
+     "r_hand": 2279.3
+    },
+    "w113": {
+     "excess": 0.1319,
+     "r_own": 2149.8,
+     "r_hand": 2291.0
+    },
+    "w114": {
+     "excess": 0.1389,
+     "r_own": 2167.1,
+     "r_hand": 2312.4
+    },
+    "w115": {
+     "excess": 0.1168,
+     "r_own": 2186.3,
+     "r_hand": 2323.7
+    },
+    "w116": {
+     "excess": 0.0632,
+     "r_own": 2208.0,
+     "r_hand": 2331.5
+    },
+    "w117": {
+     "excess": 0.1107,
+     "r_own": 2226.0,
+     "r_hand": 2339.2
+    },
+    "w118": {
+     "excess": 0.0929,
+     "r_own": 2239.0,
+     "r_hand": 2346.8
+    },
+    "w119": {
+     "excess": 0.1045,
+     "r_own": 2248.2,
+     "r_hand": 2348.2
+    },
+    "w120": {
+     "excess": 0.1415,
+     "r_own": 2257.7,
+     "r_hand": 2359.6
+    },
+    "w121": {
+     "excess": 0.1636,
+     "r_own": 2280.2,
+     "r_hand": 2378.2
+    },
+    "w122": {
+     "excess": 0.1008,
+     "r_own": 2302.6,
+     "r_hand": 2373.4
+    },
+    "w123": {
+     "excess": 0.1126,
+     "r_own": 2331.7,
+     "r_hand": 2388.6
+    },
+    "w124": {
+     "excess": 0.0635,
+     "r_own": 2353.6,
+     "r_hand": 2406.2
+    },
+    "w125": {
+     "excess": 0.0566,
+     "r_own": 2374.0,
+     "r_hand": 2426.6
+    },
+    "w126": {
+     "excess": 0.0646,
+     "r_own": 2397.7,
+     "r_hand": 2455.4
+    },
+    "w127": {
+     "excess": 0.1278,
+     "r_own": 2420.8,
+     "r_hand": 2481.4
+    },
+    "w128": {
+     "excess": 0.0355,
+     "r_own": 2438.6,
+     "r_hand": 2495.2
+    },
+    "w129": {
+     "excess": 0.0411,
+     "r_own": 2456.0,
+     "r_hand": 2509.0
+    }
+   },
+   "run": "FL_ROOT/pherc0813_band",
+   "fit_gate": {
+    "exit": 0,
+    "seconds": 11278,
+    "steps": 30000,
+    "gpu_peak_mib_all_processes": 12659
+   },
+   "fit_start": "2026-12-10T00:12:36-08:00",
+   "fit_axis_sha256_logged": "b7e48eb036a61ba097b58808533d25c5fa279b5a2c24d8ec68c54169ee4008c2",
+   "last_progress_line": "PROGRESS Writing final mesh windings \u2014 260/260 windings (100.0%) \u2014 elapsed 1s \u2014 ETA 0s",
+   "progress_lines_past_iteration_0": 2125,
+   "fit_axis_matches_registered": true,
+   "quality_refit_summary": {
+    "windings": 120,
+    "windings_scored": 120,
+    "excess_median": 0.0733,
+    "excess_p10": -0.0009,
+    "excess_p90": 0.1415,
+    "share_of_windings_with_positive_excess": 0.8917,
+    "on_sheet_median": 0.3004
+   },
+   "quality_published_axis_fit": {
+    "finding": 129,
+    "summary": {
+     "windings": 120,
+     "windings_scored": 120,
+     "excess_median": 0.091,
+     "excess_p10": 0.0051,
+     "excess_p90": 0.162,
+     "share_of_windings_with_positive_excess": 0.9167,
+     "on_sheet_median": 0.2961
+    }
+   },
+   "steps": [
+    {
+     "at": "2026-12-09T23:49:57-08:00",
+     "band": "pherc0813_band",
+     "step": "fetch_volumes",
+     "exit": 0,
+     "seconds": 2033,
+     "free_gib_after": 115
+    },
+    {
+     "at": "2026-12-10T00:12:36-08:00",
+     "band": "pherc0813_band",
+     "step": "fetch_tracks",
+     "exit": 0,
+     "seconds": 1359,
+     "free_gib_after": 97
+    },
+    {
+     "at": "2026-12-10T00:12:36-08:00",
+     "band": "pherc0813_band",
+     "step": "make_dataset",
+     "exit": 0,
+     "seconds": 0,
+     "free_gib_after": 97
+    },
+    {
+     "at": "2026-12-10T03:20:34-08:00",
+     "band": "pherc0813_band",
+     "step": "fit",
+     "exit": 0,
+     "seconds": 11278,
+     "free_gib_after": 96
+    },
+    {
+     "at": "2026-12-10T03:38:38-08:00",
+     "band": "pherc0813_band",
+     "step": "quality",
+     "exit": 0,
+     "seconds": 1084,
+     "free_gib_after": 96
+    }
+   ],
+   "estimate_offset_from_hand_axis_post_hoc": {
+    "seen": "after the verdict, for this report; decides nothing",
+    "method": "Euclidean (x, y) distance between the estimate and the hand-placed axis (the band's dataset/umbilicus.json) at each z, both linear between their control points",
+    "voxels_by_z": {
+     "9996": 1402.6,
+     "10246": 1042.2,
+     "10496": 1293.4,
+     "10746": 519.3,
+     "10996": 353.4,
+     "11246": 28.7,
+     "11496": 29.2
+    }
+   }
+  },
+  "PHerc0826": {
+   "band": "pherc0826_band",
+   "arm": "full-axisvcgen",
+   "axis_sha256": "042a589a2d32dcce2c68211dc8cd9d305dee07669bffb134806b4153d6542679",
+   "within_voxels": 500.0,
+   "inner": {
+    "windings": 28,
+    "excess_median": -0.003,
+    "positive_share": 0.25,
+    "first": "w010",
+    "last": "w037"
+   },
+   "verdict": "FLAGGED",
+   "described_bins_from_own_axis": {
+    "0-500": {
+     "windings": 28,
+     "excess_median": -0.003,
+     "positive_share": 0.25,
+     "first": "w010",
+     "last": "w037"
+    },
+    "500-1000": {
+     "windings": 4,
+     "excess_median": 0.004,
+     "positive_share": 0.75,
+     "first": "w038",
+     "last": "w041"
+    },
+    "1000-1500": {
+     "windings": 3,
+     "excess_median": 0.0452,
+     "positive_share": 0.6667,
+     "first": "w042",
+     "last": "w044"
+    },
+    "1500-": {
+     "windings": 85,
+     "excess_median": 0.0198,
+     "positive_share": 0.7412,
+     "first": "w045",
+     "last": "w129"
+    }
+   },
+   "described_bins_from_hand_axis": {
+    "0-500": {
+     "windings": 0,
+     "excess_median": null,
+     "positive_share": null,
+     "first": null,
+     "last": null
+    },
+    "500-1000": {
+     "windings": 31,
+     "excess_median": -0.0026,
+     "positive_share": 0.2903,
+     "first": "w010",
+     "last": "w040"
+    },
+    "1000-1500": {
+     "windings": 3,
+     "excess_median": 0.0452,
+     "positive_share": 1.0,
+     "first": "w041",
+     "last": "w043"
+    },
+    "1500-": {
+     "windings": 86,
+     "excess_median": 0.0172,
+     "positive_share": 0.7326,
+     "first": "w044",
+     "last": "w129"
+    }
+   },
+   "windings": {
+    "w010": {
+     "excess": -0.0027,
+     "r_own": 58.8,
+     "r_hand": 697.7
+    },
+    "w011": {
+     "excess": -0.0019,
+     "r_own": 66.0,
+     "r_hand": 697.6
+    },
+    "w012": {
+     "excess": -0.0033,
+     "r_own": 72.6,
+     "r_hand": 699.2
+    },
+    "w013": {
+     "excess": -0.0057,
+     "r_own": 78.7,
+     "r_hand": 693.4
+    },
+    "w014": {
+     "excess": -0.0055,
+     "r_own": 85.1,
+     "r_hand": 691.8
+    },
+    "w015": {
+     "excess": -0.0039,
+     "r_own": 91.5,
+     "r_hand": 681.5
+    },
+    "w016": {
+     "excess": -0.006,
+     "r_own": 100.1,
+     "r_hand": 677.4
+    },
+    "w017": {
+     "excess": -0.0072,
+     "r_own": 107.4,
+     "r_hand": 672.4
+    },
+    "w018": {
+     "excess": 0.0037,
+     "r_own": 114.2,
+     "r_hand": 673.2
+    },
+    "w019": {
+     "excess": -0.0097,
+     "r_own": 119.9,
+     "r_hand": 672.3
+    },
+    "w020": {
+     "excess": -0.0014,
+     "r_own": 128.5,
+     "r_hand": 672.6
+    },
+    "w021": {
+     "excess": 0.0012,
+     "r_own": 138.7,
+     "r_hand": 670.0
+    },
+    "w022": {
+     "excess": 0.001,
+     "r_own": 148.8,
+     "r_hand": 665.8
+    },
+    "w023": {
+     "excess": -0.0057,
+     "r_own": 160.1,
+     "r_hand": 665.3
+    },
+    "w024": {
+     "excess": -0.0051,
+     "r_own": 168.7,
+     "r_hand": 667.2
+    },
+    "w025": {
+     "excess": -0.0032,
+     "r_own": 178.3,
+     "r_hand": 665.4
+    },
+    "w026": {
+     "excess": -0.0042,
+     "r_own": 189.6,
+     "r_hand": 658.9
+    },
+    "w027": {
+     "excess": -0.0012,
+     "r_own": 200.0,
+     "r_hand": 660.2
+    },
+    "w028": {
+     "excess": -0.0023,
+     "r_own": 208.5,
+     "r_hand": 658.0
+    },
+    "w029": {
+     "excess": 0.0003,
+     "r_own": 221.5,
+     "r_hand": 652.5
+    },
+    "w030": {
+     "excess": -0.0026,
+     "r_own": 228.3,
+     "r_hand": 654.6
+    },
+    "w031": {
+     "excess": -0.0006,
+     "r_own": 243.2,
+     "r_hand": 660.4
+    },
+    "w032": {
+     "excess": 0.0009,
+     "r_own": 263.9,
+     "r_hand": 663.1
+    },
+    "w033": {
+     "excess": 0.0012,
+     "r_own": 285.1,
+     "r_hand": 675.6
+    },
+    "w034": {
+     "excess": -0.0036,
+     "r_own": 308.8,
+     "r_hand": 700.9
+    },
+    "w035": {
+     "excess": -0.0061,
+     "r_own": 347.0,
+     "r_hand": 735.6
+    },
+    "w036": {
+     "excess": -0.0078,
+     "r_own": 393.6,
+     "r_hand": 789.9
+    },
+    "w037": {
+     "excess": 0.0091,
+     "r_own": 445.2,
+     "r_hand": 860.6
+    },
+    "w038": {
+     "excess": 0.0066,
+     "r_own": 513.7,
+     "r_hand": 919.5
+    },
+    "w039": {
+     "excess": 0.0015,
+     "r_own": 629.1,
+     "r_hand": 957.1
+    },
+    "w040": {
+     "excess": -0.0021,
+     "r_own": 680.0,
+     "r_hand": 941.6
+    },
+    "w041": {
+     "excess": 0.0353,
+     "r_own": 897.7,
+     "r_hand": 1098.1
+    },
+    "w042": {
+     "excess": 0.0452,
+     "r_own": 1095.6,
+     "r_hand": 1306.3
+    },
+    "w043": {
+     "excess": 0.0469,
+     "r_own": 1241.0,
+     "r_hand": 1451.9
+    },
+    "w044": {
+     "excess": -0.0132,
+     "r_own": 1311.5,
+     "r_hand": 1570.6
+    },
+    "w045": {
+     "excess": 0.0662,
+     "r_own": 1544.6,
+     "r_hand": 1776.1
+    },
+    "w046": {
+     "excess": 0.0146,
+     "r_own": 1640.6,
+     "r_hand": 1789.7
+    },
+    "w047": {
+     "excess": 0.1322,
+     "r_own": 1720.3,
+     "r_hand": 1882.8
+    },
+    "w048": {
+     "excess": 0.0487,
+     "r_own": 1681.1,
+     "r_hand": 1891.4
+    },
+    "w049": {
+     "excess": 0.0717,
+     "r_own": 1758.1,
+     "r_hand": 1965.2
+    },
+    "w050": {
+     "excess": 0.0812,
+     "r_own": 1794.0,
+     "r_hand": 1977.6
+    },
+    "w051": {
+     "excess": -0.0395,
+     "r_own": 1812.0,
+     "r_hand": 1986.6
+    },
+    "w052": {
+     "excess": 0.011,
+     "r_own": 1861.4,
+     "r_hand": 2028.7
+    },
+    "w053": {
+     "excess": -0.0113,
+     "r_own": 1862.1,
+     "r_hand": 2041.4
+    },
+    "w054": {
+     "excess": 0.0589,
+     "r_own": 1946.6,
+     "r_hand": 2065.6
+    },
+    "w055": {
+     "excess": -0.0066,
+     "r_own": 1922.4,
+     "r_hand": 2051.9
+    },
+    "w056": {
+     "excess": 0.0285,
+     "r_own": 1962.2,
+     "r_hand": 2077.7
+    },
+    "w057": {
+     "excess": 0.0826,
+     "r_own": 2005.9,
+     "r_hand": 2104.9
+    },
+    "w058": {
+     "excess": 0.038,
+     "r_own": 2009.7,
+     "r_hand": 2116.0
+    },
+    "w059": {
+     "excess": 0.0314,
+     "r_own": 2052.7,
+     "r_hand": 2148.3
+    },
+    "w060": {
+     "excess": 0.0198,
+     "r_own": 2069.7,
+     "r_hand": 2159.2
+    },
+    "w061": {
+     "excess": 0.1048,
+     "r_own": 2104.9,
+     "r_hand": 2186.2
+    },
+    "w062": {
+     "excess": 0.1606,
+     "r_own": 2131.2,
+     "r_hand": 2218.5
+    },
+    "w063": {
+     "excess": -0.0141,
+     "r_own": 2155.4,
+     "r_hand": 2251.6
+    },
+    "w064": {
+     "excess": 0.0668,
+     "r_own": 2171.1,
+     "r_hand": 2261.0
+    },
+    "w065": {
+     "excess": 0.0657,
+     "r_own": 2192.0,
+     "r_hand": 2275.6
+    },
+    "w066": {
+     "excess": 0.0299,
+     "r_own": 2200.6,
+     "r_hand": 2294.8
+    },
+    "w067": {
+     "excess": 0.0659,
+     "r_own": 2226.4,
+     "r_hand": 2314.7
+    },
+    "w068": {
+     "excess": 0.1334,
+     "r_own": 2236.2,
+     "r_hand": 2334.7
+    },
+    "w069": {
+     "excess": 0.0934,
+     "r_own": 2275.4,
+     "r_hand": 2379.8
+    },
+    "w070": {
+     "excess": 0.0736,
+     "r_own": 2287.2,
+     "r_hand": 2401.8
+    },
+    "w071": {
+     "excess": 0.0505,
+     "r_own": 2336.8,
+     "r_hand": 2449.4
+    },
+    "w072": {
+     "excess": 0.1102,
+     "r_own": 2305.4,
+     "r_hand": 2449.8
+    },
+    "w073": {
+     "excess": 0.1289,
+     "r_own": 2396.0,
+     "r_hand": 2505.2
+    },
+    "w074": {
+     "excess": 0.1222,
+     "r_own": 2398.2,
+     "r_hand": 2504.7
+    },
+    "w075": {
+     "excess": 0.1569,
+     "r_own": 2443.9,
+     "r_hand": 2569.4
+    },
+    "w076": {
+     "excess": 0.076,
+     "r_own": 2373.5,
+     "r_hand": 2524.0
+    },
+    "w077": {
+     "excess": 0.1342,
+     "r_own": 2487.6,
+     "r_hand": 2584.3
+    },
+    "w078": {
+     "excess": 0.1754,
+     "r_own": 2482.3,
+     "r_hand": 2611.4
+    },
+    "w079": {
+     "excess": 0.1228,
+     "r_own": 2551.4,
+     "r_hand": 2631.8
+    },
+    "w080": {
+     "excess": 0.0873,
+     "r_own": 2546.4,
+     "r_hand": 2638.5
+    },
+    "w081": {
+     "excess": 0.0318,
+     "r_own": 2532.9,
+     "r_hand": 2659.5
+    },
+    "w082": {
+     "excess": 0.1251,
+     "r_own": 2553.8,
+     "r_hand": 2641.0
+    },
+    "w083": {
+     "excess": 0.0976,
+     "r_own": 2602.0,
+     "r_hand": 2710.4
+    },
+    "w084": {
+     "excess": 0.0701,
+     "r_own": 2581.0,
+     "r_hand": 2686.6
+    },
+    "w085": {
+     "excess": 0.1075,
+     "r_own": 2536.8,
+     "r_hand": 2657.4
+    },
+    "w086": {
+     "excess": 0.0775,
+     "r_own": 2626.0,
+     "r_hand": 2719.1
+    },
+    "w087": {
+     "excess": 0.1339,
+     "r_own": 2615.6,
+     "r_hand": 2718.2
+    },
+    "w088": {
+     "excess": 0.0401,
+     "r_own": 2611.4,
+     "r_hand": 2706.8
+    },
+    "w089": {
+     "excess": 0.0026,
+     "r_own": 2613.0,
+     "r_hand": 2739.9
+    },
+    "w090": {
+     "excess": 0.0506,
+     "r_own": 2641.0,
+     "r_hand": 2757.1
+    },
+    "w091": {
+     "excess": 0.0995,
+     "r_own": 2683.2,
+     "r_hand": 2764.7
+    },
+    "w092": {
+     "excess": 0.0363,
+     "r_own": 2654.0,
+     "r_hand": 2794.3
+    },
+    "w093": {
+     "excess": 0.3261,
+     "r_own": 2744.9,
+     "r_hand": 2825.2
+    },
+    "w094": {
+     "excess": 0.0236,
+     "r_own": 2802.6,
+     "r_hand": 2880.7
+    },
+    "w095": {
+     "excess": 0.0047,
+     "r_own": 2810.6,
+     "r_hand": 2889.8
+    },
+    "w096": {
+     "excess": -0.0,
+     "r_own": 2764.9,
+     "r_hand": 2844.2
+    },
+    "w097": {
+     "excess": 0.0104,
+     "r_own": 2855.8,
+     "r_hand": 2939.4
+    },
+    "w098": {
+     "excess": 0.0062,
+     "r_own": 2828.8,
+     "r_hand": 2898.4
+    },
+    "w099": {
+     "excess": 0.0007,
+     "r_own": 2827.2,
+     "r_hand": 2888.0
+    },
+    "w100": {
+     "excess": -0.0008,
+     "r_own": 2866.4,
+     "r_hand": 2954.1
+    },
+    "w101": {
+     "excess": -0.0001,
+     "r_own": 2858.4,
+     "r_hand": 2920.1
+    },
+    "w102": {
+     "excess": -0.0004,
+     "r_own": 2883.2,
+     "r_hand": 2969.7
+    },
+    "w103": {
+     "excess": 0.0002,
+     "r_own": 2886.7,
+     "r_hand": 2955.5
+    },
+    "w104": {
+     "excess": 0.0002,
+     "r_own": 2883.8,
+     "r_hand": 2977.6
+    },
+    "w105": {
+     "excess": 0.0,
+     "r_own": 2924.9,
+     "r_hand": 3020.7
+    },
+    "w106": {
+     "excess": 0.0,
+     "r_own": 2921.5,
+     "r_hand": 3007.7
+    },
+    "w107": {
+     "excess": -0.0003,
+     "r_own": 2959.2,
+     "r_hand": 3048.8
+    },
+    "w108": {
+     "excess": -0.0001,
+     "r_own": 2967.5,
+     "r_hand": 3043.1
+    },
+    "w109": {
+     "excess": 0.0005,
+     "r_own": 2962.1,
+     "r_hand": 3064.6
+    },
+    "w110": {
+     "excess": 0.0,
+     "r_own": 2958.6,
+     "r_hand": 3055.0
+    },
+    "w111": {
+     "excess": 0.0003,
+     "r_own": 3043.6,
+     "r_hand": 3123.4
+    },
+    "w112": {
+     "excess": -0.0005,
+     "r_own": 3041.0,
+     "r_hand": 3103.6
+    },
+    "w113": {
+     "excess": -0.0002,
+     "r_own": 3074.2,
+     "r_hand": 3143.8
+    },
+    "w114": {
+     "excess": -0.0003,
+     "r_own": 3098.2,
+     "r_hand": 3132.4
+    },
+    "w115": {
+     "excess": 0.0002,
+     "r_own": 3051.3,
+     "r_hand": 3125.8
+    },
+    "w116": {
+     "excess": 0.0001,
+     "r_own": 3113.1,
+     "r_hand": 3169.0
+    },
+    "w117": {
+     "excess": -0.0004,
+     "r_own": 3132.9,
+     "r_hand": 3197.4
+    },
+    "w118": {
+     "excess": -0.0006,
+     "r_own": 3104.6,
+     "r_hand": 3171.1
+    },
+    "w119": {
+     "excess": 0.0002,
+     "r_own": 3121.3,
+     "r_hand": 3186.5
+    },
+    "w120": {
+     "excess": -0.0009,
+     "r_own": 3123.6,
+     "r_hand": 3184.5
+    },
+    "w121": {
+     "excess": 0.0015,
+     "r_own": 3190.3,
+     "r_hand": 3222.4
+    },
+    "w122": {
+     "excess": 0.0014,
+     "r_own": 3149.9,
+     "r_hand": 3214.0
+    },
+    "w123": {
+     "excess": -0.0016,
+     "r_own": 3185.4,
+     "r_hand": 3246.0
+    },
+    "w124": {
+     "excess": -0.0007,
+     "r_own": 3164.2,
+     "r_hand": 3240.3
+    },
+    "w125": {
+     "excess": -0.0007,
+     "r_own": 3212.5,
+     "r_hand": 3252.1
+    },
+    "w126": {
+     "excess": 0.0015,
+     "r_own": 3175.7,
+     "r_hand": 3264.9
+    },
+    "w127": {
+     "excess": 0.0017,
+     "r_own": 3229.2,
+     "r_hand": 3288.1
+    },
+    "w128": {
+     "excess": 0.0009,
+     "r_own": 3210.2,
+     "r_hand": 3261.9
+    },
+    "w129": {
+     "excess": 0.001,
+     "r_own": 3184.4,
+     "r_hand": 3282.1
+    }
+   },
+   "run": "FL_ROOT/pherc0826_band",
+   "fit_gate": {
+    "exit": 0,
+    "seconds": 10526,
+    "steps": 30000,
+    "gpu_peak_mib_all_processes": 11637
+   },
+   "fit_start": "2026-12-13T11:55:07-08:00",
+   "fit_axis_sha256_logged": "042a589a2d32dcce2c68211dc8cd9d305dee07669bffb134806b4153d6542679",
+   "last_progress_line": "PROGRESS Writing final mesh windings \u2014 260/260 windings (100.0%) \u2014 elapsed 1s \u2014 ETA 0s",
+   "progress_lines_past_iteration_0": 2015,
+   "fit_axis_matches_registered": true,
+   "quality_refit_summary": {
+    "windings": 120,
+    "windings_scored": 120,
+    "excess_median": 0.0013,
+    "excess_p10": -0.0055,
+    "excess_p90": 0.1114,
+    "share_of_windings_with_positive_excess": 0.625,
+    "on_sheet_median": 0.1482
+   },
+   "quality_published_axis_fit": {
+    "finding": 114,
+    "summary": {
+     "windings": 120,
+     "windings_scored": 120,
+     "excess_median": 0.0043,
+     "excess_p10": -0.0071,
+     "excess_p90": 0.1665,
+     "share_of_windings_with_positive_excess": 0.5917,
+     "on_sheet_median": 0.1744
+    }
+   },
+   "steps": [
+    {
+     "at": "2026-12-10T04:00:57-08:00",
+     "band": "pherc0826_band",
+     "step": "fetch_volumes",
+     "exit": 0,
+     "seconds": 1339,
+     "free_gib_after": 91
+    },
+    {
+     "at": "2026-12-10T04:18:28-08:00",
+     "band": "pherc0826_band",
+     "step": "fetch_tracks",
+     "exit": 0,
+     "seconds": 1051,
+     "free_gib_after": 79
+    },
+    {
+     "at": "2026-12-10T04:18:28-08:00",
+     "band": "pherc0826_band",
+     "step": "make_dataset",
+     "exit": 0,
+     "seconds": 0,
+     "free_gib_after": 79
+    },
+    {
+     "at": "2026-12-10T04:29:26-08:00",
+     "band": "pherc0826_band",
+     "step": "sdt",
+     "exit": 0,
+     "seconds": 658,
+     "free_gib_after": 74
+    },
+    {
+     "at": "2026-12-13T14:50:33-08:00",
+     "band": "pherc0826_band",
+     "step": "fit",
+     "exit": 0,
+     "seconds": 10526,
+     "free_gib_after": 67
+    },
+    {
+     "at": "2026-12-13T15:19:03-08:00",
+     "band": "pherc0826_band",
+     "step": "quality",
+     "exit": 0,
+     "seconds": 1710,
+     "free_gib_after": 67
+    }
+   ],
+   "estimate_offset_from_hand_axis_post_hoc": {
+    "seen": "after the verdict, for this report; decides nothing",
+    "method": "Euclidean (x, y) distance between the estimate and the hand-placed axis (the band's dataset/umbilicus.json) at each z, both linear between their control points",
+    "voxels_by_z": {
+     "10250": 570.6,
+     "10500": 591.9,
+     "10750": 488.3,
+     "11000": 988.9,
+     "11250": 849.5,
+     "11500": 1368.0,
+     "11750": 60.3
+    }
+   }
+  }
+ },
+ "deviation": {
+  "what": "PHerc. 0826's fit was run a second time. systemd-oomd killed the first run's unit during the fit's setup, before any optimisation step, because user@1000.service's memory pressure stayed above 50% for more than 20 s; the registration did not say what to do after such a kill. Only the steps that had not finished were rerun (the 0826 fit, its quality step, axis_check.py); the killed attempt's folder and log were kept, renamed. The two resident pools it had finished building (villa writes their meta.json last) were reused.",
+  "killed_at": "2026-12-10T04:31:14-08:00",
+  "killed_attempt": {
+   "fit_start": "2026-12-10T04:29:26-08:00",
+   "fit_axis_sha256_logged": "042a589a2d32dcce2c68211dc8cd9d305dee07669bffb134806b4153d6542679",
+   "last_progress_line": "PROGRESS Creating optimizer \u2014 elapsed 0s",
+   "progress_lines_past_iteration_0": 0,
+   "log": "FL_ROOT/pherc0826_band/logs/f145_fit.oomd-killed-2026-12-10.log",
+   "folder": "FL_ROOT/pherc0826_band/work/fit_full-axisvcgen.oomd-killed-2026-12-10"
+  },
+  "memory_pressure_killed_attempt_setup": {
+   "samples": 54,
+   "user_psi10_max": 72.21,
+   "samples_above_50": 10
+  },
+  "memory_pressure_resumed_run": {
+   "samples": 6085,
+   "user_psi10_max": 42.99,
+   "samples_above_50": 0
+  },
+  "killed_attempt_folder_files_outside_dataset": []
+ },
+ "run_log_events": [
+  "2026-12-09T23:15:38-08:00 start: 109 GiB free; worktree 73c4bda3623c18aca7ffdde12684f7bbe38645b2",
+  "dropped the cache of 39141 files (278.2 GB on disk); MemFree 12930 -> 12812 MiB, Cached 11139 -> 11131 MiB, MemAvailable 28354 -> 28387 MiB",
+  "2026-12-13T11:54:52-08:00 RESUME PHerc0826 after the oomd kill of 2026-12-10 04:31:14: 69 GiB free; worktree 73c4bda3623c18aca7ffdde12684f7bbe38645b2",
+  "dropped the cache of 12814 files (115.8 GB on disk); MemFree 14238 -> 17210 MiB, Cached 10815 -> 7447 MiB, MemAvailable 28267 -> 28162 MiB",
+  "{\"verdict\": \"CHECK_FLAGS_ONE\", \"PHerc0813\": {\"verdict\": \"NOT_FLAGGED\", \"inner\": {\"windings\": 29, \"excess_median\": 0.0249, \"positive_share\": 0.5862, \"first\": \"w010\", \"last\": \"w038\"}}, \"PHerc0826\": {\"verdict\": \"FLAGGED\", \"inner\": {\"windings\": 28, \"excess_median\": -0.003, \"positive_share\": 0.25, \"first\": \"w010\", \"last\": \"w037\"}}}",
+  "2026-12-13T15:19:09-08:00 axis_check exit 0; end: 67 GiB free",
+  "F145_DONE"
+ ],
+ "estimates_sha256_now": {
+  "PHerc0813": "b7e48eb036a61ba097b58808533d25c5fa279b5a2c24d8ec68c54169ee4008c2",
+  "PHerc0826": "042a589a2d32dcce2c68211dc8cd9d305dee07669bffb134806b4153d6542679"
+ },
+ "sources": [
+  "FL_ROOT/axis_check_f145.json",
+  "FL_ROOT/f145_run.log",
+  "FL_ROOT/f145_memory.tsv",
+  "FL_ROOT/f145_resume_memory.tsv",
+  "FL_ROOT/pherc0813_band/work/gate_full-axisvcgen/fit.json",
+  "FL_ROOT/pherc0813_band/work/quality_full-axisvcgen.json",
+  "FL_ROOT/pherc0813_band/work/quality_full.json",
+  "FL_ROOT/pherc0813_band/logs/f145_fit.log",
+  "FL_ROOT/pherc0813_band/dataset/umbilicus.json",
+  "FL_ROOT/pherc0826_band/work/gate_full-axisvcgen/fit.json",
+  "FL_ROOT/pherc0826_band/work/quality_full-axisvcgen.json",
+  "FL_ROOT/pherc0826_band/work/quality_full.json",
+  "FL_ROOT/pherc0826_band/logs/f145_fit.log",
+  "FL_ROOT/pherc0826_band/dataset/umbilicus.json",
+  "FL_ROOT/axis_tools/pub_PHerc0813/umbilicus_est.json",
+  "FL_ROOT/axis_tools/pub_PHerc0826/umbilicus_est.json",
+  "FL_ROOT/pherc0826_band/logs/f145_fit.oomd-killed-2026-12-10.log"
+ ]
+}
