@@ -1297,6 +1297,52 @@ def test_ink_only_inference_still_rejects_nonfinite_fiber_logits():
         multitask_probabilities(model, batch, include_fiber=False)
 
 
+@pytest.mark.parametrize(
+    "malformed,message",
+    [
+        pytest.param(lambda ink, fiber: [ink, fiber], "ink and fiber", id="list"),
+        pytest.param(lambda ink, fiber: (ink, fiber, ink), "ink and fiber", id="qc"),
+        pytest.param(lambda ink, fiber: (ink,), "ink and fiber", id="ink_only"),
+        pytest.param(lambda ink, fiber: (ink.numpy(), fiber), "floating", id="array"),
+        pytest.param(lambda ink, fiber: (ink.long(), fiber), "floating", id="int_ink"),
+        pytest.param(lambda ink, fiber: (ink, fiber.int()), "floating", id="int_fiber"),
+        pytest.param(lambda ink, fiber: (ink[:1], fiber), "dimensions", id="ink_batch"),
+        pytest.param(lambda ink, fiber: (ink, fiber[:, :, 0]), "dimensions", id="no_z"),
+        pytest.param(
+            lambda ink, fiber: (ink, fiber[:, :, None]), "dimensions", id="6d"
+        ),
+        pytest.param(
+            lambda ink, fiber: (ink, fiber[:1]), "dimensions", id="fiber_batch"
+        ),
+        pytest.param(
+            lambda ink, fiber: (ink, fiber.repeat(1, 2, 1, 1, 1)),
+            "dimensions",
+            id="fiber_channels",
+        ),
+        pytest.param(lambda ink, fiber: (ink, fiber[:, :, :0]), "dimensions", id="z0"),
+        pytest.param(
+            lambda ink, fiber: (ink, fiber[..., 1:]), "dimensions", id="width"
+        ),
+    ],
+)
+def test_malformed_mirror_pass_outputs_are_refused_on_the_first_pass(
+    malformed, message
+):
+    # Integer logits would pass sigmoid, and an empty depth axis would average
+    # to NaN; neither may reach the mirror average.
+    batch = torch.zeros((2, 1, 3, 4, 5))
+    calls = []
+
+    def model(values, *, return_fiber):
+        assert return_fiber
+        calls.append(values)
+        return malformed(values.mean(dim=2), values.clone())
+
+    with pytest.raises(ValueError, match=f"model output .*{message}"):
+        multitask_probabilities(model, batch)
+    assert len(calls) == 1
+
+
 @pytest.mark.parametrize("qc_logit", [-5.0, 0.0, 5.0, float("inf")])
 def test_the_qc_head_does_not_scale_served_ink(qc_logit):
     """The QC head is fit to the patch's mean fiber target, not to quality. As a
