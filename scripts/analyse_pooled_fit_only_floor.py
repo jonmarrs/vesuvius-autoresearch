@@ -10,8 +10,8 @@ written out, the same estimator `measure_noise_floor.py` uses.
 
 Two rules this file enforces structurally:
 
-* **A CV is never printed without its chi-square interval.** At df=11 that
-  interval still spans 2.4x. Three published floors were retracted after being
+* **Each pooled CV is printed with its chi-square interval.** At df=9 that
+  interval still spans 2.65x. Three published floors were retracted after being
   quoted as bare point estimates.
 * **The failure branch refuses to pool across instruments.** If the twelve arms
   do not share one VILLA_SHA and one RENDER_IMAGE image_id, no pooled figure is
@@ -30,6 +30,7 @@ from scipy import stats
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from repro.spiral_render.artifacts import read_ink_count
 from scripts.spiral_fit_inputs import render_provenance
 
 GROUPS = {
@@ -46,31 +47,38 @@ STOCK = {
         "outer_anchor10cov_s3",
     ],
 }
-INK = "total_fg_pixels"
 LO, HI = 0.055, 0.075  # registered band boundaries
 PRED_LO, PRED_HI = 0.040, 0.075  # registered prediction 1
 
 
-def ink(so: Path, arm: str) -> float:
+def ink(so: Path, arm: str) -> int:
     p = so / arm / "ink_metric" / "metrics.json"
-    if not p.exists():
-        raise SystemExit(
-            f"{arm} not scored. All twelve arms are required; a partial sample is "
-            f"refused, not reported."
-        )
-    return json.loads(p.read_text())["summary"][INK]
+    try:
+        return read_ink_count(p, allow_summary_only=True)
+    except FileNotFoundError as exc:
+        raise ValueError(f"{arm} not scored. A partial sample is refused.") from exc
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"{arm}: cannot read ink count: {exc}") from exc
 
 
 def provenance(so: Path, arms: list[str]) -> tuple[set[str], set[str]]:
     return render_provenance(so, arms)
 
 
-def pooled_cv(by_group: dict[str, list[float]]) -> tuple[float, int]:
+def pooled_cv(
+    by_group: dict[str, list[int]], series: str = "fit-only"
+) -> tuple[float, int]:
+    if not by_group:
+        raise ValueError(f"{series}: no groups to pool")
     devs, df = [], 0
-    for v in by_group.values():
+    for group, v in by_group.items():
         if len(v) < 2:
-            continue
+            raise ValueError(f"{series} {group}: at least two scores are required")
         m = st.mean(v)
+        if m == 0:
+            raise ValueError(
+                f"{series} {group}: relative spread is undefined for zero mean ink"
+            )
         devs += [(x - m) / m for x in v]
         df += len(v) - 1
     return (sum(d * d for d in devs) / df) ** 0.5, df
@@ -113,10 +121,16 @@ def main() -> int:
             "  A floor pooled across instruments is not a floor. Registered failure branch."
         )
         return 1
+    # Check both series before any row of the comparison can be published.
+    try:
+        det = {g: [ink(so, x) for x in arms] for g, arms in GROUPS.items()}
+        stock = {g: [ink(so, x) for x in arms] for g, arms in STOCK.items()}
+        cv, df = pooled_cv(det, "fit-only")
+        scv, sdf = pooled_cv(stock, "stock")
+    except ValueError as exc:
+        print(f"VERDICT: NOT POOLED -- {exc}")
+        return 1
     print("  -> one tree, one image: pooling is legitimate\n")
-
-    det = {g: [ink(so, x) for x in arms] for g, arms in GROUPS.items()}
-    stock = {g: [ink(so, x) for x in arms] for g, arms in STOCK.items()}
 
     print(f"{'group':<14}{'n':>3}{'det mean':>13}{'det CV':>9}{'stock CV':>10}")
     for g in GROUPS:
@@ -126,8 +140,6 @@ def main() -> int:
             f"{st.stdev(d) / st.mean(d):>9.4f}{st.stdev(s) / st.mean(s):>10.4f}"
         )
 
-    cv, df = pooled_cv(det)
-    scv, sdf = pooled_cv(stock)
     print(f"\n  POOLED fit-only CV   {fmt(cv, df)}")
     print(f"  pooled stock CV      {fmt(scv, sdf)}   (same twelve fits)")
     print(

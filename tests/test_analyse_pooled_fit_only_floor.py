@@ -16,15 +16,15 @@ import pytest
 REPO = Path(__file__).resolve().parents[1]
 SCRIPT = REPO / "scripts" / "analyse_pooled_fit_only_floor.py"
 sys.path.insert(0, str(REPO / "scripts"))
-from analyse_pooled_fit_only_floor import GROUPS, STOCK, ci  # noqa: E402
+from analyse_pooled_fit_only_floor import GROUPS, STOCK, ci, pooled_cv  # noqa: E402
 
 SHA = "be09a85035059fd83471b1632b5898c62f2c65b1"
 IMG = "sha256:deadbeef"
 
 
-def _arm(root: Path, name: str, val: float, sha: str = SHA, img: str = IMG) -> None:
+def _arm(root: Path, name: str, val: int, sha: str = SHA, img: str = IMG) -> None:
     d = root / name / "ink_metric"
-    d.mkdir(parents=True)
+    d.mkdir(parents=True, exist_ok=True)
     (d / "metrics.json").write_text(json.dumps({"summary": {"total_fg_pixels": val}}))
     (root / name / "VILLA_SHA").write_text(sha + "\n")
     (root / name / "RENDER_IMAGE").write_text(
@@ -39,12 +39,12 @@ def _tree(root: Path, spread: float = 0.05, **over) -> Path:
             _arm(
                 root,
                 a,
-                base[g] * (1 + spread * (k - len(arms) / 2) / len(arms)),
+                round(base[g] * (1 + spread * (k - len(arms) / 2) / len(arms))),
                 **over,
             )
     for g, arms in STOCK.items():
         for k, a in enumerate(arms):
-            _arm(root, a, base[g] * (1 + 0.06 * (k - len(arms) / 2) / len(arms)))
+            _arm(root, a, round(base[g] * (1 + 0.06 * (k - len(arms) / 2) / len(arms))))
     return root
 
 
@@ -152,3 +152,65 @@ def test_identical_image_records_still_allow_pooling(tmp_path):
     )
     result = run(tmp_path)
     assert result.returncode == 0 and "POOLED fit-only CV" in result.stdout
+
+
+def _assert_refused(root, *details):
+    out = root / "report.json"
+    out.write_text("prior report")
+    result = run(root, "--json", str(out))
+    assert result.returncode == 1 and "NOT POOLED" in result.stdout, result.stderr
+    for detail in details:
+        assert detail in result.stdout
+    assert "Traceback" not in result.stderr
+    assert "pooling is legitimate" not in result.stdout
+    assert "det CV" not in result.stdout and "POOLED fit-only CV" not in result.stdout
+    assert "BAND:" not in result.stdout
+    assert out.read_text() == "prior report"
+
+
+@pytest.mark.parametrize(
+    "series,arms,group",
+    [("fit-only", GROUPS, "curbase"), ("stock", STOCK, "anchor10cov")],
+)
+def test_zero_mean_refuses_entire_comparison(tmp_path, series, arms, group):
+    _tree(tmp_path)
+    for arm in arms[group]:
+        _arm(tmp_path, arm, 0)
+    _assert_refused(tmp_path, series, group, "zero mean")
+
+
+@pytest.mark.parametrize(
+    "summary",
+    [
+        {"total_fg_pixels": -1},
+        {"total_fg_pixels": True},
+        {"total_fg_pixels": float("nan")},
+        {"total_fg_pixels": 0.5},
+        {"total_fg_pixels": 5, "total_pixels": 4},
+    ],
+)
+def test_invalid_count_identifies_arm_before_pooling(tmp_path, summary):
+    _tree(tmp_path)
+    arm = STOCK["nosamecur"][-1]
+    (tmp_path / arm / "ink_metric/metrics.json").write_text(
+        json.dumps({"summary": summary})
+    )
+    _assert_refused(tmp_path, arm)
+
+
+def test_one_zero_count_still_contributes_to_relative_spread(tmp_path):
+    _tree(tmp_path, spread=0)
+    _arm(tmp_path, GROUPS["curbase"][0], 0)
+    out = tmp_path / "report.json"
+    result = run(tmp_path, "--json", str(out))
+    assert result.returncode == 0, result.stderr
+    report = json.loads(out.read_text())
+    assert report["df"] == 9 and report["det"]["curbase"][0] == 0
+    # One relative deviation of -1 and five of +0.2, with nine pooled df.
+    assert report["pooled_cv"] == pytest.approx(((1 + 5 * 0.2**2) / 9) ** 0.5)
+
+
+@pytest.mark.parametrize("groups", [{}, {"a": []}, {"a": [1]}, {"a": [0, 0]}])
+def test_undefined_relative_spread_has_no_estimate(groups):
+    with pytest.raises(ValueError, match="fit-only"):
+        pooled_cv(groups)
