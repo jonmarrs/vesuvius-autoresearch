@@ -118,6 +118,9 @@ Every failing id is this container's: it has no villa checkout.
 ## A note on this round's work
 
 - **The runner is unchanged.** Its mutants were run in a worktree, and the harness restored each one.
+- **Main moved.** During this round the owner merged #1009, which reports exact ties in the pooled fit-only noise
+  ranking. It touches neither this runner nor its tests. I posted a comment review on it after the merge, and it is
+  left for a later round.
 - **Merged since round #232's baseline, and not reviewed:** #617 to #631, #634, #636, #638, #640, #642, #643, #645,
   #647, #651, #653, #655, #657, #658, #660, #661, #663, #667, #669, #671, #673, #675, #676, #678, #680, #682, #684,
   #685, #688, #691, #693, #695, #698, #700, #702, #704, #706, #708, #710, #712, #714, #716, #718, #721, #723, #726,
