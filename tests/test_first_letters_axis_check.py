@@ -93,7 +93,7 @@ def _winding(folder, radius):
 
 
 def test_measure_run_reads_the_fit_s_own_axis_and_refuses_another(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, capsys
 ):
     run = tmp_path / "pherc0813_band"
     arm = "full-axisvcgen"
@@ -138,6 +138,8 @@ def test_measure_run_reads_the_fit_s_own_axis_and_refuses_another(
         sys, "argv", ["axis_check", str(out), "--run", f"PHerc0813={run}={sha}"]
     )
     C.main()
+    printed = json.loads(capsys.readouterr().out)
+    assert printed["PHerc0813"]["skipped_unscored"] == 1
     scroll = json.loads(out.read_text())["scrolls"]["PHerc0813"]
     assert scroll["skipped_unscored"] == 1
     assert set(scroll["windings"]) == {"w010", "w011"}
