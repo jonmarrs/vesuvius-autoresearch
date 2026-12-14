@@ -23,6 +23,7 @@ import json
 import math
 import statistics as st
 import sys
+from fractions import Fraction
 from pathlib import Path
 
 from scipy import stats
@@ -82,6 +83,13 @@ def pooled_cv(
         devs += [(x - m) / m for x in v]
         df += len(v) - 1
     return (sum(d * d for d in devs) / df) ** 0.5, df
+
+
+def squared_cv(counts: list[int]) -> Fraction:
+    """Rank validated groups by exact sample CV² so rescaling preserves ties."""
+    n, total = len(counts), sum(counts)
+    # Each relative deviation is (n * x - total) / total.
+    return Fraction(sum((n * x - total) ** 2 for x in counts), (n - 1) * total**2)
 
 
 def ci(cv: float, df: int, alpha: float = 0.05) -> tuple[float, float]:
@@ -175,11 +183,16 @@ def main() -> int:
         f"{'MET' if met else 'MISS, recorded as a miss'}"
     )
 
-    noisiest = max(det, key=lambda g: st.stdev(det[g]) / st.mean(det[g]))
-    print(
-        f"prediction 2 (curbase stays noisiest): "
-        f"{'MET' if noisiest == 'curbase' else f'MISS -- {noisiest} is'}"
-    )
+    spreads = {g: squared_cv(counts) for g, counts in det.items()}
+    highest = max(spreads.values())
+    leaders = sorted(g for g, spread in spreads.items() if spread == highest)
+    noisiest = leaders[0] if len(leaders) == 1 else None
+    if noisiest is None:
+        verdict = "TIE" if "curbase" in leaders else "MISS"
+        prediction = f"{verdict} -- highest CV shared by {', '.join(leaders)}"
+    else:
+        prediction = "MET" if noisiest == "curbase" else f"MISS -- {noisiest} is"
+    print(f"prediction 2 (curbase stays noisiest): {prediction}")
     print(
         "prediction 3: significance WITHHELD by registration; df=2 groups establish nothing."
     )
@@ -198,6 +211,7 @@ def main() -> int:
                     "band": band,
                     "prediction1_met": met,
                     "noisiest": noisiest,
+                    **({"tied_noisiest": leaders} if noisiest is None else {}),
                     "mde_3v3": mde,
                     "det": det,
                     "stock": stock,
