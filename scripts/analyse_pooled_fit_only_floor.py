@@ -13,9 +13,8 @@ Two rules this file enforces structurally:
 * **Each positive pooled CV is printed with its chi-square interval.** At df=9 that
   interval still spans 2.65x. Three published floors were retracted after being
   quoted as bare point estimates.
-* **The failure branch refuses to pool across instruments.** If the twelve arms
-  do not share one VILLA_SHA and one RENDER_IMAGE image_id, no pooled figure is
-  emitted -- a floor pooled across instruments is not a floor.
+* **Each fit must record deterministic flattening.** All twelve must use the
+  registered Villa revision and share one render image ID.
 """
 
 import argparse
@@ -28,8 +27,15 @@ from pathlib import Path
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from scripts.fit_floor_stats import ci, fmt, fmt_cv, fmt_mde, ink, mde_3v3
-from scripts.spiral_fit_inputs import render_provenance
+from scripts.fit_floor_stats import (
+    check_renders,
+    ci,
+    fmt,
+    fmt_cv,
+    fmt_mde,
+    ink,
+    mde_3v3,
+)
 
 GROUPS = {
     "curbase": [f"detfit_s{i}" for i in range(4, 10)],
@@ -47,10 +53,6 @@ STOCK = {
 }
 LO, HI = 0.055, 0.075  # registered band boundaries
 PRED_LO, PRED_HI = 0.040, 0.075  # registered prediction 1
-
-
-def provenance(so: Path, arms: list[str]) -> tuple[set[str], set[str]]:
-    return render_provenance(so, arms)
 
 
 def pooled_cv(
@@ -89,23 +91,9 @@ def main() -> int:
     so = Path(a.spiral_out)
     all_arms = [x for g in GROUPS.values() for x in g]
 
+    # Check the render setup and both series before publishing any comparison.
     try:
-        shas, imgs = provenance(so, all_arms)
-    except ValueError as exc:
-        print(f"VERDICT: NOT POOLED -- {exc}")
-        return 1
-    print("POOLED FIT-ONLY FLOOR: three configs, flatten held deterministic\n")
-    print(
-        f"  provenance: {len(shas)} distinct VILLA_SHA, {len(imgs)} distinct image_id"
-    )
-    if len(shas) != 1 or len(imgs) != 1:
-        print("\nVERDICT: NOT POOLED -- the arms do not share one instrument.")
-        print(
-            "  A floor pooled across instruments is not a floor. Registered failure branch."
-        )
-        return 1
-    # Check both series before any row of the comparison can be published.
-    try:
+        check_renders(so, all_arms)
         det = {g: [ink(so, x) for x in arms] for g, arms in GROUPS.items()}
         stock = {g: [ink(so, x) for x in arms] for g, arms in STOCK.items()}
         cv, df = pooled_cv(det, "fit-only")
@@ -113,6 +101,7 @@ def main() -> int:
     except ValueError as exc:
         print(f"VERDICT: NOT POOLED -- {exc}")
         return 1
+    print("POOLED FIT-ONLY FLOOR: three configs, flatten held deterministic\n")
     print("  -> one tree, one image: pooling is legitimate\n")
 
     print(f"{'group':<14}{'n':>3}{'det mean':>13}{'det CV':>9}{'stock CV':>10}")
