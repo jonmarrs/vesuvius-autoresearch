@@ -1,5 +1,6 @@
 """Both spiralcheck studies must evaluate the selected fit's scored windings."""
 
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -101,3 +102,68 @@ def test_literal_fit_and_partial_subset_with_relative_paths(tmp_path, monkeypatc
     validation._scored_subset(fitted, tag, dest)
     assert len(list(dest.iterdir())) == 10
     assert all(link.samefile(fitted / link.name) for link in dest.iterdir())
+
+
+@pytest.mark.parametrize("study", [validation, pinned])
+@pytest.mark.parametrize(
+    "metrics",
+    [
+        {"summary": {"total_fg_pixels": True}},
+        {"summary": {"total_pixels": 2, "total_fg_pixels": 3}},
+        {
+            "summary": {"total_pixels": 2, "total_fg_pixels": 1},
+            "strips": [{"total_pixels": 2, "fg_pixels": 0}],
+        },
+    ],
+)
+def test_bad_last_count_stops_collection_before_scoring(
+    tmp_path, monkeypatch, study, metrics
+):
+    monkeypatch.setattr(study, "SPIRAL_OUT", tmp_path)
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda *a, **kw: SimpleNamespace(stdout=study.SPIRALCHECK_COMMIT),
+    )
+    monkeypatch.setattr(
+        study, "_run_intrinsic", lambda *a: pytest.fail("started scoring")
+    )
+    for tag, config in study.ARMS.items():
+        (tmp_path / f"run-patch_{tag}").mkdir()
+        arm = config[1] if study is validation else f"outer_{tag}"
+        path = tmp_path / arm / "ink_metric" / "metrics.json"
+        path.parent.mkdir(parents=True)
+        path.write_text('{"summary":{"total_fg_pixels":0}}')
+    path.write_text(json.dumps(metrics))
+    work = tmp_path / "work"
+    with pytest.raises(ValueError, match=arm):
+        study.collect(work)
+    assert not work.exists()
+
+
+@pytest.mark.parametrize(
+    "study,folder",
+    [(validation, "spiralcheck_validation"), (pinned, "spiralcheck_pinned")],
+)
+@pytest.mark.parametrize("value", [True, False, -1, 1.5, "2", None])
+def test_invalid_saved_count_preserves_verdict(
+    tmp_path, monkeypatch, capsys, study, folder, value
+):
+    archive = (
+        Path(__file__).resolve().parents[1] / "reports" / folder / "collected.json"
+    )
+    data = json.loads(archive.read_text())
+    tag = next(iter(data["fits"]))
+    data["fits"][tag]["total_fg_pixels"] = value
+    src, out = tmp_path / "study.json", tmp_path / "verdict.json"
+    src.write_text(json.dumps(data))
+    out.write_text("prior report")
+    monkeypatch.setattr(
+        sys, "argv", ["study", "analyse", "--json", str(src), "--out", str(out)]
+    )
+    with pytest.raises(SystemExit) as exc:
+        study.main()
+    assert exc.value.code == 2
+    output = capsys.readouterr()
+    assert tag in output.err and "total_fg_pixels" in output.err
+    assert not output.out and out.read_text() == "prior report"

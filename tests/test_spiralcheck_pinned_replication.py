@@ -33,7 +33,7 @@ def test_registered_design():
 
 
 def test_partial_sample_is_refused():
-    d = _data(lambda i, t, m: i, lambda i: 1.6e6 + i)
+    d = _data(lambda i, t, m: i, lambda i: 1_600_000 + i)
     del d["fits"][TAGS[0]]
     with pytest.raises(ValueError, match="partial"):
         decide(d)
@@ -41,23 +41,25 @@ def test_partial_sample_is_refused():
 
 @pytest.mark.parametrize("det,match", [(False, True), (True, False)])
 def test_a_failed_gate_withholds_the_verdict(det, match):
-    res = decide(_data(lambda i, t, m: i, lambda i: 1.6e6 + i, det=det, match=match))
+    res = decide(
+        _data(lambda i, t, m: i, lambda i: 1_600_000 + i, det=det, match=match)
+    )
     assert res["verdict"] == "INVALID" and "q3_scored" not in res
 
 
 def test_constant_metrics_are_uninformative():
-    res = decide(_data(lambda i, t, m: 0.5, lambda i: 1.6e6 + 1e4 * (i % 5)))
+    res = decide(_data(lambda i, t, m: 0.5, lambda i: 1_600_000 + 10_000 * (i % 5)))
     assert res["verdict"] == "UNINFORMATIVE"
 
 
 def test_tracking_within_config_is_detected():
-    ink = [1.6e6 + 3e4 * ((i * 7) % 11) for i in range(24)]
+    ink = [1_600_000 + 30_000 * ((i * 7) % 11) for i in range(24)]
     res = decide(_data(lambda i, t, m: ink[i] / 1e6, lambda i: ink[i]))
     assert res["verdict"] == "READING-RELEVANT ON PINNED"
 
 
 def test_unrelated_metrics_are_not_called():
-    ink = [1.6e6 + 3e4 * ((i * 7) % 11) for i in range(24)]
+    ink = [1_600_000 + 30_000 * ((i * 7) % 11) for i in range(24)]
     noise = [((i * 5) % 7) / 7 for i in range(24)]
     res = decide(_data(lambda i, t, m: noise[i], lambda i: ink[i]))
     assert res["verdict"] == "NO DETECTED RELATION"

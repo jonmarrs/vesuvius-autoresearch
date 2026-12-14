@@ -30,8 +30,11 @@ from typing import Any
 import numpy as np
 from scipy import stats
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from spiral_fit_inputs import resolve_fit_dirs  # noqa: E402
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from repro.spiral_render.artifacts import read_ink_count, read_ink_summary
+from scripts.spiral_fit_inputs import resolve_fit_dirs
 
 SPIRAL_OUT = Path("/home/jon/openclaw-workspace/Neo-VM/spiral_out")
 UMBILICUS = Path("/home/jon/openclaw-workspace/Neo-VM/data/spiral_s1/umbilicus.json")
@@ -165,6 +168,17 @@ def q3_verdict(
     return "NO DETECTED RELATION", c
 
 
+def saved_ink(rows: dict[str, dict], tags: list[str]) -> list[float]:
+    """Check saved counts before converting them for the correlation."""
+    counts = []
+    for tag in tags:
+        try:
+            counts.append(float(read_ink_summary(rows[tag])))
+        except (ValueError, OverflowError) as exc:
+            raise ValueError(f"{tag}: invalid total_fg_pixels: {exc}") from exc
+    return counts
+
+
 def decide(data: dict) -> dict:
     """The registered rule. `data` is what `collect` writes."""
     rows = data["fits"]
@@ -177,7 +191,7 @@ def decide(data: dict) -> dict:
         }
     tags = sorted(rows)
     groups = [ARMS[t][0] for t in tags]
-    ink = [float(rows[t]["total_fg_pixels"]) for t in tags]
+    ink = saved_ink(rows, tags)
     sat = [float(rows[t]["satisfied_area_fraction"]) for t in tags]
 
     q2 = {m: q2_verdict([rows[t]["all"][m] for t in tags], groups) for m in METRICS}
@@ -259,6 +273,14 @@ def _scored_subset(fitted: Path, tag: str, dest: Path) -> Path:
     return dest
 
 
+def collect_ink(work: Path) -> int:
+    path = work / "ink_metric" / "metrics.json"
+    try:
+        return read_ink_count(path, allow_summary_only=True)
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"{path}: {exc}") from exc
+
+
 def collect(out_dir: Path) -> dict:
     head = subprocess.run(
         ["git", "-C", str(SPIRALCHECK), "rev-parse", "HEAD"],
@@ -267,8 +289,9 @@ def collect(out_dir: Path) -> dict:
     if head != SPIRALCHECK_COMMIT:
         raise RuntimeError(f"spiralcheck at {head}, registered {SPIRALCHECK_COMMIT}")
     run_dirs = resolve_fit_dirs(SPIRAL_OUT, ARMS)
+    counts = {tag: collect_ink(SPIRAL_OUT / det) for tag, (_, det) in ARMS.items()}
     fits: dict[str, dict] = {}
-    for tag, (_, det) in ARMS.items():
+    for tag in ARMS:
         run_dir = run_dirs[tag]
         fitted = run_dir / "meshes" / f"fitted_{tag}"
         inputs = {
@@ -282,8 +305,7 @@ def collect(out_dir: Path) -> dict:
             row["deterministic"][scope] = a["intrinsic"] == b["intrinsic"]
             row[scope] = metric_row(a["intrinsic"])
             row[f"{scope}_n_windings"] = a["meta"]["n_windings"]
-        ink = json.loads((SPIRAL_OUT / det / "ink_metric" / "metrics.json").read_text())
-        row["total_fg_pixels"] = ink["summary"]["total_fg_pixels"]
+        row["total_fg_pixels"] = counts[tag]
         sat = json.loads((run_dir / "satisfaction_metrics_fitted.json").read_text())
         row["satisfied_area_fraction"] = sat["summary"]["satisfied_area_fraction"]
         fits[tag] = row
@@ -303,10 +325,13 @@ def main() -> int:
     a.add_argument("--json", type=Path, required=True)
     a.add_argument("--out", type=Path, required=True)
     args = ap.parse_args()
-    if args.cmd == "collect":
-        args.json.write_text(json.dumps(collect(args.work), indent=2) + "\n")
-        return 0
-    res = decide(json.loads(args.json.read_text()))
+    try:
+        if args.cmd == "collect":
+            args.json.write_text(json.dumps(collect(args.work), indent=2) + "\n")
+            return 0
+        res = decide(json.loads(args.json.read_text()))
+    except (OSError, ValueError) as exc:
+        ap.error(str(exc))
     args.out.write_text(json.dumps(res, indent=2, default=str) + "\n")
     print(res["verdict"], "-", res["detail"])
     for q in ("q2_all", "q3_scored"):

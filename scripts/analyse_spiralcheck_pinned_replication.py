@@ -30,10 +30,12 @@ from analyse_spiralcheck_validation import (  # noqa: E402
     SPIRALCHECK_COMMIT,
     _run_intrinsic,
     _scored_subset,
+    collect_ink,
     metric_row,
     q3_verdict,
     r_critical,
     resolve_fit_dirs,
+    saved_ink,
 )
 
 # fit tag -> config. Stock-flatten ink lives in outer_<tag>.
@@ -72,7 +74,7 @@ def decide(data: dict) -> dict:
         }
     tags = sorted(rows)
     groups = [ARMS[t] for t in tags]
-    ink = [float(rows[t]["total_fg_pixels"]) for t in tags]
+    ink = saved_ink(rows, tags)
     q3 = {
         m: q3_verdict([rows[t]["scored"][m] for t in tags], ink, groups)
         for m in METRICS
@@ -119,6 +121,7 @@ def collect(out_dir: Path) -> dict:
     if head != SPIRALCHECK_COMMIT:
         raise RuntimeError(f"spiralcheck at {head}, registered {SPIRALCHECK_COMMIT}")
     run_dirs = resolve_fit_dirs(SPIRAL_OUT, ARMS)
+    counts = {tag: collect_ink(SPIRAL_OUT / f"outer_{tag}") for tag in ARMS}
     fits = {}
     for tag in ARMS:
         run_dir = run_dirs[tag]
@@ -127,13 +130,12 @@ def collect(out_dir: Path) -> dict:
         a = _run_intrinsic(scored_in, out_dir / tag / "run1")
         b = _run_intrinsic(scored_in, out_dir / tag / "run2")
         work = SPIRAL_OUT / f"outer_{tag}"
-        ink = json.loads((work / "ink_metric" / "metrics.json").read_text())
         fits[tag] = {
             "fit_dir": str(fitted),
             "deterministic": a["intrinsic"] == b["intrinsic"],
             "meshes_match": meshes_match(fitted, work, tag),
             "scored": metric_row(a["intrinsic"]),
-            "total_fg_pixels": ink["summary"]["total_fg_pixels"],
+            "total_fg_pixels": counts[tag],
         }
         print(tag, fits[tag]["deterministic"], fits[tag]["meshes_match"], flush=True)
     return {"spiralcheck_commit": head, "fits": fits}
@@ -149,10 +151,13 @@ def main() -> int:
     a.add_argument("--json", type=Path, required=True)
     a.add_argument("--out", type=Path, required=True)
     args = ap.parse_args()
-    if args.cmd == "collect":
-        args.json.write_text(json.dumps(collect(args.work), indent=2) + "\n")
-        return 0
-    res = decide(json.loads(args.json.read_text()))
+    try:
+        if args.cmd == "collect":
+            args.json.write_text(json.dumps(collect(args.work), indent=2) + "\n")
+            return 0
+        res = decide(json.loads(args.json.read_text()))
+    except (OSError, ValueError) as exc:
+        ap.error(str(exc))
     args.out.write_text(json.dumps(res, indent=2) + "\n")
     print(res["verdict"])
     for m, v in res.get("q3_scored", {}).items():

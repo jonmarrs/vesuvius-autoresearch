@@ -62,6 +62,16 @@ def validate_metrics(path):
     read_ink_count(path)
 
 
+def read_ink_summary(summary):
+    """Check a saved foreground count and its pixel total when present."""
+    if isinstance(summary, dict) and "total_pixels" not in summary:
+        foreground = summary.get("total_fg_pixels")
+        if type(foreground) is not int or foreground < 0:
+            raise ValueError("total_fg_pixels must be a non-negative integer")
+        return foreground
+    return _counts(summary, "total_fg_pixels")[1]
+
+
 def read_ink_count(path, *, allow_summary_only=False):
     """Read the foreground count, checking all supplied totals and scored strips."""
     with Path(path).open() as f:
@@ -70,13 +80,7 @@ def read_ink_count(path, *, allow_summary_only=False):
         raise ValueError("metrics must be a JSON object")
     summary = metrics.get("summary")
     if allow_summary_only and "strips" not in metrics:
-        # Some analysis inputs retain only the foreground count.
-        if isinstance(summary, dict) and "total_pixels" not in summary:
-            foreground = summary.get("total_fg_pixels")
-            if type(foreground) is not int or foreground < 0:
-                raise ValueError("total_fg_pixels must be a non-negative integer")
-            return foreground
-        return _counts(summary, "total_fg_pixels")[1]
+        return read_ink_summary(summary)
 
     total, foreground = _counts(summary, "total_fg_pixels")
     strips = metrics.get("strips")

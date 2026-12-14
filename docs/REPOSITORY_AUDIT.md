@@ -7986,3 +7986,28 @@ The [spiralcheck validation](../scripts/analyse_spiralcheck_validation.py)
 still issued `GEOMETRY-ONLY` with a boolean foreground count for
 `anchor10cov_pilot` in a synthetic study. Review count validation during
 collection and when reading a saved study.
+
+## Validate spiralcheck ink counts before scoring and replay
+
+On `7cbd2a3e`, changing one archived foreground count to JSON `true`
+still produced a verdict and replaced the previous report in both the
+[12-fit validation](../scripts/analyse_spiralcheck_validation.py) and
+the [24-fit pinned replication](../scripts/analyse_spiralcheck_pinned_replication.py).
+
+Both collectors now check every arm with the [scorer reader](../repro/spiral_render/artifacts.py)
+before preparing mesh links or running intrinsic measurements. Invalid
+counts, inconsistent totals and mismatched strip sums stop collection.
+The analysis commands also require nonnegative integer foreground counts
+in saved studies. A measured zero remains valid.
+
+The [regression tests](../tests/test_spiralcheck_collection.py) cover
+invalid last-arm inputs and preservation of a prior verdict during replay.
+Both archived collections produced byte-identical output to the base
+revision in the same environment. The base replay already differed from
+the historical verdict files in the last digits of some statistics.
+The original meshes and external spiralcheck runs were unavailable.
+
+The 12-fit study still accepts a boolean `satisfied_area_fraction`.
+Replacing that field with `true` for `anchor10cov_pilot` in a copy of the
+archived data changed the descriptive median-pitch correlation from
+−0.388 to +0.216. Review validation of that field separately.
