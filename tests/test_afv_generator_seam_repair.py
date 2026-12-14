@@ -1147,3 +1147,436 @@ def test_the_verdict_record_is_written_once(tmp_path, monkeypatch):
     with pytest.raises(SystemExit, match="the record is written once"):
         sr.main()
     assert (tmp_path / "record.json").read_bytes() == before
+
+
+def _stitcher_2434(monkeypatch, chains, events):
+    """A stand-in Stitcher that records what the join check hands it and yields CHAINS chains."""
+
+    class Stitcher:
+        def __init__(self, scratch):
+            events.append(("open", Path(scratch).is_dir()))
+
+        def add_block(self, name, low, size, traces, core):
+            events.append(("add", name, list(low), list(size), _plain(traces), [np.asarray(c).tolist() for c in core]))  # fmt: skip
+
+        def chains(self):
+            if isinstance(chains, Exception):
+                raise chains
+            return iter([["chain"]] * chains)
+
+        def close(self):
+            events.append(("close",))
+
+    _generator_modules(monkeypatch, {}, [])
+    monkeypatch.setitem(sys.modules, f"{GENERATOR}.extend.stitch", types.SimpleNamespace(Stitcher=Stitcher))  # fmt: skip
+
+
+def test_the_join_check_hands_the_stitcher_two_splines_that_share_an_end_point(
+    monkeypatch,
+):
+    events = []
+    _stitcher_2434(monkeypatch, 1, events)
+    assert sr.joins_a_shared_end() is True
+    (_open, add, _close) = events
+    assert _open == ("open", True) and _close == ("close",)
+    _, name, low, size, traces, core = add
+    assert (name, low, size, core) == ("block-0", [0, 0, 0], [320, 96, 96], [[0, 0, 0], [320, 96, 96]])  # fmt: skip
+    (f1, first), (f2, second) = traces
+    assert f1 == f2 == "V"  # one family, so the two may chain
+    assert first[-1] == second[0] == [48.0, 48.0, 60.0]  # the shared end point
+    assert first[0] == [48.0, 48.0, 10.0] and second[-1] == [48.0, 48.0, 130.0]
+    assert all(b[2] - a[2] == 0.5 for line in (first, second) for a, b in zip(line, line[1:], strict=False))  # fmt: skip
+
+
+@pytest.mark.parametrize("chains", [0, 2])
+def test_the_join_check_needs_exactly_one_chain(monkeypatch, chains):
+    events = []
+    _stitcher_2434(monkeypatch, chains, events)
+    assert sr.joins_a_shared_end() is False
+    assert events[-1] == ("close",)
+
+
+def test_the_join_check_closes_the_stitcher_when_chaining_fails(monkeypatch):
+    events = []
+    _stitcher_2434(monkeypatch, RuntimeError("chaining failed"), events)
+    with pytest.raises(RuntimeError, match="chaining failed"):
+        sr.joins_a_shared_end()
+    assert events[-1] == ("close",)
+
+
+def _f140_2434():
+    """A finding-140 record with every cube of both sets: main at 10, repaired at 12."""
+    return {"cubes": {s: {c: {"rows": {"main": _row(10.0), "repaired": _row(12.0)}, "sha256": {"repaired_stitch": "f140"}}
+                          for c in cubes} for s, (cubes, _k) in sr.SETS.items()}}  # fmt: skip
+
+
+def _gate_2434(gate_dir, f140, problems=()):
+    """The gate cube rerun as finding 140 ran it, with PROBLEMS of its own."""
+    recorded = f140["cubes"]["scroll3"][sr.GATE_CUBE]
+    path = gate_dir / "scroll3" / sr.GATE_CUBE / "result.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({**recorded, "problems": list(problems)}))
+    return path
+
+
+def test_the_reproduction_gate_reports_the_gate_runs_own_problems(tmp_path):
+    f140 = _f140_2434()
+    _gate_2434(tmp_path, f140, ["main does not reproduce the recorded real/main row"])
+    assert sr.gate_problems(tmp_path, f140) == [
+        "gate: main does not reproduce the recorded real/main row"
+    ]
+
+
+def _load_2434_args(tmp_path, monkeypatch, events, joins=True):
+    """Arguments whose gate cube, packages and repaired stitch.py all pass; the loaders record their calls."""
+    f140 = _f140_2434()
+    (tmp_path / "f140.json").write_text(json.dumps(f140))
+    _gate_2434(tmp_path / "gate", f140)
+    old = {"cli.py": "cli", "cleanup.py": "c0", "extend/catalog.py": "k0", "extend/expander.py": "e0",
+           "extend/stitch.py": "s0"}  # fmt: skip
+    new = {**old, "cleanup.py": "c1", "extend/catalog.py": "k1", "extend/expander.py": "e1", "extend/stitch.py": "s1"}  # fmt: skip
+    a, b = _package(tmp_path / "pr1934", old), _package(tmp_path / "pr2434", new)
+    digests = {n: sr.sha(b / "vesuvius/afv_spline_generator" / n) for n in sr.PACKAGE_2434_SHA256}  # fmt: skip
+    monkeypatch.setattr(sr, "PACKAGE_2434_SHA256", digests)
+    repaired = tmp_path / "stitch.py"
+    repaired.write_text("# 8a7f76803's stitch.py\n")
+    monkeypatch.setattr(sr, "REPAIRED_HEAD_SHA256", sr.sha(repaired))
+    monkeypatch.setattr(sr.bs, "load", lambda *paths: events.append(("load", *paths)))
+    monkeypatch.setattr(sr.sc, "scrollgt_on_path", lambda: events.append(("path",)))
+    monkeypatch.setattr(sr, "joins_a_shared_end", lambda: events.append(("joins",)) or joins)  # fmt: skip
+    return types.SimpleNamespace(f140=tmp_path / "f140.json", gate=tmp_path / "gate", pr1934=a, pr=b,
+                                 repaired=repaired)  # fmt: skip
+
+
+def test_the_2434_load_puts_the_2434_package_on_the_path_and_then_checks_the_join(
+    tmp_path, monkeypatch
+):
+    events = []
+    args = _load_2434_args(tmp_path, monkeypatch, events)
+    sr.load_2434(args)
+    assert events == [("load", args.pr, args.repaired), ("path",), ("joins",)]
+
+
+def _break_gate(args):
+    (args.gate / "scroll3" / sr.GATE_CUBE / "result.json").unlink()
+
+
+def _break_package(args):
+    _package(args.pr, {"extra.py": "x"})
+
+
+def _break_repaired(args):
+    args.repaired.write_text("# another stitch.py\n")
+
+
+@pytest.mark.parametrize(
+    "fault,message",
+    [
+        (_break_gate, "missing: the gate cube has not run"),
+        (_break_package, "extra.py is not in #1934's package"),
+        (_break_repaired, "repaired stitch.py sha256 [0-9a-f]{16}, not 8a7f76803's"),
+    ],
+)
+def test_the_2434_load_loads_nothing_unless_every_gate_passes(
+    tmp_path, monkeypatch, fault, message
+):
+    events = []
+    args = _load_2434_args(tmp_path, monkeypatch, events)
+    fault(args)
+    with pytest.raises(SystemExit, match=f"^gate failed: .*{message}"):
+        sr.load_2434(args)
+    assert events == []
+
+
+def test_the_2434_load_stops_when_the_loaded_stitcher_does_not_join(
+    tmp_path, monkeypatch
+):
+    events = []
+    args = _load_2434_args(tmp_path, monkeypatch, events, joins=False)
+    with pytest.raises(SystemExit, match="does not join at a shared end point"):
+        sr.load_2434(args)
+    assert events == [("load", args.pr, args.repaired), ("path",), ("joins",)]
+
+
+def _after_2434(tmp_path, monkeypatch, events, cube=None):
+    """Addendum 2 on one Scroll 1 or 5 cube, the gate recorded and each arm's stitch a stand-in."""
+    cube = cube or sr.SETS["confirm"][0][0]
+    _generator_modules(monkeypatch, {}, [])
+    repaired = types.SimpleNamespace(trim_cut_ends=lambda *a: "repaired")
+    _arms(monkeypatch, {repaired.trim_cut_ends: 4.0})
+    files = _files(tmp_path, ("repaired",))
+    monkeypatch.setattr(sr, "module", lambda path, name: repaired)
+    monkeypatch.setattr(sr, "load_2434", lambda args: events.append(("gate", args)))
+    ct = np.zeros((8, 8, 8), np.uint8)
+    monkeypatch.setattr(sr.sc, "cube_image", lambda c: ct)
+    monkeypatch.setattr(sr.sc, "ground_truth", lambda c: "truth")
+    monkeypatch.setattr(sr.sc, "blocks_of", lambda cli, arm, image, field_of: [
+        (np.zeros(3, int), np.full(3, 8), np.zeros(3, int), np.full(3, 8), image, None)])  # fmt: skip
+
+    def score(fibers, families, skel, reference, n):
+        assert skel == "truth" and n == 8 and reference[1] == [1]
+        return _arm_row(float(fibers[0][1][0]))
+
+    monkeypatch.setattr(sr, "score", score)
+    fields = tmp_path / "fields" / cube
+    fields.mkdir(parents=True, exist_ok=True)
+    np.savez(fields / "one_main_fibers.npz", points=np.zeros((2, 3)), offsets=np.array([0, 2]), family=np.array([1]))  # fmt: skip
+    args = types.SimpleNamespace(set="confirm", cube=cube, fields=tmp_path / "fields", out=tmp_path / "out",
+                                 pr=tmp_path / "pr2434", pr1934=tmp_path / "pr1934", repaired=files["repaired"],
+                                 gate=tmp_path / "gate", f140=tmp_path / "f140.json")  # fmt: skip
+    sr.after2434(args)
+    return json.loads((args.out / "confirm" / cube / "result.json").read_text()), args
+
+
+def test_addendum_2_scores_main_untrimmed_and_the_repaired_trim_after_its_gate(
+    tmp_path, monkeypatch
+):
+    events = []
+    out, args = _after_2434(tmp_path, monkeypatch, events)
+    assert events == [("gate", args)]
+    assert {arm: row["tol4"]["erl_merge_penalized"] for arm, row in out["rows"].items()} == {
+        "main": 1.0, "repaired": 4.0}  # fmt: skip
+    assert (out["finding"], out["addendum"], out["set"], out["cube"], out["size"], out["block"]) == (
+        140, 2, "confirm", args.cube, 8, 4)  # fmt: skip
+    assert out["sha256"] == {
+        "repaired_stitch": sr.sha(args.repaired),
+        **sr.PACKAGE_2434_SHA256,
+    }
+
+
+def test_addendum_2_runs_each_cube_once_and_only_in_its_set(tmp_path, monkeypatch):
+    events = []
+    _, args = _after_2434(tmp_path, monkeypatch, events)
+    result = args.out / "confirm" / args.cube / "result.json"
+    before = result.read_bytes()
+    with pytest.raises(SystemExit, match="each cube runs once"):
+        sr.after2434(args)
+    assert result.read_bytes() == before and len(events) == 1
+    with pytest.raises(SystemExit, match="is not in set confirm"):
+        sr.after2434(
+            types.SimpleNamespace(**{**vars(args), "cube": sr.SETS["scroll3"][0][0]})
+        )
+    assert (
+        len(events) == 1
+        and not (args.out / "confirm" / sr.SETS["scroll3"][0][0]).exists()
+    )
+
+
+def _zone_2434(tmp_path, monkeypatch, events, missing=(), identity=(), context=None):
+    """Addendum 2 on finding 107's zone, the gate recorded and each arm's stitch a stand-in."""
+    import afv_generator_default_zone as dz
+
+    _generator_modules(monkeypatch, {}, [])
+    repaired = types.SimpleNamespace(trim_cut_ends=lambda *a: "repaired")
+    _arms(monkeypatch, {repaired.trim_cut_ends: 4.0})
+    files = _files(tmp_path, ("repaired",))
+    monkeypatch.setattr(sr, "module", lambda path, name: repaired)
+    monkeypatch.setattr(sr, "load_2434", lambda args: events.append(("gate", args)))
+    monkeypatch.setattr(dz, "read_box", lambda shape: (np.zeros(3, int), shape))
+    monkeypatch.setattr(dz, "block_crops", lambda cli, shape: [(np.zeros(3, int), shape, np.zeros(3, int), shape)])  # fmt: skip
+    monkeypatch.setattr(sr, "zone_row", lambda fibers, families, skel, mod: _zone_row(float(fibers[0][1][0])))  # fmt: skip
+    work = tmp_path / "work"
+    work.mkdir(exist_ok=True)
+    np.save(work / "context.npy", np.zeros((4, 4, 4), np.uint8))
+    for i in range(8):
+        if i not in missing:
+            np.save(work / f"prob_block_{i}.npy", np.zeros((2, 2, 2), np.uint8))
+    (work / "result.json").write_text(json.dumps({
+        "identity_problems": list(identity), "context_sha256": context or dz.file_sha256(work / "context.npy")}))  # fmt: skip
+    args = types.SimpleNamespace(out=tmp_path / "out", work=work, pr=tmp_path / "pr2434", pr1934=tmp_path / "pr1934",
+                                 repaired=files["repaired"], gate=tmp_path / "gate", f140=tmp_path / "f140.json")  # fmt: skip
+    sr.zone2434(args)
+    return json.loads((args.out / "zone" / "result.json").read_text()), args
+
+
+def test_addendum_2_on_the_zone_scores_main_untrimmed_and_the_repaired_trim_once(
+    tmp_path, monkeypatch
+):
+    import afv_generator_default_zone as dz
+
+    events = []
+    out, args = _zone_2434(tmp_path, monkeypatch, events)
+    assert events == [("gate", args)]
+    rows = {v: row["cube"]["tol2"]["erl_merge_penalized"] for v, row in out["rows"].items()}  # fmt: skip
+    assert rows == {"main": 1.0, "repaired": 4.0}
+    assert (out["finding"], out["addendum"], out["cube"], out["zone"], out["block"]) == (
+        140, 2, dz.CUBE, dz.ZONE, dz.BLOCK)  # fmt: skip
+    assert out["sha256"] == {"repaired_stitch": sr.sha(args.repaired),
+                             "context": dz.file_sha256(args.work / "context.npy"), **sr.PACKAGE_2434_SHA256}  # fmt: skip
+    result = args.out / "zone" / "result.json"
+    before = result.read_bytes()
+    with pytest.raises(SystemExit, match="the zone runs once"):
+        sr.zone2434(args)
+    assert result.read_bytes() == before and len(events) == 1
+
+
+@pytest.mark.parametrize(
+    "gate,message",
+    [
+        ({"missing": (3,)}, r"gate failed: fields missing \[3\]"),
+        (
+            {"identity": ("a different scan",)},
+            r"fields missing \[\], identity \['a different scan'\]",
+        ),
+        ({"context": "0" * 64}, "the scan is not finding 107's"),
+    ],
+)
+def test_addendum_2_on_the_zone_runs_only_on_finding_107s_fields_and_scan(
+    tmp_path, monkeypatch, gate, message
+):
+    with pytest.raises(SystemExit, match=message):
+        _zone_2434(tmp_path, monkeypatch, [], **gate)
+    assert not (tmp_path / "out" / "zone" / "result.json").exists()
+
+
+def test_the_addendum_2_summary_counts_gains_above_zero_and_main_against_finding_140():
+    f140 = {c: {"rows": {"main": _row(8.0)}} for c in (f"c{i}" for i in range(8))}
+    s = sr.summary2434(_results_2434([0.1] * 7 + [0.0]), f140)
+    assert s["up_tol4"] == 7  # an unchanged cube is not up
+    assert (
+        s["main_change_from_2434_tol4_median"] == 0.25
+    )  # main at 10 with #2434, against 8 in finding 140
+
+
+@pytest.mark.parametrize(
+    "up,median,lost,expected",
+    [
+        (7, 0.06, (40, 58), "GAIN_HOLDS_AFTER_2434"),
+        (7, 0.0599, (40, 58), "GAIN_PARTLY_AFTER_2434"),
+        (7, 0.06, (40, 59), "GAIN_PARTLY_AFTER_2434"),
+        (6, 0.03, (0, 0), "GAIN_PARTLY_AFTER_2434"),
+        (6, 0.0299, (0, 0), "GAIN_LOST_AFTER_2434"),
+        (5, 0.1, (0, 0), "GAIN_LOST_AFTER_2434"),
+    ],
+)
+def test_the_addendum_2_verdict_lines_include_their_registered_bounds(
+    up, median, lost, expected
+):
+    # "at least 7 of 8", "at least +6%", "at most main's plus 18", "under +3%" and "5 or fewer", each at the line.
+    s3 = {"up_tol4": up, "median_gain_tol4": median, "lost_crossings": dict(zip(("main", "repaired"), lost, strict=True))}  # fmt: skip
+    assert sr.verdict2434(s3) == expected
+
+
+def _record_2434(tmp_path, monkeypatch, drop=(), gate=True, zone=True):
+    """record2434 from the command line over every cube but DROP, each repaired 10% over main."""
+    f140 = _f140_2434()
+    (tmp_path / "f140.json").write_text(json.dumps(f140))
+    if gate:
+        _gate_2434(tmp_path / "gate", f140)
+    out = tmp_path / "out"
+    for s, (cubes, _k) in sr.SETS.items():
+        for c in cubes:
+            if c not in drop:
+                (out / s / c).mkdir(parents=True)
+                (out / s / c / "result.json").write_text(json.dumps(
+                    {"rows": {"main": _row(10.0, lost=5), "repaired": _row(11.0, cov=0.48, lost=6)}}))  # fmt: skip
+    if zone:
+        (out / "zone").mkdir(parents=True, exist_ok=True)
+        (out / "zone" / "result.json").write_text(json.dumps({"rows": {"main": _zone_row(1.0), "repaired": _zone_row(2.0)}}))  # fmt: skip
+    record = tmp_path / "record.json"
+    argv = ["afv_generator_seam_repair.py", "record2434", "--out", str(out), "--gate", str(tmp_path / "gate"),
+            "--f140", str(tmp_path / "f140.json"), "--record", str(record)]  # fmt: skip
+    monkeypatch.setattr(sys, "argv", argv)
+    sr.main()
+    results = {s: {p.parent.name: json.loads(p.read_text()) for p in sorted((out / s).glob("*/result.json"))} for s in sr.SETS}  # fmt: skip
+    return json.loads(record.read_text()), f140, results
+
+
+def test_the_addendum_2_record_holds_the_verdict_both_summaries_the_zone_and_every_cube(
+    tmp_path, monkeypatch
+):
+    record, f140, results = _record_2434(tmp_path, monkeypatch)
+    assert (record["finding"], record["addendum"]) == (140, 2)
+    assert record["problems"] == record["missing"] == []
+    assert record["scroll3"] == sr.summary2434(
+        results["scroll3"], f140["cubes"]["scroll3"]
+    )
+    assert (
+        record["verdict"]
+        == sr.verdict2434(record["scroll3"])
+        == "GAIN_HOLDS_AFTER_2434"
+    )
+    assert record["confirm"] == sr.summary2434(
+        results["confirm"], f140["cubes"]["confirm"]
+    )
+    assert record["confirm"]["cubes"] == len(sr.SETS["confirm"][0])
+    assert record["zone"] == {"main": _zone_row(1.0), "repaired": _zone_row(2.0)}
+    assert record["lines"] == {
+        "up": 7,
+        "keep_median": 0.06,
+        "lose_median": 0.03,
+        "lost_margin": 18,
+    }
+    assert record["sha256"] == {"patch_2434": sr.PATCH_2434_SHA256, "repaired_stitch": sr.REPAIRED_HEAD_SHA256,
+                                **sr.PACKAGE_2434_SHA256}  # fmt: skip
+    assert record["cubes"] == results
+    before = (tmp_path / "record.json").read_bytes()
+    with pytest.raises(SystemExit, match="the record is written once"):
+        sr.main()
+    assert (tmp_path / "record.json").read_bytes() == before
+
+
+def test_the_addendum_2_record_does_not_run_without_its_gate_cube(
+    tmp_path, monkeypatch
+):
+    record, _, _ = _record_2434(tmp_path, monkeypatch, gate=False, zone=False)
+    gate = tmp_path / "gate" / "scroll3" / sr.GATE_CUBE / "result.json"
+    assert record["problems"] == [f"{gate} missing: the gate cube has not run"]
+    assert record["verdict"] == "DOES_NOT_RUN" and record["missing"] == []
+    assert record["scroll3"] is not None and record["zone"] is None
+
+
+@pytest.mark.parametrize("s", ["scroll3", "confirm"])
+def test_the_addendum_2_record_does_not_run_with_a_cube_missing(
+    tmp_path, monkeypatch, s
+):
+    cube = sr.SETS[s][0][-1]
+    record, _, _ = _record_2434(tmp_path, monkeypatch, drop=(cube,))
+    assert record["verdict"] == "DOES_NOT_RUN" and record["missing"] == [f"{s}/{cube}"]
+    assert record["problems"] == []
+    # Scroll 3's summary needs all eight cubes; Scrolls 1 and 5 are summarised over the cubes that ran.
+    if s == "scroll3":
+        assert record["scroll3"] is None and record["confirm"]["cubes"] == len(
+            sr.SETS["confirm"][0]
+        )
+    else:
+        assert (
+            record["scroll3"]["cubes"] == 8
+            and record["confirm"]["cubes"] == len(sr.SETS["confirm"][0]) - 1
+        )
+
+
+@pytest.mark.parametrize(
+    "cmd,own",
+    [
+        ("after2434", ["confirm", "a-cube", "--fields", "f"]),
+        ("zone2434", ["--work", "w"]),
+    ],
+)
+def test_the_addendum_2_commands_take_the_gated_arguments(monkeypatch, cmd, own):
+    called = []
+    monkeypatch.setattr(sr, "after2434", lambda a: called.append(("after2434", a)))
+    monkeypatch.setattr(sr, "zone2434", lambda a: called.append(("zone2434", a)))
+    gated = [
+        "--out",
+        "o",
+        "--pr",
+        "p",
+        "--pr1934",
+        "q",
+        "--repaired",
+        "r",
+        "--gate",
+        "g",
+        "--f140",
+        "x",
+    ]
+    monkeypatch.setattr(
+        sys, "argv", ["afv_generator_seam_repair.py", cmd, *own, *gated]
+    )
+    sr.main()
+    ((name, a),) = called
+    assert name == cmd
+    assert (a.out, a.pr, a.pr1934, a.repaired, a.gate, a.f140) == tuple(
+        Path(p) for p in "opqrgx"
+    )
