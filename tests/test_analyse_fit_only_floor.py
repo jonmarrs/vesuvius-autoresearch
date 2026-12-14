@@ -15,6 +15,9 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[1]
 SCRIPT = REPO / "scripts" / "analyse_fit_only_floor.py"
+TREE = "be09a85035059fd83471b1632b5898c62f2c65b1"
+IMAGE = "image_id=sha256:common"
+MODE = "flatten_deterministic=1"
 
 
 def _fake(tmp: Path, det: dict, stock: dict) -> Path:
@@ -27,6 +30,8 @@ def _fake(tmp: Path, det: dict, stock: dict) -> Path:
         d = tmp / f"detfit_s{i}" / "ink_metric"
         d.mkdir(parents=True)
         (d / "metrics.json").write_text(json.dumps({"summary": {"total_fg_pixels": v}}))
+        (d.parent / "VILLA_SHA").write_text(TREE + "\n")
+        (d.parent / "RENDER_IMAGE").write_text(f"{IMAGE}\n{MODE}\n")
     return tmp
 
 
@@ -149,3 +154,53 @@ def test_shared_top_scores_preserve_nonzero_spread(tmp_path, second, verdict):
     assert report["top"] is None and report["tied_top"] == ["curbase_s4", second]
     assert report["cv"] > 0 and report["ci"] is not None
     assert f"prediction 2 was curbase_s6 -> {verdict}" in stdout
+
+
+@pytest.mark.parametrize(
+    "file,record",
+    [
+        ("VILLA_SHA", None),
+        ("VILLA_SHA", TREE + "\nother"),
+        ("VILLA_SHA", "a" * 40),
+        ("RENDER_IMAGE", None),
+        ("RENDER_IMAGE", f"image_id=unknown {MODE}"),
+        ("RENDER_IMAGE", f"image_id=sha256:other {MODE}"),
+        ("RENDER_IMAGE", f"{IMAGE} image_id=other {MODE}"),
+        ("RENDER_IMAGE", IMAGE),
+        ("RENDER_IMAGE", f"{IMAGE} flatten_deterministic=0"),
+        ("RENDER_IMAGE", f"{IMAGE} flatten_deterministic=0 {MODE}"),
+    ],
+)
+def test_unverified_render_preserves_report(tmp_path, file, record):
+    counts = dict.fromkeys(TAGS, BASE)
+    root = _fake(tmp_path, counts, counts)
+    path = root / "detfit_s9" / file
+    if record is None:
+        path.unlink()
+    else:
+        path.write_text(record)
+    out = root / "report.json"
+    out.write_text("prior report")
+    r = run(root, "--json", str(out))
+    assert r.returncode != 0 and "Traceback" not in r.stderr
+    assert "detfit_s9" in r.stderr and file in r.stderr
+    assert not r.stdout and out.read_text() == "prior report"
+
+
+def test_agreement_on_wrong_tree_is_insufficient(tmp_path):
+    counts = dict.fromkeys(TAGS, BASE)
+    root = _fake(tmp_path, counts, counts)
+    for path in root.glob("detfit_*/VILLA_SHA"):
+        path.write_text("a" * 40)
+    r = run(root)
+    assert r.returncode != 0 and "VILLA_SHA" in r.stderr and not r.stdout
+
+
+def test_identical_repeated_records_allow_analysis(tmp_path):
+    counts = dict.fromkeys(TAGS, BASE)
+    root = _fake(tmp_path, counts, counts)
+    arm = root / "detfit_s4"
+    (arm / "VILLA_SHA").write_text(f"{TREE}\n{TREE}\n")
+    (arm / "RENDER_IMAGE").write_text(f"{IMAGE} {MODE}\n{IMAGE} {MODE}\n")
+    r = run(root)
+    assert r.returncode == 0 and "BAND:" in r.stdout
