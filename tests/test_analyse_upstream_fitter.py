@@ -124,13 +124,50 @@ def study(tmp_path, monkeypatch):
         work = root / arm
         (work / "ink_metric").mkdir(parents=True)
         (work / "ink_metric/metrics.json").write_text(
-            json.dumps({"summary": {"total_fg_pixels": row["ink"]}})
+            json.dumps({"summary": {"total_fg_pixels": int(row["ink"])}})
         )
         (work / "VILLA_SHA").write_text(RENDER_TREE)
         (work / "RENDER_IMAGE").write_text(f"image_id={IMG} flatten_deterministic=1")
         if arm in UPSTREAM:
             (work / "FIT_TREE").write_text(row["fit_tree"])
     return root, out
+
+
+@pytest.mark.parametrize(
+    "metrics",
+    [
+        *(
+            {"summary": {"total_fg_pixels": value}}
+            for value in (True, False, -1, 1.5, "2")
+        ),
+        {"summary": {"total_fg_pixels": 3, "total_pixels": 2}},
+        {
+            "summary": {"total_fg_pixels": 1, "total_pixels": 2},
+            "strips": [{"fg_pixels": 2, "total_pixels": 2}],
+        },
+    ],
+)
+def test_invalid_ink_preserves_report(study, capsys, metrics):
+    root, out = study
+    (root / "detfit_up1/ink_metric/metrics.json").write_text(json.dumps(metrics))
+    out.write_text("prior report")
+    with pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code == 2
+    output = capsys.readouterr()
+    assert "detfit_up1" in output.err and "ink" in output.err
+    assert not output.out and out.read_text() == "prior report"
+
+
+def test_complete_strip_counts_accept_zero_ink(study):
+    root, out = study
+    metrics = {
+        "summary": {"total_fg_pixels": 0, "total_pixels": 12},
+        "strips": [{"fg_pixels": 0, "total_pixels": 12}],
+    }
+    (root / "detfit_s4/ink_metric/metrics.json").write_text(json.dumps(metrics))
+    assert main() == 0
+    assert json.loads(out.read_text())["per_arm"]["detfit_s4"] == 0
 
 
 def _fit(path, score=None):

@@ -48,10 +48,22 @@ def _unique_value(fields: list[str], prefix: str) -> str | None:
     return values.pop() if len(values) == 1 else None
 
 
-def read_render_settings(work: Path) -> dict[str, str | None]:
-    """Keep missing or conflicting settings unset for the upstream study gates."""
+def read_scored_render(work: Path) -> dict:
+    """Validate scorer counts before converting to the upstream reports' float format."""
+    # Geometry-only scripts also import this module with just scripts/ on sys.path.
+    from repro.spiral_render.artifacts import read_ink_count
+
+    metrics = work / "ink_metric" / "metrics.json"
+    try:
+        ink = float(read_ink_count(metrics, allow_summary_only=True))
+    except (OSError, ValueError, OverflowError) as exc:
+        raise ValueError(
+            f"{work.name}: cannot read ink count from {metrics}: {exc}"
+        ) from exc
+
     fields = (work / "RENDER_IMAGE").read_text().split()
     return {
+        "ink": ink,
         "villa_sha": (work / "VILLA_SHA").read_text().strip(),
         "image_id": _unique_value(fields, "image_id="),
         "flatten_deterministic": _unique_value(fields, "flatten_deterministic="),

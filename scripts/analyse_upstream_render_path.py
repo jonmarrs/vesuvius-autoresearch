@@ -26,21 +26,15 @@ from pathlib import Path
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from scripts.spiral_fit_inputs import read_render_settings
+from scripts.spiral_fit_inputs import read_scored_render as read_arm
 
 SPIRAL_OUT = Path("/home/jon/openclaw-workspace/Neo-VM/spiral_out")
 PIN = "be09a85035059fd83471b1632b5898c62f2c65b1"
 UP = "75c79ac5f506d4b9a89bcfbef8e8c0f2f0c3acb3"
 REF = "detfit_up1"
 ARMS = {"rpath_up_a": UP, "rpath_up_b": UP, "rpath_pin_a": PIN, REF: PIN}
-INK = "total_fg_pixels"
 REPRO_TOL = 1e-4  # 0.01%: pinned deterministic re-renders agree to 0.0014%
 INERT = 0.005  # |effect| below 0.5% is called inert (fit-only floor is ~7%)
-
-
-def read_arm(work: Path) -> dict:
-    ink = json.loads((work / "ink_metric" / "metrics.json").read_text())["summary"][INK]
-    return {"ink": float(ink), **read_render_settings(work)}
 
 
 def rel(a: float, b: float) -> float:
@@ -63,6 +57,11 @@ def decide(arms: dict[str, dict]) -> dict:
             fails.append(f"{a}: deterministic flatten not confirmed")
     if len({r.get("image_id") for r in arms.values()}) != 1:
         fails.append("render images differ across arms")
+    for arm in (REF, "rpath_up_a"):
+        if arms[arm]["ink"] == 0:
+            fails.append(
+                f"{arm}: zero ink makes the relative repeat difference undefined"
+            )
     if fails:
         return {"verdict": "INVALID", "failed_gates": fails}
 
@@ -105,7 +104,10 @@ def main() -> int:
     ap.add_argument("--spiral-out", type=Path, default=SPIRAL_OUT)
     ap.add_argument("--out", type=Path, required=True)
     args = ap.parse_args()
-    arms = {a: read_arm(args.spiral_out / a) for a in ARMS}
+    try:
+        arms = {a: read_arm(args.spiral_out / a) for a in ARMS}
+    except (OSError, ValueError) as exc:
+        ap.error(str(exc))
     res = decide(arms)
     res["per_arm"] = {a: arms[a]["ink"] for a in ARMS}
     args.out.write_text(json.dumps(res, indent=2) + "\n")
