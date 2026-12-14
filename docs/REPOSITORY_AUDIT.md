@@ -8007,7 +8007,21 @@ revision in the same environment. The base replay already differed from
 the historical verdict files in the last digits of some statistics.
 The original meshes and external spiralcheck runs were unavailable.
 
-The 12-fit study still accepts a boolean `satisfied_area_fraction`.
-Replacing that field with `true` for `anchor10cov_pilot` in a copy of the
-archived data changed the descriptive median-pitch correlation from
-−0.388 to +0.216. Review validation of that field separately.
+## Validate spiralcheck satisfaction fractions
+
+On `f8922123`, replacing `satisfied_area_fraction` with JSON `true` for
+`anchor10cov_pilot` in a copy of the archived 12-fit study changed the
+descriptive median-pitch correlation from −0.388 to +0.216.
+
+The [validation script](../scripts/analyse_spiralcheck_validation.py)
+now checks all twelve satisfaction files before preparing mesh links or
+running spiralcheck. Replay checks the same numeric range of 0 through 1
+after the completeness and determinism checks. The [regression tests](../tests/test_spiralcheck_collection.py)
+cover malformed inputs and preservation of the prior verdict. Valid
+archived data produced byte-identical output to the base revision here.
+The original meshes and external spiralcheck runs were unavailable.
+
+One separate replay check remains. Removing `deterministic.scored` from
+`anchor10cov_pilot` still allows a verdict because the script checks
+only the flags present. Require evidence of repeatability for both
+`all` and `scored` before interpreting saved results.

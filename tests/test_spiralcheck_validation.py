@@ -81,8 +81,21 @@ def test_partial_sample_is_refused():
         decide(d)
 
 
+def test_satisfaction_endpoints_are_included_in_q4():
+    d = _data(lambda i, t, m: i, lambda i, t, m: i)
+    verdict = decide(d)["verdict"]
+    for i, tag in enumerate(TAGS):
+        d["fits"][tag]["satisfied_area_fraction"] = i / (len(TAGS) - 1)
+    d["fits"][TAGS[0]]["satisfied_area_fraction"] = 0
+    d["fits"][TAGS[-1]]["satisfied_area_fraction"] = 1
+    result = decide(d)
+    assert result["q4_all_vs_satisfaction"]["median_pitch"]["r"] == pytest.approx(1)
+    assert result["verdict"] == verdict
+
+
 def test_nondeterminism_refuses_every_verdict():
     d = _data(lambda i, t, m: i, lambda i, t, m: i, det=False)
+    del d["fits"][TAGS[0]]["satisfied_area_fraction"]
     res = decide(d)
     assert res["verdict"] == "INSTRUMENT NONDETERMINISTIC"
     assert "q2_all" not in res and "q3_scored" not in res
