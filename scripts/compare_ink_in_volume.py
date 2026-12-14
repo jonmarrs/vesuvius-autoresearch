@@ -57,9 +57,8 @@ def tile_index(path: str) -> int:
 
 def ink_per_cell(arm_dir: str, shape: tuple[int, int]) -> np.ndarray | None:
     """Ink pixel count per tifxyz cell, by summing SCALE x SCALE mask blocks."""
-    fs = sorted(
-        glob.glob(f"{arm_dir}/ink_metric/predictions/*mask*.png"), key=tile_index
-    )
+    predictions = Path(arm_dir) / "ink_metric" / "predictions"
+    fs = sorted(glob.glob("*mask*.png", root_dir=predictions), key=tile_index)
     if not fs:
         return None
     h, w = shape
@@ -69,7 +68,8 @@ def ink_per_cell(arm_dir: str, shape: tuple[int, int]) -> np.ndarray | None:
     # shifts everything after it. Concatenate at pixel resolution first, then block.
     rows = []
     for f in fs:
-        a = np.array(Image.open(f)) > 127
+        with Image.open(predictions / f) as image:
+            a = np.array(image) > 127
         if a.shape[0] != h * SCALE:
             return None
         rows.append(
@@ -90,9 +90,10 @@ def load_xyz(arm_dir: str):
     instead of being reported as missing -- which only surfaced when
     `analyse_consensus_forward.py` was run against a study still in flight.
     """
-    d = f"{arm_dir}/meshes/concat/w120-129_flat"
+    # tifffile expands wildcard characters in strings. Paths name single files.
+    d = Path(arm_dir) / "meshes" / "concat" / "w120-129_flat"
     try:
-        return tuple(tifffile.imread(f"{d}/{c}.tif").astype(np.float64) for c in "xyz")
+        return tuple(tifffile.imread(d / f"{c}.tif").astype(np.float64) for c in "xyz")
     except (FileNotFoundError, ValueError, OSError):
         return None
 

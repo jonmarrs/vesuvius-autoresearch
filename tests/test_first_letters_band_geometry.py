@@ -156,6 +156,8 @@ def test_the_record_counts_trusted_area_and_names_windings_rendered_against_the_
     w = rec["windings"]
     assert w["w010"]["trusted"] == 1.0 and w["w010"]["other_side"] == 0.0
     assert w["w011"]["trusted"] == 0.0 and w["w011"]["other_side"] == 1.0
+    # w010 follows the axis rule; w011 was rendered the other way.
+    assert rec["summary"]["rendered_against_the_axis_rule"] == ["w011"]
     assert w["w010"]["on_snapped_triangles"] == 1.0
     sheet = w["w010"]["predicted_sheet"]
     assert sheet["snapped"]["on_sheet"] == sheet["final"]["on_sheet"] == 1.0
@@ -431,12 +433,6 @@ def test_the_band_centre_share_is_taken_against_the_mean_of_every_winding(tmp_pa
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="the list compares the axis's share with the band centre's, not with the render: a winding rendered by the "
-    "axis rule (--umbilicus) where the band centre disagrees is named as rendered against it",
-)
 def test_a_winding_rendered_by_the_axis_rule_is_not_named_against_it(tmp_path):
     finals, field = _off_centre_band()
     # both windings' normals point away from the axis, so the axis rule keeps them, and they are kept

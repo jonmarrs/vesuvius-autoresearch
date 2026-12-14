@@ -30,6 +30,9 @@ from typing import Any
 import numpy as np
 from scipy import stats
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from spiral_fit_inputs import resolve_fit_dirs  # noqa: E402
+
 SPIRAL_OUT = Path("/home/jon/openclaw-workspace/Neo-VM/spiral_out")
 UMBILICUS = Path("/home/jon/openclaw-workspace/Neo-VM/data/spiral_s1/umbilicus.json")
 SPIRALCHECK = Path.home() / "tools" / "spiralcheck"
@@ -230,14 +233,29 @@ def _run_intrinsic(meshes: Path, out: Path) -> dict:
 
 
 def _scored_subset(fitted: Path, tag: str, dest: Path) -> Path:
-    dest.mkdir(parents=True, exist_ok=True)
+    """Reuse a scored input only if every existing link belongs to this fit."""
+    fitted = fitted.absolute()
+    missing = {}
     for w in SCORED_WINDINGS:
         src = fitted / f"w{w:03d}_spliced_{tag}"
         if not src.is_dir():
             raise FileNotFoundError(src)
-        link = dest / src.name
-        if not link.exists():
-            link.symlink_to(src)
+        missing[src.name] = src
+
+    if dest.is_symlink() or (dest.exists() and not dest.is_dir()):
+        raise ValueError(f"Expected a directory at {dest}, use a fresh --work")
+    dest.mkdir(parents=True, exist_ok=True)
+    for link in dest.iterdir():
+        expected = missing.pop(link.name, None)
+        if not (
+            expected is not None
+            and link.is_symlink()
+            and link.is_dir()
+            and link.samefile(expected)
+        ):
+            raise ValueError(f"Unexpected or stale input {link}, use a fresh --work")
+    for name, src in missing.items():
+        (dest / name).symlink_to(src)
     return dest
 
 
@@ -248,9 +266,10 @@ def collect(out_dir: Path) -> dict:
     ).stdout.strip()  # fmt: skip
     if head != SPIRALCHECK_COMMIT:
         raise RuntimeError(f"spiralcheck at {head}, registered {SPIRALCHECK_COMMIT}")
+    run_dirs = resolve_fit_dirs(SPIRAL_OUT, ARMS)
     fits: dict[str, dict] = {}
     for tag, (_, det) in ARMS.items():
-        run_dir = next(SPIRAL_OUT.glob(f"*-patch_{tag}"))
+        run_dir = run_dirs[tag]
         fitted = run_dir / "meshes" / f"fitted_{tag}"
         inputs = {
             "all": fitted,

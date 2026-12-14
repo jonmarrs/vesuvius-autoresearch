@@ -1,8 +1,11 @@
-# The image COPYs only these (see Dockerfile). Without this file `docker build .` sent the
-# whole working tree as its context, the venv and .git included (about 12 GB on one checkout).
+# Limit the root image to the locked package and its build inputs.
 *
 !pyproject.toml
 !uv.lock
+!.python-version
 !README.md
-!SUBMISSION.md
-!*.py
+!LICENSE
+!vesuvius_model.py
+!scroll_augmentations.py
+!src/vesuvius_autoresearch/**/*.py
+!volume_cartographer_wrapper/**/*.py

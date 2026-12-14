@@ -114,11 +114,22 @@ def main() -> None:
     ap.add_argument("--within", type=float, default=500.0)
     a = ap.parse_args()
     quality = json.loads((a.run / "work/quality_full.json").read_text())
+    windings = quality.get("windings")
+    if not isinstance(windings, dict):
+        sys.exit(
+            f"{a.run / 'work/quality_full.json'} has no windings table; nothing to split"
+        )
+    scored = sorted((name, q) for name, q in windings.items() if q is not None)
+    if not scored:
+        sys.exit(
+            f"{a.run / 'work/quality_full.json'} scored no windings; nothing to split"
+        )
+    skipped_unscored = len(windings) - len(scored)
     mesh_dir = Path(quality["meshes"])
     umbilicus = band_index.axis(a.run / "dataset/umbilicus.json")
     read = set((a.run / "work/studio_windings_full.txt").read_text().split())
     rows = {}
-    for name, q in sorted(quality["windings"].items()):
+    for name, q in scored:
         xyz, valid = band_index.analysis.load_tifxyz(mesh_dir / name)
         r = winding_distance(xyz, valid, umbilicus)
         d = r["area_weighted_median_r"]
@@ -139,9 +150,12 @@ def main() -> None:
     print(
         json.dumps(
             {
-                k: v
-                for k, v in record.items()
-                if k not in ("windings", "source", "measure")
+                **{
+                    k: v
+                    for k, v in record.items()
+                    if k not in ("windings", "source", "measure")
+                },
+                "skipped_unscored": skipped_unscored,
             }
         )
     )

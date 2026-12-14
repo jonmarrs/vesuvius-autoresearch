@@ -22,6 +22,16 @@ def cpu_ridges_and_fresh_warnings(monkeypatch):
     monkeypatch.setattr(loader, "_WARNING_COUNTS", defaultdict(int))
 
 
+def test_strict_local_read_requires_chunk_store_support(tmp_path, monkeypatch):
+    from vesuvius_autoresearch.core import local_zarr
+
+    path = tmp_path / "ct.zarr"
+    zarr.open_array(str(path), mode="w", shape=(1, 1, 1), dtype="u1", fill_value=None)
+    monkeypatch.setattr(local_zarr, "zarr", SimpleNamespace(storage=SimpleNamespace()))
+    with pytest.raises(ValueError, match="strict local chunk checks require Zarr 2"):
+        local_zarr.open_local_zarr(path, require_defined_chunks=True)
+
+
 def _volume(tmp_path, dtype="u1", value=128, **kwargs):
     path = tmp_path / "ct.zarr"
     array = zarr.open(

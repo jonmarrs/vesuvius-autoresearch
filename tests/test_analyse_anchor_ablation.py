@@ -1,10 +1,9 @@
-"""Tests for the anchor-ablation decision rule, written before any arm exists.
+"""Tests for the anchor-ablation decision rule and corrected interpretation.
 
 Two rules carry the weight and both are pinned here rather than left to prose:
 
-* **ink alone decides the verdict.** Geometry is interpretable in this study
-  (unlike the same-winding one) and that makes it MORE tempting, not less, to let
-  a geometry move rescue a null ink result.
+* **ink alone decides the verdict.** Removing anchors changes the competing
+  loss, so a rise in patch satisfaction cannot establish better geometry.
 * **an arm excluded by the winding-identity gate is reported**, because the
   quiet version of that exclusion is indistinguishable from dropping an
   inconvenient arm.
@@ -90,9 +89,11 @@ def test_an_ink_gain_is_reported_with_a_placement_caveat():
     assert "better" in why and "placed" in why
 
 
-def test_the_null_text_says_bounded_not_zero():
+def test_the_null_text_allows_a_nonzero_ink_effect():
     ink = welch([2.88e6, 2.90e6, 2.86e6], [2.89e6, 2.87e6, 2.91e6])
-    assert "Bounded, not zero" in mod.verdict(ink, None)[1]
+    _, why = mod.verdict(ink, None)
+    assert "nonzero effect remains possible" in why
+    assert "geometry" not in why
 
 
 def test_relative_ci_reproduces_the_hand_computed_same_winding_interval():
@@ -191,22 +192,100 @@ def test_an_excluded_arm_is_printed_not_hidden(tmp_path, capsys):
     assert "different papyrus" in out
 
 
-def test_end_to_end_records_the_verdict_and_the_null_reading(tmp_path, capsys):
+@pytest.mark.parametrize("scores", ["complete", "partial", "absent"])
+def test_end_to_end_records_the_verdict_and_the_null_reading(
+    tmp_path, capsys, monkeypatch, scores
+):
     ink = dict(zip(mod.ABLATED_ARMS, [2.89e6, 2.87e6, 2.91e6], strict=False))
     ink.update(dict(zip(mod.BASELINE_ARMS, [2.88e6, 2.90e6, 2.86e6], strict=False)))
     geom = dict(zip(mod.ABLATED_ARMS, [0.8500, 0.8498, 0.8502], strict=False))
     geom.update(dict(zip(mod.BASELINE_ARMS, [0.8490, 0.8492, 0.8488], strict=False)))
+    if scores == "partial":
+        del geom[mod.ABLATED_ARMS[0]]
+    elif scores == "absent":
+        geom.clear()
     out = tmp_path / "res.json"
-    sys.argv = ["x", *_files(tmp_path, ink, geom), "--out", str(out)]
+    monkeypatch.setattr(
+        sys, "argv", ["x", *_files(tmp_path, ink, geom), "--out", str(out)]
+    )
     mod.main()
     text = capsys.readouterr().out
     assert "VERDICT: NULL" in text
-    assert "interpretable here" in text
+    assert "buying geometry" not in text
+    assert "geometry IS interpretable" not in text
+    assert ("competing constraint" in text) == bool(geom)
+    assert ("cannot establish better geometry" in text) == bool(geom)
     # the null must now carry a real interval, not just advice to compute one
     assert "The data EXCLUDE any ink effect outside" in text
     assert "QUOTE THAT INTERVAL, not the MDE" in text
     assert "Welch df=" in text
     got = json.loads(out.read_text())
     assert got["cv"] == 0.0125 and got["n_anchors"] == [50, 10]
+    assert got["verdict"] == "NULL"
+    if scores == "complete":
+        assert got["geometry"]["p"] < mod.ALPHA
+        assert got["geometry"]["rel_diff"] > 0
+        assert f"patch {mod.GEOM}" in text
+    else:
+        assert got["geometry"] is None
+        assert mod.GEOM not in text
     ci = got["ink_relative_ci"]
     assert ci is not None and ci["lo"] < ci["rel"] < ci["hi"]
+
+
+@pytest.mark.parametrize(
+    ("baseline", "ablated", "reason"),
+    [
+        ([100] * 3, [100] * 3, "zero variance"),
+        ([100] * 3, [80] * 3, "zero variance"),
+        ([0] * 3, [1, 2, 3], "zero baseline"),
+        ([99, 100, 101], [90, float("nan"), 92], "finite"),
+    ],
+)
+def test_undefined_ink_leaves_previous_report_untouched(
+    tmp_path, monkeypatch, capsys, baseline, ablated, reason
+):
+    tags = mod.BASELINE_ARMS + mod.ABLATED_ARMS
+    ink = dict(zip(tags, baseline + ablated, strict=True))
+    geom = {tag: 0.8 + i * 0.01 for i, tag in enumerate(tags)}
+    out = tmp_path / "result.json"
+    out.write_text("previous")
+    monkeypatch.setattr(
+        sys, "argv", ["x", *_files(tmp_path, ink, geom), "--out", str(out)]
+    )
+    with pytest.raises(SystemExit, match=reason):
+        mod.main()
+    assert "VERDICT" not in capsys.readouterr().out
+    assert out.read_text() == "previous"
+
+
+@pytest.mark.parametrize("baseline", [0.8, 0.0])
+def test_constant_patch_scores_preserve_valid_ink(
+    tmp_path, monkeypatch, capsys, baseline
+):
+    tags = mod.BASELINE_ARMS + mod.ABLATED_ARMS
+    ink = dict(zip(tags, [100, 101, 99, 80, 81, 79], strict=True))
+    geom = dict(zip(tags, [baseline] * 3 + [0.9] * 3, strict=True))
+    out = tmp_path / "result.json"
+    monkeypatch.setattr(
+        sys, "argv", ["x", *_files(tmp_path, ink, geom), "--out", str(out)]
+    )
+    assert mod.main() == 0
+    text = capsys.readouterr().out
+    assert "unavailable" in text and "nan" not in text.lower().split()
+    data = json.loads(out.read_text(), parse_constant=pytest.fail)
+    assert data["verdict"] == "ANCHORS MATTER FOR READING"
+    assert data["ink"]["p"] < mod.ALPHA
+    patch = data["geometry"]
+    if baseline:
+        assert patch["degenerate"] is True
+        assert patch["rel_diff"] == pytest.approx(0.125)
+        assert patch["p"] is patch["t"] is patch["df"] is None
+        assert patch["ci"] == [None, None]
+    else:
+        assert patch is None
+
+
+def test_one_constant_ink_group_still_allows_welch():
+    ink = welch([99, 100, 101], [0] * 3)
+    assert mod.verdict(ink, None)[0] == "ANCHORS MATTER FOR READING"

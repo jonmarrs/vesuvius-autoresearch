@@ -66,3 +66,13 @@ def test_it_notices_a_missing_artifact():
     """A citation to a file that does not exist is the loudest possible drift."""
     strings, values = mod.artifact_numbers("/nonexistent/artifact.txt")
     assert strings is None and values is None
+
+
+def test_report_scan_uses_literal_checkout_path(tmp_path, monkeypatch):
+    root = tmp_path / "run[1]"
+    monkeypatch.setattr(mod, "_REPO", str(root))
+    for directory, filename in [(root, "local.md"), (tmp_path / "run1", "other.md")]:
+        (directory / "reports").mkdir(parents=True)
+        (directory / "reports" / filename).touch()
+    monkeypatch.setattr(mod, "audit", lambda path: ([], 1))
+    assert mod.audit_all() == [("local.md", 1, [])]

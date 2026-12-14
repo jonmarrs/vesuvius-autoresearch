@@ -51,6 +51,34 @@ VALIDATION_TESTS = [
     "tests/test_confidence_vs_reproducibility.py",
     "tests/test_confidence_analysis_contracts.py",
     "tests/test_compare_ink_in_volume.py",
+    "tests/test_check_strip_nonblank.py",
+    "tests/test_measure_strip_periodicity.py",
+    "tests/test_soft_count_study.py",
+    "tests/test_radial_mesh_inputs.py",
+    "tests/test_placement_mechanism_inputs.py",
+    "tests/test_spiral_roi_metadata.py",
+    "tests/test_spiralcheck_collection.py",
+    "tests/test_spiralcheck_validation.py",
+    "tests/test_spiralcheck_pinned_replication.py",
+    "tests/test_patch_scatter_inputs.py",
+    "tests/test_anchor_gate_coverage.py",
+    "tests/test_analyse_anchor_ablation.py",
+    "tests/test_analyse_upstream_fitter.py",
+    "tests/test_analyse_upstream_render_path.py",
+    "tests/test_analyse_fit_only_floor.py",
+    "tests/test_analyse_pooled_fit_only_floor.py",
+    "tests/test_analyse_ink_maximum_offset.py",
+    "tests/test_correlate_geometry_ink.py",
+    "tests/test_measure_noise_floor.py",
+    "tests/test_audit_arm_coverage.py",
+    "tests/test_render_provenance_reconstruction.py",
+    "tests/test_analyse_gap_contrast_exploratory.py",
+    "tests/test_analyse_gap_ink_arm.py",
+    "tests/test_analyse_gap_ink_second_look.py",
+    "tests/test_analyse_patch_bootstrap.py",
+    "tests/test_analyse_stripmatch.py",
+    "tests/test_analyse_same_winding.py",
+    "tests/test_analyse_same_winding_current.py",
     "tests/test_scan_quality.py",
     "tests/test_checkpoint_export_contracts.py",
     "tests/test_villa_optimized_inference_smoke.py",
@@ -107,6 +135,7 @@ VALIDATION_TESTS = [
     "tests/test_fiber_streaming_storage.py",
     "tests/test_fiber_skeleton_io.py",
     "tests/test_nml_import_contracts.py",
+    "tests/test_fiber_chain_loop_guard.py",
     "tests/test_seed_heading_chain_status.py",
     "tests/test_fibers.py",
     "tests/test_fiber_eigenvalue_scales.py",
@@ -175,6 +204,8 @@ VALIDATION_TESTS = [
     "tests/test_uamt_compute.py",
     "tests/test_training_data_sources.py",
     "tests/test_ablation_harness_isolation.py",
+    "tests/test_ink_ablation.py",
+    "tests/test_overfit_probe.py",
     "tests/test_vesuvius_loader.py",
     "tests/test_labeled_dataset_contracts.py",
     "tests/test_coordinate_cache_identity.py",
@@ -223,6 +254,7 @@ VALIDATION_TESTS = [
     "tests/test_loop_replicate_rule_floor.py",
     "tests/test_loop_model_depth_offset.py",
     "tests/test_loop_tweak_replication.py",
+    "tests/test_loop_confirmation_audit.py",
     "tests/test_loop_incumbent_reference.py",
     "tests/test_pooled_seg_metrics.py",
     "tests/test_post_sprint_villa_handoff.py",
@@ -368,8 +400,11 @@ def main(argv=None):
     env = os.environ.copy()
     if not args.allow_cuda:
         env["CUDA_VISIBLE_DEVICES"] = ""
+    profile_size = len(
+        PORTABLE_TESTS if args.profile == "portable" else VALIDATION_TESTS
+    )
     print(
-        f"Validation scope: {len(tests)}/{len(VALIDATION_TESTS)} curated modules",
+        f"Validation scope: {len(tests)}/{profile_size} {args.profile} modules",
         flush=True,
     )
     print(f"Working directory: {REPO_ROOT}", flush=True)

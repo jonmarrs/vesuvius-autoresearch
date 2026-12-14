@@ -29,12 +29,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from analyse_gap_ink_arm import (  # noqa: E402
-    METRICS,
     PRIMARY,
     QUALITY_BAND,
+    load,
     quality_gate,
-    separation,
-    welch,
+    report_metrics,
 )
 
 # Pocock two-look boundary. Fixed in the registration before any new fit started.
@@ -46,18 +45,6 @@ GAP_ARMS = ("gap133", "gap133s2", "gap133s3", "gap133s4", "gap133s5", "gap133s6"
 REQUIRED_PER_ARM = 6
 
 PREDICTION = "p < 0.0294 with a NEGATIVE difference, i.e. the effect is real and established here"
-
-
-def load(spec: str) -> dict:
-    tag, _, paths = spec.partition("=")
-    mp, _, sp = paths.partition(",")
-    m = json.loads(Path(mp).read_text())["summary"]
-    row = {"tag": tag, **{k: m[k] for k in METRICS}}
-    if sp:
-        row["satisfied_area_fraction"] = json.loads(Path(sp).read_text())["summary"][
-            "satisfied_area_fraction"
-        ]
-    return row
 
 
 def main() -> int:
@@ -85,6 +72,14 @@ def main() -> int:
         )
 
     print(f"SECOND LOOK, alpha = {ALPHA} (Pocock, two looks). Look 1 was {LOOK1}")
+    print(f"\nquality gates, per arm (band {QUALITY_BAND}, never pooled across arms)")
+    base, gap = quality_gate(base, "BASE"), quality_gate(gap, "GAP")
+    if len(base) != REQUIRED_PER_ARM or len(gap) != REQUIRED_PER_ARM:
+        raise SystemExit(
+            f"The quality gate left BASE={len(base)} GAP={len(gap)}. "
+            f"The second look requires {REQUIRED_PER_ARM} eligible fits per arm."
+        )
+
     print(
         f"\n{'fit':<12}{'arm':<6}{'sat':>8}{'total_fg':>12}{'fg_frac':>10}{'line':>8}{'col':>8}"
     )
@@ -97,37 +92,7 @@ def main() -> int:
             f"{r['overall_line_score']:>8.3f}{r['overall_column_score']:>8.3f}"
         )
 
-    print(f"\nquality gates, per arm (band {QUALITY_BAND}, never pooled across arms)")
-    base, gap = quality_gate(base, "BASE"), quality_gate(gap, "GAP")
-    if len(base) != REQUIRED_PER_ARM or len(gap) != REQUIRED_PER_ARM:
-        print(
-            "\nWARNING: the quality gate dropped a fit, so this is no longer the 6-and-6 "
-            "sample the alpha was sized for. Report the reduced power explicitly."
-        )
-
-    results = {}
-    print(
-        f"\n{'metric':<24}{'BASE mean':>13}{'GAP mean':>13}{'rel':>9}{'p':>9}  verdict"
-    )
-    for metric in METRICS:
-        w = welch([r[metric] for r in base], [r[metric] for r in gap])
-        if w["degenerate"]:
-            verdict = "degenerate"
-        elif w["p"] < ALPHA:
-            verdict = "REDUCES" if w["rel_diff"] < 0 else "INCREASES"
-        else:
-            verdict = "not established"
-        w["verdict"] = verdict
-        w["separation"] = separation(
-            [r[metric] for r in base], [r[metric] for r in gap]
-        )
-        results[metric] = w
-        star = " <- PRIMARY" if metric == PRIMARY else ""
-        print(
-            f"{metric:<24}{w['mean_base']:>13,.4g}{w['mean_gap']:>13,.4g}"
-            f"{w['rel_diff']:>9.2%}{w['p']:>9.4f}  {verdict}{star}"
-        )
-
+    results = report_metrics(base, gap, alpha=ALPHA)
     p = results[PRIMARY]
     n_sep = 1 / comb(len(base) + len(gap), len(gap))
     print(
@@ -137,7 +102,7 @@ def main() -> int:
     print(f"  complete separation: {p['separation']}  (null probability {n_sep:.3%})")
     print("  separation is CONFIRMATORY ONLY and never replaces the test above")
 
-    met = (not p["degenerate"]) and p["p"] < ALPHA and p["rel_diff"] < 0
+    met = p["verdict"] == "REDUCES"
     print(f"\nregistered prediction: {PREDICTION}")
     print(f"  -> {'MET' if met else 'MISS, recorded as a miss'}")
     if p["p"] >= ALPHA:
@@ -158,6 +123,7 @@ def main() -> int:
                     "prediction_met": met,
                 },
                 indent=1,
+                allow_nan=False,
             )
             + "\n"
         )

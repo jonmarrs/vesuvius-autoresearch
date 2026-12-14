@@ -31,6 +31,7 @@ def _scored(root: Path, name: str) -> None:
 def test_arms_on_disk_finds_only_scored_dirs(tmp_path):
     _scored(tmp_path, "outer_curbase_s1")
     (tmp_path / "outer_unscored_s1").mkdir()  # no ink_metric -> not an arm
+    (tmp_path / "outer_seed02" / "ink_metric" / "metrics.json").mkdir(parents=True)
     assert arms_on_disk(str(tmp_path)) == ["outer_curbase_s1"]
 
 
@@ -43,6 +44,7 @@ def test_an_unreferenced_arm_is_an_orphan(tmp_path):
     _scored(tmp_path, "outer_ghostarm_s1")
     r = audit(str(tmp_path))
     assert [o["tag"] for o in r["orphans"]] == ["ghostarm_s1"]
+    assert "shared_tags" not in r
 
 
 def test_real_one_offs_are_never_orphans(tmp_path):
@@ -108,6 +110,52 @@ def _naming(monkeypatch, src: str) -> None:
     )
 
 
+def test_shared_tags_keep_every_directory_and_warn_in_cli(
+    tmp_path, monkeypatch, capsys
+):
+    import audit_arm_coverage as mod
+
+    _naming(monkeypatch, 'ARMS = ("seed02",)\n')
+    groups = {"used": "seed02", "orphans": "ghost", "expected_one_off": "dup_extra"}
+    for tag in groups.values():
+        _scored(tmp_path, tag)
+        _scored(tmp_path, "outer_" + tag)
+    report = tmp_path / "coverage.json"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "audit",
+            "--spiral-out",
+            str(tmp_path),
+            "--json",
+            str(report),
+            "--fail-on-phantom",
+        ],
+    )
+    assert mod.main() == 0
+    data = json.loads(report.read_text())
+    assert data["on_disk"] == sum(len(data[key]) for key in groups) == 6
+    assert data["phantoms"] == []
+    stdout = capsys.readouterr().out
+    assert "6 scored directories on disk" in stdout
+    assert "directories with a named tag : 2" in stdout
+    for key, tag in groups.items():
+        directories = sorted([tag, "outer_" + tag])
+        assert [row["dir"] for row in data[key]] == directories
+        assert data["shared_tags"][tag] == directories
+        assert ", ".join(directories) in stdout
+
+
+@pytest.mark.parametrize(
+    "scope", ["", "class Study:", "def run():", "async def run():"]
+)
+def test_docstring_does_not_hide_a_matching_assignment(scope):
+    doc = f'{scope}\n    "seed02"\n' if scope else '"seed02"\n'
+    assert arm_tags_in_code(doc) == set()
+    assert arm_tags_in_code(doc + 'tag = "seed02"\n') == {"seed02"}
+
+
 def test_a_tag_with_only_a_fit_directory_is_not_a_phantom(tmp_path, monkeypatch):
     """upfit_s1-3 are fits (`*-patch_<tag>`) whose ink is scored under detfit_up1-3: on disk, not deleted."""
     _naming(monkeypatch, 'ARMS = ("upfit_s7",)\n')
@@ -163,3 +211,20 @@ def test_every_classified_family_is_an_arm_tag():
         "curbase_s9",
         "anchor10cov_s3",
     }
+
+
+def test_scored_arm_search_uses_literal_root(tmp_path):
+    _scored(tmp_path / "run[1]", "outer_curbase_s1")
+    _scored(tmp_path / "run1", "other")
+    assert arms_on_disk(str(tmp_path / "run[1]")) == ["outer_curbase_s1"]
+
+
+def test_only_complete_arm_literals_count_in_formatted_strings():
+    assert arm_tags_in_code('arm = f"seed02{suffix}"') == set()
+    assert arm_tags_in_code('arm = f"{prefix}seed02"') == set()
+    assert arm_tags_in_code('arm = f"seed02"') == {"seed02"}
+    assert arm_tags_in_code("arm = f\"{lookup['seed02']}\"") == {"seed02"}
+
+
+def test_a_tag_with_a_trailing_newline_is_not_an_exact_match():
+    assert arm_tags_in_code(r'arm = "seed02\n"') == set()

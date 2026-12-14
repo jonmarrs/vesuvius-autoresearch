@@ -24,10 +24,16 @@ speak to.
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 
 import numpy as np
+
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from scripts.spiral_fit_inputs import render_provenance
 
 # offset (vx) -> work dir. -4/0/+4 come from the displacement study.
 ARMS = {
@@ -53,7 +59,10 @@ def ink(so: Path, arm: str) -> float:
             f"{arm} not scored. All seven offsets are required; a partial sweep is "
             f"refused, not reported."
         )
-    return json.loads(p.read_text())["summary"][INK]
+    score = json.loads(p.read_text(), parse_int=float)["summary"][INK]
+    if not isinstance(score, float) or not math.isfinite(score) or score < 0:
+        raise SystemExit(f"{arm}: {INK} must be a finite nonnegative number")
+    return score
 
 
 def require_all_scored(so: Path) -> None:
@@ -72,18 +81,32 @@ def require_all_scored(so: Path) -> None:
 
 
 def provenance(so: Path) -> tuple[set[str], set[str]]:
-    shas, imgs = set(), set()
-    for a in ARMS.values():
-        shas.add((so / a / "VILLA_SHA").read_text().strip())
-        ri = (so / a / "RENDER_IMAGE").read_text()
-        imgs.add(
-            next(
-                ln.split("=", 1)[1]
-                for ln in ri.splitlines()
-                if ln.startswith("image_id=")
-            )
+    return render_provenance(so, ARMS.values())
+
+
+def describe_parabola(xs: np.ndarray, ys: np.ndarray, zero: float) -> dict[str, float]:
+    """Describe a nonconstant sweep independently of the observed-gain verdict."""
+    c = np.polyfit(xs, ys, 2)
+    fit = np.polyval(c, xs)
+    ss_res = float(((ys - fit) ** 2).sum())
+    ss_tot = float(((ys - ys.mean()) ** 2).sum())
+    r2 = 1 - ss_res / ss_tot
+    print(f"  parabola R^2 = {r2:.4f}   (vertex described only if >= {R2_MIN})")
+    if r2 < R2_MIN or c[0] >= 0:
+        why = (
+            "the parabola does not describe the sweep"
+            if r2 < R2_MIN
+            else "the fitted quadratic opens upward -- there is no maximum"
         )
-    return shas, imgs
+        print(f"  NO VERTEX CLAIMED -- {why}; the sweep is reported as a curve.")
+        return {"r2": r2}
+    x0 = float(-c[1] / (2 * c[0]))
+    model_gain = float((np.polyval(c, x0) - zero) / zero)
+    print(
+        f"  vertex x0 = {x0:+.2f} vx, model gain {model_gain:+.2%} "
+        f"(registered: +1.42 vx, 1.36%) -- NOT used for the verdict"
+    )
+    return {"r2": r2, "x0": x0, "model_gain": model_gain}
 
 
 def main() -> int:
@@ -96,7 +119,11 @@ def main() -> int:
     so = Path(a.spiral_out)
 
     require_all_scored(so)
-    shas, imgs = provenance(so)
+    try:
+        shas, imgs = provenance(so)
+    except ValueError as exc:
+        print(f"VERDICT: VOID -- {exc}")
+        return 1
     print("INK MAXIMUM OFFSET: seven displacements of one flattened surface\n")
     print(f"  provenance: {len(shas)} VILLA_SHA, {len(imgs)} image_id")
     if len(shas) != 1 or len(imgs) != 1:
@@ -106,6 +133,10 @@ def main() -> int:
     xs = np.array(sorted(ARMS))
     ys = np.array([ink(so, ARMS[x]) for x in xs], dtype=float)
     zero = ys[list(xs).index(0.0)]
+    if zero == 0:
+        raise SystemExit(
+            f"{ARMS[0.0]}: a positive {INK} is required to measure relative gain"
+        )
 
     print(f"\n{'offset':>8}{'total_fg':>14}{'vs 0 vx':>10}")
     for x, y in zip(xs, ys, strict=False):
@@ -116,41 +147,28 @@ def main() -> int:
     best_x, best_y = max(displaced, key=lambda p: p[1])
     obs_gain = (best_y - zero) / zero
     lever = obs_gain >= MARGIN * F
-    print(
-        f"\n  best displaced arm: {best_x:+.0f} vx at {obs_gain:+.4%} vs 0 vx "
-        f"(lever needs >= {MARGIN * F:+.4%} = {MARGIN:g} x F)"
-    )
-
-    # ---- the parabola: DESCRIPTION ONLY ----------------------------------------
-    c = np.polyfit(xs, ys, 2)
-    fit = np.polyval(c, xs)
-    ss_res = float(((ys - fit) ** 2).sum())
-    ss_tot = float(((ys - ys.mean()) ** 2).sum())
-    r2 = 1 - ss_res / ss_tot
-    print(f"  parabola R^2 = {r2:.4f}   (vertex described only if >= {R2_MIN})")
+    # Compare the observations directly: even a constant array can have
+    # a slightly different rounded mean and a spurious nonzero variance.
+    constant = bool(np.all(ys == zero))
     out: dict[str, object] = {
         "offsets": dict(zip(map(float, xs), map(float, ys), strict=True)),
-        "best_displaced_offset": float(best_x),
+        "best_displaced_offset": None if constant else float(best_x),
         "observed_gain": float(obs_gain),
         "margin": MARGIN * F,
-        "r2": r2,
     }
-    x0 = None
-    if r2 < R2_MIN or c[0] >= 0:
-        why = (
-            "the parabola does not describe the sweep"
-            if r2 < R2_MIN
-            else "the fitted quadratic opens upward -- there is no maximum"
-        )
-        print(f"  NO VERTEX CLAIMED -- {why}; the sweep is reported as a curve.")
+    if constant:
+        print("  All offsets tie with 0 vx. Observed gain is zero.")
+        print("  NO VERTEX CLAIMED -- parabola R^2 undefined for identical scores.")
+        out["r2"] = None
+        x0 = None
     else:
-        x0 = float(-c[1] / (2 * c[0]))
-        model_gain = float((np.polyval(c, x0) - zero) / zero)
         print(
-            f"  vertex x0 = {x0:+.2f} vx, model gain {model_gain:+.2%} "
-            f"(registered: +1.42 vx, 1.36%) -- NOT used for the verdict"
+            f"\n  best displaced arm: {best_x:+.0f} vx at {obs_gain:+.4%} vs 0 vx "
+            f"(lever needs >= {MARGIN * F:+.4%} = {MARGIN:g} x F)"
         )
-        out.update({"x0": x0, "model_gain": model_gain})
+        fit = describe_parabola(xs, ys, zero)
+        out.update(fit)
+        x0 = fit.get("x0")
 
     if lever:
         v = "LEVER EXISTS"
@@ -162,8 +180,9 @@ def main() -> int:
     else:
         v = "NO FREE LEVER"
         read = (
-            f"No displaced offset beats the fitted surface by {MARGIN:g} x F; a global "
-            f"offset cannot move the objective at this resolution."
+            f"No observed gain reaches {MARGIN:g} x F. F measures variation across repeats "
+            "of identical content. With displaced content, rescoring noise can "
+            "hide small gains."
         )
     print(f"\nVERDICT: {v}\n  {read}")
     if x0 is not None:
@@ -181,7 +200,7 @@ def main() -> int:
 
     out["verdict"] = v
     if a.json:
-        Path(a.json).write_text(json.dumps(out, indent=1) + "\n")
+        Path(a.json).write_text(json.dumps(out, indent=1, allow_nan=False) + "\n")
         print(f"\nwrote {a.json}")
     return 0
 

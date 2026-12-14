@@ -192,6 +192,8 @@ def benchmark(
         raise ValueError(
             f"benchmark source metadata changed during reads: {wrapper.path}"
         )
+    # Confirm the measured region still matches using the reopened array.
+    validate(current[selection])
 
     summaries = {
         name: {

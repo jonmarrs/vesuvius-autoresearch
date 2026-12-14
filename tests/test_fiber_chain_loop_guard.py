@@ -12,6 +12,7 @@ chain that passes the guard stops at the next step, freezing scripts the stub ch
 """
 
 import os
+import shlex
 import subprocess
 from pathlib import Path
 
@@ -60,6 +61,7 @@ def _run(chain: Path, tmp_path: Path, rc: int) -> tuple[int, str]:
         "LOOPDIR": str(repo),
         "T": str(tmp_path / "t"),
         "W": str(w),
+        "D": str(tmp_path / "data"),
         "G": str(tmp_path / "g"),
         "HELDOUT": str(tmp_path / "heldout"),
     }
@@ -100,3 +102,70 @@ def test_the_pausing_wrapper_runs_a_guarded_chain_and_always_restarts():
     assert not any("exit" in s for s in lines[stop:start])
     # the chain it runs checks the loop itself
     assert "run_villa_seed_heading_rerun.sh" in {p.name for p in CHAINS}
+
+
+# These launchers deliberately guard different sets of GPU jobs.
+BENCH = ("bench_cli trace", "bench_cli score", "bench_cli floors")
+SCORING = (*BENCH, "get_ink_metrics.py")
+TRACING = ("tracers.fibers.tracing.volume", "f1_noise_probe.py")
+CONTEXT = (*TRACING, *BENCH)
+HEADING = (*CONTEXT, "neural_tracer_heading_arm.py")
+REFIT = (*HEADING, "neural_tracer_refit_arm.py")
+GPU_JOBS = {
+    "run_afv_generator_chain.sh": (*SCORING, "afv_spline_generator.py"),
+    "run_heldout_chain.sh": SCORING,
+    "run_tracer_rescore.sh": SCORING,
+    "run_neural_tracer_chain.sh": TRACING,
+    "run_neural_tracer_pitch_chain.sh": TRACING,
+    "run_neural_tracer_seeding_chain.sh": (*TRACING, "neural_tracer_seeding.py"),
+    "run_tracing_context_chain.sh": CONTEXT,
+    "run_neural_tracer_ct_context_chain.sh": CONTEXT,
+    "run_neural_tracer_ct_context_512_chain.sh": CONTEXT,
+    "run_neural_tracer_steep_heading_chain.sh": HEADING,
+    "run_neural_tracer_refit_retry_chain.sh": REFIT,
+    "run_seed_heading_confirmation_chain.sh": (
+        *REFIT,
+        "seed_heading_confirmation.py presence",
+    ),
+}
+
+
+@pytest.mark.parametrize("name", GPU_JOBS)
+@pytest.mark.parametrize("job", sorted({"bench_cli inspect"}.union(*GPU_JOBS.values())))
+def test_job_scan(tmp_path, monkeypatch, name, job):
+    proc = tmp_path / "fixture proc"
+    for pid in ("100", "101", "102", "103"):
+        (proc / pid).mkdir(parents=True)
+    (proc / "100/cmdline").touch()
+    # PID 101 exited. PID 102 represents the launcher itself.
+    (proc / "102/cmdline").write_bytes(b"bench_cli\0trace\0f1_noise_probe.py\0")
+    (proc / "103/cmdline").write_bytes(
+        b"/venv with spaces/python\0" + job.replace(" ", "\0").encode() + b"\0"
+    )
+
+    source = (_REPO / "repro/fibers" / name).read_text()
+    assert "/proc/[0-9]*" in source and "/proc/$$" in source
+    launcher = tmp_path / name
+    launcher.write_text(
+        source.replace("/proc/[0-9]*", f"{shlex.quote(str(proc))}/[0-9]*").replace(
+            "/proc/$$", str(proc / "102")
+        )
+    )
+
+    # Count the old pipeline's subprocesses independently of host load.
+    calls = tmp_path / "calls"
+    for tool in ("tr", "grep"):
+        wrapper = tmp_path / tool
+        wrapper.write_text(
+            f'#!/bin/sh\necho {tool} >> {shlex.quote(str(calls))}\nexec /usr/bin/{tool} "$@"\n'
+        )
+        wrapper.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
+
+    code, log = _run(launcher, tmp_path, 1)
+    assert code == 3, log
+    if job in GPU_JOBS[name]:
+        assert "another GPU job is running" in log
+    else:
+        assert "SC_ABORTED freeze" in log
+    assert not calls.exists()

@@ -268,6 +268,8 @@ def main() -> int:
         help="Print the plan and exit without running anything.",
     )
     args = p.parse_args()
+    if args.seeds <= 0 or args.budget <= 0:
+        p.error("--seeds and --budget must be positive")
 
     os.chdir(PROJECT_ROOT)  # so relative paths work the same as run_autoresearch_loop
 
@@ -295,10 +297,7 @@ def main() -> int:
         return 1
 
     out_path = args.out or f"reports/ablation_{time.strftime('%Y-%m-%d_%H-%M-%S')}.csv"
-    Path(out_path).parent.mkdir(parents=True, exist_ok=True)
-
     log_dir = Path("reports/ablation_logs")
-    log_dir.mkdir(parents=True, exist_ok=True)
 
     total_runs = len(chosen) * args.seeds
     eta_s = total_runs * (args.budget + 60)
@@ -335,6 +334,8 @@ def main() -> int:
     rows: list[dict] = []
     t_start = time.perf_counter()
     try:
+        Path(out_path).parent.mkdir(parents=True, exist_ok=True)
+        log_dir.mkdir(parents=True, exist_ok=True)
         # SIGTERM (./stop.sh) and SIGHUP (a closed terminal) end the current
         # cell as Ctrl-C does; by default they ended the harness at once,
         # releasing the lock with its cell still training.

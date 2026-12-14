@@ -27,7 +27,10 @@ unset FLATTEN_DETERMINISTIC
 say() { echo "$*  $(date -Is)"; }
 flat_md5() { cat "$1"/meshes/concat/w120-129_flat/[xyz].tif | md5sum | cut -d' ' -f1; }
 
-for p in /proc/[0-9]*; do [ "$(cat "$p/comm" 2>/dev/null)" = vc_render_tifxy ] && { say "SMP_ABORTED a render is already running"; exit 3; }; done
+for p in /proc/[0-9]*; do
+  IFS= read -r comm 2>/dev/null < "$p/comm" || continue
+  [ "$comm" = vc_render_tifxy ] && { say "SMP_ABORTED a render is already running"; exit 3; }
+done
 [ -f "$SO/smp_pub/ink_metric/metrics.json" ] || { say "SMP_ABORTED smp_pub has no result"; exit 3; }
 IMG_SHA=$(docker run --rm --entrypoint cat "$SRC_IMG" /opt/vcsrc/SAMPLER_SHA)
 [ "$IMG_SHA" = "$SHA" ] || { say "SMP_ABORTED image sampler sha $IMG_SHA != $SHA"; exit 3; }

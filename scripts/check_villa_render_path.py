@@ -76,13 +76,14 @@ _GIT_ENV_DROPPED = (
 )
 
 
-def git(repo: Path, *args: str) -> str:
+def git(repo: Path, *args: str, timeout: int | None = None) -> str:
     # surrogateescape: a name that is not UTF-8 comes through -z unquoted.
     out = subprocess.run(
         ["git", "-C", str(repo), *args],
         capture_output=True,
         text=True,
         errors="surrogateescape",
+        timeout=timeout,
         env={k: v for k, v in os.environ.items() if k not in _GIT_ENV_DROPPED},
     )
     if out.returncode != 0:

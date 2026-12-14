@@ -67,21 +67,25 @@ def infer(
         )
     model = model.to(device).eval()
     images, frag_mask, (orig_h, orig_w) = read_volume_mask(cfg, fragment_id)
-    H, W = frag_mask.shape
-    pred = np.zeros((H, W), np.float32)
-    count = np.zeros((H, W), np.float32)
+    # A window touching the zero padding always fails the fragment-mask check.
+    frag_mask = frag_mask[:orig_h, :orig_w]
+    pred = np.zeros(frag_mask.shape, np.float32)
+    count = np.zeros(frag_mask.shape, np.float32)
     sz = cfg.size
-    ys = range(0, H - sz + 1, cfg.stride)
-    xs = range(0, W - sz + 1, cfg.stride)
+    ys = range(0, orig_h - sz + 1, cfg.stride)
+    xs = range(0, orig_w - sz + 1, cfg.stride)
 
     buf_patches, buf_coords = [], []
 
     def _flush():
         if not buf_patches:
             return
-        batch = torch.from_numpy(np.stack(buf_patches))[:, None].to(
-            device
-        )  # (b,1,C,sz,sz)
+        # The buffer holds views of the uint8 volume. Normalize once in the
+        # stacked float32 batch, matching training's A.Normalize(mean=0, std=1).
+        stacked = np.stack(buf_patches, dtype=np.float32)
+        stacked /= 255.0
+        batch = torch.from_numpy(stacked)[:, None].to(device)
+        del stacked
         mirrors = ((), (-1,), (-2,), (-2, -1)) if cfg.use_tta else ((),)
         total = None
         for dims in mirrors:
@@ -116,27 +120,21 @@ def infer(
             for x in xs:
                 if np.any(frag_mask[y : y + sz, x : x + sz] == 0):
                     continue
-                # Match training/valid A.Normalize(mean=0,std=1) => divide by 255.
-                # Without this the model sees ~255x its trained input scale and the
-                # held-out detector collapses to ~chance.
-                patch = images[y : y + sz, x : x + sz, :].astype(np.float32) / 255.0
-                buf_patches.append(patch.transpose(2, 0, 1))  # (C,sz,sz)
+                buf_patches.append(images[y : y + sz, x : x + sz].transpose(2, 0, 1))
                 buf_coords.append((y, x))
                 if len(buf_patches) >= batch_size:
                     _flush()
         _flush()
-    if not np.any(count):
+    del images
+    coverage = count > 0
+    if not np.any(coverage):
         raise ValueError(
             f"no usable inference windows for {fragment_id}; check the fragment mask and size"
         )
-    out = np.divide(pred, count, out=np.zeros_like(pred), where=count != 0)
-    # Crop the padding back off to the original layer shape, even without labels.
-    out = out[:orig_h, :orig_w]
-    result = InferenceResult(
-        np.clip(out, 0.0, 1.0),
-        count[:orig_h, :orig_w] > 0,
-        frag_mask[:orig_h, :orig_w] != 0,
-    )
+    # Uncovered pixels retain the accumulator's initial zero.
+    np.divide(pred, count, out=pred, where=coverage)
+    np.clip(pred, 0.0, 1.0, out=pred)
+    result = InferenceResult(pred, coverage, frag_mask != 0)
     summary = result.summary
     if summary["uncovered_pixels"]:
         message = (

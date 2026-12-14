@@ -33,18 +33,23 @@ REPRO_TOL = 1e-4  # 0.01%: pinned deterministic re-renders agree to 0.0014%
 INERT = 0.005  # |effect| below 0.5% is called inert (fit-only floor is ~7%)
 
 
+def _recorded_value(fields: list[str], key: str) -> str | None:
+    """Conflicting entries cannot establish which setting the render used."""
+    prefix = key + "="
+    values = {
+        field.removeprefix(prefix) for field in fields if field.startswith(prefix)
+    }
+    return values.pop() if len(values) == 1 else None
+
+
 def read_arm(work: Path) -> dict:
     ink = json.loads((work / "ink_metric" / "metrics.json").read_text())["summary"][INK]
-    img = dict(
-        line.split("=", 1)
-        for line in (work / "RENDER_IMAGE").read_text().split()
-        if "=" in line
-    )
+    fields = (work / "RENDER_IMAGE").read_text().split()
     return {
         "ink": float(ink),
         "villa_sha": (work / "VILLA_SHA").read_text().strip(),
-        "image_id": img.get("image_id"),
-        "flatten_deterministic": img.get("flatten_deterministic"),
+        "image_id": _recorded_value(fields, "image_id"),
+        "flatten_deterministic": _recorded_value(fields, "flatten_deterministic"),
     }
 
 
@@ -60,9 +65,13 @@ def decide(arms: dict[str, dict]) -> dict:
     for a, sha in ARMS.items():
         if arms[a]["villa_sha"] != sha:
             fails.append(f"{a}: tree {arms[a]['villa_sha']} != {sha}")
+        # setup_workdir.sh writes "unknown" when Docker inspection fails.
+        image_id = arms[a].get("image_id")
+        if not isinstance(image_id, str) or image_id.strip().lower() in ("", "unknown"):
+            fails.append(f"{a}: missing, unknown or conflicting render image_id")
         if arms[a]["flatten_deterministic"] != "1":
-            fails.append(f"{a}: flatten not deterministic")
-    if len({r["image_id"] for r in arms.values()}) != 1:
+            fails.append(f"{a}: deterministic flatten not confirmed")
+    if len({r.get("image_id") for r in arms.values()}) != 1:
         fails.append("render images differ across arms")
     if fails:
         return {"verdict": "INVALID", "failed_gates": fails}

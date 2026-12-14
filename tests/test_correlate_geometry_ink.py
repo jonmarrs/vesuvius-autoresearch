@@ -6,6 +6,8 @@ when n is too small to mean anything. A bare r of -0.12 read without its interva
 would overclaim in the direction we already believe.
 """
 
+import json
+import math
 import os
 import sys
 
@@ -22,8 +24,8 @@ def test_pearson_matches_a_known_value():
     assert mod.pearson([1, 2, 3, 4], [8, 6, 4, 2]) == pytest.approx(-1.0)
 
 
-def test_pearson_is_zero_for_an_uncorrelated_pair():
-    assert mod.pearson([1, 2, 3, 4], [1, 1, 1, 1]) != mod.pearson([1, 2], [1, 2])
+def test_pearson_is_undefined_for_a_constant_input():
+    assert math.isnan(mod.pearson([1, 2, 3, 4], [1, 1, 1, 1]))
 
 
 def test_a_ci_is_refused_below_n_equals_four():
@@ -144,9 +146,9 @@ def test_an_upstream_fit_is_reported_in_its_own_tier(monkeypatch, capsys):
     rows = [
         {"tag": t, "satisfied_area": a, "total_fg_pixels": ink}
         for t, a, ink in (
-            ("baseline01", 1.0e6, 1.8e6),
-            ("curbase_s1", 1.1e6, 2.9e6),
-            ("upfit_s1", 1.2e6, 3.0e6),
+            ("baseline01", 0.8, 1.8e6),
+            ("curbase_s1", 0.85, 2.9e6),
+            ("upfit_s1", 0.9, 3.0e6),
         )
     ]
     monkeypatch.setattr(mod, "collect", lambda spiral_out: rows)
@@ -155,3 +157,196 @@ def test_an_upstream_fit_is_reported_in_its_own_tier(monkeypatch, capsys):
     out = capsys.readouterr().out
     for tier in ("pinned", "current", "upstream"):
         assert f"=== {tier} tree: 1 fits" in out
+
+
+def _scored_fit(root, tag, ink, area, prefix="a"):
+    metrics = root / f"outer_{tag}" / "ink_metric"
+    metrics.mkdir(parents=True, exist_ok=True)
+    (metrics / "metrics.json").write_text(
+        json.dumps({"summary": {"total_fg_pixels": ink}})
+    )
+    fit = root / f"{prefix}-patch_{tag}"
+    fit.mkdir()
+    (fit / "satisfaction_metrics_fitted.json").write_text(
+        json.dumps({"summary": {"satisfied_area_fraction": area}})
+    )
+
+
+@pytest.mark.parametrize("name", ["run[1]", "outer_archive"])
+def test_collect_uses_only_the_requested_study(tmp_path, name):
+    root = tmp_path / name
+    _scored_fit(root, "seed02", 100, 0.8)
+    _scored_fit(tmp_path / "run1", "seed02", 999, 0.1)
+    assert mod.collect(root) == [
+        {"tag": "seed02", "satisfied_area": 0.8, "total_fg_pixels": 100}
+    ]
+
+
+def test_collect_treats_tag_as_a_literal_suffix(tmp_path):
+    _scored_fit(tmp_path, "seed[2]", 100, 0.8)
+    _scored_fit(tmp_path, "seed2", 999, 0.1)
+    rows = {row["tag"]: row for row in mod.collect(tmp_path)}
+    assert rows["seed[2]"]["satisfied_area"] == 0.8
+
+
+@pytest.mark.parametrize("complete", [True, False])
+def test_collect_refuses_to_guess_between_reruns(tmp_path, complete):
+    _scored_fit(tmp_path, "seed02", 100, 0.8)
+    _scored_fit(tmp_path, "seed02", 100, 0.1, prefix="b")
+    if not complete:
+        (tmp_path / "b-patch_seed02/satisfaction_metrics_fitted.json").unlink()
+    with pytest.raises(ValueError, match="seed02.*found 2"):
+        mod.collect(tmp_path)
+
+
+def test_collect_skips_incomplete_arms_and_ignores_non_directory_matches(tmp_path):
+    _scored_fit(tmp_path, "seed02", 100, 0.8)
+    (tmp_path / "note-patch_seed02").touch()
+    _scored_fit(tmp_path, "seed03", 900, 0.1)
+    (tmp_path / "a-patch_seed03/satisfaction_metrics_fitted.json").unlink()
+    assert [row["tag"] for row in mod.collect(tmp_path)] == ["seed02"]
+
+
+@pytest.mark.parametrize("area", [0, 0.0, 1, 1.0])
+def test_collect_includes_fraction_endpoints(tmp_path, area):
+    _scored_fit(tmp_path, "baseline01", 100, area)
+    assert mod.collect(tmp_path) == [
+        {"tag": "baseline01", "satisfied_area": area, "total_fg_pixels": 100}
+    ]
+
+
+@pytest.mark.parametrize(
+    "area",
+    [
+        1.5,
+        -0.01,
+        float("nan"),
+        float("inf"),
+        -float("inf"),
+        True,
+        False,
+        "0.8",
+        None,
+        [],
+        {},
+    ],
+)
+def test_collect_refuses_invalid_fractions(tmp_path, area):
+    _scored_fit(tmp_path, "baseline01", 100, area)
+    with pytest.raises(ValueError, match="baseline01.*satisfied_area_fraction"):
+        mod.collect(tmp_path)
+
+
+def test_invalid_fraction_stops_the_whole_table(tmp_path, monkeypatch, capsys):
+    _scored_fit(tmp_path, "baseline01", 100, 0.5)
+    _scored_fit(tmp_path, "seed02", 120, 0.6)
+    _scored_fit(tmp_path, "seed03", 110, 0.8)
+    _scored_fit(tmp_path, "seed04", 180, 1.5)
+    monkeypatch.setattr(sys, "argv", ["correlate", "--spiral-out", str(tmp_path)])
+    with pytest.raises(SystemExit) as exc:
+        mod.main()
+    assert exc.value.code == 2
+    output = capsys.readouterr()
+    assert not output.out
+    assert "seed04" in output.err and "satisfied_area_fraction" in output.err
+
+
+@pytest.mark.parametrize(
+    "document", ["{", "[]", '{"summary": {}}', '{"summary": null}']
+)
+def test_present_but_unscored_geometry_identifies_the_fit(tmp_path, document):
+    _scored_fit(tmp_path, "seed02", 100, 0.8)
+    (tmp_path / "a-patch_seed02/satisfaction_metrics_fitted.json").write_text(document)
+    with pytest.raises(ValueError, match="seed02.*satisfied_area_fraction"):
+        mod.collect(tmp_path)
+
+
+@pytest.mark.parametrize(
+    "areas, inks, expected",
+    [
+        ([0.5] * 4, [1, 2, 3, 4], "n/a undefined correlation"),
+        ([0, 0.25, 0.5, 0.75], [3] * 4, "n/a undefined correlation"),
+        ([0, 0.25, 0.5, 0.75], [1, 2, 3, 4], "1.000 no finite Fisher CI"),
+        ([0, 0.25, 0.5, 0.75], [4, 3, 2, 1], "-1.000 no finite Fisher CI"),
+    ],
+)
+def test_unavailable_tier_interval_does_not_stop_later_tiers(
+    tmp_path, monkeypatch, capsys, areas, inks, expected
+):
+    for i, (area, ink) in enumerate(zip(areas, inks, strict=True), 2):
+        _scored_fit(tmp_path, f"seed0{i}", ink, area)
+    current_fits = [(100, 0), (140, 0.2), (120, 0.75), (175, 1)]
+    for i, (ink, area) in enumerate(current_fits, 1):
+        _scored_fit(tmp_path, f"curbase_s{i}", ink, area)
+    monkeypatch.setattr(sys, "argv", ["correlate", "--spiral-out", str(tmp_path)])
+    assert mod.main() == 0
+    pinned, current = capsys.readouterr().out.split("=== current tree")
+    assert "all fits in tier 4 " + expected in " ".join(pinned.split())
+    assert "n too small" not in pinned and "nan" not in pinned
+    assert "no tier-level bound available" in pinned
+    assert "tops out" not in pinned
+    assert "0.720" in current and "[-0.78, +0.99]" in current
+    assert "tops out at +0.99" in current
+
+
+def test_unavailable_subgroup_interval_does_not_replace_tier_bound(
+    tmp_path, monkeypatch, capsys
+):
+    for i in range(2, 6):
+        _scored_fit(tmp_path, f"seed0{i}", i, 0.5)
+    for i, area in enumerate([0.25, 0.5, 1], 1):
+        _scored_fit(tmp_path, f"boot090s{i}", i, area)
+    monkeypatch.setattr(sys, "argv", ["correlate", "--spiral-out", str(tmp_path)])
+    assert mod.main() == 0
+    table = " ".join(capsys.readouterr().out.split())
+    assert "seed-only baselines 4 n/a undefined correlation" in table
+    assert "n too small for a CI" in table
+    assert "tops out at +0.86" in table
+
+
+@pytest.mark.parametrize(
+    "ink", [-1, True, False, 1.0, 0.5, "12", None, [], {}, float("inf"), float("nan")]
+)
+def test_bad_ink_count_stops_the_whole_table(tmp_path, monkeypatch, capsys, ink):
+    _scored_fit(tmp_path, "baseline01", 120, 0.2)
+    _scored_fit(tmp_path, "seed02", ink, 0.4)
+    monkeypatch.setattr(sys, "argv", ["correlate", "--spiral-out", str(tmp_path)])
+    with pytest.raises(SystemExit) as exc:
+        mod.main()
+    assert exc.value.code == 2
+    output = capsys.readouterr()
+    assert not output.out
+    assert "seed02" in output.err and "total_fg_pixels" in output.err
+
+
+@pytest.mark.parametrize(
+    "document",
+    [
+        "{",
+        "[]",
+        '{"summary": null}',
+        '{"summary": {}}',
+        '{"summary": {"total_fg_pixels": 2, "total_pixels": 1}}',
+        '{"summary": {"total_fg_pixels": 0, "total_pixels": false}}',
+        '{"summary": {"total_fg_pixels": 0, "total_pixels": 1}, "strips": null}',
+        '{"summary": {"total_fg_pixels": 0, "total_pixels": 1}, "strips": []}',
+        '{"summary": {"total_fg_pixels": 0, "total_pixels": 1}, "strips": [{"total_pixels": 1, "fg_pixels": 1}]}',
+    ],
+)
+def test_invalid_ink_metrics_identify_the_fit(tmp_path, document):
+    _scored_fit(tmp_path, "seed02", 100, 0.8)
+    (tmp_path / "outer_seed02/ink_metric/metrics.json").write_text(document)
+    with pytest.raises(ValueError, match="seed02.*total_fg_pixels"):
+        mod.collect(tmp_path)
+
+
+def test_accepts_zero_ink_and_checks_supplied_counts(tmp_path):
+    _scored_fit(tmp_path, "baseline01", 0, 0.3)
+    _scored_fit(tmp_path, "seed02", 2, 0.5)
+    path = tmp_path / "outer_seed02/ink_metric/metrics.json"
+    data = {"summary": {"total_fg_pixels": 2, "total_pixels": 2}}
+    path.write_text(json.dumps(data))
+    assert [row["total_fg_pixels"] for row in mod.collect(tmp_path)] == [0, 2]
+    data["strips"] = [{"fg_pixels": 1, "total_pixels": 1}] * 2
+    path.write_text(json.dumps(data))
+    assert [row["total_fg_pixels"] for row in mod.collect(tmp_path)] == [0, 2]

@@ -1,5 +1,6 @@
 """Upstream-fitter rule: tested before any upstream arm was fitted."""
 
+import json
 import sys
 from pathlib import Path
 
@@ -11,6 +12,7 @@ from analyse_upstream_fitter import (  # noqa: E402
     RENDER_TREE,
     UPSTREAM,
     decide,
+    main,
     read_arm,
 )
 
@@ -52,6 +54,9 @@ def test_partial_sample_is_refused():
         {"detfit_s4": {"image_id": "sha256:other"}},  # a different sampler
         {"detfit_up2": {"flatten_deterministic": "0"}},  # stochastic flatten
         {"detfit_up3": {"fit_tree": None}},  # provenance of the fit unknown
+        {"detfit_up1": {"fit_tree": "75c79ac5"}},
+        {"detfit_up2": {"fit_tree": "75c79ac5f-invalid"}},
+        {"detfit_up3": {"fit_tree": "75c79ac5f506d4b9a89bcfbef8e8c0f2f0c3acb0"}},
         {"detfit_up1": {"fit_tree": "be09a8503"}},  # fitted on the old tree
     ],
 )
@@ -104,4 +109,162 @@ def test_the_real_baseline_arms_pass_the_render_gates():
     rows = [read_arm(root / a) for a in BASELINE]
     assert {r["villa_sha"] for r in rows} == {RENDER_TREE}
     assert {r["flatten_deterministic"] for r in rows} == {"1"}
+    assert all(r["image_id"] not in (None, "", "unknown") for r in rows)
     assert len({r["image_id"] for r in rows}) == 1
+
+
+@pytest.fixture
+def study(tmp_path, monkeypatch):
+    root = tmp_path / "study[1]"
+    out = tmp_path / "verdict.json"
+    monkeypatch.setattr(
+        sys, "argv", ["analyse", "--spiral-out", str(root), "--out", str(out)]
+    )
+    for arm, row in _arms(BASE, [3.0e6, 3.2e6, 3.1e6]).items():
+        work = root / arm
+        (work / "ink_metric").mkdir(parents=True)
+        (work / "ink_metric/metrics.json").write_text(
+            json.dumps({"summary": {"total_fg_pixels": row["ink"]}})
+        )
+        (work / "VILLA_SHA").write_text(RENDER_TREE)
+        (work / "RENDER_IMAGE").write_text(f"image_id={IMG} flatten_deterministic=1")
+        if arm in UPSTREAM:
+            (work / "FIT_TREE").write_text(row["fit_tree"])
+    return root, out
+
+
+def _fit(path, score=None):
+    path.mkdir()
+    if score is not None:
+        (path / "satisfaction_metrics_fitted.json").write_text(
+            json.dumps({"summary": {"satisfied_area_fraction": score}})
+        )
+
+
+@pytest.mark.parametrize("second_score", [0.9, None])
+def test_duplicate_fit_refused_before_replacing_report(study, second_score):
+    root, out = study
+    _fit(root / "a-patch_upfit_s2", 0.1)
+    _fit(root / "z-patch_upfit_s2", second_score)
+    out.write_text("prior report")
+    with pytest.raises(ValueError, match="upfit_s2.*found 2"):
+        main()
+    assert out.read_text() == "prior report"
+
+
+def test_optional_geometry_uses_only_the_matching_fit(study):
+    root, out = study
+    assert main() == 0
+    before = json.loads(out.read_text())
+    assert before.pop("upstream_satisfied_area_fraction") == {}
+    _fit(root / "run-patch_upfit_s1", 0.8)
+    _fit(root / "run-patch_upfit_s10", 0.9)
+    _fit(root / "run-patch_upfit_s3")
+    (root / "file-patch_upfit_s1").touch()
+    assert main() == 0
+    after = json.loads(out.read_text())
+    assert after.pop("upstream_satisfied_area_fraction") == {"detfit_up1": 0.8}
+    assert before == after
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        1.5,
+        -0.01,
+        float("nan"),
+        float("inf"),
+        -float("inf"),
+        True,
+        False,
+        "0.8",
+        None,
+        [],
+        {},
+    ],
+)
+def test_bad_geometry_warns_without_changing_ink(study, capsys, value):
+    root, out = study
+    assert main() == 0
+    before = json.loads(out.read_text())
+    before.pop("upstream_satisfied_area_fraction")
+    stdout = capsys.readouterr().out
+
+    _fit(root / "run-patch_upfit_s1", 0)
+    bad = root / "run-patch_upfit_s2"
+    bad.mkdir()
+    (bad / "satisfaction_metrics_fitted.json").write_text(
+        json.dumps({"summary": {"satisfied_area_fraction": value}})
+    )
+    _fit(root / "run-patch_upfit_s3", 1.0)
+    assert main() == 0
+    after = json.loads(out.read_text())
+    assert after.pop("upstream_satisfied_area_fraction") == {
+        "detfit_up1": 0,
+        "detfit_up3": 1.0,
+    }
+    warnings = after.pop("geometry_warnings")
+    assert set(warnings) == {"detfit_up2"}
+    assert "satisfied_area_fraction" in warnings["detfit_up2"]
+    assert after == before
+    output = capsys.readouterr()
+    assert output.out == stdout
+    assert "detfit_up2" in output.err and warnings["detfit_up2"] in output.err
+
+
+@pytest.mark.parametrize("image_id", [None, "", "unknown"])
+def test_unavailable_image_ids_do_not_establish_a_shared_render(study, image_id):
+    root, out = study
+    for arm in BASELINE + UPSTREAM:
+        image = "" if image_id is None else f"image_id={image_id}"
+        (root / arm / "RENDER_IMAGE").write_text(f"{image} flatten_deterministic=1")
+    assert main() == 0
+    report = json.loads(out.read_text())
+    assert report["verdict"] == "INVALID"
+    assert "relative_ci" not in report
+    assert any("image_id" in failure for failure in report["failed_gates"])
+
+
+@pytest.mark.parametrize(
+    "base, up, reason",
+    [
+        ([100] * 6, [100] * 3, "no variance"),
+        ([100] * 6, [200] * 3, "no variance"),
+        ([0] * 6, [1, 2, 3], "zero baseline"),
+        ([0] * 6, [0] * 3, "zero baseline"),
+    ],
+)
+def test_unavailable_interval_is_explained_in_report_and_cli(
+    study, capsys, base, up, reason
+):
+    root, out = study
+    for arm, ink in zip(BASELINE + UPSTREAM, base + up, strict=True):
+        (root / arm / "ink_metric/metrics.json").write_text(
+            json.dumps({"summary": {"total_fg_pixels": ink}})
+        )
+    assert main() == 0
+    report = json.loads(out.read_text())
+    assert report["verdict"] == "INVALID"
+    assert "relative_ci" not in report
+    assert reason in report["reason"]
+    assert report["per_arm"] == dict(zip(BASELINE + UPSTREAM, base + up, strict=True))
+    if not any(base):
+        assert report["baseline_cv"] is None
+    stdout = capsys.readouterr().out
+    assert "INVALID" in stdout and report["reason"] in stdout
+    assert "95% CI" not in stdout
+
+
+def test_zero_upstream_mean_only_withholds_the_descriptive_cv():
+    res = decide(_arms(BASE, [0, 0, 0]))
+    assert res["verdict"] == "FITTER CHANGED READING (-)"
+    assert res["relative_ci"]["rel"] == -1
+    assert res["upstream_cv_df2"] is None
+
+
+def test_missing_scipy_does_not_imply_constant_scores(monkeypatch):
+    monkeypatch.setitem(sys.modules, "scipy", None)
+    res = decide(_arms(BASE, [3.0e6, 3.2e6, 3.1e6]))
+    assert res["verdict"] == "INVALID"
+    assert "relative_ci" not in res
+    assert "SciPy" in res["reason"]

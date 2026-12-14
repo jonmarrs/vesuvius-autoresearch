@@ -1,5 +1,7 @@
 # Repository audit and remaining decisions
 
+See the [December 12 integrated review](#integrated-project-review-2026-12-12-utc) for current fixes, evidence and open decisions.
+
 The first pass started at `cc9dda42acdacaea39769ea56d0e8edd29d630b3`. The
 follow-up includes main `f00cfc45` (the accepted November strategy and canvas
 registration work). Villa remains pinned to
@@ -6775,3 +6777,1118 @@ C-order and slash-key Fortran-order arrays retain the same payload
 digest, report fields, and sample counts. Changes restored before
 the recheck, whole-source integrity, and representative storage
 throughput remain outside this validation.
+
+## Recheck the measured volume benchmark region before reporting (2026-12-12 UTC)
+
+On main `a43c7ef0`, changing the selected Zarr voxels immediately after
+the final timed read returned its array still produced a successful report.
+All eight timed reads agreed, and the paths and decoding settings still
+matched at the [metadata recheck](#recheck-volume-benchmark-source-metadata-after-reads-2026-12-08-utc).
+The benchmark now checks the selected region once more using the reopened
+array. It applies the same shape, dtype and SHA-256 checks outside the
+timing samples and refuses to publish on a mismatch.
+
+The regression changes one measured chunk without changing its metadata.
+The balanced timing fixture includes the additional untimed read and keeps
+both readers' timing and initialization samples unchanged. Changes between
+reads, whole-source integrity and representative storage throughput remain
+open. [Volume benchmark scope](LOCAL_VOLUME_READS.md#comparable-repeated-read-timings)
+
+## Keep Make cleanup inside the project (2026-12-12 UTC)
+
+On main `58e52840`, `make -n clean-cache` still targeted the two shared
+logs identified in the [cleanup review](DESIGN_ARCHITECTURE_REVIEW_2026-10-21_MAKE_CLEAN.md).
+Both targets now leave those logs alone. The cache searches skip the
+top-level `.git`, `.venv` and `villa` trees and propagate errors.
+A temporary fixture checks both cache types in project and excluded
+directories. Custom environment locations remain outside the exclusion
+list. Archiving the tracked `run.log.old` remains a separate decision.
+
+## Integrated project review (2026-12-12 UTC)
+
+Base `6428d3f0` includes the earlier Make cleanup. This pass integrated
+the four outstanding local fixes from the earlier review and checked
+the additional cases below. No research results were regenerated.
+
+### Reproduced failures and fixes
+
+| Area | Evidence and change |
+| --- | --- |
+| Ink ablation | With `--batch -1` the loop skipped inference and saved uninitialized predictions. A side of 257 silently dropped the last pixel. [The runner](../scripts/run_ink_ablation.py) now checks the requested region before loading models, checks each read, and rejects broadcastable, nonfinite or incorrectly shaped logits. [Tests](../tests/test_ink_ablation.py) use synthetic volumes and lightweight models. |
+| Labels and checkpoints | A fragment or root containing `[1]` returned the all-zero label from the sibling ending in `1` despite a valid all-white local label. The [detector](../src/vesuvius_autoresearch/detector/data.py), tracing launcher and arm and report audits treat directory components literally. Snapshot discovery also handles watcher paths containing spaces and continues to exclude unlogged later snapshots. |
+| Training controls | An ablation with zero seeds wrote an empty CSV over an existing result. Invalid counts now stop before output creation. Dry runs leave output directories alone. The two [feasibility probes](../tests/test_overfit_probe.py) now resolve their module imports, reject invalid counts and accept a filename such as `curve.csv` without trying to create an empty directory name. |
+| Probe step counts | During PR review, both probes ran three Adam updates for `--steps 2` and reported only step zero. They now log the baseline before updates, run the requested number of updates and include the endpoint even between logging intervals. Zero steps produces a baseline without a verdict. In older full-data control CSVs, step zero followed one update. Account for that offset before comparing curves. |
+| Calibration | Three follow-up scripts imported Transformers and started CUDA work at module scope. Explicit commands now accept `--models` and share [sampling code](../scripts/measure_calibration_transfer.py). Only the fourth reconstruction pads shallow depth. All three printed the same output as before in a synthetic comparison. See the [isolated environment and input recipe](../repro/ink_ablation/README.md). |
+| Storage | Zarr 3 lacks the v2 chunk store and benchmark metadata APIs. An earlier strict read of an absent v2 chunk with undefined fill returned zero with Zarr 3.1.6. The package now declares Zarr 2 and keeps locked 2.18.3. A strict local v2 read fails explicitly without chunk store support. |
+| Packaging | A build using the old Docker COPY inputs could not find the source package. The revised build context includes both package trees and built a wheel in the earlier isolated context check. The CPU self-check fails on invalid shapes or nonfinite outputs. Random-weight ratios are diagnostics. |
+
+### Allocation checks
+
+- For a 768×768 region, two tiles per batch and six stand-in models, the ink
+  runner's peak traced allocations fell from 147.2 to 33.4 MB. All six
+  probability arrays matched exactly. Normalization now operates on one
+  batch shared across members.
+- Detector inference stacks source views directly into float32, skips
+  padded windows and reuses its accumulator. Probability, coverage and
+  fragment masks matched the baseline at 64×96, 128×256 and 320×320 with
+  mirroring on and off. The largest case went from 56.7 to 28.1 MB with
+  a two-channel difference model, 26 input channels and batch limit 64.
+- Both comparisons used CPU fixtures, preallocated inputs and Python
+  `tracemalloc`. These numbers exclude GPU memory and do not measure RSS.
+  The active-learning sampler also releases old logits before the next
+  forward pass and slices the stable ranking when spacing is disabled.
+
+### Decisions for review
+
+1. **Scientific reruns.** Check whether any archived ablation calls used
+   incomplete regions, nonpositive batches or ambiguous directory names.
+   Recheck those runs against their original inputs before reusing them.
+   Confirm alignment and precision decisions in the [owner review list](#items-for-owner-review).
+2. **Data policy.** The configured trainer still allows permissive reads.
+   Decide whether to adopt strict reads after testing the original Fr47
+   and Fr143 volumes and labels. Keep Zarr 2 until alternate readers agree
+   on missing chunks, codecs, separators and benchmark metadata.
+3. **Deployment.** Decide whether the root NVIDIA image should remain a
+   CPU diagnostic or support research jobs. The earlier incomplete build
+   used about 60 GB. Validate the full image, actual checkpoint outputs,
+   GPU residency and throughput on a suitable host.
+4. **Portability.** 94 of 395 non-archive Python files under `scripts/`
+   mention the original home or workstation path, including comments and
+   defaults. Prioritize the studies to support on other machines. The
+   [label cube follow-up](#run-label-cube-statistics-explicitly) covers
+   mask statistics. The [ink comparison follow-up](#read-ink-comparison-inputs-from-the-requested-arm)
+   covers the two placement readers. The [strip tile follow-up](#use-the-requested-render-for-strip-checks)
+   covers the non-blank control and periodicity. The
+   [spiral fit follow-up](#keep-spiral-fit-metrics-within-the-selected-study)
+   covers three JSON readers. The [soft-count follow-up](#read-probability-maps-from-the-requested-strip)
+   covers the probability sums and threshold counts. The
+   [radial mesh follow-up](#derive-radial-axes-from-the-requested-meshes)
+   covers displacement and flatten transmission. The
+   [placement follow-up](#keep-placement-depth-layers-with-their-arm)
+   covers the five mechanism analyses. The
+   [spiral ROI follow-up](#match-spiral-patches-to-the-current-metadata-sweep)
+   covers patch selection and sizing. The
+   [scatter follow-up](#measure-patch-scatter-with-the-selected-scroll-axis)
+   covers real patch grids and their scroll axis. The
+   [anchor gate follow-up](#require-every-reference-winding-at-the-anchor-gate)
+   covers fitted winding meshes. The [analysis command follow-up](#pair-anchor-scores-before-printing-the-analysis-command)
+   covers the six input pairs. Check other historical readers before
+   using paths with wildcard characters.
+5. **Retention.** Decide how to archive the tracked 11 MiB `run.log.old`
+   before rotation. Confirm the provenance of byte-identical
+   `reports/scroll23_evidence/candidate_009/fiber_label.tif` and its
+   candidate 010 counterpart. Submission image copies, two retired
+   entry points and two identical spiral smoke scripts have distinct
+   callers or packaging contexts. No files were deleted on hash alone.
+6. **Dependencies and historical records.** Pillow, scikit-learn and
+   tifffile are transitive dependencies used directly. Decide which belong
+   in supported installation profiles. Preserve the four [historical
+   nonfinite JSON files](../reports/HISTORICAL_ARTIFACTS.md) as evidence.
+   The simple relative-link scan flagged 20 examples in historical plans
+   and one placeholder in a Villa draft. Review these if republishing.
+
+### Scope and verification
+
+Read and hashed 3,665 tracked regular files including the new regression
+module. Villa was checked separately at the pinned `ccb43181`. All 1,231
+Python files compiled, 241 shell scripts passed `bash -n`, and the ten
+YAML files, three TOML files and lockfile parsed. Of 498 JSON files, only
+the four catalogued reports above failed strict numeric parsing. These
+checks do not verify the scientific contents of every file.
+
+A first run overlapped a validation registry edit. It also exposed
+filesystem mocks that intercepted pytest cleanup and a cached Villa
+module shared between parameter cases when pytest reused the same
+temporary path. The mocks now end before teardown and the cases have
+distinct leaf paths. Both new probe selections are in the curated suite.
+
+A fresh CPU run at `f48598ff` with Python 3.11.16, the pinned Villa
+checkout and `python -m pytest tests -q -v --tb=short -o faulthandler_timeout=120 -o tmp_path_retention_policy=failed --basetemp=/tmp/va-integrated-health-12-final`
+finished with **11,939 passed, 214 skipped, 3 expected failures and
+58 warnings**. The warnings include SciPy precision loss and pending
+TIFF layout changes. Check those assumptions before dependency upgrades.
+Separate overlapping checks passed 670 portable tests and nine smoke
+checks. Two smoke loaders lacked training data and labels. Ruff, formatting
+of changed Python, Mypy (1,174 files), offline lock and whitespace checks
+passed. No full NVIDIA image, live GPU run or original training corpus
+was available for this review.
+
+## Read ink comparison inputs from the requested arm
+
+On `6b816b20`, [volume comparison](../scripts/compare_ink_in_volume.py)
+read a black mask under `run1` instead of the white mask under `run[1]`,
+counting zero of 100 ink pixels. [Strip comparison](../scripts/compare_ink_placement.py)
+returned a sibling's profile for a missing arm. The TIFF reader also
+accepted `outer_a1` coordinates for a missing `outer_a?` arm.
+
+Both commands now search for mask filenames inside the literal predictions
+directory. The volume reader passes individual paths to tifffile so it
+cannot expand arm names into a file sequence. Synthetic PNG and TIFF tests
+cover all three cases. Historical studies were not rerun. Check their
+original directory names before deciding whether to repeat any comparisons.
+
+## Run label cube statistics explicitly
+
+On `c9064cb0`, importing [the mask analysis](../scripts/characterise_label_cubes.py)
+tried to list a fixed workstation directory and failed with `FileNotFoundError`
+on a clean checkout. With that directory present, import could overwrite
+`mask_stats.json`. Import now leaves the dataset and report alone.
+
+Run `python scripts/characterise_label_cubes.py --data /path/to/scroll1_cubes`
+to read `masks/*_mask.nrrd` and replace `mask_stats.json` under that root.
+Omitting `--data` keeps the original workstation default. The command skips
+partial downloads and refuses an empty selection. A malformed input or
+linked report leaves the previous result intact. Verify that all intended
+masks are present before treating the rows as a population summary.
+This change does not rerun the historical study or measure CT quality.
+
+## Use the requested render for strip checks
+
+On `b962c4cf`, a black full tile in `outer_[1]` passed the
+[non-blank control](../scripts/check_strip_nonblank.py) with a p95 of
+255 from `outer_1`. A missing tile directory could also pass. The
+[periodicity reader](../scripts/measure_strip_periodicity.py) returned
+three columns of 128 from a sibling instead of the requested 0, 255, 255.
+
+Both readers now match only JPEG filenames within the selected directory.
+Synthetic tests in the curated suite distinguish blank and missing strips
+and check the concatenation order. The p95 rule, sliver exemption and
+period estimator are unchanged. Check the original paths before deciding
+whether any historical render checks need repeating.
+
+## Keep spiral fit metrics within the selected study
+
+On `ff8565ae`, asking for `run[1]` returned 999 ink pixels from `run1`
+instead of 100 in the requested synthetic study. A parent named
+`outer_archive` could also collapse several arms into one tag, `archive`.
+The [noise floor](../scripts/measure_noise_floor.py) and
+[geometry correlation](../scripts/correlate_geometry_ink.py) readers now
+derive tags from each arm directory within the selected study.
+
+The [bootstrap resolver](../scripts/run_patch_bootstrap_verdict.py) and
+geometry correlation now match literal tags in fit directory names under
+that root. Both reject multiple matching directories, even if one rerun is
+incomplete. Correlation still skips arms with no satisfaction file when
+the directory choice is unambiguous. Bootstrap requires every arm.
+Check the original study paths and reruns before deciding whether to
+repeat historical analyses. No published measurements changed here.
+
+## Read probability maps from the requested strip
+
+On `9d437baa`, [soft-count sums](../scripts/soft_count_sums.py) combined
+the hard count of 2 from a synthetic `run[1]` strip with a probability sum
+of 0 from `run1`. The requested sum was 1.5. A single sibling map could
+also hide missing or duplicate local maps. The script now matches filenames
+only within the requested predictions directory and requires one match.
+
+On a cache miss, [threshold counts](../scripts/soft_count_thresholds.py)
+now load the exact path in `sums.json`. Previously the script rejected a
+valid `tile[1]_flat_prob.npy` by treating its name as a pattern. The curated
+tests cover both readers. Check the original paths before reusing saved
+sums and threshold caches. No historical outputs were regenerated.
+
+## Avoid a subprocess per PID in the interpolation launcher
+
+The [PR #959 validation run](https://github.com/jonmarrs/vesuvius-autoresearch/pull/959)
+hit the 20-second timeout in `test_direct_launch_freezes_all_helpers`.
+On `38728480` with over 13,000 process entries, the isolated test took
+19.24 seconds. The [window launcher](../repro/spiral_render/run_interp_windows.sh)
+started `cat` once per PID to check for an active renderer.
+
+A Bash read now skips vanished entries and checks the same kernel process
+name. The isolated test took 0.72 seconds with the same timeout. With four
+synthetic process entries, the launcher went from four `cat` calls to zero
+and still exited 3 for an active renderer before checking the output
+directory. These tests use stand-ins for Docker and rendering.
+
+### Remaining spiral render launchers
+
+On `228b3f37`, the other eight launchers started four `cat` processes for
+four synthetic PID entries. The [soft-count chain](../repro/spiral_render/run_soft_count_chain.sh)
+also started `tr` and `grep` to check for an ink scorer. All eight now read
+process names directly. The soft-count chain reads NUL-delimited arguments
+in Bash, excludes its own command line and checks for the scorer even when
+the process name is unavailable.
+
+The [driver tests](../tests/test_spiral_driver_failures.py) cover busy and
+idle scans, including empty and vanished entries. The launchers still abort
+on an active renderer and reach their existing output or prerequisite
+checks when idle. They no longer start external commands per PID. The
+tests stop before rendering or scoring. Live GPU coexistence and scientific
+reruns remain open. The [fiber launchers](#read-fiber-job-arguments-without-per-process-pipelines)
+had related scans with different job patterns.
+
+## Read fiber job arguments without per-process pipelines
+
+On `0ffb7e61`, twelve fiber launchers ran `tr` and `grep` for each other
+process. They now use the same Bash argument reader as the
+[Villa seed-heading rerun](../repro/fibers/run_villa_seed_heading_rerun.sh).
+Each launcher keeps its own job pattern. The [curated tests](../tests/test_fiber_chain_loop_guard.py)
+exercise twelve commands across all twelve launchers, including commands
+that block only some studies, empty and vanished process entries, and
+the launcher's own PID.
+
+With 500 synthetic processes, the [confirmation launcher](../repro/fibers/run_seed_heading_confirmation_chain.sh)
+reached the missing-script check in 0.030 seconds, down from 0.845.
+With a matching job last, it aborted in 0.041 seconds, down from 0.826.
+These single runs include startup and use a stub checkout. They do not
+measure GPU throughput. Live coexistence, the choice of which jobs should
+block each study, and historical reruns remain open for owner review.
+
+## Derive radial axes from the requested meshes
+
+On `79b446dd`, [radial displacement](../scripts/measure_radial_displacement.py)
+and [flatten transmission](../scripts/analyse_flatten_transmission.py)
+returned the axis (97, 7) from `run1` when the requested synthetic study
+`run[1]` had axis (12, 7). Both now search within the literal study path,
+pass single-file paths to the TIFF reader and refuse an axis with no valid
+points.
+
+Displacement now requires a unique fit directory for each available tag
+before looking up windings. Two partial reruns could previously supply
+different windings for one arm. Multiple meshes for a single winding in
+one fit are also ambiguous. Missing windings still contribute no samples.
+The [curated fixtures](../tests/test_radial_mesh_inputs.py) exercise these
+cases with synthetic coordinates. Check original study paths and reruns
+before reusing historical results. No published measurements were changed.
+
+## Keep placement depth layers with their arm
+
+On `78db5e18`, the [placement script](../scripts/analyse_placement_mechanism.py)
+returned layer centroid 1 for a synthetic `run[1]` whose only signal was
+in layer 3. The mask came from the requested arm but the layer glob
+matched its neighbor `run1`. A missing interior slice could also change
+the indices of later slices.
+
+Coordinates and layers now use literal file paths. The layer test and
+`--all` require the [registered five slices](preregistration/2026-09-16_does_normal_shift_move_the_sampled_layer.md)
+from `00.tif` through `04.tif` before writing reports. The four other
+tests skip depth reads when run individually. The [curated regression
+tests](../tests/test_placement_mechanism_inputs.py) use synthetic arms.
+Confirm the original six arms and layer inventories before reusing
+historical results. No research reports were regenerated.
+
+## Match spiral patches to the current metadata sweep
+
+On `0b957bd9`, [patch selection](../scripts/select_spiral_patches.py)
+and [ROI sizing](../scripts/size_spiral_roi.py) read `run1/metas` for a
+synthetic `SPIRAL_DATA=run[1]`. Even under a plain path, the selector
+could report a complete sweep and write an unrelated patch name when
+one extra JSON file balanced one missing patch.
+
+Both readers now search inside the literal metadata directory. Sizing
+still supports partial samples. Selection counts usable records for
+unique names in `patch_dirs.txt`, allowing trailing slashes as in the
+[fetcher](../repro/spiral_s1/fetch_metas.sh). An incomplete sweep leaves
+the output untouched. The [launcher](../repro/spiral_s1/run_after_sweep.sh)
+removes any old list before selection. The [synthetic tests](../tests/test_spiral_roi_metadata.py)
+also cover invalid bounds and inclusive ROI edges.
+
+Compare historical fetch lists with their original server listings before
+reuse. Matching names alone cannot establish the freshness of a cached
+file. No datasets were downloaded or historical lists regenerated.
+
+## Measure patch scatter with the selected scroll axis
+
+On `a7ebaa11`, the [scatter probe](../scripts/probe_real_patch_scatter.py)
+found `run1/neighbor` when asked for `run[1]`. Even for an ordinary
+directory, `collect(root)` loaded the default checkout's umbilicus.
+The report claimed scatter was below onset even when both synthetic
+residuals (5 and 6 voxels) exceeded all three thresholds.
+
+Use `--root` to select a directory containing `umbilicus.json` and the
+patch directories. The reader uses literal paths, requires matching
+2D coordinate grids and excludes nonfinite cells. Reports give the
+matched window's measured extent and observed exceedance percentages.
+They flag an empty sample at that extent.
+
+The [regression tests](../tests/test_patch_scatter_inputs.py) use
+synthetic data. Confirm the source axis and grids before reusing a
+historical scatter estimate. Archived reports remain unchanged.
+
+## Require every reference winding at the anchor gate
+
+On `36cfeb51`, nine synthetic matches with positive margins and no
+reference w129 produced `PASS`. The [registered gate](preregistration/2026-09-12_anchor_ablation_gate.md)
+requires ten zero offsets and at least nine positive margins.
+
+The [runner](../scripts/run_anchor_gate.py) now checks the exact references
+w120 through w129 before applying the margin threshold. Missing comparisons
+are incomplete and block analysis. They do not establish renumbering.
+The runner also refuses multiple fitted mesh roots for one arm. The
+[identity measurement](../scripts/measure_winding_identity.py) reads
+literal coordinate paths, reports partial coverage and writes JSON
+`null` for an absent runner-up distance. That row contributes no positive
+margin.
+
+[Regression tests](../tests/test_anchor_gate_coverage.py) exercise both
+sides of the nine-margin boundary with synthetic meshes. Confirm the
+original fit directories and winding coverage before reusing historical
+gate results. No historical verdicts were regenerated.
+
+## Pair anchor scores before printing the analysis command
+
+On `25d26d4e`, the [anchor gate](../scripts/run_anchor_gate.py) emitted
+`<satisfaction MISSING>` when only ink scores were present. A partial
+rerun could supply the satisfaction score for a different fit. Paths
+containing spaces or apostrophes could change the argument list.
+
+The gate now records fit decisions in the requested JSON even when an
+arm is pending. It prints the command only after all six arms have both
+score files. The scored arm's own satisfaction file takes precedence.
+A fallback requires one matching fit directory. The runner quotes each
+argument and rejects ink paths containing the comma that separates the
+[analysis inputs](../scripts/analyse_anchor_ablation.py).
+
+The [synthetic cases](../tests/test_anchor_gate_coverage.py) cover missing
+scores, partial reruns and paths that need quoting. This checks file
+selection, not the provenance of copied scores. Verify original pairings
+before reusing historical results.
+
+## Separate patch satisfaction from geometry in the anchor analysis
+
+On `ff96a590`, the [analysis](../scripts/analyse_anchor_ablation.py) called
+patch satisfaction evidence about geometry. Even with no satisfaction
+scores, a null ink result suggested that anchors improved geometry.
+
+The [endpoint correction](preregistration/2026-09-12_anchor_ablation.md#endpoints)
+explains why removing a competing winding constraint can raise patch
+satisfaction. The CLI now explains this whenever it displays scores.
+The null verdict describes uncertainty in recovered ink. The registered
+power estimate is labelled as a design estimate. The JSON retains the
+historical `geometry` key for the patch statistic.
+
+[Regression tests](../tests/test_analyse_anchor_ablation.py) cover complete,
+partial and absent satisfaction scores. The historical reports are unchanged.
+Any claim of improved geometry still needs an independent measurement.
+
+## Refuse an undefined anchor ink test
+
+On `28f3c090`, constant ink counts in both groups produced a `NULL`
+verdict and wrote `NaN` into the report. Constant patch satisfaction
+could also invalidate the JSON for a valid ink comparison.
+
+The [anchor analysis](../scripts/analyse_anchor_ablation.py) now stops
+before issuing a verdict or replacing a report when both ink groups have
+zero variance or the baseline mean is zero. One group with variation is
+sufficient for Welch's test when the baseline is positive.
+
+For constant patch scores with a positive baseline, the report keeps
+the means, relative change and `degenerate` flag. Unavailable statistics
+and interval endpoints are JSON `null`. A zero patch baseline leaves the
+relative comparison unavailable and the CLI explains why. Neither case
+changes the ink verdict. [Tests](../tests/test_analyse_anchor_ablation.py)
+cover both endpoints and preservation of an existing report.
+
+The shared Welch helper still uses nonfinite placeholders internally.
+Review other consumers, including [the same-winding analysis](../scripts/analyse_same_winding_current.py),
+before reusing results with constant scores. Historical reports are unchanged.
+
+## Require a valid ink test for the current same-winding prediction
+
+On `7c337b02`, constant ink counts in both groups produced `NULL`,
+`prediction_met: true` and nonstandard `NaN` statistics. The
+[current same-winding analysis](../scripts/analyse_same_winding_current.py)
+now refuses an undefined primary test before printing a verdict or
+replacing a report. A zero patch baseline or constant patch groups leave
+the ink decision intact. The existing prediction flag scores the ink
+half only.
+
+For a valid null result, the CLI prints the observed Welch interval for
+the six supplied fits. The 9.6% estimate describes the registered design.
+The [study correction](../reports/decoupling_does_not_cleanly_reproduce.md)
+and [control sensitivity analysis](../reports/control_sensitivity.md)
+explain why the six-fit interval cannot establish a general bound.
+
+[Regression tests](../tests/test_analyse_same_winding_current.py) include
+the six published counts. Historical reports are unchanged. Check the
+separate [pinned study](../scripts/analyse_same_winding.py) for the same
+undefined-test behavior before reusing its outputs.
+
+## Require a valid ink test for the pinned same-winding prediction
+
+On `59f870f2`, nine identical ink counts yielded a successful prediction,
+a `NULL` verdict and nonstandard `NaN` values. The
+[pinned analysis](../scripts/analyse_same_winding.py) now refuses to score
+a prediction or replace a report when both groups are constant or the ink
+baseline is zero. A missing patch comparison leaves the ink decision
+intact. The historical prediction flag scores only the ink half.
+
+The [nine archived counts](../reports/spiralcheck_pinned/collected.json)
+reproduced the [original JSON](../reports/samewinding_verdict.json).
+For these fits the CLI reports the observed Welch 95% interval of
+−10.27% to +6.79% and labels 8.3% as the registered design estimate.
+[Tests](../tests/test_analyse_same_winding.py) cover both cases.
+Historical reports are unchanged.
+
+The separate [stripmatch analysis](../scripts/analyse_stripmatch.py)
+still wrote `NaN` and marked its prediction as met with six constant ink
+counts. Review its decision rule separately because patch satisfaction
+can affect that study's verdict.
+
+## Require the comparisons that decide Stripmatch
+
+On `c9c15f84`, six identical ink counts produced a successful prediction
+and nonstandard JSON. With nonsignificant ink, the absence of a patch
+comparison also defaulted to `NULL` even though a significant patch gain
+would change that verdict to `FAILURE`.
+
+The [Stripmatch analysis](../scripts/analyse_stripmatch.py) now requires
+a valid ink test and, for nonsignificant ink, a valid satisfaction test
+across all six fits. Otherwise it stops before scoring the prediction or
+replacing a report. Significant ink still decides `WORKS` or `HARMS`
+independently. An unavailable patch comparison then appears as JSON
+`null`. The CLI labels the registered design estimate separately from
+the observed ink interval.
+
+[Regression cases](../tests/test_analyse_stripmatch.py) cover both
+branches. The six published counts reproduced the [archived ink
+statistics](../reports/stripmatch_verdict.json) and the rounded patch
+scores preserved the original verdict. Historical reports are unchanged.
+
+The [parent patch-bootstrap analysis](../scripts/analyse_patch_bootstrap.py)
+still wrote `NaN` for six identical ink counts. Review its prediction
+rule and optional baseline comparisons separately.
+
+## Require testable comparisons for the patch-bootstrap prediction
+
+On `5d92d6cf`, six identical ink counts and a significant satisfaction
+gain yielded `FAILURE`, a successful prediction and `NaN` statistics.
+One optional baseline fit also crashed a valid analysis after it printed
+the verdict.
+
+The [patch-bootstrap analysis](../scripts/analyse_patch_bootstrap.py)
+now requires a valid ink test. If ink is nonsignificant, all six fits
+must also support a satisfaction test. Only a significant satisfaction
+gain in that branch meets the [registered prediction](preregistration/2026-09-03_patch_bootstrap.md).
+Missing evidence for a required comparison stops scoring and preserves
+the previous report. The CLI marks untestable baseline comparisons
+unavailable individually. [Regression tests](../tests/test_analyse_patch_bootstrap.py)
+cover these cases.
+
+The [published counts and rounded satisfaction scores](../reports/patch_bootstrap_verdict.md)
+reproduced the [archived ink statistics](../reports/patch_bootstrap_verdict.json)
+and the original verdict. The CLI distinguishes the registered 9.6%
+design estimate from the observed Welch interval of −18.35% to +16.69%.
+Historical reports are unchanged.
+
+The [second gap-ink analysis](../scripts/analyse_gap_ink_second_look.py)
+still wrote `NaN` and scored a prediction miss with twelve identical ink
+counts. Review its separate two-look rule and secondary metrics next.
+
+## Require a valid six-per-arm comparison for the second gap-ink analysis
+
+On `1b463df7`, twelve identical ink counts produced a prediction miss and
+`NaN` statistics. The CLI also scored a five-against-six comparison when
+the satisfaction check excluded one fit. The [registered second look](preregistration/2026-09-02_gap_ink_second_look.md)
+requires six eligible fits per arm and a two-sided Welch test at 0.0294.
+
+The [analysis](../scripts/analyse_gap_ink_second_look.py) now stops before
+scoring or replacing a report if a fit is excluded or the primary test
+is undefined. For untestable secondary comparisons it keeps the means,
+labels the reason and writes JSON `null` for unavailable statistics.
+[Tests](../tests/test_analyse_gap_ink_second_look.py) cover both paths.
+
+The twelve [archived counts](../reports/spiralcheck_pinned/collected.json)
+reproduced the [published result](../reports/gap_fix_costs_ink_established.md)
+of −10.35% with p = 0.0018. The comparison used synthetic secondary
+scores. Historical reports and the shared Welch calculation are unchanged.
+
+The [first look](../scripts/analyse_gap_ink_arm.py) still wrote `NaN`
+for a constant secondary line score. Review its separate sample rules
+and prediction based on direction before changing that CLI.
+
+## Keep the first gap-ink report usable with constant secondary scores
+
+On `c7715804`, a constant line score wrote `NaN` statistics. A zero
+baseline for that score crashed the analysis even with valid ink counts.
+The [first look](../scripts/analyse_gap_ink_arm.py) now shares input
+validation and metric reporting with the [second look](../scripts/analyse_gap_ink_second_look.py).
+Undefined secondary tests retain descriptive values and write JSON
+`null` for unavailable statistics. The first look checks that at least
+two fits remain per arm after exclusions and stops before replacing a
+report when the primary comparison is undefined.
+
+The seven [published fits](../reports/gap_fix_ink_six_fits.md) reproduced
+−9.25% with p = 0.0637. The negative direction met the [first prediction](preregistration/2026-09-02_gap_fix_ink_six_fits.md)
+even though the change did not reach significance. The CLI distinguishes
+the 9.0% design estimate from the observed interval of −19.35% to +0.85%.
+[Tests](../tests/test_analyse_gap_ink_arm.py) cover the separate 0.05
+threshold. The Welch calculation and historical reports are unchanged.
+
+The [exploratory contrast analysis](../scripts/analyse_gap_contrast_exploratory.py)
+still wrote `NaN` and recorded a miss for seven constant contrast scores.
+Review whether to guard this historical command or retire it along with
+the exploratory metric.
+
+## Guard the historical gap-contrast prediction
+
+On `439ba99f`, seven identical contrast scores produced a miss and
+`NaN` statistics. A partial sample could earn a hit. A significant
+increase printed the interpretation intended for a reduction.
+
+The [exploratory command](../scripts/analyse_gap_contrast_exploratory.py)
+remains available to reproduce [Addendum A](preregistration/2026-09-02_gap_fix_ink_six_fits.md).
+It requires four BASE and three GAP scores in the scorer's range
+from zero to one. An undefined comparison stops before scoring or
+replacing a report. Only a significant reduction meets the prediction.
+[Regression tests](../tests/test_analyse_gap_contrast_exploratory.py)
+cover both directions and invalid inputs. The [published miss](../reports/gap_fix_ink_six_fits.md)
+stands and the hypothesis remains retired.
+
+With synthetic inputs and temporary paths, the [archived launcher](../repro/spiral_fits/run_gap_analysis.sh)
+printed `primary rc=0 secondary rc=1` but exited zero. Check failure
+propagation in the live launcher before relying on its exit status.
+The [driver archive](../repro/spiral_fits/README.md) records copies
+from another workspace and is unchanged.
+
+## Keep spiralcheck inputs with the selected fit
+
+On `afffc3f3`, switching between two synthetic fits with the same tag
+and reusing the work directory left all ten scored links pointing at
+the first fit. Both collectors also took the first matching directory
+when a rerun shared a tag.
+
+The [validation](../scripts/analyse_spiralcheck_validation.py) and
+[pinned replication](../scripts/analyse_spiralcheck_pinned_replication.py)
+collectors now require one fit directory per tag before scoring. They
+check the ten sources for w120–w129 and every existing scored link before
+adding missing links. A stale or unexpected entry stops collection and
+leaves the directory intact. Use a fresh `--work` for a different fit.
+[Regression tests](../tests/test_spiralcheck_collection.py) cover both
+collectors and reuse of complete and partial link sets.
+
+Replaying the archived JSON reproduced both verdicts. Check the original
+mesh inputs before reusing historical scores. The
+[upstream fitter analysis](../scripts/analyse_upstream_fitter.py) still
+takes the last matching satisfaction file for its descriptive summary.
+Review how to handle multiple runs there.
+
+## Check upstream fit and render provenance
+
+On `5b3c3d1b`, the [upstream fitter analysis](../scripts/analyse_upstream_fitter.py)
+took the last geometry score by directory name and ignored an incomplete
+rerun of the same tag. Nine missing or empty render image IDs also passed
+the shared-image gate.
+
+The [fit selector](../scripts/spiral_fit_inputs.py) now checks directories
+before reading scores. Multiple runs for one upstream tag stop the command
+before it replaces a report. A missing geometry score remains optional
+under the [registered rule](preregistration/2026-09-24_upstream_fitter.md).
+Both spiralcheck studies still require every fit. Missing or empty image
+IDs and the [setup script](../repro/spiral_render/setup_workdir.sh)'s
+`unknown` fallback now yield `INVALID` without an ink comparison.
+
+[Regression tests](../tests/test_analyse_upstream_fitter.py) cover these
+cases. Replaying the [published values](../reports/upstream_fitter_verdict.json)
+with synthetic provenance reproduced +4.82% and the 95% interval from
+−7.51% to +17.15%. This replay cannot verify the original meshes.
+
+The [render chain](../repro/spiral_render/run_upstream_fitter_chain.sh)
+still selects a mesh directory with `tail -1`. Check the installed launcher
+and verify the source meshes before repeating that study.
+
+## Select one upstream fit before render setup
+
+On `4e711727`, the [fitter chain](../repro/spiral_render/run_upstream_fitter_chain.sh)
+and [render comparison](../repro/spiral_render/run_upstream_render_path_chain.sh)
+both reached setup with two synthetic runs for the same tag. A second
+run with no meshes went unnoticed. The setup wildcard also accepted
+another tag's w129 alongside or in place of the requested winding.
+
+Both launchers now use [artifacts.py](../repro/spiral_render/artifacts.py)
+to require one run directory and exactly the requested mesh directory
+for each of w120–w129. The fitter refuses a pre-existing run before
+launch and counts directories for its 120-winding check.
+[Driver tests](../tests/test_spiral_driver_failures.py) stop at setup
+and exercise both installed layouts with temporary inputs.
+
+Install the updated helper with the launchers before a live rerun.
+The research host and original meshes were unavailable. Verify that
+the ten input meshes match the original render. Also review the fitter
+chain's determinism check, which searches the shared log tail and could
+accept a previous arm's message. The render comparison already requires
+a new message for each arm.
+
+## Check determinism activation for each upstream render
+
+On `7f213e5a`, the [fitter chain](../repro/spiral_render/run_upstream_fitter_chain.sh)
+scored the second synthetic arm after its shim reported failure because
+the first arm's success was still in the log tail. A valid activation
+followed by 210,000 bytes of output failed the same check.
+
+The launcher records the byte offset before each render and searches
+only the new output for the [shim](../repro/spiral_render/determinism_shim/sitecustomize.py)
+activation message. It refuses an unreadable log and still requires a
+successful render before scoring. [Driver tests](../tests/test_spiral_driver_failures.py)
+cover stale and noisy logs, a missing log, timeout and renderer failure.
+
+Use a dedicated append-only chain log, with stdout and stderr redirected
+to the file named by `CHAIN_LOG` or the default path. Keep that file in
+place during the run. The installed launcher and GPU jobs still need
+verification on the research host. The chain also copies `VILLA_SHA`
+into `FIT_TREE` without checking the copy's exit status. Review that
+failure path before relying on the recorded provenance.
+
+## Require a recorded fitter revision before rendering
+
+On `3ea471c3`, removing the upstream `VILLA_SHA` in a temporary study
+made the copy fail, but the [launcher](../repro/spiral_render/run_upstream_fitter_chain.sh)
+still started the renderer. The [analysis](../scripts/analyse_upstream_fitter.py)
+also accepted a different final digit after the registered prefix.
+
+The [artifact helper](../repro/spiral_render/artifacts.py) now checks the
+supplied revision against [Villa 75c79ac5f](https://github.com/ScrollPrize/villa/commit/75c79ac5f506d4b9a89bcfbef8e8c0f2f0c3acb3)
+and publishes the complete `FIT_TREE` with a same-filesystem hard link.
+A nine-byte write limit had left a valid-looking abbreviation during
+review. The [regression test](../tests/test_spiral_driver_failures.py)
+now verifies that no record appears. Read, validation and write failures
+stop the chain before rendering. The analysis applies the same check to
+existing records. Abbreviations must match at least the nine registered
+digits. Replaying the [published scores](../reports/upstream_fitter_verdict.json)
+with synthetic provenance reproduced +4.82% and the original verdict.
+Update the installed helper and launcher together. The original study
+inputs and GPU jobs remain unverified.
+
+A separate probe with nine identical positive ink counts wrote an
+`INVALID` report and then raised `KeyError: 'rel'` while printing the
+unavailable interval. Review the analysis command's handling of
+undefined intervals before using it on constant scores.
+
+## Explain unavailable upstream fitter intervals
+
+On `bc8a985b`, the [analysis](../scripts/analyse_upstream_fitter.py)
+treated a reason as a Welch interval. With all nine ink counts set to
+100, the command wrote the report and then failed with `KeyError: 'rel'`.
+An all-zero group also caused division by zero when computing its CV.
+
+The [regression tests](../tests/test_analyse_upstream_fitter.py) now
+cover both failures and missing SciPy. An unavailable interval yields
+`INVALID` with a top-level `reason` and no `relative_ci`. The command
+prints that reason and exits successfully. A zero mean gives a null CV.
+A varying baseline still supports a comparison against zero upstream
+ink. Replaying the [published scores](../reports/upstream_fitter_verdict.json)
+with synthetic provenance reproduced +4.82% and the original verdict.
+
+One separate probe supplied 1.5 for `satisfied_area_fraction` and the
+report repeated it for all three fits. Review how the analysis should
+handle out-of-range optional geometry without changing the ink verdict.
+
+## Keep invalid geometry out of the upstream fitter report
+
+On `e96ba0f6`, the [upstream fitter analysis](../scripts/analyse_upstream_fitter.py)
+copied a satisfied area fraction of 1.5 into the report. The
+[registered comparison](preregistration/2026-09-24_upstream_fitter.md)
+uses ink alone. The command now omits any supplied fraction that is
+not a number in [0, 1] and identifies the affected arm and fit in
+`geometry_warnings` and on stderr. Missing files remain optional.
+[Regression tests](../tests/test_analyse_upstream_fitter.py) preserve
+both endpoints, the other fits and the complete ink comparison.
+
+A separate probe found that the [geometry and ink correlation](../scripts/correlate_geometry_ink.py)
+collector accepted 1.5 for a synthetic `baseline01` fit. Review validation
+there before recomputing the correlation. Omitting a fit would change
+the sample used in that analysis.
+
+## Reject invalid geometry before computing correlations
+
+On `ee328137`, changing the first satisfied area fraction from 0 to 1.5
+in a synthetic four-fit study changed the reported correlation from
++0.720 to −0.355. The [collector](../scripts/correlate_geometry_ink.py)
+now identifies the affected fit and stops before printing any table.
+Dropping a corrupt score would change the sample. Fits with no
+satisfaction file still follow the existing exclusion rule.
+
+Both analyses use the [same check](../scripts/spiral_fit_inputs.py)
+for a number in [0, 1]. The [upstream fitter](../scripts/analyse_upstream_fitter.py)
+still warns and omits invalid geometry because it only uses ink for its
+verdict. The [correlation tests](../tests/test_correlate_geometry_ink.py)
+now run in the curated suite. The original corpus was unavailable.
+
+A separate four-fit probe with every fraction set to 0.5 printed
+`nan` and then raised `TypeError` while indexing an unavailable Fisher
+interval. Review the table and tier summary for constant inputs and
+perfect correlations before quoting a bound.
+
+## Withhold unavailable correlation bounds
+
+On `51145d83`, four fits with constant geometry, constant ink or an
+exact Pearson correlation of +1 or −1 all triggered a sample-size
+warning and a crash. The [correlation report](../scripts/correlate_geometry_ink.py)
+now distinguishes an undefined correlation from an unavailable Fisher
+interval and a small sample. The tier summary reuses the interval
+from the full tier row and quotes an upper bound only when one exists.
+[Regression tests](../tests/test_correlate_geometry_ink.py) check that
+later tiers still print and a subgroup cannot replace the tier bound.
+The original scored corpus was unavailable.
+
+A separate synthetic probe supplied −1 for `total_fg_pixels` and the
+collector still reported a correlation of +0.762. Review ink counts
+against the [scorer checks](../repro/spiral_render/artifacts.py) before
+using the collector on unverified files.
+
+## Validate ink counts before reporting correlations
+
+On `9956d5a2`, the [correlation report](../scripts/correlate_geometry_ink.py)
+accepted −1 and JSON true as foreground pixel counts in a synthetic
+four-fit study. Both produced a correlation of +0.762. Invalid counts
+now identify the affected fit and stop the command before any table
+is printed. A genuine zero remains valid.
+
+The [shared reader](../repro/spiral_render/artifacts.py) checks non-negative
+integer counts, any supplied pixel total and the sums of scored strips.
+The [correlation tests](../tests/test_correlate_geometry_ink.py) retain
+support for summary-only inputs. The [render completion checks](../tests/test_spiral_artifacts.py)
+still require strips. The original scored corpus was unavailable.
+
+A separate probe found that the [noise floor loader](../scripts/measure_noise_floor.py)
+accepted −1 for `baseline01`. Review its count handling before using
+unverified inputs to estimate seed noise.
+
+## Validate counts before estimating seed noise
+
+On `35c9499e`, replacing the [published](../reports/outer_winding_noise_floor.md)
+baseline count with −1 or JSON true changed the four-fit CV from 0.0421
+to 0.6677 and replaced the report. The [noise-floor loader](../scripts/measure_noise_floor.py)
+now uses the [shared reader](../repro/spiral_render/artifacts.py) to check
+integer counts, pixel totals and strip sums when supplied. Summary-only
+inputs remain supported. A genuine zero is valid, but a replicated
+group with zero mean has no relative spread estimate. Both invalid
+inputs and zero means stop the command before it prints estimates or
+replaces a report. The [tests](../tests/test_measure_noise_floor.py)
+now run in the curated suite. The original fit corpus was unavailable.
+
+A separate comparison with pinned counts of 10 and 12 and current counts
+of 20 and 20 still divided by zero. Review how to report the tier ratio
+and F test when a tier has zero variance but a positive mean.
+
+## Report zero variance in seed noise
+
+On `10e850ea`, a constant current tier caused a division by zero. A
+constant pinned tier paired with a varying current tier gave a p-value
+of zero. The [noise-floor report](../scripts/measure_noise_floor.py)
+now keeps both observed CVs, counts and degrees of freedom. For a tier
+with zero within-arm variance, it returns null for the confidence interval
+and minimum detectable effect. It explains why it omits the comparison
+when either tier has zero variance or SciPy is unavailable.
+
+The [regressions](../tests/test_measure_noise_floor.py) cover both directions,
+two constant tiers, equal and unequal positive CVs, and strict JSON without
+SciPy. The original fit corpus was unavailable.
+
+A separate run with only `baseline01` reported no fits, exited successfully
+and wrote an empty object. Review whether to preserve the previous report
+and signal insufficient replication when no group has two fits.
+
+## Require replication before writing a noise-floor report
+
+On `5e7867f8`, a single `baseline01` fit replaced a previous report with
+`{}` and returned success. Adding one fit each from `gap133` and
+`curbase_s1` gave the same result. The [noise-floor command](../scripts/measure_noise_floor.py)
+now exits with status 2 before printing estimates or writing a report
+if metrics exist but no known group has two fits. One replicated group
+still suffices for its own tier. The [tests](../tests/test_measure_noise_floor.py)
+cover both outcomes with synthetic counts. The original corpus was unavailable.
+
+A separate [arm coverage audit](../scripts/audit_arm_coverage.py) counted
+two scored directories for `seed02` and `outer_seed02` but listed only
+`seed02`. Review how to account for directories that share a tag.
+
+## Keep every scored directory in the arm coverage audit
+
+On `564e61a8`, the [coverage audit](../scripts/audit_arm_coverage.py)
+counted six scored directories but listed three when each tag appeared
+with and without the `outer_` prefix. It now lists each directory once,
+flags shared tags in the CLI and includes `shared_tags` in JSON when
+needed. References apply to the tag. Check the original study paths
+to establish which directory an analysis read.
+
+The audit now requires a file at `ink_metric/metrics.json`. A docstring
+equal to an arm tag no longer hides an assignment of the same string
+from the missing-arm check. The [regressions](../tests/test_audit_arm_coverage.py)
+run in the curated suite. The original fit corpus was unavailable.
+
+Review also found that the scanner treated the fixed part of
+`f"seed02{suffix}"` as a complete `seed02` reference. It now skips those
+fragments and requires a whole-string match. Check names constructed
+at runtime against the original study inputs before drawing conclusions
+about missing arms.
+
+## Reconstruct render history from the selected Villa checkout
+
+On `5ce51137`, the [reconstructor](../scripts/reconstruct_render_provenance.py)
+validated a synthetic render against the parent repository when `villa/`
+was empty, confirming the [render-equivalence review](DESIGN_ARCHITECTURE_REVIEW_2026-10-18_RENDER_EQUIVALENCE.md).
+The command now checks the repository root, ignores inherited Git directory
+overrides and reads the remote-tracking ref explicitly. Missing or empty
+history stops the command before the provenance table.
+
+The [regressions](../tests/test_render_provenance_reconstruction.py) also
+cover short Git abbreviations and multiple updates in a single second.
+The nine-character comparison now uses full Git IDs as input, and tied
+timestamps retain reflog order. The original render logs and historical
+Villa reflog were unavailable.
+
+A separate probe with only `outer_seed020_render.log` returned that log's
+SHA for `seed02`. Review log selection before using overlapping arm names.
+
+## Match render provenance logs to the complete arm name
+
+On `25f7e2a9`, a setup line from `outer_seed020_render.log` could validate
+a render of `seed02`. A one-character SHA could also pass the comparison.
+The [reconstructor](../scripts/reconstruct_render_provenance.py) now matches
+literal arm names in `sequence_<arm>.log`, `<prefix>_<arm>_render.log`
+and `<arm>.render.log`. Repeated identical records are allowed. Conflicting
+setup records or invalid SHAs stop the command before the table. Logged
+IDs and the existing `work_<arm>/VILLA_SHA` fallback must provide at least
+nine hexadecimal digits for the nine-character comparison.
+
+The [tests](../tests/test_render_provenance_reconstruction.py) cover
+overlapping tags, literal brackets, repeated records and malformed IDs.
+The original render logs were unavailable.
+
+The [outer-arm driver](../repro/spiral_render/run_outer_arms.sh) also
+uses `outer_<arm>/VILLA_SHA`. A probe with only this file found no logged
+revision. Review how to report that evidence when the setup log is missing
+and the file alone cannot distinguish an explicit pin from a floating ref.
+
+## Report Villa revision files without assuming the ref
+
+On `2b907b32`, the [reconstructor](../scripts/reconstruct_render_provenance.py)
+ignored `outer_seed02/VILLA_SHA` and printed a different SHA from the
+reflog. With only `work_seed02/VILLA_SHA`, it reported success or failure
+based on whether that file matched the reflog. Neither file records the ref.
+
+Both directories now supply the recorded SHA. Without a setup log the
+table marks the ref unknown. Only a timed render with a setup record for
+`origin/main` counts toward validation. Conflicting recorded IDs stop the
+command before output. The [regressions](../tests/test_render_provenance_reconstruction.py)
+cover both layouts and mixed reports. Original render inputs were unavailable.
+
+A synthetic sequence with a failed render followed by a successful retry
+returned the first start time. Review which timestamp can establish the
+setup revision when [retries](../repro/spiral_render/run_with_retry.sh)
+reuse an existing work directory.
+
+## Match render starts to the latest recorded setup
+
+On `d6c9d104`, a failed attempt followed by a new setup and a retry
+across a reflog move produced a false mismatch. A setup without a later
+render could even validate against an earlier attempt.
+
+The [outer-arm driver](../repro/spiral_render/run_outer_arms.sh) reuses
+the extracted Villa tree while its meshes directory exists. The
+[reconstructor](../scripts/reconstruct_render_provenance.py) now uses
+the first matching start after the last Villa setup in the sequence.
+Without a setup marker it keeps the first start. A new setup without
+a subsequent start contributes no validation. The command reads the
+sequence once per arm and checks the entire log for conflicting records.
+
+The [regressions](../tests/test_render_provenance_reconstruction.py)
+cover reuse, fresh and unfinished setups, conflicting records and an
+append during analysis. Historical sequence logs were unavailable.
+Render time remains an approximation. Check the setup logs when a fetch
+may have moved the ref between extraction and rendering.
+
+## Keep confirmation sprint logs under the requested directory
+
+The [portability review](#integrated-project-review-2026-12-12-utc)
+identified historical readers that interpret directory names as patterns.
+On `d9147c65`, the [confirmation audit](../scripts/loop_confirmation_audit.py)
+read the tweak from `logs1` when given `--logs 'logs[1]'`. Without that
+sibling directory the same command raised a `KeyError` for the first cycle.
+
+The audit now expands the registered patterns relative to the literal
+log directory and uses the same list of files for cycle matching and
+source hashes. Missing sprint cycles are reported by timestamp. The
+[regression tests](../tests/test_loop_confirmation_audit.py) check the
+corrected rows and the relative path and SHA-256 of the selected log.
+The original readout snapshot was unavailable. Use a stable copy when
+replaying a study, since the contents of a selected file can still change
+between parsing and hashing.
+
+## Hash the log bytes used by the confirmation audit
+
+On `4cf8c4f7`, rotating the run logs and appending to a sprint log after
+parsing left all three synthetic cycle matches intact, but the audit
+published hashes for three different file contents. The registered
+readers also make multiple passes over their inputs.
+
+The [confirmation audit](../scripts/loop_confirmation_audit.py) now
+copies each selected log to a private temporary directory, computing
+SHA-256 as it copies. The readers use those copies and the report keeps
+the original source paths. The [tests](../tests/test_loop_confirmation_audit.py)
+cover rotation between passes and after parsing, raw bytes, empty logs
+and repeated filenames in different directories.
+
+Temporary space must accommodate the selected logs. The captures happen
+one file at a time. Use a stable readout to establish that all the logs
+belong to the same instant. The original readout was unavailable.
+
+## Resolve LeJEPA pretraining inputs from the launcher checkout
+
+The [portability review](#integrated-project-review-2026-12-12-utc)
+also applies to [LeJEPA pretraining](../scripts/training/launch_lejepa.py).
+On `27a7aa59`, the launcher looked for `local_data` inside `scripts` and
+interpreted the checkout name as a glob. A dry run from `my run[1]`
+selected a volume from the sibling `my run1` even when the
+requested checkout had no volumes. Execution looked for Villa under
+the caller's working directory.
+
+Discovery now uses the four existing patterns relative to the checkout's
+literal `local_data` directory. Both the printed command and `--execute`
+use the same checkout's Villa CLI and put its Python sources first on
+`PYTHONPATH`. Config and checkpoint paths remain relative to the caller.
+The [launcher tests](../tests/test_villa_baselines_launchers.py) use
+temporary volumes and a stub trainer. Verify the real Zarr inputs and
+GPU training separately before relying on a pretraining run.
+
+## Require a known image for the upstream render comparison
+
+The [shared-image issue in the fitter study](#check-upstream-fit-and-render-provenance)
+also affected the [render comparison](../scripts/analyse_upstream_render_path.py).
+On `a2457d15`, four missing, empty or `unknown` image IDs passed the
+[one-image rule](preregistration/2026-09-25_upstream_render_path.md).
+Conflicting image IDs or flatten settings passed when the last value
+matched the other arms.
+
+The comparison now returns `INVALID` before calculating an effect if any
+arm lacks a known image ID or has conflicting records. Identical repeats
+are accepted. The [CLI tests](../tests/test_analyse_upstream_render_path.py)
+reproduce the entire [published verdict](../reports/upstream_render_path_verdict.json)
+using the archived counts and synthetic provenance. The original render
+directories were unavailable, so this does not verify their image IDs.
+
+Check the shared-image rule in the [pooled floor](../scripts/analyse_pooled_fit_only_floor.py)
+and [offset sweep](../scripts/analyse_ink_maximum_offset.py) before reusing
+those commands. Both count distinct IDs and take the first matching entry.
+
+## Require one recorded tree and image for pooling and offset comparisons
+
+On `597279fc`, the [pooled floor](../scripts/analyse_pooled_fit_only_floor.py)
+and [offset sweep](../scripts/analyse_ink_maximum_offset.py) both issued
+conclusions with `image_id=unknown` in every arm. A second conflicting
+ID was ignored. A missing field raised `StopIteration`.
+
+The [shared reader](../scripts/spiral_fit_inputs.py) now requires one
+nonempty, unambiguous Villa revision and image ID per arm before either
+study checks agreement across arms. The setup script's `unknown` fallback
+cannot establish identity. Identical repeats are allowed. Missing or
+unreadable records, empty values and conflicts trigger `NOT POOLED` or
+`VOID` without replacing the JSON report. Both [pooling tests](../tests/test_analyse_pooled_fit_only_floor.py)
+and [sweep tests](../tests/test_analyse_ink_maximum_offset.py) run in
+the curated suite.
+
+With synthetic provenance and the archived [pooling](../reports/pooled_fit_only_floor.json)
+and [offset](../reports/ink_maximum_offset.json) counts, both commands
+produced byte-identical JSON to the base revision. Original render
+directories were unavailable. The checks compare recorded identifiers
+and cannot establish which binaries ran.
+
+A separate sweep with seven identical positive scores raised
+`ZeroDivisionError` when computing the quadratic fit's R². Review how
+to report an undefined fit alongside the observed gain.
+
+## Keep the observed result when every ink offset ties
+
+On `ecf3cd95`, seven scores of 1,000,000 crashed the [offset analysis](../scripts/analyse_ink_maximum_offset.py).
+Seven copies of 0.1 could instead produce a spurious R² through rounding
+in the mean. Under the [amended study rule](preregistration/2026-09-22_ink_maximum_offset.md),
+equal positive scores give zero observed gain and `NO FREE LEVER`.
+The analysis now checks equality directly, writes `null` for R² and the
+best displaced offset, and omits the vertex and model gain. The
+[CLI tests](../tests/test_analyse_ink_maximum_offset.py) distinguish a
+one-pixel change and verify that invalid scores or a zero baseline
+leave an existing report intact. The CLI also follows the
+[study correction](../reports/no_free_offset_lever.md) by warning that
+rescoring noise can hide small gains on displaced content.
+
+A separate [pooled floor](../scripts/analyse_pooled_fit_only_floor.py)
+run with every fit-only score in the `curbase` group set to zero raised
+`ZeroDivisionError` while printing its coefficient of variation.
+Review how to refuse groups with an undefined relative spread before
+reporting pooled results.
+
+## Reject undefined group spreads before reporting pooled results
+
+On `b6d55d8c`, an all-zero fit-only or stock group crashed the
+[pooled-floor analysis](../scripts/analyse_pooled_fit_only_floor.py).
+Negative and boolean counts could instead produce an estimate.
+The analysis now uses the [shared count reader](../repro/spiral_render/artifacts.py)
+and checks both series before printing the comparison. An invalid
+arm or zero-mean group produces `NOT POOLED` and leaves an existing
+report intact. The [tests](../tests/test_analyse_pooled_fit_only_floor.py)
+also verify that an individual zero contributes to a positive-mean
+group. Replaying the archived counts with synthetic provenance reproduced
+the [published JSON](../reports/pooled_fit_only_floor.json) byte for byte.
+The original render directories were unavailable.
+
+A separate run with identical positive counts within each fit-only
+group gave all three groups zero spread. The analysis selected the
+first group, `curbase`, and marked prediction 2 as met. Review how to
+report ties under the [registered prediction](preregistration/2026-09-22_pooled_fit_only_floor.md).
+
+## Report tied noise rankings explicitly
+
+On `1f5b91f0`, the [pooled-floor analysis](../scripts/analyse_pooled_fit_only_floor.py)
+credited `curbase` with prediction 2 when all three groups had zero
+spread. Proportional counts such as [1, 1, 3] and [3, 3, 9] could
+also appear to differ through floating-point rounding.
+
+The [registration](preregistration/2026-09-22_pooled_fit_only_floor.md)
+does not specify a tie breaker. The analysis compares squared sample
+coefficients of variation exactly. It reports `TIE` when `curbase`
+shares the highest value and `MISS` when it trails the tied groups.
+For a shared maximum, JSON uses `null` for `noisiest` and lists the
+leaders alphabetically in `tied_noisiest`. The [tests](../tests/test_analyse_pooled_fit_only_floor.py)
+also cover a one-pixel difference hidden by display rounding. Replaying
+the archived counts with synthetic provenance reproduced the
+[published JSON](../reports/pooled_fit_only_floor.json) byte for byte.
+
+The zero-spread run also printed a 95% interval of [0, 0]. The
+[tier analysis](../scripts/measure_noise_floor.py) withholds its interval
+at zero. Review that reporting difference separately from the ranking.
+
+## Withhold uncertainty estimates for zero observed spread
+
+On `be7201ea`, constant positive counts within each group gave the
+[pooled analysis](../scripts/analyse_pooled_fit_only_floor.py) a 95%
+interval of [0, 0] and a minimum detectable effect of 0.0%. Following
+the [tier analysis](../scripts/measure_noise_floor.py), zero fit-only
+spread now gives `null` for `ci` and `mde_3v3`. The observed spread,
+degrees of freedom, [registered band](preregistration/2026-09-22_pooled_fit_only_floor.md)
+and predictions remain available. The CLI warns against using zero
+observed spread to plan future studies.
+
+The [tests](../tests/test_analyse_pooled_fit_only_floor.py) check the
+stock and fit-only intervals independently and distinguish a one-pixel
+change from zero. The standalone curbase comparison now uses the supplied
+counts. With synthetic provenance the archived counts reproduced the
+[published JSON](../reports/pooled_fit_only_floor.json) byte for byte.
+
+The separate [six-fit analysis](../scripts/analyse_fit_only_floor.py)
+still raised `ZeroDivisionError` when dividing the interval endpoints
+for six identical positive counts. Review that case before using it on
+constant samples.
+
+## Report constant six-fit samples without dividing interval endpoints
+
+On `81e9fed7`, the [six-fit study](../scripts/analyse_fit_only_floor.py)
+divided zero by zero for six identical positive counts. The six-fit
+and pooled studies now [share count and interval handling](../scripts/fit_floor_stats.py).
+The six-fit report keeps the observed CV, five degrees of freedom and
+[registered band](preregistration/2026-09-21_fit_only_noise_floor.md).
+Zero spread gives `null` for `ci` and `mde_3v3` and no design advice.
+A shared maximum gives `null` for `top` and lists `tied_top`. Prediction 2
+is a tie when the predicted seed shares the lead and a miss if it trails.
+
+A zero deterministic mean or zero stock denominator prevents a complete
+comparison. Both stop the command before it replaces a report. The
+[regressions](../tests/test_analyse_fit_only_floor.py) now run in the
+curated suite. Replaying archived counts reproduced both the
+[six-fit](../reports/fit_only_floor.json) and [pooled](../reports/pooled_fit_only_floor.json)
+JSON byte for byte. The original render directories were unavailable.
+
+The six-fit replay accepted metrics alone. Unlike the pooled analysis,
+it does not verify that the deterministic fits share a recorded Villa
+revision and render image. Review that assumption before using new runs.

@@ -21,6 +21,7 @@ registered prediction, made blind, is that it does not.
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -53,6 +54,11 @@ def load(spec: str) -> dict:
     row = {"tag": tag, INK: m[INK], **{k: m[k] for k in SECONDARY}}
     if sp:
         row[GEOM] = json.loads(Path(sp).read_text())["summary"][GEOM]
+    for metric in (INK, GEOM):
+        if metric in row:
+            value = row[metric]
+            if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
+                raise SystemExit(f"{tag} needs a finite nonnegative {metric}")
     return row
 
 
@@ -60,16 +66,23 @@ def mde(n_a: int, n_b: int, cv: float = OUTER_CV) -> float:
     return 2.802 * cv * (1 / n_a + 1 / n_b) ** 0.5
 
 
-def verdict(ink: dict, geom: dict | None) -> tuple[str, str]:
-    """The parent study's rule, unchanged."""
-    ink_sig = (not ink["degenerate"]) and ink["p"] < ALPHA
-    geom_up = (
-        geom is not None
-        and (not geom["degenerate"])
-        and geom["p"] < ALPHA
-        and geom["rel_diff"] > 0
+def _testable(result: dict) -> bool:
+    return (
+        not result["degenerate"]
+        and math.isfinite(result["p"])
+        and math.isfinite(result["rel_diff"])
     )
 
+
+def verdict(ink: dict, geom: dict | None) -> tuple[str, str]:
+    """The parent study's rule, unchanged."""
+    if ink["degenerate"]:
+        raise SystemExit(
+            f"{INK} has zero variance in both groups. No inference is possible."
+        )
+    if not _testable(ink):
+        raise SystemExit(f"{INK} needs a finite relative change and Welch p-value.")
+    ink_sig = ink["p"] < ALPHA
     if ink_sig and ink["rel_diff"] > 0:
         return "WORKS", (
             "ink is up and significant with in-strip evidence held equal, so the "
@@ -82,7 +95,11 @@ def verdict(ink: dict, geom: dict | None) -> tuple[str, str]:
             "ink is down and significant even with coverage equalised: selecting on "
             "satisfaction picks worse evidence for reading, independent of how much."
         )
-    if geom_up:
+    if geom is None or not _testable(geom):
+        raise SystemExit(
+            f"A testable {GEOM} comparison is required to distinguish FAILURE from NULL."
+        )
+    if geom["p"] < ALPHA and geom["rel_diff"] > 0:
         return "FAILURE", (
             "geometry improved while ink did not follow, with in-strip evidence held "
             "equal. Registered as a FAILURE, NOT a partial success. This is the "
@@ -91,13 +108,17 @@ def verdict(ink: dict, geom: dict | None) -> tuple[str, str]:
         )
     return (
         "NULL",
-        "neither endpoint moved; nothing here rescues the avenue at this budget.",
+        "No significant change in ink or significant gain in satisfaction was detected.",
     )
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("arms", nargs="+", help="tag=metrics.json[,satisfaction.json]")
+    ap.add_argument(
+        "arms",
+        nargs="+",
+        help="tag=metrics.json[,satisfaction.json]. All six satisfaction scores are required when ink is nonsignificant.",
+    )
     ap.add_argument("--out", default=None)
     args = ap.parse_args()
 
@@ -131,13 +152,19 @@ def main() -> int:
 
     m = mde(len(boot), len(strip))
     print(
-        f"\nn = {len(boot)} vs {len(strip)}; smallest ink effect at 80% power: {m:.1%}"
+        f"\nn = {len(boot)} vs {len(strip)}. Registered design-stage ink MDE at 80% power was {m:.1%}."
     )
 
+    if not any(r[INK] for r in strip):
+        raise SystemExit(f"{INK} has a zero baseline. Relative change is undefined.")
     ink = welch([r[INK] for r in strip], [r[INK] for r in boot])
     geom = None
-    if all(GEOM in r for r in boot + strip):
+    if all(GEOM in r for r in rows) and any(r[GEOM] for r in strip):
         geom = welch([r[GEOM] for r in strip], [r[GEOM] for r in boot])
+        if not _testable(geom):
+            geom = None
+
+    tag, why = verdict(ink, geom)
 
     print(f"\n{'endpoint':<26}{'STRIPMATCH':>13}{'BOOTSTRAP':>13}{'rel':>9}{'p':>9}")
     print(
@@ -153,15 +180,20 @@ def main() -> int:
             "  NOTE: BOOTSTRAP is selected ON satisfaction and STRIPMATCH is not, so a "
             "large positive geometry number here is expected and carries no credit."
         )
+    else:
+        print(
+            "  Patch comparison unavailable. Significant ink change decides the verdict."
+        )
     print(
         f"  ink separation: {separation([r[INK] for r in strip], [r[INK] for r in boot])}"
     )
 
-    tag, why = verdict(ink, geom)
     print(f"\nVERDICT: {tag}\n  {why}")
-    if not ((not ink["degenerate"]) and ink["p"] < ALPHA):
+    if ink["p"] >= ALPHA:
+        lo, hi = ink["ci"]
         print(
-            f"  NULL READING on ink: no effect larger than about {m:.0%}. NOT 'no effect'."
+            f"  Relative ink change for these six fits was {ink['rel_diff']:+.2%} "
+            f"(Welch 95% CI [{lo:+.2%}, {hi:+.2%}])."
         )
 
     met = tag in ("FAILURE", "NULL")
@@ -182,6 +214,7 @@ def main() -> int:
                     "prediction_met": met,
                 },
                 indent=1,
+                allow_nan=False,
             )
             + "\n"
         )

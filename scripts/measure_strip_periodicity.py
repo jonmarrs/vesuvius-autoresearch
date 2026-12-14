@@ -33,15 +33,16 @@ BAND = (150.0, 1500.0)  # periods (px) worth reporting for column-scale structur
 def column_profile(ink_dir: str) -> np.ndarray:
     """Column-mean ink over the whole strip. Column means are separable, so
     computing per tile and concatenating is exact for the joined strip."""
-    tiles = sorted(glob.glob(os.path.join(ink_dir, "*_flat*.jpg")))
+    tiles = sorted(glob.glob("*_flat*.jpg", root_dir=ink_dir))
     if not tiles:
         raise SystemExit(f"no *_flat*.jpg tiles in {ink_dir}")
     from PIL import Image
 
     Image.MAX_IMAGE_PIXELS = None
     cols = []
-    for t in tiles:
-        a = np.asarray(Image.open(t).convert("L")).astype(np.float32)
+    for name in tiles:
+        with Image.open(os.path.join(ink_dir, name)) as tile:
+            a = np.asarray(tile.convert("L")).astype(np.float32)
         cols.append(a.mean(axis=0))
         del a
     return np.concatenate(cols)

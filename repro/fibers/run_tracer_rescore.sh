@@ -18,9 +18,14 @@ s5_06494_01994_03994_512 s5_06994_00994_04994_512 s5_07994_01994_05494_512"
 mkdir -p "$W"
 LOG=$W/chain.log
 say() { echo "$*  $(date -Is)" | tee -a "$LOG"; }
+gpu_job_pattern='bench_cli (trace|score|floors)|get_ink_metrics.py'
 for p in /proc/[0-9]*; do
   [ "$p" = "/proc/$$" ] && continue
-  tr '\0' ' ' < "$p/cmdline" 2>/dev/null | grep -qE "bench_cli (trace|score|floors)|get_ink_metrics.py" && { say "SC_ABORTED another GPU job is running"; exit 3; }
+  mapfile -d '' -t argv 2>/dev/null < "$p/cmdline" || continue
+  if [[ "${argv[*]}" =~ $gpu_job_pattern ]]; then
+    say "SC_ABORTED another GPU job is running"
+    exit 3
+  fi
 done
 cp "$REPO/scripts/tracer_rescore_analysis.py" "$REPO/scripts/$ANALYSIS" "$W/" || { say "SC_ABORTED freeze"; exit 3; }
 say "CHAIN_START $(git -C "$REPO" rev-parse --short HEAD)"

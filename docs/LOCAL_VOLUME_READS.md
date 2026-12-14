@@ -15,10 +15,11 @@ patch = volume.get_chunk(1, 2, 3, 16, 64, 64) # voxel origin and depth/height/wi
 ~~~
 
 A source must be a nonempty 3D real-numeric or boolean Zarr array, or a local
-directory with array 0. Other group children are not guessed. The existing
-environment uses Zarr v2. Complex, text, object and structured voxel types are
-refused before decoding. Values remain in their source dtype and units; this
-adapter does not normalize intensity or infer a physical coordinate frame.
+directory with array 0. Other group children are not guessed. Strict local chunk
+checks and the benchmark metadata APIs require Zarr 2. The reader rejects
+complex, text, object and structured voxel types before decoding. Values
+retain their source dtype and units. The adapter does not normalize intensity
+or infer a physical coordinate frame.
 
 Local filesystem paths and absolute local file URIs are supported.
 Percent-encoded file paths are decoded, including spaces. URI authority must
@@ -82,10 +83,11 @@ Both readers require stored chunks for local Zarr v2 arrays with undefined
 fill. A missing requested chunk fails during the read and prevents report
 publication. Sparse arrays with a declared fill still return that fill.
 After the reads, the benchmark resolves the original input again and
-reopens the selected array metadata. A difference at recheck in either
-resolved path or the compared array settings prevents publication. The
-recheck is outside the read timings.
-This checks the selected bytes; it is not an atomic snapshot of all source files.
+reopens the selected array. Both resolved paths, the compared array settings,
+and the selected region's SHA-256 from one final read must still match.
+The recheck runs outside both readers' timing samples. It covers the selected
+region at the time of the read. Changes between reads and elsewhere in the
+source can go undetected.
 Keep sources stable and use the raw repeated samples when assessing variability.
 
 The report records absolute source/root paths, source/chunk shape, dtype,

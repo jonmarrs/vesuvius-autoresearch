@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import math
 import sys
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -68,3 +70,59 @@ def test_threshold_counts_use_ge_and_float16_cut() -> None:
     p = np.array([[0.1, 0.2, 0.3, 0.4, 0.5, 0.05]], dtype=np.float16)
     c = thr.counts(p)
     assert c == {"0.1": 5, "0.2": 4, "0.3": 3, "0.4": 2, "0.5": 1}
+
+
+@pytest.mark.parametrize("local_maps", [0, 1, 2])
+def test_sums_requires_one_map_in_the_literal_scored_directory(tmp_path, local_maps):
+    scored = tmp_path / "run[1]"
+    predictions = scored / "predictions"
+    predictions.mkdir(parents=True)
+    (scored / "metrics.json").write_text('{"summary": {"total_fg_pixels": 2}}')
+    for i in range(local_maps):
+        np.save(
+            predictions / f"{i}_flat_prob.npy", np.array([[0.5, 1]], dtype=np.float16)
+        )
+    sibling = tmp_path / "run1" / "predictions"
+    sibling.mkdir(parents=True)
+    np.save(sibling / "0_flat_prob.npy", np.zeros((1, 2), dtype=np.float16))
+
+    out = tmp_path / "sums.json"
+    args = ["soft_count_sums.py", str(scored), str(out)]
+    if local_maps != 1:
+        with pytest.raises(
+            SystemExit, match=f"expected one probability map, found {local_maps}"
+        ):
+            sums_mod.main(args)
+        assert not out.exists()
+        return
+
+    assert sums_mod.main(args) == 0
+    result = json.loads(out.read_text())
+    assert (result["H"], result["S"]) == (2, 1.5)
+    assert result["prob"] == str(predictions / "0_flat_prob.npy")
+
+
+def test_thresholds_load_the_literal_map_recorded_in_sums(tmp_path):
+    thr = _mod("soft_count_thresholds")
+    arm = tmp_path / study.arm_dir("seed02")
+    arm.mkdir()
+    prob = arm / "tile[1]_flat_prob.npy"
+    np.save(prob, np.array([[0.25, 0.5]], dtype=np.float16))
+    (arm / "sums.json").write_text(json.dumps({"prob": str(prob)}))
+
+    counts = thr.arm_counts(tmp_path, "seed02")
+    assert counts["0.5"] == 1
+    assert json.loads((arm / "thresholds.json").read_text()) == counts
+
+
+def test_thresholds_do_not_cache_counts_for_a_missing_map(tmp_path):
+    thr = _mod("soft_count_thresholds")
+    arm = tmp_path / study.arm_dir("seed02")
+    arm.mkdir()
+    prob = arm / "tile[1]_flat_prob.npy"
+    (arm / "sums.json").write_text(json.dumps({"prob": str(prob)}))
+    np.save(arm / "tile1_flat_prob.npy", np.ones((1, 2), dtype=np.float16))
+
+    with pytest.raises(FileNotFoundError):
+        thr.arm_counts(tmp_path, "seed02")
+    assert not (arm / "thresholds.json").exists()

@@ -16,7 +16,11 @@ Gates, checked before any statistic:
   with `flatten_deterministic=1`;
 * every upstream arm records `FIT_TREE` = `75c79ac5f`.
 
-A failed gate yields INVALID and no verdict.
+A failed gate yields INVALID and no ink statistics. If the relative interval
+is unavailable after the gates pass, report INVALID with a reason and keep
+the descriptive scores. A zero mean makes the corresponding CV undefined.
+Optional geometry scores must be numbers in [0, 1]. Omit invalid values
+and identify the affected arms in geometry_warnings and on stderr.
 """
 
 import argparse
@@ -25,12 +29,16 @@ import statistics as st
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from analyse_anchor_ablation import relative_ci  # noqa: E402
+from spiral_fit_inputs import is_satisfied_area_fraction, resolve_fit_dirs  # noqa: E402
+
+from repro.spiral_render.artifacts import UPSTREAM_FIT_SHA, is_upstream_fit_tree
 
 SPIRAL_OUT = Path("/home/jon/openclaw-workspace/Neo-VM/spiral_out")
 RENDER_TREE = "be09a85035059fd83471b1632b5898c62f2c65b1"
-UPSTREAM_TREE = "75c79ac5f"
+UPSTREAM_TREE = UPSTREAM_FIT_SHA[:9]
 BASELINE = (
     "detfit_s4",
     "detfit_s5",
@@ -63,7 +71,7 @@ def read_arm(work: Path) -> dict:
         "villa_sha": (work / "VILLA_SHA").read_text().strip(),
         "image_id": img.get("image_id"),
         "flatten_deterministic": img.get("flatten_deterministic"),
-        "fit_tree": fit_tree.read_text().strip() if fit_tree.exists() else None,
+        "fit_tree": fit_tree.read_text().strip() if fit_tree.is_file() else None,
     }
 
 
@@ -76,21 +84,32 @@ def gates(arms: dict[str, dict]) -> list[str]:
     for a, r in arms.items():
         if r["villa_sha"] != RENDER_TREE:
             fails.append(f"{a}: render tree {r['villa_sha']} != {RENDER_TREE}")
+        # setup_workdir.sh records "unknown" when Docker inspection fails.
+        if r["image_id"] in (None, "", "unknown"):
+            fails.append(f"{a}: missing or unknown render image_id")
         if r["flatten_deterministic"] != "1":
             fails.append(f"{a}: flatten not deterministic")
     ids = {r["image_id"] for r in arms.values()}
     if len(ids) != 1:
         fails.append(f"render images differ across arms: {sorted(map(str, ids))}")
     for a in UPSTREAM:
-        if not (arms[a]["fit_tree"] or "").startswith(UPSTREAM_TREE):
-            fails.append(f"{a}: FIT_TREE {arms[a]['fit_tree']} is not {UPSTREAM_TREE}")
+        if not is_upstream_fit_tree(arms[a]["fit_tree"]):
+            fails.append(
+                f"{a}: FIT_TREE {arms[a]['fit_tree']} does not match {UPSTREAM_FIT_SHA}"
+            )
     return fails
 
 
 def verdict(base: list[float], up: list[float]) -> tuple[str, dict]:
     ci = relative_ci(base, up)
     if ci is None:
-        return "INVALID", {"reason": "no variance; no interval can be formed"}
+        if st.mean(base) == 0:
+            reason = "zero baseline mean prevents a relative comparison"
+        elif len(set(base)) == len(set(up)) == 1:
+            reason = "no variance within either group"
+        else:
+            reason = "relative Welch interval unavailable (requires SciPy)"
+        return "INVALID", {"reason": reason}
     if ci["lo"] > 0:
         return "FITTER CHANGED READING (+)", ci
     if ci["hi"] < 0:
@@ -98,8 +117,9 @@ def verdict(base: list[float], up: list[float]) -> tuple[str, dict]:
     return "NO DETECTED CHANGE", ci
 
 
-def cv(xs: list[float]) -> float:
-    return st.stdev(xs) / st.mean(xs)
+def cv(xs: list[float]) -> float | None:
+    mean = st.mean(xs)
+    return st.stdev(xs) / mean if mean else None
 
 
 def decide(arms: dict[str, dict]) -> dict:
@@ -108,10 +128,10 @@ def decide(arms: dict[str, dict]) -> dict:
         return {"verdict": "INVALID", "failed_gates": fails}
     base = [arms[a]["ink"] for a in BASELINE]
     up = [arms[a]["ink"] for a in UPSTREAM]
-    head, ci = verdict(base, up)
+    head, detail = verdict(base, up)
     return {
         "verdict": head,
-        "relative_ci": ci,
+        **(detail if head == "INVALID" else {"relative_ci": detail}),
         "baseline_mean": st.mean(base),
         "upstream_mean": st.mean(up),
         "baseline_cv": cv(base),
@@ -127,24 +147,38 @@ def main() -> int:
     args = ap.parse_args()
     arms = {a: read_arm(args.spiral_out / a) for a in BASELINE + UPSTREAM}
     res = decide(arms)
-    # descriptive: villa's own geometry score for the upstream fits
+    # Geometry is optional. Resolve runs before looking for completed scores.
+    runs = resolve_fit_dirs(
+        args.spiral_out, UPSTREAM_FIT_TAG.values(), allow_missing=True
+    )
     sat = {}
-    for a, tag in UPSTREAM_FIT_TAG.items():
-        hits = sorted(
-            args.spiral_out.glob(f"*-patch_{tag}/satisfaction_metrics_fitted.json")
-        )
-        if hits:
-            sat[a] = json.loads(hits[-1].read_text())["summary"][
-                "satisfied_area_fraction"
-            ]
+    geometry_warnings = {}
+    for arm, tag in UPSTREAM_FIT_TAG.items():
+        if tag not in runs:
+            continue
+        path = runs[tag] / "satisfaction_metrics_fitted.json"
+        if path.exists():
+            score = json.loads(path.read_text())["summary"]["satisfied_area_fraction"]
+            if is_satisfied_area_fraction(score):
+                sat[arm] = score
+            else:
+                geometry_warnings[arm] = (
+                    f"omitted satisfied_area_fraction for {tag} (expected a number in [0, 1])"
+                )
+    if geometry_warnings:
+        res["geometry_warnings"] = geometry_warnings
     res["upstream_satisfied_area_fraction"] = sat
     args.out.write_text(json.dumps(res, indent=2) + "\n")
+    for arm, message in geometry_warnings.items():
+        print(f"WARNING: {arm}: {message}", file=sys.stderr)
     print(res["verdict"])
     if "relative_ci" in res:
         c = res["relative_ci"]
         print(
             f"  {c['rel']:+.2%}  95% CI [{c['lo']:+.2%}, {c['hi']:+.2%}]  Welch df {c['df']:.1f}"
         )
+    if "reason" in res:
+        print(" ", res["reason"])
     for f in res.get("failed_gates", []):
         print("  GATE FAILED:", f)
     return 0

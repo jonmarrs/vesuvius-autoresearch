@@ -1,7 +1,4 @@
-"""
-Vesuvius Autoresearch: FRONTIER-LEVEL MISSION-CRITICAL AUDIT.
-Zero compromises. Target: $1M Grand Prize & Scroll Foundation Model.
-"""
+"""Vesuvius model architectures and a synthetic CPU self-check."""
 
 import time
 
@@ -800,7 +797,7 @@ class ResBlock3D(nn.Module):
 
 
 # ---------------------------------------------------------------------------
-# Mission-Critical Audit Suite
+# Synthetic CPU diagnostics
 # ---------------------------------------------------------------------------
 
 
@@ -828,12 +825,8 @@ def test_geometric_rotation(model, config, device):
         out_rot = torch.sigmoid(model(x_rot))
         out_rot_back = torch.rot90(out_rot, k=-1, dims=(-2, -1))
     diff = (out_orig - out_rot_back).abs().mean()
-    if diff < 0.1:
-        print(f"[PASS] (Rotation Delta: {diff:.4f})")
-        return True
-    else:
-        print(f"[FAIL] High Geometric Variance: {diff:.4f}")
-        return False
+    print(f"Mean absolute rotation difference {diff:.4f}")
+    return bool(diff < 0.1)
 
 
 def test_extreme_snr_stress(model, config, device):
@@ -849,12 +842,8 @@ def test_extreme_snr_stress(model, config, device):
         out = torch.sigmoid(model(x))
 
     snr = out[target_ink > 0].mean() / (out[target_ink == 0].mean() + 1e-9)
-    if snr > 1.2:  # Adjusted threshold for 2D
-        print(f"[PASS] (Contrast Ratio: {snr:.2f}x)")
-        return True
-    else:
-        print(f"[FAIL] Model overwhelmed by noise. SNR: {snr:.2f}")
-        return False
+    print(f"Contrast ratio {snr:.2f}x")
+    return bool(snr > 1.2)
 
 
 def test_interlayer_isolation(model, config, device):
@@ -876,40 +865,31 @@ def test_interlayer_isolation(model, config, device):
         out_outer = torch.sigmoid(model(x_outer))
 
     isolation = out_mid.mean() / (out_outer.mean() + 1e-9)
-    if (
-        isolation > 1.5
-    ):  # Adjusted threshold: should be more responsive to middle layers
-        print(f"[PASS] (Isolation Factor: {isolation:.1f}x)")
-        return True
-    else:
-        print(f"[FAIL] Layer Leakage or Insensitivity. Isolation: {isolation:.1f}x")
-        return False
+    print(f"Middle to outer response ratio {isolation:.2f}x")
+    return bool(isolation > 1.5)
 
 
+@torch.inference_mode()
 def test_throughput_benchmark(model, config, device):
     x = torch.randn((2, 1, config.num_layers, 64, 64), device=device)
     for _ in range(5):
         model(x)
     if device == "cuda":
         torch.cuda.synchronize()
-    t0 = time.time()
+    t0 = time.perf_counter()
     for _ in range(20):
         model(x)
     if device == "cuda":
         torch.cuda.synchronize()
-    dt = time.time() - t0
+    dt = time.perf_counter() - t0
     voxels = 20 * 2 * config.num_layers * 64 * 64
     vps = voxels / dt
-    print(f"[PASS] ({vps / 1e6:.2f}M voxels/sec)")
+    print(f"{vps / 1e6:.2f}M voxels/sec")
     return True
 
 
-def mission_critical_audit():
-    import gc
-
-    print("\n" + "=" * 60)
-    print("   PROJECT 002: MISSION-CRITICAL VESUVIUS AUDIT")
-    print("=" * 60)
+def mission_critical_audit() -> int:
+    """Check output structure on CPU and report synthetic measurements."""
     config = VesuviusConfig(
         patch_size=64,
         num_layers=16,
@@ -920,30 +900,20 @@ def mission_critical_audit():
         dropout=0.1,
     )
     device = "cpu"
-    if torch.cuda.is_available():
-        torch.cuda.empty_cache()
-    gc.collect()
-    model = InkDetectorOptimized(config).to(device)
-    print(
-        f"Architecture: SOTA Gated UNet-Transformer (Params: {sum(p.numel() for p in model.parameters()) / 1e6:.2f}M)"
-    )
+    model = InkDetectorOptimized(config).eval()
+    print("InkDetectorOptimized CPU self-check with random weights")
+    print("Output shapes and finite values", end=" ", flush=True)
+    if not test_multitask_integrity(model, device):
+        return 1
 
-    print("\n[1/4] Multi-task Integrity Check...", end=" ", flush=True)
-    test_multitask_integrity(model, device)
-
-    print("[2/4] Geometric Rotation...", end=" ", flush=True)
+    print("Synthetic diagnostics with untrained weights")
     test_geometric_rotation(model, config, device)
-
-    print("[3/4] SNR Stress Test...", end=" ", flush=True)
     test_extreme_snr_stress(model, config, device)
-
-    print("[4/4] Layer Isolation...", end=" ", flush=True)
     test_interlayer_isolation(model, config, device)
-
-    print("\nPerformance Benchmark:")
+    print("Inference throughput", end=" ", flush=True)
     test_throughput_benchmark(model, config, device)
-    print("\n" + "=" * 60)
+    return 0
 
 
 if __name__ == "__main__":
-    mission_critical_audit()
+    raise SystemExit(mission_critical_audit())

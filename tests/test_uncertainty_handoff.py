@@ -115,7 +115,11 @@ def test_proofreader_mask_validates_in_bounded_blocks(
     record = export_for_proofreader(mask, path)
 
     assert [block.size for block in checked] == [262_144, mask.size - 2 * 262_144]
-    assert checked[0].base is checked[1].base
+    # Two fresh arrays both have base None, so identity of the bases is not enough.
+    # The blocks are views of the one validation buffer allocated for the whole mask.
+    shared = checked[0].base
+    assert shared is checked[1].base
+    assert shared is not None and shared.size == 262_144
     assert record["uncertain_voxels"] == 2
     np.testing.assert_array_equal(zarr.open(str(path), mode="r")[:], (mask != 0)[None])
 

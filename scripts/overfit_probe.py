@@ -39,7 +39,8 @@ def _dice_loss(logits, target, smooth=1e-5):
 def overfit(model, x, target, steps=2000, lr=1e-3, log_every=100):
     """Train `model` on the single fixed batch (x, target) for `steps` Adam steps
     (BCE + Dice on the ink logits). Returns a list of (step, pooled_pixel_auc,
-    per_patch_auc) sampled every `log_every` steps. No validation, no augmentation."""
+    per_patch_auc) sampled every `log_every` steps and at the endpoint.
+    No validation, no augmentation."""
     from sklearn.metrics import roc_auc_score
 
     from scripts.pixel_auc import pooled_pixel_auc
@@ -48,13 +49,13 @@ def overfit(model, x, target, steps=2000, lr=1e-3, log_every=100):
     opt = torch.optim.Adam(model.parameters(), lr=lr)
     curve = []
     for step in range(steps + 1):
-        out = model(x)
-        out = out[0] if isinstance(out, tuple) else out
-        loss = F.binary_cross_entropy_with_logits(out, target) + _dice_loss(out, target)
-        opt.zero_grad()
-        loss.backward()
-        opt.step()
-        if step % log_every == 0:
+        with torch.set_grad_enabled(step < steps):
+            out = model(x)
+            out = out[0] if isinstance(out, tuple) else out
+            loss = F.binary_cross_entropy_with_logits(out, target) + _dice_loss(
+                out, target
+            )
+        if step % log_every == 0 or step == steps:
             with torch.no_grad():
                 prob = torch.sigmoid(out).detach().cpu().numpy()
                 tgt = (target.detach().cpu().numpy() > 0.5).astype(int)
@@ -71,14 +72,17 @@ def overfit(model, x, target, steps=2000, lr=1e-3, log_every=100):
                 print(
                     f"  step={step} pooled_auc={pooled:.4f} per_patch_auc={ppm:.4f} loss={loss.item():.4f}"
                 )
+        if step < steps:
+            opt.zero_grad()
+            loss.backward()
+            opt.step()
     return curve
 
 
 def build_fixed_batch(frag_dir, k, num_layers, patch_size, use_ridges, device, seed=7):
     """Load the first `k` ink-containing patches of `frag_dir` into ONE fixed
     batch (jitter=False, no augmentation). Returns (x [K,C,nl,H,W], ink [K,1,H,W])."""
-    from measure_ink_auc import _volume_uri
-
+    from scripts.measure_ink_auc import _volume_uri
     from vesuvius_autoresearch.core.inference import DEPTH_MARGIN, centre_window
     from vesuvius_autoresearch.core.vesuvius_loader import VesuviusLabeledDataset
 
@@ -96,6 +100,8 @@ def build_fixed_batch(frag_dir, k, num_layers, patch_size, use_ridges, device, s
         require_ink=True,
         jitter=False,
     )
+    if not len(ds):
+        raise ValueError("no ink-containing patches available for the probe")
     xs, ys = [], []
     for i in range(min(k, len(ds))):
         x_raw, t, _ = ds[i]
@@ -120,6 +126,10 @@ def main():
     ap.add_argument("--out-csv", default="experiments/overfit_probe/probe.csv")
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     args = ap.parse_args()
+    if args.steps < 0:
+        ap.error("--steps must be nonnegative")
+    if args.k <= 0:
+        ap.error("--k must be positive")
 
     device = torch.device(args.device)
     model = build_inference_model(
@@ -145,13 +155,16 @@ def main():
 
     curve = overfit(model, x, target, steps=args.steps, lr=args.lr, log_every=100)
 
-    os.makedirs(os.path.dirname(args.out_csv), exist_ok=True)
+    os.makedirs(os.path.dirname(args.out_csv) or ".", exist_ok=True)
     import csv
 
     with open(args.out_csv, "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["step", "pooled_auc", "per_patch_auc"])
         w.writerows(curve)
+    if args.steps == 0:
+        print("Baseline only, no optimizer steps requested.")
+        return
     final = curve[-1][1]
     verdict = "CAN overfit (>=0.9)" if final >= 0.9 else "STALLS (<0.9)"
     print(f"FINAL pooled_auc={final:.4f} -> {verdict}  (csv: {args.out_csv})")

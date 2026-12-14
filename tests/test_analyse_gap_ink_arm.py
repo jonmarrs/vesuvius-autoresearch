@@ -118,30 +118,38 @@ def test_the_quality_gate_drops_an_outlier_within_an_arm(capsys):
     assert "seed04" in capsys.readouterr().out
 
 
-def test_an_unregistered_arm_is_refused(tmp_path):
+def test_an_unregistered_arm_is_refused(tmp_path, monkeypatch):
     f = tmp_path / "m.json"
     f.write_text(json.dumps({"summary": {k: 1.0 for k in mod.METRICS}}))
-    sys.argv = ["analyse_gap_ink_arm.py", f"baseline01={f}", f"margin0={f}"]
+    monkeypatch.setattr(
+        sys, "argv", ["analyse_gap_ink_arm.py", f"baseline01={f}", f"margin0={f}"]
+    )
     with pytest.raises(SystemExit) as e:
         mod.main()
     assert "margin0" in str(e.value)
 
 
-def test_one_fit_in_an_arm_is_refused(tmp_path):
+def test_one_fit_in_an_arm_is_refused(tmp_path, monkeypatch):
     f = tmp_path / "m.json"
     f.write_text(json.dumps({"summary": {k: 1.0 for k in mod.METRICS}}))
-    sys.argv = [
-        "analyse_gap_ink_arm.py",
-        f"baseline01={f}",
-        f"seed02={f}",
-        f"gap133={f}",
-    ]
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "analyse_gap_ink_arm.py",
+            f"baseline01={f}",
+            f"seed02={f}",
+            f"gap133={f}",
+        ],
+    )
     with pytest.raises(SystemExit) as e:
         mod.main()
     assert ">=2 fits per arm" in str(e.value)
 
 
-def test_a_null_is_printed_with_the_size_it_could_have_seen(tmp_path, capsys):
+def test_a_null_is_printed_with_the_size_it_could_have_seen(
+    tmp_path, capsys, monkeypatch
+):
     """A null must never read as 'no effect'."""
     vals = {
         "baseline01": 1_789_206,
@@ -168,14 +176,15 @@ def test_a_null_is_printed_with_the_size_it_could_have_seen(tmp_path, capsys):
             )
         )
         args.append(f"{tag}={p}")
-    sys.argv = ["analyse_gap_ink_arm.py", *args]
+    monkeypatch.setattr(sys, "argv", ["analyse_gap_ink_arm.py", *args])
     mod.main()
     out = capsys.readouterr().out
     assert "NULL READING" in out
-    assert "NOT 'no effect'" in out
+    assert "design" in out and "9.0%" in out
+    assert "no effect larger" not in out and "95% CI" in out
 
 
-def test_end_to_end_writes_the_registered_fields(tmp_path):
+def test_end_to_end_writes_the_registered_fields(tmp_path, monkeypatch):
     vals = {
         "baseline01": 1_789_206,
         "seed02": 1_732_741,
@@ -202,9 +211,11 @@ def test_end_to_end_writes_the_registered_fields(tmp_path):
         )
         args.append(f"{tag}={p}")
     out = tmp_path / "res.json"
-    sys.argv = ["analyse_gap_ink_arm.py", *args, "--out", str(out)]
+    monkeypatch.setattr(
+        sys, "argv", ["analyse_gap_ink_arm.py", *args, "--out", str(out)]
+    )
     mod.main()
-    got = json.loads(out.read_text())
+    got = json.loads(out.read_text(), parse_constant=pytest.fail)
     assert len(got["base"]) == 4 and len(got["gap"]) == 3
     assert set(got["results"]) == set(mod.METRICS)
     assert "ci" in got["results"][mod.PRIMARY]
@@ -219,14 +230,109 @@ def test_a_metric_with_no_spread_is_called_degenerate_not_significant():
     assert math.isnan(w["p"])
 
 
-def test_a_degenerate_primary_metric_stops_the_run(tmp_path):
+def test_a_degenerate_primary_metric_stops_the_run(tmp_path, monkeypatch):
     """A constant objective is a broken measurement, not a null result."""
     args = []
     for tag in list(mod.BASE_ARMS) + list(mod.GAP_ARMS):
         p = tmp_path / f"{tag}.json"
         p.write_text(json.dumps({"summary": {k: 1.0 for k in mod.METRICS}}))
         args.append(f"{tag}={p}")
-    sys.argv = ["analyse_gap_ink_arm.py", *args]
+    monkeypatch.setattr(sys, "argv", ["analyse_gap_ink_arm.py", *args])
     with pytest.raises(SystemExit) as e:
         mod.main()
     assert "zero variance" in str(e.value)
+
+
+def _arguments(tmp_path, monkeypatch, *, baseline=0.35, ink=None, gap_sats=()):
+    # Published first-look counts. The negative difference misses significance.
+    counts = (
+        ink
+        if ink is not None
+        else [1789206, 1732741, 1620364, 1682825, 1591857, 1604683, 1448920]
+    )
+    tags = mod.BASE_ARMS + mod.GAP_ARMS
+    sats = dict(zip(mod.GAP_ARMS, gap_sats, strict=False))
+    args = []
+    for tag, count in zip(tags, counts, strict=True):
+        summary = {
+            "total_fg_pixels": count,
+            "overall_fg_fraction": count / 3.6e8,
+            "overall_line_score": baseline if tag in mod.BASE_ARMS else 0.3,
+            "overall_column_score": 0.2 + count % 5 / 100,
+        }
+        path = tmp_path / f"{tag}.json"
+        path.write_text(json.dumps({"summary": summary}))
+        spec = f"{tag}={path}"
+        if tag in sats:
+            sat = tmp_path / f"{tag}_sat.json"
+            sat.write_text(
+                json.dumps({"summary": {"satisfied_area_fraction": sats[tag]}})
+            )
+            spec += f",{sat}"
+        args.append(spec)
+    out = tmp_path / "out.json"
+    out.write_text("previous")
+    monkeypatch.setattr(sys, "argv", ["x", *args, "--out", str(out)])
+    return out
+
+
+@pytest.mark.parametrize("baseline", [0.0, 0.35])
+def test_undefined_secondary_preserves_direction_prediction(
+    tmp_path, monkeypatch, capsys, baseline
+):
+    out = _arguments(tmp_path, monkeypatch, baseline=baseline)
+    mod.main()
+    text = capsys.readouterr().out
+    assert "-> MET" in text and "nan" not in text.lower()
+    results = json.loads(out.read_text(), parse_constant=pytest.fail)["results"]
+    primary = results[mod.PRIMARY]
+    assert primary["p"] == pytest.approx(0.0637, abs=0.00005)
+    assert primary["verdict"] == "not established"
+    line = results["overall_line_score"]
+    assert line["degenerate"] and line["verdict"] == "degenerate"
+    assert line["mean_base"] == baseline and line["mean_gap"] == 0.3
+    assert line["ci"] == [None, None]
+    assert all(line[key] is None for key in ("t", "p", "df"))
+    if baseline:
+        assert line["rel_diff"] == pytest.approx((0.3 - baseline) / baseline)
+    else:
+        assert line["rel_diff"] is None
+    assert results["overall_column_score"]["p"] is not None
+
+
+@pytest.mark.parametrize(
+    ("inputs", "reason"),
+    [
+        ({"ink": [0] * 4 + [1, 2, 3]}, "zero baseline"),
+        ({"ink": [100] * 7}, "zero variance"),
+        ({"ink": [float("nan")] + [100] * 6}, "finite"),
+        ({"baseline": -1}, "nonnegative"),
+        ({"gap_sats": [0.4, 0.6, 0.8]}, ">=2 fits per arm"),
+    ],
+)
+def test_invalid_comparison_preserves_report(
+    tmp_path, monkeypatch, capsys, inputs, reason
+):
+    out = _arguments(tmp_path, monkeypatch, **inputs)
+    with pytest.raises(SystemExit, match=reason):
+        mod.main()
+    assert "registered prediction" not in capsys.readouterr().out
+    assert out.read_text() == "previous"
+
+
+def test_two_remaining_gap_fits_still_support_a_first_look(tmp_path, monkeypatch):
+    out = _arguments(tmp_path, monkeypatch, gap_sats=[0.84, 0.841, 0.5])
+    mod.main()
+    data = json.loads(out.read_text(), parse_constant=pytest.fail)
+    assert data["gap"] == ["gap133", "gap133s2"]
+    assert data["mde"] == pytest.approx(mod.detectable_effect(4, 2))
+
+
+def test_first_look_uses_its_own_threshold(tmp_path, monkeypatch):
+    out = _arguments(tmp_path, monkeypatch, ink=[10, 11, 12, 13, 8, 9, 10])
+    mod.main()
+    ink = json.loads(out.read_text(), parse_constant=pytest.fail)["results"][
+        mod.PRIMARY
+    ]
+    assert 0.0294 < ink["p"] < 0.05
+    assert ink["verdict"] == "REDUCES"

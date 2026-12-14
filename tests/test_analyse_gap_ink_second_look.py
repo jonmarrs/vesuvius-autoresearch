@@ -64,52 +64,56 @@ def test_it_requires_six_per_arm():
     assert len(mod.GAP_ARMS) == 6
 
 
-def test_a_partial_sample_is_refused_not_reported(tmp_path):
+def test_a_partial_sample_is_refused_not_reported(tmp_path, monkeypatch):
     """The no-peeking rule, enforced structurally. Five per arm must be an error."""
     vals = _full(
         [1.79e6, 1.73e6, 1.62e6, 1.68e6, 1.70e6, 1.71e6],
         [1.59e6, 1.60e6, 1.45e6, 1.55e6, 1.52e6, 1.57e6],
     )
     del vals["seed06"], vals["gap133s6"]
-    sys.argv = ["x", *_files(tmp_path, vals)]
+    monkeypatch.setattr(sys, "argv", ["x", *_files(tmp_path, vals)])
     with pytest.raises(SystemExit) as e:
         mod.main()
     assert "SECOND LOOK" in str(e.value)
     assert "interim" in str(e.value)
 
 
-def test_an_unregistered_arm_is_refused(tmp_path):
+def test_an_unregistered_arm_is_refused(tmp_path, monkeypatch):
     vals = _full([1.79e6] * 6, [1.59e6] * 6)
     vals["margin0"] = 1.6e6
-    sys.argv = ["x", *_files(tmp_path, vals)]
+    monkeypatch.setattr(sys, "argv", ["x", *_files(tmp_path, vals)])
     with pytest.raises(SystemExit) as e:
         mod.main()
     assert "margin0" in str(e.value)
 
 
-def test_the_first_look_arms_alone_are_refused(tmp_path):
+def test_the_first_look_arms_alone_are_refused(tmp_path, monkeypatch):
     """4 and 3 is look 1's sample. Running it through the second-look alpha would
     be re-testing the same data at a different threshold."""
     vals = {t: 1.7e6 for t in mod.BASE_ARMS[:4]}
     vals.update({t: 1.55e6 for t in mod.GAP_ARMS[:3]})
-    sys.argv = ["x", *_files(tmp_path, vals)]
+    monkeypatch.setattr(sys, "argv", ["x", *_files(tmp_path, vals)])
     with pytest.raises(SystemExit):
         mod.main()
 
 
-def test_a_real_effect_is_established_at_the_stricter_alpha(tmp_path, capsys):
+def test_a_real_effect_is_established_at_the_stricter_alpha(
+    tmp_path, capsys, monkeypatch
+):
     vals = _full(
         [1.79e6, 1.73e6, 1.62e6, 1.68e6, 1.75e6, 1.71e6],
         [1.45e6, 1.48e6, 1.44e6, 1.46e6, 1.50e6, 1.47e6],
     )
-    sys.argv = ["x", *_files(tmp_path, vals)]
+    monkeypatch.setattr(sys, "argv", ["x", *_files(tmp_path, vals)])
     mod.main()
     out = capsys.readouterr().out
     assert "REDUCES" in out
     assert "MET" in out
 
 
-def test_an_effect_that_only_clears_0_05_is_NOT_established(tmp_path, capsys):
+def test_an_effect_that_only_clears_0_05_is_NOT_established(
+    tmp_path, capsys, monkeypatch
+):
     """The case the stricter alpha exists for: a p between 0.0294 and 0.05 must
     read as not established, and must say the question is closed."""
     base = [1.79e6, 1.73e6, 1.62e6, 1.68e6, 1.75e6, 1.71e6]
@@ -118,12 +122,17 @@ def test_an_effect_that_only_clears_0_05_is_NOT_established(tmp_path, capsys):
     assert mod.ALPHA <= w["p"] < 0.05, (
         f"fixture must land between the alphas, got {w['p']:.4f}"
     )
-    sys.argv = [
-        "x",
-        *_files(
-            tmp_path, dict(zip(mod.BASE_ARMS + mod.GAP_ARMS, base + gap, strict=False))
-        ),
-    ]
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "x",
+            *_files(
+                tmp_path,
+                dict(zip(mod.BASE_ARMS + mod.GAP_ARMS, base + gap, strict=False)),
+            ),
+        ],
+    )
     mod.main()
     out = capsys.readouterr().out
     assert "not established" in out
@@ -131,12 +140,12 @@ def test_an_effect_that_only_clears_0_05_is_NOT_established(tmp_path, capsys):
     assert "MISS" in out
 
 
-def test_separation_is_labelled_confirmatory_only(tmp_path, capsys):
+def test_separation_is_labelled_confirmatory_only(tmp_path, capsys, monkeypatch):
     vals = _full(
         [1.79e6, 1.78e6, 1.77e6, 1.76e6, 1.75e6, 1.74e6],
         [1.45e6, 1.44e6, 1.43e6, 1.42e6, 1.41e6, 1.40e6],
     )
-    sys.argv = ["x", *_files(tmp_path, vals)]
+    monkeypatch.setattr(sys, "argv", ["x", *_files(tmp_path, vals)])
     mod.main()
     out = capsys.readouterr().out
     assert "COMPLETE" in out
@@ -144,15 +153,95 @@ def test_separation_is_labelled_confirmatory_only(tmp_path, capsys):
     assert "0.108%" in out  # 1/C(12,6)
 
 
-def test_it_writes_the_registered_fields(tmp_path):
+def test_it_writes_the_registered_fields(tmp_path, monkeypatch):
     vals = _full(
         [1.79e6, 1.73e6, 1.62e6, 1.68e6, 1.75e6, 1.71e6],
         [1.45e6, 1.48e6, 1.44e6, 1.46e6, 1.50e6, 1.47e6],
     )
     out = tmp_path / "res.json"
-    sys.argv = ["x", *_files(tmp_path, vals), "--out", str(out)]
+    monkeypatch.setattr(sys, "argv", ["x", *_files(tmp_path, vals), "--out", str(out)])
     mod.main()
     got = json.loads(out.read_text())
     assert got["alpha"] == 0.0294
     assert len(got["base"]) == 6 and len(got["gap"]) == 6
     assert got["prediction_met"] is True
+
+
+def _run_args(tmp_path, monkeypatch, args):
+    out = tmp_path / "result.json"
+    out.write_text("previous")
+    monkeypatch.setattr(sys, "argv", ["x", *args, "--out", str(out)])
+    return out
+
+
+@pytest.mark.parametrize(
+    ("base", "gap", "reason"),
+    [
+        ([100] * 6, [100] * 6, "zero variance"),
+        ([100] * 6, [90] * 6, "zero variance"),
+        ([0] * 6, list(range(6)), "zero baseline"),
+        ([float("nan")] + [100] * 5, list(range(6)), "finite"),
+        (list(range(6)), [-1] * 6, "nonnegative"),
+    ],
+)
+def test_invalid_primary_preserves_report(
+    tmp_path, monkeypatch, capsys, base, gap, reason
+):
+    out = _run_args(tmp_path, monkeypatch, _files(tmp_path, _full(base, gap)))
+    with pytest.raises(SystemExit, match=reason):
+        mod.main()
+    text = capsys.readouterr().out
+    assert "registered prediction" not in text and "MISS" not in text
+    assert out.read_text() == "previous"
+
+
+def test_quality_gate_cannot_turn_six_against_six_into_five_against_six(
+    tmp_path, monkeypatch, capsys
+):
+    args = _files(tmp_path, _full(range(100, 106), range(80, 86)))
+    for i, tag in enumerate(mod.BASE_ARMS):
+        sat = tmp_path / f"{tag}_sat.json"
+        sat.write_text(
+            json.dumps(
+                {"summary": {"satisfied_area_fraction": 0.6 if i == 0 else 0.84}}
+            )
+        )
+        args[i] += f",{sat}"
+    out = _run_args(tmp_path, monkeypatch, args)
+    with pytest.raises(SystemExit, match="quality gate"):
+        mod.main()
+    text = capsys.readouterr().out
+    assert "PRIMARY" not in text and "registered prediction" not in text
+    assert out.read_text() == "previous"
+
+
+@pytest.mark.parametrize("baseline", [0.0, 0.35])
+def test_undefined_secondary_keeps_the_primary_result(
+    tmp_path, monkeypatch, capsys, baseline
+):
+    values = _full(range(100, 106), range(80, 86))
+    args = _files(tmp_path, values)
+    for tag in values:
+        path = tmp_path / f"{tag}.json"
+        row = json.loads(path.read_text())
+        row["summary"]["overall_line_score"] = (
+            baseline if tag in mod.BASE_ARMS else 0.25
+        )
+        path.write_text(json.dumps(row))
+    out = _run_args(tmp_path, monkeypatch, args)
+    assert mod.main() == 0
+    text = capsys.readouterr().out
+    assert "nan" not in text.lower() and "degenerate" in text
+    data = json.loads(out.read_text(), parse_constant=pytest.fail)
+    assert data["prediction_met"] is True
+    assert data["results"][mod.PRIMARY]["verdict"] == "REDUCES"
+    assert data["results"]["overall_column_score"]["p"] is not None
+    line = data["results"]["overall_line_score"]
+    assert line["degenerate"] and line["verdict"] == "degenerate"
+    assert line["mean_base"] == baseline and line["mean_gap"] == 0.25
+    assert line["ci"] == [None, None]
+    assert all(line[key] is None for key in ("t", "p", "df"))
+    if baseline:
+        assert line["rel_diff"] == pytest.approx((0.25 - baseline) / baseline)
+    else:
+        assert line["rel_diff"] is None

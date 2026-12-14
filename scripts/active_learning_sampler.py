@@ -3,7 +3,7 @@ import json
 import math
 import os
 import sys
-from datetime import UTC, datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -188,6 +188,7 @@ class ActiveLearningSampler:
                 out_ink = outputs[0] if isinstance(outputs, tuple) else outputs
                 validate_ink_logits(out_ink, x)
                 probs = torch.sigmoid(out_ink)
+                del outputs, out_ink
 
                 # Prediction entropy (ambiguity); out_ink is [B, 1, H, W].
                 score = calculate_entropy(probs).mean(dim=tuple(range(1, probs.ndim)))
@@ -195,6 +196,7 @@ class ActiveLearningSampler:
                 batch_scores.append(score.cpu().numpy())
 
                 offset += len(x)
+                del x, probs, score
 
         if not batch_scores:
             raise ValueError("no patches available for active learning")
@@ -211,11 +213,15 @@ class ActiveLearningSampler:
 
         # Stable descending scores: ties retain evaluated catalog order.
         ranked = np.argsort(-uncertainties, kind="stable")
+        if min_distance == 0:
+            top = ranked[:n_samples]
+            return catalog[top], uncertainties[top]
+
         selected = []
         positions = []
         for index in ranked:
             y, x = map(int, catalog[index])
-            if min_distance and any(
+            if any(
                 math.hypot(y - previous_y, x - previous_x) < min_distance
                 for previous_y, previous_x in positions
             ):

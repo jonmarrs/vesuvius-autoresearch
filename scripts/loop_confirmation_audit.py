@@ -24,6 +24,7 @@ import glob
 import hashlib
 import json
 import sys
+import tempfile
 from collections import defaultdict
 from pathlib import Path
 
@@ -48,7 +49,10 @@ def audit(confirmation: dict, runs: dict, numbers: dict) -> dict:
         claims[round(r["val_f1"], 6)].append(r["start"])
     rows, agrees, disagreeing, unmatched = [], 0, [], []
     for r in confirmation["rows"]:
-        key, want = round(r["val_f1"], 6), numbers[r["start"]]
+        key = round(r["val_f1"], 6)
+        want = numbers.get(r["start"])
+        if want is None:
+            raise SystemExit(f"{r['start']}: cycle missing from the sprint logs")
         if want[2] != r["tweak"]:
             raise SystemExit(
                 f"{r['start']}: the sprint log names {want[2]}, the row {r['tweak']}"
@@ -99,8 +103,24 @@ def corrected(confirmation: dict, result: dict) -> dict:
     return out
 
 
-def _sha(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+def _capture_logs(
+    paths: list[Path], directory: Path
+) -> tuple[dict[Path, Path], dict[Path, str]]:
+    """Give the multi-pass readers and the manifest the same bytes."""
+    copies, hashes = {}, {}
+    for index, path in enumerate(dict.fromkeys(paths)):
+        # The sprint reader derives date and shift from the basename.
+        # Separate directories keep equal basenames from overwriting one another.
+        copy = directory / str(index) / path.name
+        copy.parent.mkdir()
+        digest = hashlib.sha256()
+        with path.open("rb") as source, copy.open("xb") as target:
+            while chunk := source.read(1024 * 1024):
+                digest.update(chunk)
+                target.write(chunk)
+        copies[path] = copy
+        hashes[path] = digest.hexdigest()
+    return copies, hashes
 
 
 def main(argv=None):
@@ -124,13 +144,34 @@ def main(argv=None):
     if "registered" not in confirmation:
         raise SystemExit("not the registered confirmation's output")
     src = confirmation["sources"]
-    patterns = [str(logs / p) for p in src["sprint_logs"]]
-    run_logs = [str(logs / p) for p in src["run_logs"]]
-    result = audit(confirmation, headed_runs(run_logs), numbered_cycles(patterns))
+    # Only the registered patterns are globs. Use the same files for the
+    # cycle join and the source hashes, even if another shift starts later.
+    sprint = sorted(
+        {
+            logs / path
+            for pattern in src["sprint_logs"]
+            for path in glob.glob(pattern, root_dir=logs)
+        },
+        key=str,
+    )
+    run_logs = [logs / p for p in src["run_logs"]]
+    with tempfile.TemporaryDirectory(prefix="loop-confirmation-") as tmp:
+        copies, hashes = _capture_logs(run_logs + sprint, Path(tmp))
+        runs = headed_runs([str(copies[p]) for p in run_logs])
+        try:
+            numbers = numbered_cycles([glob.escape(str(copies[p])) for p in sprint])
+        except SystemExit as exc:
+            # The reader may name a copy that disappears on exit.
+            message = str(exc)
+            for path in sprint:
+                prefix = f"{copies[path]}:"
+                if message.startswith(prefix):
+                    raise SystemExit(f"{path}:{message.removeprefix(prefix)}") from None
+            raise
+    result = audit(confirmation, runs, numbers)
     fixed = corrected(confirmation, result)
     steps_raw = Path(args.steps).read_bytes()
     steps = json.loads(steps_raw)
-    sprint = sorted({p for pat in patterns for p in glob.glob(pat)})
     # #250's adjustment reads every row's steps
     adjusted = (
         svr.window_adjustment(fixed, steps) if not result["still_unmatched"] else None
@@ -142,11 +183,10 @@ def main(argv=None):
                 "sha256": hashlib.sha256(raw).hexdigest(),
             },
             "run_logs": [
-                {"path": p, "sha256": _sha(logs / p)} for p in src["run_logs"]
+                {"path": p, "sha256": hashes[logs / p]} for p in src["run_logs"]
             ],
             "sprint_logs": [
-                {"path": str(Path(p).relative_to(logs)), "sha256": _sha(Path(p))}
-                for p in sprint
+                {"path": str(p.relative_to(logs)), "sha256": hashes[p]} for p in sprint
             ],
             "steps": {
                 "path": args.steps,

@@ -98,13 +98,15 @@ def main():
             f" ({gib[i:j].sum():5.2f} GiB SDT) | {100 * n / (hi - lo):4.1f}%"
         )
 
-    metas = glob.glob(os.path.join(DATA, "metas", "*.json"))
+    meta_dir = os.path.join(DATA, "metas")
+    metas = glob.glob("*.json", root_dir=meta_dir)
     if not metas:
         print("\n(no patch metas fetched yet; skipping the coordinate check)")
         return
     cent, area = [], []
     for f in metas:
-        b = json.load(open(f))
+        with open(os.path.join(meta_dir, f)) as fh:
+            b = json.load(fh)
         bb = b["bbox"]
         cent.append((bb[0][2] + bb[1][2]) / 2.0)
         area.append(b.get("area_vx2", 0.0))

@@ -14,9 +14,7 @@ import argparse
 import os
 import sys
 
-import numpy as np
 import torch
-from sklearn.metrics import roc_auc_score
 from torch.utils.data import DataLoader
 
 _R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -36,8 +34,7 @@ def _auc(out, target):
 
 
 def main():
-    from measure_ink_auc import _volume_uri
-
+    from scripts.measure_ink_auc import _volume_uri
     from vesuvius_autoresearch.core.inference import DEPTH_MARGIN, centre_window
     from vesuvius_autoresearch.core.model_wrappers import build_inference_model
     from vesuvius_autoresearch.core.vesuvius_loader import VesuviusLabeledDataset
@@ -55,6 +52,10 @@ def main():
     )
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     args = ap.parse_args()
+    if args.steps < 0:
+        ap.error("--steps must be nonnegative")
+    if args.batch <= 0 or args.eval_every <= 0:
+        ap.error("--batch and --eval-every must be positive")
     dev = torch.device(args.device)
     nl, ps = args.num_layers, args.patch_size
 
@@ -84,6 +85,8 @@ def main():
         require_ink=False,
         jitter=True,
     )
+    if len(ds) < args.batch:
+        ap.error(f"--batch {args.batch} exceeds the {len(ds)} available patches")
     dl = DataLoader(
         ds, batch_size=args.batch, shuffle=True, num_workers=0, drop_last=True
     )
@@ -97,9 +100,17 @@ def main():
 
     opt = torch.optim.Adam(model.parameters(), lr=args.lr)
     it = iter(dl)
-    curve = []
-    model.train()
-    for step in range(args.steps + 1):
+
+    @torch.no_grad()
+    def evaluate():
+        model.eval()
+        out = model(eval_x)
+        model.train()
+        return _auc(out[0] if isinstance(out, tuple) else out, eval_target)
+
+    curve = [(0, evaluate())]
+    print(f"  step=0 train_brightness_auc={curve[0][1]:.4f}")
+    for step in range(1, args.steps + 1):
         try:
             x_raw, _, _ = next(it)
         except StopIteration:
@@ -115,23 +126,21 @@ def main():
         opt.zero_grad()
         loss.backward()
         opt.step()
-        if step % args.eval_every == 0:
-            model.eval()
-            with torch.no_grad():
-                eo = model(eval_x)
-                eo = eo[0] if isinstance(eo, tuple) else eo
-                a = _auc(eo, eval_target)
-            model.train()
+        if step % args.eval_every == 0 or step == args.steps:
+            a = evaluate()
             curve.append((step, a))
             print(f"  step={step} train_brightness_auc={a:.4f} loss={loss.item():.4f}")
 
-    os.makedirs(os.path.dirname(args.out_csv), exist_ok=True)
+    os.makedirs(os.path.dirname(args.out_csv) or ".", exist_ok=True)
     import csv
 
     with open(args.out_csv, "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["step", "brightness_auc"])
         w.writerows(curve)
+    if args.steps == 0:
+        print("Baseline only, no optimizer steps requested.")
+        return
     final = curve[-1][1]
     verdict = (
         "REGIME CAN FIT (ink signal is the weak link)"

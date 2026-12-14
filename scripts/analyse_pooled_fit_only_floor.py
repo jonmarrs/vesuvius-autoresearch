@@ -10,8 +10,8 @@ written out, the same estimator `measure_noise_floor.py` uses.
 
 Two rules this file enforces structurally:
 
-* **A CV is never printed without its chi-square interval.** At df=11 that
-  interval still spans 2.4x. Three published floors were retracted after being
+* **Each positive pooled CV is printed with its chi-square interval.** At df=9 that
+  interval still spans 2.65x. Three published floors were retracted after being
   quoted as bare point estimates.
 * **The failure branch refuses to pool across instruments.** If the twelve arms
   do not share one VILLA_SHA and one RENDER_IMAGE image_id, no pooled figure is
@@ -20,12 +20,16 @@ Two rules this file enforces structurally:
 
 import argparse
 import json
-import math
 import statistics as st
 import sys
+from fractions import Fraction
 from pathlib import Path
 
-from scipy import stats
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from scripts.fit_floor_stats import ci, fmt, fmt_cv, fmt_mde, ink, mde_3v3
+from scripts.spiral_fit_inputs import render_provenance
 
 GROUPS = {
     "curbase": [f"detfit_s{i}" for i in range(4, 10)],
@@ -41,57 +45,38 @@ STOCK = {
         "outer_anchor10cov_s3",
     ],
 }
-INK = "total_fg_pixels"
 LO, HI = 0.055, 0.075  # registered band boundaries
 PRED_LO, PRED_HI = 0.040, 0.075  # registered prediction 1
 
 
-def ink(so: Path, arm: str) -> float:
-    p = so / arm / "ink_metric" / "metrics.json"
-    if not p.exists():
-        raise SystemExit(
-            f"{arm} not scored. All twelve arms are required; a partial sample is "
-            f"refused, not reported."
-        )
-    return json.loads(p.read_text())["summary"][INK]
-
-
 def provenance(so: Path, arms: list[str]) -> tuple[set[str], set[str]]:
-    shas, imgs = set(), set()
-    for a in arms:
-        shas.add((so / a / "VILLA_SHA").read_text().strip())
-        ri = (so / a / "RENDER_IMAGE").read_text()
-        imgs.add(
-            next(
-                ln.split("=", 1)[1]
-                for ln in ri.splitlines()
-                if ln.startswith("image_id=")
-            )
-        )
-    return shas, imgs
+    return render_provenance(so, arms)
 
 
-def pooled_cv(by_group: dict[str, list[float]]) -> tuple[float, int]:
+def pooled_cv(
+    by_group: dict[str, list[int]], series: str = "fit-only"
+) -> tuple[float, int]:
+    if not by_group:
+        raise ValueError(f"{series}: no groups to pool")
     devs, df = [], 0
-    for v in by_group.values():
+    for group, v in by_group.items():
         if len(v) < 2:
-            continue
+            raise ValueError(f"{series} {group}: at least two scores are required")
         m = st.mean(v)
+        if m == 0:
+            raise ValueError(
+                f"{series} {group}: relative spread is undefined for zero mean ink"
+            )
         devs += [(x - m) / m for x in v]
         df += len(v) - 1
     return (sum(d * d for d in devs) / df) ** 0.5, df
 
 
-def ci(cv: float, df: int, alpha: float = 0.05) -> tuple[float, float]:
-    return (
-        cv * math.sqrt(df / stats.chi2.ppf(1 - alpha / 2, df)),
-        cv * math.sqrt(df / stats.chi2.ppf(alpha / 2, df)),
-    )
-
-
-def fmt(cv: float, df: int) -> str:
-    lo, hi = ci(cv, df)
-    return f"{cv:.4f}  [95% CI {lo:.4f}, {hi:.4f}]  df={df}"
+def squared_cv(counts: list[int]) -> Fraction:
+    """Rank validated groups by exact sample CV² so rescaling preserves ties."""
+    n, total = len(counts), sum(counts)
+    # Each relative deviation is (n * x - total) / total.
+    return Fraction(sum((n * x - total) ** 2 for x in counts), (n - 1) * total**2)
 
 
 def main() -> int:
@@ -104,7 +89,11 @@ def main() -> int:
     so = Path(a.spiral_out)
     all_arms = [x for g in GROUPS.values() for x in g]
 
-    shas, imgs = provenance(so, all_arms)
+    try:
+        shas, imgs = provenance(so, all_arms)
+    except ValueError as exc:
+        print(f"VERDICT: NOT POOLED -- {exc}")
+        return 1
     print("POOLED FIT-ONLY FLOOR: three configs, flatten held deterministic\n")
     print(
         f"  provenance: {len(shas)} distinct VILLA_SHA, {len(imgs)} distinct image_id"
@@ -115,26 +104,29 @@ def main() -> int:
             "  A floor pooled across instruments is not a floor. Registered failure branch."
         )
         return 1
+    # Check both series before any row of the comparison can be published.
+    try:
+        det = {g: [ink(so, x) for x in arms] for g, arms in GROUPS.items()}
+        stock = {g: [ink(so, x) for x in arms] for g, arms in STOCK.items()}
+        cv, df = pooled_cv(det, "fit-only")
+        scv, sdf = pooled_cv(stock, "stock")
+    except ValueError as exc:
+        print(f"VERDICT: NOT POOLED -- {exc}")
+        return 1
     print("  -> one tree, one image: pooling is legitimate\n")
-
-    det = {g: [ink(so, x) for x in arms] for g, arms in GROUPS.items()}
-    stock = {g: [ink(so, x) for x in arms] for g, arms in STOCK.items()}
 
     print(f"{'group':<14}{'n':>3}{'det mean':>13}{'det CV':>9}{'stock CV':>10}")
     for g in GROUPS:
         d, s = det[g], stock[g]
         print(
             f"{g:<14}{len(d):>3}{st.mean(d):>13,.0f}"
-            f"{st.stdev(d) / st.mean(d):>9.4f}{st.stdev(s) / st.mean(s):>10.4f}"
+            f" {fmt_cv(st.stdev(d) / st.mean(d)):>8} {fmt_cv(st.stdev(s) / st.mean(s)):>9}"
         )
 
-    cv, df = pooled_cv(det)
-    scv, sdf = pooled_cv(stock)
     print(f"\n  POOLED fit-only CV   {fmt(cv, df)}")
     print(f"  pooled stock CV      {fmt(scv, sdf)}   (same twelve fits)")
-    print(
-        f"  curbase alone        {fmt(st.stdev(det['curbase']) / st.mean(det['curbase']), 5)}"
-    )
+    curbase_cv = st.stdev(det["curbase"]) / st.mean(det["curbase"])
+    print(f"  curbase alone        {fmt(curbase_cv, 5)}")
 
     if cv < LO:
         band, read = (
@@ -158,6 +150,10 @@ def main() -> int:
                 "~20% at 3v3 stands as the current-tier floor. Fit comparisons are expensive, full stop."
             ),
         )
+    if cv == 0:
+        read = (
+            "Zero observed variance cannot establish a noise floor for future designs."
+        )
     print(f"\nBAND: {band}\n  {read}")
     met = PRED_LO <= cv <= PRED_HI
     print(
@@ -165,29 +161,44 @@ def main() -> int:
         f"{'MET' if met else 'MISS, recorded as a miss'}"
     )
 
-    noisiest = max(det, key=lambda g: st.stdev(det[g]) / st.mean(det[g]))
-    print(
-        f"prediction 2 (curbase stays noisiest): "
-        f"{'MET' if noisiest == 'curbase' else f'MISS -- {noisiest} is'}"
-    )
+    spreads = {g: squared_cv(counts) for g, counts in det.items()}
+    highest = max(spreads.values())
+    leaders = sorted(g for g, spread in spreads.items() if spread == highest)
+    noisiest = leaders[0] if len(leaders) == 1 else None
+    if noisiest is None:
+        verdict = "TIE" if "curbase" in leaders else "MISS"
+        prediction = f"{verdict} -- highest CV shared by {', '.join(leaders)}"
+    else:
+        prediction = "MET" if noisiest == "curbase" else f"MISS -- {noisiest} is"
+    print(f"prediction 2 (curbase stays noisiest): {prediction}")
     print(
         "prediction 3: significance WITHHELD by registration; df=2 groups establish nothing."
     )
 
-    mde = 2.802 * cv * math.sqrt(2 / 3)
-    print(f"\n  MDE at 3v3 from the pooled CV: {mde:.1%}  (curbase alone gave 20.8%)")
+    mde = mde_3v3(cv)
+    if mde is None:
+        print("\n  MDE at 3v3 unavailable (zero variance)")
+    else:
+        baseline = mde_3v3(curbase_cv)
+        comparison = (
+            f"  (curbase alone gave {fmt_mde(baseline)})"
+            if baseline is not None
+            else ""
+        )
+        print(f"\n  MDE at 3v3 from the pooled CV: {fmt_mde(mde)}{comparison}")
 
     if a.json:
         Path(a.json).write_text(
             json.dumps(
                 {
                     "pooled_cv": cv,
-                    "ci": list(ci(cv, df)),
+                    "ci": ci(cv, df),
                     "df": df,
                     "stock_pooled_cv": scv,
                     "band": band,
                     "prediction1_met": met,
                     "noisiest": noisiest,
+                    **({"tied_noisiest": leaders} if noisiest is None else {}),
                     "mde_3v3": mde,
                     "det": det,
                     "stock": stock,

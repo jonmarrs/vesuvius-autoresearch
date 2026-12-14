@@ -63,7 +63,8 @@ dependencies = [
     "webknossos>=4.3.3; sys_platform != 'win32'",
     # Newer SDKs pin Windows TensorStore below this project's minimum.
     "webknossos>=2.5.0; sys_platform == 'win32'",
-    "zarr>=2.18.3",
+    # Strict local chunk checks require the Zarr 2 DirectoryStore API.
+    "zarr>=2.18.3,<3",
     "typed-argument-parser",
     "accelerate>=1.13.0",
     "albumentations<1.4",

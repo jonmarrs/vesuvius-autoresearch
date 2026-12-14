@@ -344,3 +344,26 @@ def test_a_result_from_before_selection_on_val_f1_is_still_read(tmp_path, monkey
     for key in ("val_f1", "val_f1_threshold", "ap_prevalence_lift", "roc_auc"):
         assert got[key] is None
     assert "val_f1=n/a  val_bpb=0.260000" in ablation._cell_line(got)
+
+
+def test_dry_run_creates_no_output_directories(tmp_path, monkeypatch):
+    _project(tmp_path, monkeypatch)
+    monkeypatch.setattr(sys, "argv", ["ablate", "--dry-run", "--out", "new/out.csv"])
+    before = set(tmp_path.iterdir())
+    assert ablation.main() == 0
+    assert set(tmp_path.iterdir()) == before
+
+
+@pytest.mark.parametrize("option", ["--seeds", "--budget"])
+def test_invalid_ablation_counts_leave_existing_csv_intact(
+    tmp_path, monkeypatch, option
+):
+    _project(tmp_path, monkeypatch)
+    output = tmp_path / "ablation.csv"
+    output.write_text("previous experiment")
+    monkeypatch.setattr(sys, "argv", [*sys.argv, option, "0"])
+    monkeypatch.setattr(ablation, "_run_one", lambda *args: pytest.fail("ran"))
+    with pytest.raises(SystemExit) as error:
+        ablation.main()
+    assert error.value.code == 2
+    assert output.read_text() == "previous experiment"

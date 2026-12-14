@@ -44,7 +44,43 @@ CLIP_HI, SCALE = 200.0, 255.0  # the Quick-start convention
 
 def prep(block):
     """The Quick-start convention: clip to [0, 200], then /255."""
-    return np.clip(block.astype(np.float32), 0.0, CLIP_HI) / SCALE
+    tiles = block.astype(np.float32, order="C")
+    np.clip(tiles, 0.0, CLIP_HI, out=tiles)
+    tiles /= SCALE
+    return tiles
+
+
+@torch.no_grad()
+def predict_row(block, models, outputs, row, batch_size, device):
+    """Normalize one batch at a time and share it across ensemble members."""
+    n = block.shape[-1] // TILE
+    tiles = block.reshape(DEPTH, TILE, n, TILE).transpose(2, 0, 1, 3)
+    for start in range(0, n, batch_size):
+        batch = torch.from_numpy(prep(tiles[start : start + batch_size]))[:, None].to(
+            device
+        )
+        expected = (len(batch), 1, OUT_TILE, OUT_TILE)
+        for name, model in models.items():
+            result = model(batch)
+            logits = torch.as_tensor(
+                result.logits if hasattr(result, "logits") else result
+            )
+            if (
+                logits.shape != expected
+                or not logits.is_floating_point()
+                or not torch.isfinite(logits).all()
+            ):
+                raise ValueError(
+                    f"{name}: expected finite floating-point logits of shape {expected}"
+                )
+            predictions = logits.sigmoid().squeeze(1).float().cpu().numpy()
+            for col, tile in enumerate(predictions, start):
+                outputs[name][
+                    row * OUT_TILE : (row + 1) * OUT_TILE,
+                    col * OUT_TILE : (col + 1) * OUT_TILE,
+                ] = tile
+            del result, logits
+        del batch
 
 
 def main():
@@ -54,14 +90,31 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--y0", type=int, required=True, help="level-0 row origin")
     ap.add_argument("--x0", type=int, required=True, help="level-0 col origin")
-    ap.add_argument("--size", type=int, default=16384, help="level-0 extent")
+    ap.add_argument(
+        "--size",
+        type=int,
+        default=16384,
+        help="level-0 extent in pixels, a positive multiple of 256",
+    )
     ap.add_argument("--batch", type=int, default=8)
     args = ap.parse_args()
 
-    from transformers import AutoModel
+    if args.batch <= 0:
+        ap.error("--batch must be positive")
+    if args.size <= 0 or args.size % TILE:
+        ap.error(f"--size must be a positive multiple of {TILE}")
+    if min(args.x0, args.y0) < 0:
+        ap.error("--x0 and --y0 must be nonnegative")
 
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     a = zarr.open(fsspec.get_mapper(args.url), mode="r")["0"]
+    if len(a.shape) != 3 or a.shape[0] < DEPTH:
+        ap.error(f"expected level 0 in ZYX order with at least {DEPTH} slices")
+    if args.y0 + args.size > a.shape[1] or args.x0 + args.size > a.shape[2]:
+        ap.error("requested region exceeds level 0 bounds")
+
+    from transformers import AutoModel
+
     d = a.shape[0]
     lo = d // 2 - DEPTH // 2
     n = args.size // TILE
@@ -86,29 +139,10 @@ def main():
         block = np.asarray(
             a[lo : lo + DEPTH, y : y + TILE, args.x0 : args.x0 + args.size]
         )
-        tiles = np.stack(
-            [prep(block[:, :, bx * TILE : (bx + 1) * TILE]) for bx in range(n)]
-        )
-        x_all = torch.from_numpy(tiles)[:, None]
-        for k, m in models.items():
-            preds = np.empty((n, OUT_TILE, OUT_TILE), np.float32)
-            with torch.no_grad():
-                for s in range(0, n, args.batch):
-                    xb = x_all[s : s + args.batch].to(dev)
-                    o = m(xb)
-                    o = o.logits if hasattr(o, "logits") else o
-                    preds[s : s + args.batch] = (
-                        torch.sigmoid(torch.as_tensor(o))
-                        .squeeze(1)
-                        .float()
-                        .cpu()
-                        .numpy()
-                    )
-            for bx in range(n):
-                out[k][
-                    by * OUT_TILE : (by + 1) * OUT_TILE,
-                    bx * OUT_TILE : (bx + 1) * OUT_TILE,
-                ] = preds[bx]
+        if block.shape != (DEPTH, TILE, args.size):
+            raise ValueError(f"incomplete row {by}: got {block.shape}")
+        predict_row(block, models, out, by, args.batch, dev)
+        del block
         if (by + 1) % 8 == 0 or by == n - 1:
             el = time.time() - t0
             print(

@@ -20,27 +20,51 @@ export VILLA_REF_EXPLICIT=1
 export VILLA=/home/jon/openclaw-workspace/Neo-VM/projects/vesuvius-autoresearch/villa
 git -C "$VILLA" cat-file -e "$VILLA_REF^{commit}" || { echo "VILLA_REF_MISSING in $VILLA"; exit 2; }
 cd "$HERE"
+shopt -s nullglob dotglob
 for S in 1 2 3; do
   TAG=upfit_s$S
   W=$OUT/detfit_up$S
   echo "=========== ARM $TAG starting $(date -Is) ==========="
   if [ -e "$W" ]; then echo "WORKDIR_EXISTS $W -- refusing to overwrite"; exit 3; fi
+  # A successful process exit cannot establish that an existing fit is new.
+  prior=("$OUT"/*-patch_"$TAG"/)
+  [ "${#prior[@]}" -eq 0 ] || { echo "FIT_OUTPUT_EXISTS $TAG" >&2; exit 3; }
   bash "$FITS/fit_upfit.sh" "$S" || { echo "FIT_FAILED $TAG"; exit 1; }
-  FITTED=$(ls -d "$OUT"/*-patch_"$TAG"/meshes/fitted_"$TAG" 2>/dev/null | tail -1)
-  [ -n "$FITTED" ] || { echo "FIT_OUTPUT_MISSING $TAG"; exit 1; }
-  N=$(ls -d "$FITTED"/w*_spliced_"$TAG" | wc -l)
+  FITTED=$(python3 "$HERE/artifacts.py" fit-meshes "$OUT" "$TAG" 120 129) || exit 1
+  windings=("$FITTED"/w*_spliced_"$TAG"/)
+  N=${#windings[@]}
   [ "$N" -eq 120 ] || { echo "FIT_WINDINGS_WRONG $TAG: $N spliced (want 120)"; exit 1; }
   echo "FIT_DONE $TAG $(date -Is)"
   ./setup_workdir.sh "$W" "$FITTED" 120 121 122 123 124 125 126 127 128 129 \
     || { echo "SETUP_FAILED $TAG"; exit 1; }
-  cp "$UPTREE/VILLA_SHA" "$W/FIT_TREE"
+  python3 "$HERE/artifacts.py" record-fit-tree "$UPTREE/VILLA_SHA" "$W/FIT_TREE" \
+    || { echo "FIT_TREE_FAILED $TAG" >&2; exit 1; }
+  # The chain appends every arm to one log. Only this render's new output
+  # can establish activation, even if the first poll follows a burst of logs.
+  if [[ ! -f "$LOG" || ! -r "$LOG" ]] || ! start=$(stat -Lc %s -- "$LOG"); then
+    echo "GUARD_FAILED $TAG: cannot read chain log $LOG"
+    exit 2
+  fi
   VENV="$RENDER_VENV" ./run_render.sh "$W" &
   RP=$!
-  for i in $(seq 1 36); do
+  activated=
+  for _ in {1..36}; do
     sleep 5
-    grep -q "determinism-shim\] torch.use_deterministic" <(tail -c 200000 "$LOG") && break
-    if [ "$i" -eq 36 ]; then echo "GUARD_FAILED $TAG: shim never activated"; kill $RP; exit 2; fi
+    # Check liveness before the final read so a fast exit cannot hide its line.
+    running=1
+    kill -0 "$RP" 2>/dev/null || running=0
+    if tail -c "+$((start + 1))" -- "$LOG" |
+        grep -F '[determinism-shim] torch.use_deterministic_algorithms(True' >/dev/null; then
+      activated=1
+      break
+    fi
+    [ "$running" -eq 1 ] || break
   done
+  if [ -z "$activated" ]; then
+    echo "GUARD_FAILED $TAG: shim never activated"
+    if [ "$running" -eq 1 ]; then kill "$RP" 2>/dev/null || true; fi
+    exit 2
+  fi
   echo "GUARD_OK $TAG"
   wait $RP || { echo "RENDER_FAILED $TAG"; exit 1; }
   ./score_arms.sh "$W" || { echo "SCORE_FAILED $TAG"; exit 1; }

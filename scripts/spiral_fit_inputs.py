@@ -1,0 +1,59 @@
+"""Inputs for analyses that pair fit geometry with rendered ink."""
+
+from collections.abc import Iterable
+from pathlib import Path
+
+
+def is_satisfied_area_fraction(value: object) -> bool:
+    """Accept JSON numbers in [0, 1], excluding booleans even at the endpoints."""
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and 0 <= value <= 1
+    )
+
+
+def resolve_fit_dirs(
+    root: Path, tags: Iterable[str], *, allow_missing: bool = False
+) -> dict[str, Path]:
+    """Require a unique directory per arm, including incomplete reruns in the count."""
+    entries = list(root.iterdir())
+    fits = {}
+    for tag in tags:
+        matches = [
+            p for p in entries if p.name.endswith(f"-patch_{tag}") and p.is_dir()
+        ]
+        if allow_missing and not matches:
+            continue
+        if len(matches) != 1:
+            raise ValueError(
+                f"{tag}: expected one fit directory under {root}, found {len(matches)}"
+            )
+        fits[tag] = matches[0]
+    return fits
+
+
+def _render_id(path: Path, prefix: str = "") -> str:
+    """Require one known value, allowing identical repeated records."""
+    try:
+        fields = path.read_text().split()
+    except (OSError, UnicodeError) as exc:
+        raise ValueError(f"{path}: cannot read render provenance: {exc}") from exc
+    values = {
+        field.removeprefix(prefix) for field in fields if field.startswith(prefix)
+    }
+    # setup_workdir.sh writes "unknown" if Docker inspection fails.
+    if len(values) != 1 or any(value.lower() in ("", "unknown") for value in values):
+        raise ValueError(
+            f"{path}: missing, unknown or conflicting {prefix.rstrip('=') or 'revision'}"
+        )
+    return values.pop()
+
+
+def render_provenance(root: Path, arms: Iterable[str]) -> tuple[set[str], set[str]]:
+    """Validate each arm before counting distinct trees and images across arms."""
+    shas, images = set(), set()
+    for arm in arms:
+        shas.add(_render_id(root / arm / "VILLA_SHA"))
+        images.add(_render_id(root / arm / "RENDER_IMAGE", "image_id="))
+    return shas, images

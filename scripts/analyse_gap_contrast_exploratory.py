@@ -37,8 +37,8 @@ from analyse_gap_ink_arm import (  # noqa: E402
     ALPHA,
     BASE_ARMS,
     GAP_ARMS,
+    compare_metric,
     separation,
-    welch,
 )
 
 # Lives in strips[0], not in summary, which is why the registered script does not
@@ -52,7 +52,10 @@ PREDICTION = "GAP shows a REDUCTION in col_gap_contrast, significant at alpha=0.
 def load(spec: str) -> dict:
     tag, _, path = spec.partition("=")
     strip = json.loads(Path(path).read_text())["strips"][0]
-    return {"tag": tag, METRIC: strip[METRIC]}
+    score = strip[METRIC]
+    if type(score) not in (int, float) or not 0 <= score <= 1:
+        raise SystemExit(f"{tag} needs a numeric {METRIC} between 0 and 1")
+    return {"tag": tag, METRIC: score}
 
 
 def main() -> int:
@@ -71,15 +74,19 @@ def main() -> int:
 
     base = [r[METRIC] for r in rows if r["tag"] in BASE_ARMS]
     gap = [r[METRIC] for r in rows if r["tag"] in GAP_ARMS]
-    if len(base) < 2 or len(gap) < 2:
-        raise SystemExit(f"need >=2 per arm, have BASE={len(base)} GAP={len(gap)}")
+    if len(base) != len(BASE_ARMS) or len(gap) != len(GAP_ARMS):
+        raise SystemExit(
+            f"Addendum A requires {len(BASE_ARMS)} BASE and {len(GAP_ARMS)} GAP fits, "
+            f"got {len(base)} and {len(gap)}."
+        )
+
+    w = compare_metric(METRIC, base, gap, required=True)
 
     print(f"EXPLORATORY, secondary to the registered primary: {METRIC}")
     for r in rows:
         arm = "BASE" if r["tag"] in BASE_ARMS else "GAP"
         print(f"  {r['tag']:<12}{arm:<6}{r[METRIC]:.4f}")
 
-    w = welch(base, gap)
     base_cv = statistics.stdev(base) / statistics.mean(base)
     print(
         f"\nBASE mean {w['mean_base']:.4f}  CV {base_cv:.4f}  (floor 2*CV = {2 * base_cv:.1%})"
@@ -90,21 +97,17 @@ def main() -> int:
     )
     print(f"separation: {separation(base, gap)}")
 
-    sig = (not w["degenerate"]) and w["p"] < ALPHA
-    met = sig and w["rel_diff"] < 0
+    met = w["p"] < ALPHA and w["rel_diff"] < 0
     print(f"\nprediction: {PREDICTION}")
     print(f"  -> {'MET' if met else 'MISS, recorded as a miss'}")
-    if sig:
+    if met:
         print(
-            "  A metric the scorer already writes, free, discriminating where the\n"
-            "  objective cannot. Still ONE config on ONE dataset, and the hypothesis\n"
-            "  was post hoc; it licenses a registered arm on a different change, not\n"
-            "  a recommendation to villa."
+            "  The significant reduction supports an exploratory hypothesis. "
+            "It needs a registered test on a different change."
         )
     else:
         print(
-            "  The n=1 observation does not survive three gap fits. Most likely it was\n"
-            "  selection across the six quantities looked at. Retired."
+            "  The three GAP fits did not establish the predicted reduction. Retired."
         )
 
     if args.out:
@@ -119,6 +122,7 @@ def main() -> int:
                     "prediction_met": met,
                 },
                 indent=1,
+                allow_nan=False,
             )
             + "\n"
         )

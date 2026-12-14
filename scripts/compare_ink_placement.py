@@ -52,14 +52,14 @@ def tile_index(path: str) -> int:
 
 def profile(arm_dir: str) -> np.ndarray | None:
     """Ink pixels per column across the whole strip, tiles concatenated in order."""
-    fs = sorted(
-        glob.glob(f"{arm_dir}/ink_metric/predictions/*mask*.png"), key=tile_index
-    )
+    predictions = Path(arm_dir) / "ink_metric" / "predictions"
+    fs = sorted(glob.glob("*mask*.png", root_dir=predictions), key=tile_index)
     if not fs:
         return None
     parts = []
     for f in fs:
-        a = np.array(Image.open(f))
+        with Image.open(predictions / f) as image:
+            a = np.array(image)
         parts.append((a > 127).sum(axis=0).astype(np.int64))
     return np.concatenate(parts)
 

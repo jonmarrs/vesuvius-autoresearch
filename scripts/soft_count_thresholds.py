@@ -10,7 +10,6 @@ Usage: .venv/bin/python scripts/soft_count_thresholds.py [--study DIR] [--out re
 from __future__ import annotations
 
 import argparse
-import glob
 import json
 import sys
 from pathlib import Path
@@ -39,7 +38,6 @@ def arm_counts(study: Path, arm: str) -> dict[str, int]:
     if cache.exists():
         return json.loads(cache.read_text())
     prob = json.loads((d / "sums.json").read_text())["prob"]
-    assert glob.glob(prob), prob
     c = counts(np.load(prob, mmap_mode="r"))
     cache.write_text(json.dumps(c, indent=2) + "\n")
     return c

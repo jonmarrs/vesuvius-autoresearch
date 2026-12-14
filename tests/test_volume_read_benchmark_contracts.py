@@ -727,6 +727,32 @@ def test_benchmark_refuses_level_retargeted_during_reads(tmp_path, monkeypatch, 
     assert not output.exists()
 
 
+def test_benchmark_refuses_payload_changed_after_final_timed_read(
+    tmp_path, monkeypatch, capsys
+):
+    path, data = volume(tmp_path)
+    writable = zarr.open_array(str(path), mode="r+")
+    original = zarr.Array.__getitem__
+    reads = 0
+
+    def read_then_change(self, selection):
+        nonlocal reads
+        value = original(self, selection)
+        reads += 1
+        if reads == 8:  # Four measured rounds with two calls each and no warmup.
+            writable[selection] = data[selection] + 1
+        return value
+
+    monkeypatch.setattr(zarr.Array, "__getitem__", read_then_change)
+    output = tmp_path / "timings.json"
+
+    assert bench.main(cli_args(path, output)) == 1
+    captured = capsys.readouterr()
+    assert "benchmark reads differ or source payload changed" in captured.err
+    assert captured.out == ""
+    assert not output.exists()
+
+
 def test_benchmark_balances_order_and_keeps_validation_outside_timing(
     tmp_path, monkeypatch
 ):
@@ -775,6 +801,7 @@ def test_benchmark_balances_order_and_keeps_validation_outside_timing(
         "direct_zarr",
         "direct_zarr",
         "wrapper_zarr",
+        "direct_zarr",  # Untimed read from the reopened source.
     ]
     assert all(value["samples_ns"] == [10] * 4 for value in report["timings"].values())
     assert report["initialization_ns"] == {"direct_zarr": 10, "wrapper_zarr": 10}

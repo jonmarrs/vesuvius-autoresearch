@@ -1,8 +1,7 @@
-"""Dry-run smoke tests for the three villa-baseline launchers.
+"""CPU tests for the Villa launchers.
 
-These tests confirm each launcher emits a marker JSON, surfaces the correct
-non-submittable / submittable flags, and never invokes a real subprocess in
-default mode. They do NOT spend GPU; --execute is never set.
+Baseline dry runs emit marker JSON and report submission eligibility.
+LeJEPA pretraining uses a stub in place of the actual trainer.
 """
 
 from __future__ import annotations
@@ -10,11 +9,13 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -450,3 +451,80 @@ def test_the_proofreader_config_stays_out_of_git():
     root: it runs only beside villa/) on every launch. Three May commits had swept
     a copy in, which an ignore line alone would not have untracked."""
     _untracked_and_ignored("proofreader_config.json", "proofreader_config.json")
+
+
+def test_tracing_uses_literal_checkout_path(tracing_launcher, tmp_path, monkeypatch):
+    root = tmp_path / "run[1]"
+    monkeypatch.setattr(tracing_launcher, "PROJECT_ROOT", root)
+    relative = "checkpoints/neural_tracing/model.pth"
+    _checkpoint_files(root / relative, tmp_path / "run1" / relative)
+    assert tracing_launcher._find_neural_tracing_checkpoint() == root / relative
+
+
+@pytest.mark.parametrize("mode", ["empty", "dry-run", "execute"])
+def test_lejepa_pretraining_uses_its_checkout(tmp_path, mode):
+    root = tmp_path / "my run[1]"
+    launcher = root / "scripts/training/launch_lejepa.py"
+    launcher.parent.mkdir(parents=True)
+    shutil.copyfile(_script(launcher.name), launcher)
+    caller = tmp_path / "caller"
+    caller.mkdir()
+    # Neither the former root nor a glob match for the checkout is a data source.
+    for other in (
+        root / "scripts",
+        tmp_path / "my run1",
+        tmp_path / "my run1/scripts",
+        caller,
+    ):
+        (other / "local_data/RealScroll_1/0").mkdir(parents=True)
+    data = root / "local_data"
+    volumes = [
+        data / "PHerc0125_Divisions/div_2/0",
+        data / "PHerc0332_Divisions/div_3/0",
+        data / "RealScroll_1/0",
+        data / "RealScroll_4_Large/0",
+    ]
+    if mode != "empty":
+        for volume in volumes:
+            (volume / "0").mkdir(parents=True)
+        (data / "PHerc0125_Divisions/div_4").mkdir()
+        (data / "PHerc0125_Divisions/div_4/0").touch()
+
+    src = root / "villa/vesuvius/src"
+    cli = src / "vesuvius/models/training/cli.py"
+    cli.parent.mkdir(parents=True)
+    (src / "vesuvius/__init__.py").write_text("marker = 'checkout'\n")
+    cli.write_text(
+        "import sys\n"
+        "from pathlib import Path\n"
+        "from vesuvius import marker\n"
+        "assert Path(sys.argv[2]).is_file()\n"
+        "assert sys.argv[3:] == ['--trainer', 'lejepa', '--max-epoch', '10']\n"
+        "Path('trainer.txt').write_text(marker)\n"
+    )
+    (caller / "vesuvius.py").write_text("marker = 'wrong checkout'\n")
+    env = {**os.environ, "PYTHONPATH": str(caller)}
+    proc = subprocess.run(
+        [sys.executable, str(launcher), *(["--execute"] if mode == "execute" else [])],
+        cwd=caller,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    config = caller / "configs/self_supervised/lejepa_config.yaml"
+    marker = caller / "trainer.txt"
+    if mode == "empty":
+        assert proc.returncode == 1 and "No unlabeled volumes" in proc.stdout
+        assert not config.exists() and not marker.exists()
+        return
+    assert proc.returncode == 0, proc.stderr
+    assert yaml.safe_load(config.read_text())["dataset_config"]["volumes"] == [
+        {"image": str(path)} for path in volumes
+    ]
+    if mode == "dry-run":
+        assert not marker.exists()
+        # Replay the printed command against the same stub, including shell quoting.
+        subprocess.run(
+            ["sh", "-c", proc.stdout.splitlines()[-1]], cwd=caller, env=env, check=True
+        )
+    assert marker.read_text() == "checkout"

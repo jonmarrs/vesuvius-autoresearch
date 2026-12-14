@@ -15,7 +15,6 @@ T = 0: the flatten put the displaced input back where it was.
 """
 
 import argparse
-import glob
 import json
 import sys
 from pathlib import Path
@@ -86,11 +85,14 @@ def mesh_axis(so: Path) -> tuple[float, float]:
     import tifffile
 
     xs, ys = [], []
-    for d in sorted(glob.glob(str(so / MESH_SRC / "meshes" / "w1[23]*_spliced_*"))):
-        x, y, z = (tifffile.imread(f"{d}/{c}.tif").astype(np.float64) for c in "xyz")
+    meshes = so / MESH_SRC / "meshes"
+    for d in sorted(meshes.glob("w1[23]*_spliced_*")):
+        x, y, z = (tifffile.imread(d / f"{c}.tif").astype(np.float64) for c in "xyz")
         m = ((x != 0) | (y != 0) | (z != 0)) & (z > 0) & np.isfinite(x) & np.isfinite(y)
         xs.append(x[m])
         ys.append(y[m])
+    if not any(x.size for x in xs):
+        raise ValueError(f"no valid mesh points under {meshes}")
     return float(np.concatenate(xs).mean()), float(np.concatenate(ys).mean())
 
 
@@ -124,7 +126,10 @@ def main() -> int:
         )
         return 1
 
-    axis = mesh_axis(so)
+    try:
+        axis = mesh_axis(so)
+    except ValueError as exc:
+        ap.error(str(exc))
     PA, mA = load_grid(str(so / REF / FLAT))
     Pin, mIn = load_grid(str(so / IN / FLAT))
     Pout, mOut = load_grid(str(so / OUT / FLAT))

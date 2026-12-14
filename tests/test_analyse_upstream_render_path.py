@@ -1,5 +1,7 @@
 """Render-path rule: tested before any arm was rendered."""
 
+import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -71,3 +73,67 @@ def test_a_stochastic_stage_needs_three_times_its_spread():
     assert res["verdict"] == "NOT RESOLVED (upstream stage nondeterministic)"
     res = decide(_arms(BASE * 1.20, BASE * 1.21, BASE))
     assert res["verdict"].startswith("RENDER PATH CHANGES INK")
+
+
+@pytest.fixture
+def render_study(tmp_path):
+    root = Path(__file__).resolve().parents[1]
+    published = json.loads(
+        (root / "reports/upstream_render_path_verdict.json").read_text()
+    )
+    for arm, sha in ARMS.items():
+        work = tmp_path / arm
+        (work / "ink_metric").mkdir(parents=True)
+        (work / "VILLA_SHA").write_text(sha)
+        summary = {"total_fg_pixels": published["per_arm"][arm]}
+        (work / "ink_metric/metrics.json").write_text(json.dumps({"summary": summary}))
+
+    def run(record):
+        for arm in ARMS:
+            (tmp_path / arm / "RENDER_IMAGE").write_text(
+                f"{record}\nflatten_deterministic=1\n"
+            )
+        out = tmp_path / "verdict.json"
+        subprocess.run(
+            [
+                sys.executable,
+                str(root / "scripts/analyse_upstream_render_path.py"),
+                "--spiral-out",
+                str(tmp_path),
+                "--out",
+                str(out),
+            ],
+            check=True,
+        )
+        return json.loads(out.read_text())
+
+    return run, published
+
+
+@pytest.mark.parametrize(
+    "record",
+    ["", "image_id=", "image_id=unknown", "image_id=other\nimage_id=shared"],
+)
+def test_matching_unverified_images_do_not_establish_a_shared_render(
+    render_study, record
+):
+    run, _ = render_study
+    report = run(record)
+    assert report["verdict"] == "INVALID"
+    assert "effect" not in report and "pin_reproducibility" not in report
+    for arm in ARMS:
+        assert any(arm in msg and "image_id" in msg for msg in report["failed_gates"])
+
+
+def test_conflicting_flatten_flags_do_not_prove_determinism(render_study):
+    run, _ = render_study
+    report = run("image_id=shared\nflatten_deterministic=0")
+    assert report["verdict"] == "INVALID" and "effect" not in report
+
+
+@pytest.mark.parametrize(
+    "record", ["image_id=shared", "image_id=shared\nimage_id=shared"]
+)
+def test_consistent_records_reproduce_published_values(render_study, record):
+    run, published = render_study
+    assert run(record) == published

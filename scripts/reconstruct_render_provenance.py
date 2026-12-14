@@ -4,15 +4,18 @@
 before that left no direct record, and their work dirs are deleted after scoring,
 so the extracted tree cannot be hashed either. But two things survive:
 
-* `sequence_<arm>.log` carries `[render] <arm> <ISO timestamp>` -- the moment
-  `setup_workdir.sh` resolved the ref;
+* `sequence_<arm>.log` carries `[render] <arm> <ISO timestamp>`. The first
+  start after setup approximates when `setup_workdir.sh` resolved the ref.
 * the villa checkout's **reflog for `origin/main`** records every fetch that moved
   it, with timestamps.
 
 Intersecting the two recovers the SHA. This is reconstruction, not a record, so it
-is validated against the arms that DO carry a logged `VILLA_SHA`: if the method
+is validated against arms whose setup logs record `origin/main`: if the method
 cannot reproduce those, it is not trusted for the others. As of 2026-09-14 it
 reproduces `curbase_s6` (bfef6abe0) and `curbase_s7` (be09a8503) exactly.
+
+A VILLA_SHA file alone records the revision but leaves the ref unknown.
+Report it without using it to validate or reject the reconstruction.
 
 Why it matters: a study comparing arms rendered from different trees is confounded
 unless those trees are equivalent on the render path. Pair this with
@@ -30,6 +33,10 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from check_villa_render_path import git, not_own_repository  # noqa: E402
+
+SETUP_MARKER = "[setup_workdir] villa "
 RENDER_RE = re.compile(
     r"^\[render\]\s+(\S+)\s+(\d{4}-\d{2}-\d{2}T[\d:]{8}[+-]\d{2}:\d{2})"
 )
@@ -38,33 +45,72 @@ REFLOG_RE = re.compile(r"^(\w+) \S+@\{([\d-]+ [\d:]+ [+-]\d{4})\}")
 
 def reflog(villa: str) -> list[tuple[datetime, str]]:
     """(when origin/main became this sha, sha), oldest first."""
-    out = subprocess.run(
-        ["git", "-C", villa, "reflog", "show", "origin/main", "--date=iso"],
-        capture_output=True,
-        text=True,
+    repo = Path(villa)
+    refusal = not_own_repository(repo)
+    if refusal:
+        raise ValueError(refusal)
+    # Use the remote-tracking ref and full IDs regardless of core.abbrev.
+    out = git(
+        repo,
+        "reflog",
+        "show",
+        "--date=iso",
+        "--format=%H %gD",
+        "refs/remotes/origin/main",
+        "--",
         timeout=60,
     )
-    if out.returncode != 0:
-        raise SystemExit(f"cannot read reflog in {villa}: {out.stderr.strip()}")
     moves = []
-    for line in out.stdout.splitlines():
+    for line in out.splitlines():
         m = REFLOG_RE.match(line)
         if m:
             moves.append(
                 (datetime.strptime(m.group(2), "%Y-%m-%d %H:%M:%S %z"), m.group(1))
             )
-    return sorted(moves)
+    if not moves:
+        raise ValueError(f"no usable origin/main reflog entries in {repo}")
+    # Git lists newest first. Preserve update order for timestamps tied to the second.
+    return sorted(reversed(moves), key=lambda move: move[0])
 
 
 def render_start(spiral_out: str, arm: str) -> datetime | None:
     p = Path(spiral_out) / f"sequence_{arm}.log"
     if not p.exists():
         return None
-    for line in p.read_text(errors="replace").splitlines():
+    return _first_render(p.read_text(errors="replace"), arm)
+
+
+def _first_render(sequence: str, arm: str) -> datetime | None:
+    # Retries reuse the extracted tree until setup runs again. A new setup
+    # invalidates earlier starts even if the new render never starts. With
+    # no setup marker, rpartition retains the entire historical sequence.
+    sequence = sequence.rpartition(SETUP_MARKER)[2]
+    for line in sequence.splitlines():
         m = RENDER_RE.match(line)
         if m and m.group(1) == arm:
             return datetime.fromisoformat(m.group(2))
     return None
+
+
+def _log_arm(name: str) -> str | None:
+    """Read the whole tag, including underscores, from a per-arm log name."""
+    if name.endswith(".render.log"):
+        return name.removesuffix(".render.log")
+    prefix, _, rest = name.partition("_")
+    if prefix == "sequence":
+        return rest.removesuffix(".log")
+    # Outer renders and older <prefix>_<arm>_render.log files.
+    if rest.endswith("_render.log"):
+        return rest.removesuffix("_render.log")
+    return None
+
+
+def _recorded_sha(value: str, path: Path) -> str:
+    """Keep the full record for conflict checks, with at least nine digits to compare."""
+    sha = value.strip().lower()
+    if not re.fullmatch(r"[0-9a-f]{9,64}", sha):
+        raise ValueError(f"{path}: invalid Villa SHA (expected at least 9 hex digits)")
+    return sha
 
 
 def logged(spiral_out: str, arm: str) -> tuple[str | None, str | None]:
@@ -73,17 +119,40 @@ def logged(spiral_out: str, arm: str) -> tuple[str | None, str | None]:
     origin/main, so intersecting its render time with the reflog is meaningless.
     Validating the method against a PINNED arm reports a mismatch that is an
     artefact of the check, not of the method -- which is how this was found."""
-    sha = ref = None
-    for log in Path(spiral_out).glob(f"*{arm}*.log"):
-        for line in log.read_text(errors="replace").splitlines():
-            if "[setup_workdir] villa" in line and "->" in line:
-                head, tail = line.rsplit("->", 1)
-                sha = tail.strip()[:9]
-                ref = head.split("villa", 1)[1].strip()
-    f = Path(spiral_out) / f"work_{arm}" / "VILLA_SHA"
-    if sha is None and f.exists():
-        sha = f.read_text().strip()[:9]
-    return sha, ref
+    return _read_evidence(spiral_out, arm)[1]
+
+
+def _read_evidence(
+    spiral_out: str, arm: str
+) -> tuple[str, tuple[str | None, str | None]]:
+    """Read the sequence once so its timestamps and setup records stay together."""
+    root = Path(spiral_out)
+    sequence = ""
+    records = set()
+    for log in root.glob("*.log"):
+        if _log_arm(log.name) != arm:
+            continue
+        content = log.read_text(errors="replace")
+        if log.name == f"sequence_{arm}.log":
+            sequence = content
+        for line in content.splitlines():
+            _, marker, setup = line.partition(SETUP_MARKER)
+            if marker:
+                ref, arrow, sha = setup.rpartition("->")
+                if not arrow or not ref.strip():
+                    raise ValueError(f"{log}: invalid Villa setup record")
+                records.add((_recorded_sha(sha, log), ref.strip()))
+    if len(records) > 1:
+        raise ValueError(f"{arm}: conflicting Villa setup records in {root}")
+    sha, ref = records.pop() if records else (None, None)
+    for folder in (f"outer_{arm}", f"work_{arm}"):
+        path = root / folder / "VILLA_SHA"
+        if path.exists():
+            recorded = _recorded_sha(path.read_text(), path)
+            if sha is not None and recorded != sha:
+                raise ValueError(f"{arm}: conflicting Villa SHA in {path}")
+            sha = recorded
+    return sequence, (sha[:9] if sha else None, ref)
 
 
 def resolve(moves: list[tuple[datetime, str]], when: datetime) -> tuple[str, str]:
@@ -113,58 +182,70 @@ def main() -> int:
     )
     args = ap.parse_args()
 
-    moves = reflog(args.villa)
+    try:
+        moves = reflog(args.villa)
+        observations = []
+        for arm in args.arms:
+            sequence, record = _read_evidence(args.spiral_out, arm)
+            observations.append((arm, _first_render(sequence, arm), record))
+    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+        ap.error(str(exc))
     print(
         f"origin/main reflog: {len(moves)} moves, "
         f"{moves[0][0]:%Y-%m-%d} to {moves[-1][0]:%Y-%m-%d}\n"
     )
-    print(f"{'arm':<14}{'render start':<22}{'sha':<11}{'source':<14}note")
+    print(f"{'arm':<14}{'render start':<24}{'sha':<11}{'source':<17}note")
 
     checked = failed = 0
-    for arm in args.arms:
-        when = render_start(args.spiral_out, arm)
-        truth, ref = logged(args.spiral_out, arm)
-        pinned = ref is not None and ref != "origin/main"
-        if when is None:
-            print(
-                f"{arm:<14}{'-':<22}{truth or '?':<11}"
-                f"{'logged' if truth else '-':<14}no [render] line in sequence log"
+    for arm, when, (truth, ref) in observations:
+        start = when.strftime("%Y-%m-%d %H:%M:%S") if when else "-"
+        if truth and ref is None:
+            src, sha = "VILLA_SHA", truth
+            note = (
+                "ref unknown, reflog N/A" if when else "ref unknown, no [render] line"
             )
-            continue
-        sha, note = resolve(moves, when)
-        if truth and pinned:
+        elif when is None:
+            src, sha = "logged" if truth else "-", truth or "?"
+            note = (
+                "no [render] start for this setup"
+                if truth
+                else "no [render] line in sequence log"
+            )
+        elif truth and ref != "origin/main":
             src, note, sha = "logged (pinned)", f"VILLA_REF={ref}; reflog N/A", truth
         elif truth:
+            sha, note = resolve(moves, when)
             checked += 1
-            ok = truth.startswith(sha) or sha.startswith(truth)
+            ok = truth == sha
             failed += not ok
             src = "logged+checked" if ok else "MISMATCH"
             note = note if ok else f"reconstructed {sha}, logged {truth}"
             sha = truth
         else:
+            sha, note = resolve(moves, when)
             src = "reconstructed"
             if "next move in" in note:
                 mins = float(note.rsplit("next move in", 1)[1].split()[0])
                 if mins < 60:
                     note += "  <-- TIGHT, verify by hand"
-        print(f"{arm:<14}{when:%Y-%m-%d %H:%M:%S}     {sha:<11}{src:<14}{note}")
+        print(f"{arm:<14}{start:<24}{sha:<11}{src:<17}{note}")
 
     print()
     if failed:
         print(
-            f"METHOD FAILED on {failed}/{checked} arm(s) with a logged SHA. "
+            f"METHOD FAILED on {failed}/{checked} arm(s) with a logged origin/main SHA. "
             "Do NOT trust the reconstructed rows."
         )
         return 1
     if checked:
         print(
-            f"method reproduces all {checked} logged SHA(s); reconstructed rows "
+            f"method reproduces all {checked} logged origin/main SHA(s). Reconstructed rows "
             "carry the same validation."
         )
     else:
         print(
-            "no arm with a logged SHA was passed, so nothing validated the method. "
-            "Include one that has VILLA_SHA before trusting these."
+            "No arm had both a render time and a logged origin/main revision, "
+            "so nothing validated the method. Include one before trusting these."
         )
         return 2
     return 0

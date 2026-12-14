@@ -92,35 +92,97 @@ def test_the_prediction_is_met_by_FAILURE_and_NULL_only():
     assert mod.verdict(ink_up, geom_up)[0] == "WORKS"
 
 
-def test_a_partial_sample_is_refused(tmp_path):
+def test_a_partial_sample_is_refused(tmp_path, monkeypatch):
     ink = {t: 1.7e6 for t in mod.BOOTSTRAP_ARMS}
     ink.update({t: 1.7e6 for t in mod.STRIPMATCH_ARMS[:2]})
-    sys.argv = ["x", *_files(tmp_path, ink)]
+    monkeypatch.setattr(sys, "argv", ["x", *_files(tmp_path, ink)])
     with pytest.raises(SystemExit) as e:
         mod.main()
     assert "refused" in str(e.value)
 
 
-def test_a_parent_study_arm_is_refused(tmp_path):
+def test_a_parent_study_arm_is_refused(tmp_path, monkeypatch):
     """rand090s* belong to the parent comparison and must not leak in here."""
     ink = {t: 1.7e6 for t in mod.BOOTSTRAP_ARMS + mod.STRIPMATCH_ARMS}
     ink["rand090s1"] = 1.6e6
-    sys.argv = ["x", *_files(tmp_path, ink)]
+    monkeypatch.setattr(sys, "argv", ["x", *_files(tmp_path, ink)])
     with pytest.raises(SystemExit) as e:
         mod.main()
     assert "rand090s1" in str(e.value)
 
 
-def test_end_to_end_reports_failure_and_the_bounded_null(tmp_path, capsys):
+def test_end_to_end_reports_failure_and_the_bounded_null(tmp_path, capsys, monkeypatch):
     ink = dict(zip(mod.BOOTSTRAP_ARMS, [1.71e6, 1.69e6, 1.73e6], strict=False))
     ink.update(dict(zip(mod.STRIPMATCH_ARMS, [1.70e6, 1.72e6, 1.68e6], strict=False)))
     geom = dict(zip(mod.BOOTSTRAP_ARMS, [0.9798, 0.9795, 0.9804], strict=False))
     geom.update(dict(zip(mod.STRIPMATCH_ARMS, [0.8330, 0.8340, 0.8320], strict=False)))
     out = tmp_path / "res.json"
-    sys.argv = ["x", *_files(tmp_path, ink, geom), "--out", str(out)]
+    monkeypatch.setattr(
+        sys, "argv", ["x", *_files(tmp_path, ink, geom), "--out", str(out)]
+    )
     mod.main()
     text = capsys.readouterr().out
     assert "VERDICT: FAILURE" in text
-    assert "NOT 'no effect'" in text
+    assert "design-stage" in text and "9.6%" in text
+    assert "no effect larger than" not in text
+    data = json.loads(out.read_text(), parse_constant=pytest.fail)
+    lo, hi = data["ink"]["ci"]
+    assert f"95% CI [{lo:+.2%}, {hi:+.2%}]" in text
     assert "carries no credit" in text
-    assert json.loads(out.read_text())["prediction_met"] is True
+    assert data["prediction_met"] is True
+
+
+def _arguments(tmp_path, monkeypatch, ink, geom):
+    tags = mod.STRIPMATCH_ARMS + mod.BOOTSTRAP_ARMS
+    ink_by_tag = dict(zip(tags, ink, strict=True))
+    geom_by_tag = dict(zip(tags, geom, strict=False))
+    out = tmp_path / "result.json"
+    out.write_text("previous")
+    args = _files(tmp_path, ink_by_tag, geom_by_tag)
+    monkeypatch.setattr(sys, "argv", ["x", *args, "--out", str(out)])
+    return out
+
+
+@pytest.mark.parametrize(
+    ("ink", "geom", "reason"),
+    [
+        ([100] * 6, [], "zero variance"),
+        ([100] * 3 + [90] * 3, [0.8, 0.81, 0.82, 0.95, 0.96, 0.97], "zero variance"),
+        ([0] * 3 + [1, 2, 3], [], "zero baseline"),
+        ([100, 101, 99, 90, float("nan"), 92], [], "finite"),
+        ([100, 101, 99] * 2, [], "satisfied_area_fraction"),
+        ([100, 101, 99] * 2, [0.8, 0.81, 0.82, 0.95, 0.96], "satisfied_area_fraction"),
+        ([100, 101, 99] * 2, [0.8] * 3 + [0.9] * 3, "satisfied_area_fraction"),
+        ([100, 101, 99] * 2, [0] * 3 + [0.88, 0.89, 0.9], "satisfied_area_fraction"),
+    ],
+)
+def test_missing_decisive_test_preserves_previous_report(
+    tmp_path, monkeypatch, capsys, ink, geom, reason
+):
+    out = _arguments(tmp_path, monkeypatch, ink, geom)
+    with pytest.raises(SystemExit, match=reason):
+        mod.main()
+    text = capsys.readouterr().out
+    assert "VERDICT" not in text and "registered prediction" not in text
+    assert out.read_text() == "previous"
+
+
+@pytest.mark.parametrize(
+    ("boot", "geom", "expected"),
+    [
+        ([0, 0, 0], [0.8] * 3 + [0.9] * 3, "HARMS"),
+        ([150, 151, 149], [0] * 3 + [0.88, 0.89, 0.90], "WORKS"),
+        ([150, 151, 149], [], "WORKS"),
+    ],
+)
+def test_decisive_ink_survives_unavailable_geometry(
+    tmp_path, monkeypatch, capsys, boot, geom, expected
+):
+    out = _arguments(tmp_path, monkeypatch, [100, 101, 99] + boot, geom)
+    assert mod.main() == 0
+    text = capsys.readouterr().out
+    assert "unavailable" in text and "nan" not in text.lower().split()
+    data = json.loads(out.read_text(), parse_constant=pytest.fail)
+    assert data["verdict"] == expected
+    assert data["prediction_met"] is False
+    assert data["geometry"] is None

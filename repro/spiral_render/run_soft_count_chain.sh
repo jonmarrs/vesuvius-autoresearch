@@ -23,10 +23,16 @@ LOG=$WORK/chain.log
 say() { echo "$*  $(date -Is)" | tee -a "$LOG"; }
 
 busy() {
+  local p comm
+  local -a argv
   for p in /proc/[0-9]*; do
-    [ "$(cat "$p/comm" 2>/dev/null)" = vc_render_tifxy ] && return 0
+    if IFS= read -r comm 2>/dev/null < "$p/comm" && [ "$comm" = vc_render_tifxy ]; then
+      return 0
+    fi
     [ "$p" = "/proc/$$" ] && continue
-    tr '\0' ' ' < "$p/cmdline" 2>/dev/null | grep -q "get_ink_metrics.py" && return 0
+    # Check the scorer independently, even if comm was unreadable.
+    mapfile -d '' -t argv 2>/dev/null < "$p/cmdline" || continue
+    [[ "${argv[*]}" =~ get_ink_metrics.py ]] && return 0
   done
   return 1
 }

@@ -78,12 +78,16 @@ def test_overlapping_selections_keep_registry_order_once(registry, launched, cap
 
 
 def test_portable_profile_selects_only_its_declared_subset(
-    registry, monkeypatch, launched
+    registry, monkeypatch, launched, capsys
 ):
     _, names = registry
     monkeypatch.setattr(runner, "PORTABLE_TESTS", [names[0], names[2]], raising=False)
     assert runner.main(["--profile", "portable"]) == 0
     assert launched[0][0][4:] == [names[0], names[2]]
+    assert "Validation scope: 2/2 portable modules" in capsys.readouterr().out
+    assert runner.main(["--profile", "portable", "--match", "*zebra*"]) == 0
+    assert launched[1][0][4:] == [names[0]]
+    assert "Validation scope: 1/2 portable modules" in capsys.readouterr().out
 
 
 def test_portable_matching_cannot_fall_back_to_a_full_suite_module(

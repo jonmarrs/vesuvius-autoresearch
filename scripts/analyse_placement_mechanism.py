@@ -20,7 +20,6 @@ axis DERIVED from the sampled points -- never hardcoded, which halved an effect 
 """
 
 import argparse
-import glob
 import json
 import sys
 from pathlib import Path
@@ -30,7 +29,7 @@ import tifffile
 from scipy.stats import spearmanr
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from compare_ink_in_volume import ink_per_cell  # noqa: E402
+from compare_ink_in_volume import ink_per_cell, load_xyz  # noqa: E402
 
 SPIRAL_OUT = "/home/jon/openclaw-workspace/Neo-VM/spiral_out"
 NZ, NTHETA, ZRANGE, SCALE = 96, 256, (13056, 18432), 10
@@ -42,22 +41,47 @@ PAIRS = (
 REPORTS = Path(__file__).resolve().parents[1] / "reports"
 
 
-def _binned(tag, axis, root):
-    """(mean radius, ink, layer centroid, sample count) per (z, theta) bin."""
-    d = f"{root}/outer_{tag}/meshes/concat/w120-129_flat"
-    x, y, z = (tifffile.imread(f"{d}/{c}.tif").astype(np.float64) for c in "xyz")
-    ink = ink_per_cell(f"{root}/outer_{tag}", x.shape)
+def _layer_sums(arm, shape):
+    """Finding 41 registers five depth indices. A missing slice must not renumber them."""
+    layers = arm / "meshes/concat/w120-129_flat/ink"
+    total = np.zeros(shape)
+    weighted = np.zeros(shape)
+    h, w = shape
+    for k in range(5):
+        path = layers / f"{k:02d}.tif"
+        try:
+            a = tifffile.imread(path).astype(np.float64)
+            if a.ndim != 2:
+                raise ValueError(f"expected a 2D image, got {a.shape}")
+            means = (
+                a[: h * SCALE, : w * SCALE]
+                .reshape(h, SCALE, w, SCALE)
+                .mean(axis=(1, 3))
+            )
+            del a
+        except (OSError, ValueError, IndexError) as exc:
+            raise ValueError(f"cannot load depth layer {path}: {exc}") from exc
+        total += means
+        weighted += k * means
+    return total, weighted
 
-    tot = np.zeros(x.shape)
-    cen = np.zeros(x.shape)
-    for k, f in enumerate(sorted(glob.glob(f"{d}/ink/*.tif"))):
-        a = tifffile.imread(f).astype(np.float64)
-        H, W = x.shape
-        a = a[: H * SCALE, : W * SCALE].reshape(H, SCALE, W, SCALE).mean(axis=(1, 3))
-        tot += a
-        cen += k * a
+
+def _binned(tag, axis, root, *, include_layers=True):
+    """(mean radius, ink, optional layer centroid, sample count) per (z, theta) bin."""
+    arm = Path(root) / f"outer_{tag}"
+    xyz = load_xyz(str(arm))
+    if xyz is None:
+        raise ValueError(f"missing or unreadable coordinates for {arm}")
+    x, y, z = xyz
+    if x.ndim != 2 or x.shape != y.shape or x.shape != z.shape:
+        raise ValueError(f"incompatible coordinate shapes for {arm}")
+    ink = ink_per_cell(str(arm), x.shape)
+    if ink is None:
+        raise ValueError(f"missing or incompatible ink mask for {arm}")
 
     m = (x > 0) & (y > 0) & np.isfinite(x) & np.isfinite(y) & np.isfinite(z)
+    if not m.any():
+        raise ValueError(f"no valid coordinates for {arm}")
     if axis is None:
         axis = (float(x[m].mean()), float(y[m].mean()))
     cx, cy = axis
@@ -71,20 +95,22 @@ def _binned(tag, axis, root):
     hi, _, _ = np.histogram2d(
         z[m], th, bins=bins, range=rng, weights=ink[m].astype(float)
     )
-    ht, _, _ = np.histogram2d(z[m], th, bins=bins, range=rng, weights=tot[m])
-    hc, _, _ = np.histogram2d(z[m], th, bins=bins, range=rng, weights=cen[m])
-    with np.errstate(invalid="ignore", divide="ignore"):
-        rad = np.where(n > 0, hr / np.maximum(n, 1), np.nan)
+    rad = np.where(n > 0, hr / np.maximum(n, 1), np.nan)
+    lay = None
+    if include_layers:
+        tot, cen = _layer_sums(arm, x.shape)
+        ht, _, _ = np.histogram2d(z[m], th, bins=bins, range=rng, weights=tot[m])
+        hc, _, _ = np.histogram2d(z[m], th, bins=bins, range=rng, weights=cen[m])
         lay = np.where(ht > 0, hc / np.maximum(ht, 1e-9), np.nan)
     return rad, hi, lay, n, axis
 
 
-def _load(root):
+def _load(root, *, include_layers=True):
     axis, cache = None, {}
     for a, b in PAIRS:
         for t in (a, b):
             if t not in cache:
-                *vals, axis = _binned(t, axis, root)
+                *vals, axis = _binned(t, axis, root, include_layers=include_layers)
                 cache[t] = vals
     return cache, axis
 
@@ -278,7 +304,12 @@ def main() -> int:
     if not args.test and not args.all:
         raise SystemExit("choose --test <name> or --all")
 
-    cache, axis = _load(args.spiral_out)
+    try:
+        cache, axis = _load(
+            args.spiral_out, include_layers=args.all or args.test == "layer_route"
+        )
+    except ValueError as exc:
+        ap.error(str(exc))
     print(f"axis derived from the sampled points: cx={axis[0]:.0f} cy={axis[1]:.0f}\n")
     for name in sorted(TESTS) if args.all else [args.test]:
         fn, stem = TESTS[name]

@@ -815,9 +815,10 @@ def test_source_recheck_validates_files_as_directory_entries_are_read(
         validate(path, *args, **kwargs)
         validated.add(os.fspath(path))
 
-    monkeypatch.setattr(os, "scandir", track_scan)
-    monkeypatch.setattr(sessions, "validate_output_file", track_validation)
-    assert sessions._inventory_matches(tmp_path, sessions.DEFAULT_LIMITS, snapshot)
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "scandir", track_scan)
+        patch.setattr(sessions, "validate_output_file", track_validation)
+        assert sessions._inventory_matches(tmp_path, sessions.DEFAULT_LIMITS, snapshot)
     assert len(validated) == 8
 
 
@@ -855,24 +856,25 @@ def test_source_walk_queues_relative_directory_names_and_opens_them_on_visit(
             finally:
                 scanning = False
 
-    monkeypatch.setattr(os, "scandir", track_scan)
-    entries = sessions._source_entries(tmp_path, sessions.DEFAULT_LIMITS)
-    try:
-        assert next(entries)[0] == "."
-        assert visited == []
-        assert next(entries)[0] == "group"
-        assert visited == [tmp_path]
-        first_directory, _ = next(entries)
-        assert visited == [tmp_path, parent]
-        assert next(entries)[0] == f"{first_directory}/0"
-        assert visited == [tmp_path, parent, tmp_path / first_directory]
-        remaining = {f"group/{child}" for child in children} - {first_directory}
-        assert {name for name, _ in entries} == remaining | {
-            f"{child}/0" for child in remaining
-        }
-        assert set(visited[2:]) == {parent / child for child in children}
-    finally:
-        entries.close()
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "scandir", track_scan)
+        entries = sessions._source_entries(tmp_path, sessions.DEFAULT_LIMITS)
+        try:
+            assert next(entries)[0] == "."
+            assert visited == []
+            assert next(entries)[0] == "group"
+            assert visited == [tmp_path]
+            first_directory, _ = next(entries)
+            assert visited == [tmp_path, parent]
+            assert next(entries)[0] == f"{first_directory}/0"
+            assert visited == [tmp_path, parent, tmp_path / first_directory]
+            remaining = {f"group/{child}" for child in children} - {first_directory}
+            assert {name for name, _ in entries} == remaining | {
+                f"{child}/0" for child in remaining
+            }
+            assert set(visited[2:]) == {parent / child for child in children}
+        finally:
+            entries.close()
 
 
 def test_source_change_during_capture_refuses_publication(inputs, monkeypatch):
@@ -1479,7 +1481,9 @@ def test_grouped_receipt_scans_only_stored_level_zero_chunks(
     else:
         receipt = sessions.create_record(config, PROOFREADER, sessions.DEFAULT_LIMITS)
         assert sorted(reads) == expected
-        assert json.loads(receipt.read_bytes())["sources"]["labels"]["path"] == str(labels)
+        assert json.loads(receipt.read_bytes())["sources"]["labels"]["path"] == str(
+            labels
+        )
 
 
 def test_record_cannot_raise_checker_limits_or_change_pinned_code(
@@ -2815,7 +2819,9 @@ def test_export_refuses_ct_chunk_removed_during_fetch(
 
     monkeypatch.setattr(zarr.Array, "_get_selection", remove_at_fetch)
     monkeypatch.setattr(sessions, "_capture_tiff", track_tiff)
-    with pytest.raises(ValueError, match="undefined fill_value.*missing chunk") as raised:
+    with pytest.raises(
+        ValueError, match="undefined fill_value.*missing chunk"
+    ) as raised:
         sessions.verify_record(
             root,
             proofreader,

@@ -255,10 +255,13 @@ def geometry(root: Path, arm: str, masks: Path | None = None, field=None) -> dic
             med(x["predicted_sheet"]["final"]["within_2_by_radius_tercile"][k] for x in w) for k in range(3)
         ],
         "on_snapped_triangles_median": med(x["on_snapped_triangles"] for x in w),
+        # The axis rule flips a winding whose normals point inward (share above one half) and keeps the rest.
+        # A read that followed that rule is not on this list, even where the band's mean disagrees with the axis.
         "rendered_against_the_axis_rule": sorted(
-            n for n, x in out["windings"].items()
-            if None not in (x["inward_against_axis"], x["inward_against_band_centre"])
-            and (x["inward_against_axis"] > 0.5) != (x["inward_against_band_centre"] > 0.5)
+            n
+            for n, x in out["windings"].items()
+            if x["inward_against_axis"] is not None
+            and x["render"] != ("flip" if x["inward_against_axis"] > 0.5 else "keep")
         ),
     }  # fmt: skip
     return out

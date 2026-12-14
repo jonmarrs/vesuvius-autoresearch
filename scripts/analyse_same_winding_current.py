@@ -19,12 +19,13 @@ like-for-like, and a verdict function that rewarded a rise would be measuring th
 manipulation rather than its effect. It is therefore printed, flagged, and
 excluded from the decision.
 
-What decides: `total_fg_pixels` on w120-w129, ABLATED vs the six existing
+What decides: `total_fg_pixels` on w120-w129, ABLATED vs the three existing
 full-input baselines.
 """
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -43,10 +44,9 @@ REQUIRED_ABLATED = 3
 REQUIRED_BASELINE = 3
 
 # SUPERSEDED CONSTANT -- do not copy into new code.
-# This is the PINNED tier's CV used in a CURRENT-code study, which is the exact
-# error that made this study's published bound 3x too loose (9.6% where the data
-# exclude +/-3%). Current-tier CV is 0.0125. Retained only to reproduce the
-# registered MDE; the report quotes the observed CI instead.
+# The CURRENT-code study used the pinned tier's CV. Its 9.6% design MDE
+# was mistakenly reported as an observed bound. The early current-tier
+# estimate of 0.0125 was also superseded. Keep the registered MDE for history.
 # reports/noise_floor_by_tier.md, reports/decoupling_does_not_cleanly_reproduce.md
 OUTER_CV = 0.0421
 PREDICTION = (
@@ -61,6 +61,11 @@ def load(spec: str) -> dict:
     row = {"tag": tag, INK: m[INK], **{k: m[k] for k in SECONDARY}}
     if sp:
         row[GEOM] = json.loads(Path(sp).read_text())["summary"][GEOM]
+    for metric in (INK, GEOM):
+        if metric in row:
+            value = row[metric]
+            if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
+                raise SystemExit(f"{tag} needs a finite nonnegative {metric}")
     return row
 
 
@@ -70,11 +75,16 @@ def mde(n_a: int, n_b: int, cv: float = OUTER_CV) -> float:
 
 def verdict(ink: dict) -> tuple[str, str]:
     """The registered rule. Geometry is deliberately not an input to it."""
-    if ink["degenerate"] or ink["p"] >= ALPHA:
+    if ink["degenerate"]:
+        raise SystemExit(
+            f"{INK} has zero variance in both groups. No inference is possible."
+        )
+    if not math.isfinite(ink["p"]):
+        raise SystemExit(f"{INK} has no finite Welch p-value.")
+    if ink["p"] >= ALPHA:
         return "NULL", (
-            "no reading effect from removing 5,413 same-winding constraints. Bounded, "
-            "not zero. Directly relevant to how much winding evidence is necessary, "
-            "and a further case of geometry and ink not moving together."
+            "Removing 5,413 same-winding constraints produced no statistically "
+            "significant change in recovered ink. A nonzero effect remains possible."
         )
     if ink["rel_diff"] < 0:
         return "CONSTRAINTS HELP READING", (
@@ -123,20 +133,33 @@ def main() -> int:
         )
 
     m = mde(len(abl), len(base))
-    print(f"\nn = {len(abl)} vs {len(base)}; smallest ink effect at 80% power: {m:.1%}")
+    print(
+        f"\nn = {len(abl)} vs {len(base)}. Registered design-stage ink MDE at 80% power was {m:.1%}."
+    )
 
+    if not any(r[INK] for r in base):
+        raise SystemExit(f"{INK} has a zero baseline. Relative change is undefined.")
     ink = welch([r[INK] for r in base], [r[INK] for r in abl])
+    tag, why = verdict(ink)
     print(f"\n{'endpoint':<26}{'BASELINE':>13}{'ABLATED':>13}{'rel':>9}{'p':>9}")
     print(
         f"{'ink  ' + INK:<26}{ink['mean_base']:>13,.4g}{ink['mean_gap']:>13,.4g}"
         f"{ink['rel_diff']:>9.2%}{ink['p']:>9.4f}"
     )
     if all(GEOM in r for r in abl + base):
-        g = welch([r[GEOM] for r in base], [r[GEOM] for r in abl])
-        print(
-            f"{'geom ' + GEOM:<26}{g['mean_base']:>13.4f}{g['mean_gap']:>13.4f}"
-            f"{g['rel_diff']:>9.2%}{g['p']:>9.4f}"
-        )
+        if not any(r[GEOM] for r in base):
+            print("  Patch comparison unavailable with a zero baseline.")
+        else:
+            g = welch([r[GEOM] for r in base], [r[GEOM] for r in abl])
+            p = "-" if g["degenerate"] else f"{g['p']:.4f}"
+            print(
+                f"{'geom ' + GEOM:<26}{g['mean_base']:>13.4f}{g['mean_gap']:>13.4f}"
+                f"{g['rel_diff']:>9.2%}{p:>9}"
+            )
+            if g["degenerate"]:
+                print(
+                    "  Patch inference unavailable with zero variance in both groups."
+                )
         print(
             "  REPORT ONLY, NOT AN ENDPOINT: satisfaction measures how well a fit "
             "satisfies the inputs it was given, and this study removed 5,413 of them. "
@@ -146,12 +169,15 @@ def main() -> int:
         f"  ink separation: {separation([r[INK] for r in base], [r[INK] for r in abl])}"
     )
 
-    tag, why = verdict(ink)
     print(f"\nVERDICT: {tag}\n  {why}")
-    if ink["degenerate"] or ink["p"] >= ALPHA:
-        print(f"  NULL READING: no effect larger than about {m:.0%}. NOT 'no effect'.")
-
+    # The historical prediction_met field scores the ink half only.
     met = tag == "NULL"
+    if met:
+        lo, hi = ink["ci"]
+        print(
+            f"  Relative ink change for these six fits was {ink['rel_diff']:+.2%} "
+            f"(Welch 95% CI [{lo:+.2%}, {hi:+.2%}])."
+        )
     print(
         f"\nregistered prediction: {PREDICTION}\n  -> "
         f"{'MET on the ink half' if met else 'MISS, recorded as a miss'}"
@@ -168,6 +194,7 @@ def main() -> int:
                     "prediction_met": met,
                 },
                 indent=1,
+                allow_nan=False,
             )
             + "\n"
         )

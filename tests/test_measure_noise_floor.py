@@ -99,3 +99,223 @@ def test_the_published_json_keeps_the_tiers_separate_and_records_df():
     assert r["pinned"]["df"] > r["current"]["df"], "pinned has far more replication"
     # The correction that goes against us: the hardcoded constant is optimistic.
     assert r["pinned"]["cv"] > mod.PUBLISHED_PINNED_CV
+
+
+@pytest.mark.parametrize("name", ["run[1]", "outer_archive"])
+def test_load_uses_arm_names_relative_to_the_requested_root(tmp_path, name):
+    for root, ink in [(tmp_path / name, 100), (tmp_path / "run1", 999)]:
+        folder = root / "outer_seed02" / "ink_metric"
+        folder.mkdir(parents=True)
+        (folder / "metrics.json").write_text(json.dumps({"summary": {mod.INK: ink}}))
+
+    assert mod.load(str(tmp_path / name)) == {"seed02": 100}
+
+
+def _write_metrics(root, tag, ink):
+    folder = root / f"outer_{tag}" / "ink_metric"
+    folder.mkdir(parents=True)
+    path = folder / "metrics.json"
+    path.write_text(json.dumps({"summary": {mod.INK: ink}}))
+    return path
+
+
+@pytest.mark.parametrize(
+    "ink", [-1, True, False, 1.5, "12", None, float("nan"), float("inf")]
+)
+def test_load_refuses_invalid_pixel_counts(tmp_path, ink):
+    _write_metrics(tmp_path, "seed02", ink)
+    with pytest.raises(ValueError, match="seed02.*total_fg_pixels"):
+        mod.load(str(tmp_path))
+
+
+def test_load_retains_zero_and_checks_supplied_strip_counts(tmp_path):
+    _write_metrics(tmp_path, "baseline01", 0)
+    path = _write_metrics(tmp_path, "seed02", 12)
+    data = {
+        "summary": {mod.INK: 12, "total_pixels": 20},
+        "strips": [{"fg_pixels": 6, "total_pixels": 10}] * 2,
+    }
+    path.write_text(json.dumps(data))
+    assert mod.load(str(tmp_path)) == {"baseline01": 0, "seed02": 12}
+
+    data["summary"][mod.INK] = 11
+    path.write_text(json.dumps(data))
+    with pytest.raises(ValueError, match="seed02.*scored strips"):
+        mod.load(str(tmp_path))
+
+
+@pytest.mark.parametrize(
+    "document",
+    [
+        '{"summary": {"total_fg_pixels": -1}}',
+        '{"summary": {"total_fg_pixels": 4, "total_pixels": 3}}',
+        '{"summary": {}}',
+        "{",
+    ],
+)
+def test_bad_ink_stops_before_printing_or_replacing_report(
+    tmp_path, monkeypatch, capsys, document
+):
+    _write_metrics(tmp_path, "baseline01", 100)
+    _write_metrics(tmp_path, "seed02", 120)
+    _write_metrics(tmp_path, "curbase_s1", 150).write_text(document)
+    report = tmp_path / "floor.json"
+    report.write_text("previous")
+    monkeypatch.setattr(
+        sys, "argv", ["noise", "--spiral-out", str(tmp_path), "--json", str(report)]
+    )
+    with pytest.raises(SystemExit) as exc:
+        mod.main()
+    assert exc.value.code == 2
+    output = capsys.readouterr()
+    assert "curbase_s1" in output.err and "total_fg_pixels" in output.err
+    assert not output.out
+    assert report.read_text() == "previous"
+
+
+def test_zero_ink_is_valid_but_zero_group_mean_has_no_relative_spread(
+    tmp_path, monkeypatch, capsys
+):
+    _write_metrics(tmp_path, "baseline01", 0)
+    _write_metrics(tmp_path, "seed02", 120)
+    _write_metrics(tmp_path, "curbase_s1", 0)
+    path = _write_metrics(tmp_path, "curbase_s2", 100)
+    report = tmp_path / "floor.json"
+    monkeypatch.setattr(
+        sys, "argv", ["noise", "--spiral-out", str(tmp_path), "--json", str(report)]
+    )
+    assert mod.main() == 0
+    prior = report.read_bytes()
+    assert json.loads(prior)["pinned"]["cv"] == pytest.approx(2**0.5)
+    capsys.readouterr()
+
+    path.write_text(json.dumps({"summary": {mod.INK: 0}}))
+    with pytest.raises(SystemExit) as exc:
+        mod.main()
+    assert exc.value.code == 2
+    output = capsys.readouterr()
+    assert "curbase_d8c5f488a" in output.err and "zero mean" in output.err
+    assert not output.out
+    assert report.read_bytes() == prior
+
+
+def _tier_report(tmp_path, monkeypatch, capsys, pinned, current):
+    for tag, count in zip(
+        ("baseline01", "seed02", "curbase_s1", "curbase_s2"),
+        pinned + current,
+        strict=True,
+    ):
+        _write_metrics(tmp_path, tag, count)
+    report = tmp_path / "floor.json"
+    monkeypatch.setattr(
+        sys, "argv", ["noise", "--spiral-out", str(tmp_path), "--json", str(report)]
+    )
+    assert mod.main() == 0
+    data = json.loads(report.read_text())
+    json.dumps(data, allow_nan=False)
+    return data, capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "pinned, current, constant",
+    [
+        ((10, 12), (20, 20), {"current"}),
+        ((10, 10), (20, 24), {"pinned"}),
+        ((10, 10), (20, 20), {"pinned", "current"}),
+    ],
+)
+def test_zero_variance_withholds_inference_but_preserves_tiers(
+    tmp_path, monkeypatch, capsys, pinned, current, constant
+):
+    data, stdout = _tier_report(tmp_path, monkeypatch, capsys, pinned, current)
+    for tier in ("pinned", "current"):
+        row = data[tier]
+        assert row["n_fits"] == 2 and row["df"] == 1
+        if tier in constant:
+            assert row["cv"] == 0
+            assert row["ci95"] is None and row["mde_3v3"] is None
+        else:
+            assert row["ci95"][0] < row["cv"] < row["ci95"][1]
+            assert row["mde_3v3"] > 0
+    assert "tier_comparison" not in data
+    reason = data["tier_comparison_unavailable"]
+    assert "zero variance" in reason and reason in stdout
+    assert all(tier in reason for tier in constant)
+    assert "CV ratio" not in stdout and "p=" not in stdout
+    assert "95% CI [0.0000, 0.0000]" not in stdout
+    if "pinned" in constant:
+        assert "OPTIMISTIC" not in stdout
+
+
+def test_equal_positive_cvs_give_a_valid_two_sided_probability(
+    tmp_path, monkeypatch, capsys
+):
+    data, stdout = _tier_report(tmp_path, monkeypatch, capsys, (10, 12), (20, 24))
+    comparison = data["tier_comparison"]
+    assert comparison["ratio"] == comparison["F"] == 1
+    assert 0 <= comparison["p"] <= 1
+    assert comparison["p"] == pytest.approx(1)
+    assert "tier_comparison_unavailable" not in data
+    assert "CV ratio" in stdout
+
+
+def test_missing_scipy_keeps_a_strict_json_report(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(mod, "stats", None)
+    data, stdout = _tier_report(tmp_path, monkeypatch, capsys, (10, 12), (20, 24))
+    for tier in ("pinned", "current"):
+        assert data[tier]["ci95"] is None
+        assert data[tier]["mde_3v3"] > 0
+    assert "tier_comparison" not in data
+    assert "SciPy" in data["tier_comparison_unavailable"]
+    assert "SciPy" in stdout and "nan" not in stdout
+
+
+def test_ratio_uses_pinned_as_numerator_even_below_published_cv(
+    tmp_path, monkeypatch, capsys
+):
+    data, stdout = _tier_report(tmp_path, monkeypatch, capsys, (99, 101), (96, 104))
+    comparison = data["tier_comparison"]
+    assert comparison["ratio"] == pytest.approx(0.25)
+    assert comparison["F"] == pytest.approx(0.25**2)
+    assert 0 < comparison["p"] < 1
+    assert "pinned/current" in stdout and "OPTIMISTIC" not in stdout
+
+
+@pytest.mark.parametrize(
+    "tags",
+    [
+        ("baseline01",),
+        ("baseline01", "gap133", "curbase_s1"),
+        ("unlisted_s1", "unlisted_s2"),
+    ],
+)
+def test_no_replicated_group_stops_before_output(tmp_path, monkeypatch, capsys, tags):
+    for tag in tags:
+        _write_metrics(tmp_path, tag, 10)
+    report = tmp_path / "floor.json"
+    report.write_text("previous")
+    monkeypatch.setattr(
+        sys, "argv", ["noise", "--spiral-out", str(tmp_path), "--json", str(report)]
+    )
+    with pytest.raises(SystemExit) as exc:
+        mod.main()
+    assert exc.value.code == 2
+    output = capsys.readouterr()
+    assert "two or more fits" in output.err and "group" in output.err
+    assert not output.out
+    assert report.read_text() == "previous"
+
+
+def test_one_replicated_group_is_enough_for_its_tier(tmp_path, monkeypatch, capsys):
+    for tag, count in [("baseline01", 10), ("curbase_s1", 20), ("curbase_s2", 24)]:
+        _write_metrics(tmp_path, tag, count)
+    report = tmp_path / "floor.json"
+    monkeypatch.setattr(
+        sys, "argv", ["noise", "--spiral-out", str(tmp_path), "--json", str(report)]
+    )
+    assert mod.main() == 0
+    data = json.loads(report.read_text())
+    assert set(data) == {"current"}
+    assert data["current"]["n_fits"] == 2
+    assert data["current"]["df"] == 1
+    assert "pinned: no group with two or more fits" in capsys.readouterr().out
