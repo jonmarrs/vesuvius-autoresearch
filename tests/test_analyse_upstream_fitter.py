@@ -212,7 +212,43 @@ def test_bad_geometry_warns_without_changing_ink(study, capsys, value):
     assert "detfit_up2" in output.err and warnings["detfit_up2"] in output.err
 
 
-@pytest.mark.parametrize("image_id", [None, "", "unknown"])
+@pytest.mark.parametrize("arm", ["detfit_s9", "detfit_up1"])
+@pytest.mark.parametrize("first", [True, False])
+@pytest.mark.parametrize(
+    "field,value", [("image_id", "other"), ("flatten_deterministic", "0")]
+)
+def test_conflicting_render_records_withhold_ink(
+    study, capsys, arm, first, field, value
+):
+    root, out = study
+    path = root / arm / "RENDER_IMAGE"
+    records = [f"{field}={value}", path.read_text()]
+    path.write_text("\n".join(records if first else reversed(records)))
+    assert main() == 0
+    report = json.loads(out.read_text())
+    assert report["verdict"] == "INVALID"
+    assert any(arm in msg and field in msg for msg in report["failed_gates"])
+    assert set(report) == {
+        "verdict",
+        "failed_gates",
+        "upstream_satisfied_area_fraction",
+    }
+    stdout = capsys.readouterr().out
+    assert "INVALID" in stdout and "95% CI" not in stdout
+
+
+def test_identical_render_records_preserve_verdict(study):
+    root, out = study
+    assert main() == 0
+    before = out.read_bytes()
+    for arm in BASELINE + UPSTREAM:
+        path = root / arm / "RENDER_IMAGE"
+        path.write_text((path.read_text() + "\n") * 2)
+    assert main() == 0
+    assert out.read_bytes() == before
+
+
+@pytest.mark.parametrize("image_id", [None, "", "unknown", "UNKNOWN"])
 def test_unavailable_image_ids_do_not_establish_a_shared_render(study, image_id):
     root, out = study
     for arm in BASELINE + UPSTREAM:

@@ -32,7 +32,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from analyse_anchor_ablation import relative_ci  # noqa: E402
-from spiral_fit_inputs import is_satisfied_area_fraction, resolve_fit_dirs  # noqa: E402
+from spiral_fit_inputs import (  # noqa: E402
+    is_satisfied_area_fraction,
+    read_render_settings,
+    resolve_fit_dirs,
+)
 
 from repro.spiral_render.artifacts import UPSTREAM_FIT_SHA, is_upstream_fit_tree
 
@@ -60,17 +64,10 @@ INK = "total_fg_pixels"
 def read_arm(work: Path) -> dict:
     """Everything the rule needs from one work dir; missing files raise."""
     ink = json.loads((work / "ink_metric" / "metrics.json").read_text())["summary"][INK]
-    img = dict(
-        line.split("=", 1)
-        for line in (work / "RENDER_IMAGE").read_text().split()
-        if "=" in line
-    )
     fit_tree = work / "FIT_TREE"
     return {
         "ink": float(ink),
-        "villa_sha": (work / "VILLA_SHA").read_text().strip(),
-        "image_id": img.get("image_id"),
-        "flatten_deterministic": img.get("flatten_deterministic"),
+        **read_render_settings(work),
         "fit_tree": fit_tree.read_text().strip() if fit_tree.is_file() else None,
     }
 
@@ -81,17 +78,20 @@ def gates(arms: dict[str, dict]) -> list[str]:
     missing = [a for a in BASELINE + UPSTREAM if a not in arms]
     if missing:
         raise ValueError(f"partial sample refused: missing {missing}")
+    ids = set()
     for a, r in arms.items():
         if r["villa_sha"] != RENDER_TREE:
             fails.append(f"{a}: render tree {r['villa_sha']} != {RENDER_TREE}")
         # setup_workdir.sh records "unknown" when Docker inspection fails.
-        if r["image_id"] in (None, "", "unknown"):
-            fails.append(f"{a}: missing or unknown render image_id")
-        if r["flatten_deterministic"] != "1":
-            fails.append(f"{a}: flatten not deterministic")
-    ids = {r["image_id"] for r in arms.values()}
-    if len(ids) != 1:
-        fails.append(f"render images differ across arms: {sorted(map(str, ids))}")
+        image_id = r.get("image_id")
+        if not isinstance(image_id, str) or image_id.strip().lower() in ("", "unknown"):
+            fails.append(f"{a}: missing, unknown or conflicting render image_id")
+        else:
+            ids.add(image_id)
+        if r.get("flatten_deterministic") != "1":
+            fails.append(f"{a}: expected an unambiguous flatten_deterministic=1")
+    if len(ids) > 1:
+        fails.append(f"render images differ across arms: {sorted(ids)}")
     for a in UPSTREAM:
         if not is_upstream_fit_tree(arms[a]["fit_tree"]):
             fails.append(

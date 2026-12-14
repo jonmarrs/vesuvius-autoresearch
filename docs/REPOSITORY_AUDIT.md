@@ -7937,3 +7937,26 @@ has a separate reader. With conflicting `flatten_deterministic=0` and
 `flatten_deterministic=1` lines in that order on `detfit_up1`, it kept
 the last value and issued a verdict on synthetic counts. Review its
 handling of conflicting records before reusing that comparison.
+
+## Refuse conflicting render settings in the upstream fitter study
+
+On `aac73725`, prepending `flatten_deterministic=0` or a different
+`image_id` to the valid setup record for `detfit_up1` still produced
+`NO DETECTED CHANGE` and a confidence interval. The
+[fitter](../scripts/analyse_upstream_fitter.py) and
+[render-path comparison](../scripts/analyse_upstream_render_path.py)
+now [read the settings together](../scripts/spiral_fit_inputs.py)
+and require one distinct value per field. A conflict in either order
+makes the fitter report `INVALID` with the affected arm and field and
+withhold ink statistics, as [registered](preregistration/2026-09-24_upstream_fitter.md).
+
+The [tests](../tests/test_analyse_upstream_fitter.py) cover both fields
+on baseline and upstream arms. Valid records and identical repeats
+reproduced the [published verdict](../reports/upstream_fitter_verdict.json)
+byte for byte using archived scores and synthetic setup records.
+The original render directories were unavailable.
+
+Separately, the fitter still converted JSON `true` in `total_fg_pixels`
+to `1.0` and issued a comparison on synthetic counts. Review count
+validation against the [ink reader](../repro/spiral_render/artifacts.py)
+before using new scores.

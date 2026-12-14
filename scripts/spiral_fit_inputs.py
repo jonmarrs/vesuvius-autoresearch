@@ -40,17 +40,33 @@ def _render_fields(path: Path) -> list[str]:
         raise ValueError(f"{path}: cannot read render provenance: {exc}") from exc
 
 
-def _recorded_value(path: Path, fields: list[str], prefix: str = "") -> str:
-    """Require one known value, allowing identical repeated records."""
+def _unique_value(fields: list[str], prefix: str) -> str | None:
+    """A repeated setting is usable only when all its values agree."""
     values = {
         field.removeprefix(prefix) for field in fields if field.startswith(prefix)
     }
+    return values.pop() if len(values) == 1 else None
+
+
+def read_render_settings(work: Path) -> dict[str, str | None]:
+    """Keep missing or conflicting settings unset for the upstream study gates."""
+    fields = (work / "RENDER_IMAGE").read_text().split()
+    return {
+        "villa_sha": (work / "VILLA_SHA").read_text().strip(),
+        "image_id": _unique_value(fields, "image_id="),
+        "flatten_deterministic": _unique_value(fields, "flatten_deterministic="),
+    }
+
+
+def _recorded_value(path: Path, fields: list[str], prefix: str = "") -> str:
+    """Require one known value, allowing identical repeated records."""
+    value = _unique_value(fields, prefix)
     # setup_workdir.sh writes "unknown" if Docker inspection fails.
-    if len(values) != 1 or any(value.lower() in ("", "unknown") for value in values):
+    if value is None or value.lower() in ("", "unknown"):
         raise ValueError(
             f"{path}: missing, unknown or conflicting {prefix.rstrip('=') or 'revision'}"
         )
-    return values.pop()
+    return value
 
 
 def render_ids(work: Path, *, require_deterministic: bool = False) -> tuple[str, str]:
