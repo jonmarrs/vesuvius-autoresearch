@@ -186,6 +186,45 @@ def test_production_reuses_host_batch_without_retaining_tiles(
     np.testing.assert_array_equal(pixels, np.full((1, 11, 13), 127, np.uint8))
 
 
+def test_production_batches_place_each_tile_at_its_own_origin(tmp_path, monkeypatch):
+    _, argv, model = production_fixture(tmp_path, monkeypatch)
+    volume = zarr.open(argv[argv.index("--uri") + 1], mode="r+")
+    volume[:] = (np.arange(volume.size).reshape(volume.shape) * 7 % 251).astype("u1")
+
+    def forward(x):
+        # Logits follow the input, so a tile in the wrong batch slot moves its
+        # prediction to another tile's origin.
+        return 8 * x[:, 0].mean(dim=1, keepdim=True) - 4
+
+    monkeypatch.setattr(model, "forward", forward)
+    exports = []
+    for batch_size in ("1", "4"):
+        out = tmp_path / f"output_{batch_size}"
+        argv[argv.index("--batch-size") + 1] = batch_size
+        argv[argv.index("--out-dir") + 1] = str(out)
+        production.production_predict()
+        store = next(out.glob("*.zarr"))
+        exports.append(zarr.open_group(str(store), mode="r")["0"][:])
+
+    assert len(np.unique(exports[0])) > 1
+    np.testing.assert_array_equal(exports[1], exports[0])
+
+
+@pytest.mark.parametrize("extra_rows", [-1, 1])
+def test_production_refuses_logits_for_another_batch_size(
+    tmp_path, monkeypatch, extra_rows
+):
+    out, _, model = production_fixture(tmp_path, monkeypatch)
+
+    def forward(x):
+        return torch.zeros((len(x) + extra_rows, 1, *x.shape[-2:]))
+
+    monkeypatch.setattr(model, "forward", forward)
+    with pytest.raises(ValueError, match=r"ink logits with shape \(batch, 1"):
+        production.production_predict()
+    assert not out.exists()
+
+
 @pytest.mark.parametrize("state_key", ["model_state_dict", "model"])
 def test_production_releases_saved_checkpoint_storage(tmp_path, monkeypatch, state_key):
     out, _, model = production_fixture(tmp_path, monkeypatch)
