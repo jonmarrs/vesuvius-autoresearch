@@ -34,7 +34,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from repro.spiral_render.artifacts import read_ink_count, read_ink_summary
-from scripts.spiral_fit_inputs import resolve_fit_dirs
+from scripts.spiral_fit_inputs import is_satisfied_area_fraction, resolve_fit_dirs
 
 SPIRAL_OUT = Path("/home/jon/openclaw-workspace/Neo-VM/spiral_out")
 UMBILICUS = Path("/home/jon/openclaw-workspace/Neo-VM/data/spiral_s1/umbilicus.json")
@@ -179,6 +179,15 @@ def saved_ink(rows: dict[str, dict], tags: list[str]) -> list[float]:
     return counts
 
 
+def satisfaction_fraction(row: object, source: str) -> float:
+    value = row.get("satisfied_area_fraction") if isinstance(row, dict) else None
+    if value is None or not is_satisfied_area_fraction(value):
+        raise ValueError(
+            f"{source}: satisfied_area_fraction must be a number in [0, 1]"
+        )
+    return value
+
+
 def decide(data: dict) -> dict:
     """The registered rule. `data` is what `collect` writes."""
     rows = data["fits"]
@@ -192,7 +201,7 @@ def decide(data: dict) -> dict:
     tags = sorted(rows)
     groups = [ARMS[t][0] for t in tags]
     ink = saved_ink(rows, tags)
-    sat = [float(rows[t]["satisfied_area_fraction"]) for t in tags]
+    sat = [satisfaction_fraction(rows[t], t) for t in tags]
 
     q2 = {m: q2_verdict([rows[t]["all"][m] for t in tags], groups) for m in METRICS}
     q3 = {
@@ -281,6 +290,15 @@ def collect_ink(work: Path) -> int:
         raise ValueError(f"{path}: {exc}") from exc
 
 
+def collect_satisfaction(run_dir: Path) -> float:
+    path = run_dir / "satisfaction_metrics_fitted.json"
+    try:
+        summary = json.loads(path.read_text())["summary"]
+    except (OSError, KeyError, TypeError, ValueError) as exc:
+        raise ValueError(f"{path}: cannot read satisfied_area_fraction: {exc}") from exc
+    return satisfaction_fraction(summary, str(path))
+
+
 def collect(out_dir: Path) -> dict:
     head = subprocess.run(
         ["git", "-C", str(SPIRALCHECK), "rev-parse", "HEAD"],
@@ -290,6 +308,7 @@ def collect(out_dir: Path) -> dict:
         raise RuntimeError(f"spiralcheck at {head}, registered {SPIRALCHECK_COMMIT}")
     run_dirs = resolve_fit_dirs(SPIRAL_OUT, ARMS)
     counts = {tag: collect_ink(SPIRAL_OUT / det) for tag, (_, det) in ARMS.items()}
+    satisfaction = {tag: collect_satisfaction(path) for tag, path in run_dirs.items()}
     fits: dict[str, dict] = {}
     for tag in ARMS:
         run_dir = run_dirs[tag]
@@ -306,8 +325,7 @@ def collect(out_dir: Path) -> dict:
             row[scope] = metric_row(a["intrinsic"])
             row[f"{scope}_n_windings"] = a["meta"]["n_windings"]
         row["total_fg_pixels"] = counts[tag]
-        sat = json.loads((run_dir / "satisfaction_metrics_fitted.json").read_text())
-        row["satisfied_area_fraction"] = sat["summary"]["satisfied_area_fraction"]
+        row["satisfied_area_fraction"] = satisfaction[tag]
         fits[tag] = row
         print(tag, row["all"], row["scored"], flush=True)
     return {"spiralcheck_commit": head, "umbilicus": str(UMBILICUS), "fits": fits}

@@ -142,19 +142,61 @@ def test_bad_last_count_stops_collection_before_scoring(
 
 
 @pytest.mark.parametrize(
-    "study,folder",
-    [(validation, "spiralcheck_validation"), (pinned, "spiralcheck_pinned")],
+    "record",
+    [
+        '{"summary":{"satisfied_area_fraction":true}}',
+        '{"summary":{"satisfied_area_fraction":1.01}}',
+        '{"summary":{}}',
+        '{"summary":null}',
+        "{}",
+        "{",
+    ],
 )
-@pytest.mark.parametrize("value", [True, False, -1, 1.5, "2", None])
-def test_invalid_saved_count_preserves_verdict(
-    tmp_path, monkeypatch, capsys, study, folder, value
+def test_bad_last_satisfaction_stops_collection_before_scoring(
+    tmp_path, monkeypatch, record
+):
+    monkeypatch.setattr(validation, "SPIRAL_OUT", tmp_path)
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda *a, **kw: SimpleNamespace(stdout=validation.SPIRALCHECK_COMMIT),
+    )
+    monkeypatch.setattr(validation, "collect_ink", lambda work: 1)
+    monkeypatch.setattr(
+        validation, "_run_intrinsic", lambda *a: pytest.fail("started scoring")
+    )
+    for tag in validation.ARMS:
+        fit = tmp_path / f"run-patch_{tag}"
+        fit.mkdir()
+        path = fit / "satisfaction_metrics_fitted.json"
+        path.write_text('{"summary":{"satisfied_area_fraction":0.5}}')
+    path.write_text(record)
+    work = tmp_path / "work"
+    with pytest.raises(ValueError, match=rf"{tag}.*satisfied_area_fraction"):
+        validation.collect(work)
+    assert not work.exists()
+
+
+@pytest.mark.parametrize(
+    "study,folder,field",
+    [
+        (validation, "spiralcheck_validation", "total_fg_pixels"),
+        (pinned, "spiralcheck_pinned", "total_fg_pixels"),
+        (validation, "spiralcheck_validation", "satisfied_area_fraction"),
+    ],
+)
+@pytest.mark.parametrize(
+    "value", [True, False, -1, 1.5, "2", "0.5", None, float("nan"), float("inf")]
+)
+def test_invalid_saved_measurement_preserves_verdict(
+    tmp_path, monkeypatch, capsys, study, folder, field, value
 ):
     archive = (
         Path(__file__).resolve().parents[1] / "reports" / folder / "collected.json"
     )
     data = json.loads(archive.read_text())
     tag = next(iter(data["fits"]))
-    data["fits"][tag]["total_fg_pixels"] = value
+    data["fits"][tag][field] = value
     src, out = tmp_path / "study.json", tmp_path / "verdict.json"
     src.write_text(json.dumps(data))
     out.write_text("prior report")
@@ -165,5 +207,5 @@ def test_invalid_saved_count_preserves_verdict(
         study.main()
     assert exc.value.code == 2
     output = capsys.readouterr()
-    assert tag in output.err and "total_fg_pixels" in output.err
+    assert tag in output.err and field in output.err
     assert not output.out and out.read_text() == "prior report"
