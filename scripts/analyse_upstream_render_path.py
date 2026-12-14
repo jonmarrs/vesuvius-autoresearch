@@ -23,6 +23,11 @@ import statistics as st
 import sys
 from pathlib import Path
 
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from scripts.spiral_fit_inputs import read_render_settings
+
 SPIRAL_OUT = Path("/home/jon/openclaw-workspace/Neo-VM/spiral_out")
 PIN = "be09a85035059fd83471b1632b5898c62f2c65b1"
 UP = "75c79ac5f506d4b9a89bcfbef8e8c0f2f0c3acb3"
@@ -33,24 +38,9 @@ REPRO_TOL = 1e-4  # 0.01%: pinned deterministic re-renders agree to 0.0014%
 INERT = 0.005  # |effect| below 0.5% is called inert (fit-only floor is ~7%)
 
 
-def _recorded_value(fields: list[str], key: str) -> str | None:
-    """Conflicting entries cannot establish which setting the render used."""
-    prefix = key + "="
-    values = {
-        field.removeprefix(prefix) for field in fields if field.startswith(prefix)
-    }
-    return values.pop() if len(values) == 1 else None
-
-
 def read_arm(work: Path) -> dict:
     ink = json.loads((work / "ink_metric" / "metrics.json").read_text())["summary"][INK]
-    fields = (work / "RENDER_IMAGE").read_text().split()
-    return {
-        "ink": float(ink),
-        "villa_sha": (work / "VILLA_SHA").read_text().strip(),
-        "image_id": _recorded_value(fields, "image_id"),
-        "flatten_deterministic": _recorded_value(fields, "flatten_deterministic"),
-    }
+    return {"ink": float(ink), **read_render_settings(work)}
 
 
 def rel(a: float, b: float) -> float:
