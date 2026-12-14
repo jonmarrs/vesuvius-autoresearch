@@ -1343,6 +1343,33 @@ def test_malformed_mirror_pass_outputs_are_refused_on_the_first_pass(
     assert len(calls) == 1
 
 
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), -float("inf")])
+@pytest.mark.parametrize("use_ridges", [False, True])
+def test_volume_input_refuses_a_nonfinite_voxel_in_any_channel(use_ridges, value):
+    # The last voxel of the last channel, in a strided view, must still be checked.
+    block = torch.zeros((2 if use_ridges else 1, 3, 4, 4)).transpose(-1, -2)
+    block[-1, -1, -1, -1] = value
+    if not use_ridges:
+        block = block[0]
+    with pytest.raises(ValueError, match="volume patch must be finite"):
+        inference_helpers.prepare_volume_input(block, use_ridges, 3, 4, "cpu")
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf")])
+@pytest.mark.parametrize("head", ["ink", "fiber"])
+def test_view_logits_are_checked_in_every_sample(head, value):
+    batch = torch.zeros((2, 1, 3, 4, 5))
+
+    def model(values, *, return_fiber):
+        assert return_fiber
+        ink, fiber = values.mean(dim=2), values.clone()
+        (ink if head == "ink" else fiber)[-1].view(-1)[-1] = value
+        return ink, fiber
+
+    with pytest.raises(ValueError, match="model output logits must be finite"):
+        multitask_probabilities(model, batch)
+
+
 @pytest.mark.parametrize("qc_logit", [-5.0, 0.0, 5.0, float("inf")])
 def test_the_qc_head_does_not_scale_served_ink(qc_logit):
     """The QC head is fit to the patch's mean fiber target, not to quality. As a
