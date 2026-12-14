@@ -22,7 +22,7 @@ TAGS = sorted(ARMS)
 GROUPS = [ARMS[t][0] for t in TAGS]
 
 
-def _data(all_fn, scored_fn, ink_fn=lambda i: 2.9e6 + 1e4 * (i % 3), det=True):
+def _data(all_fn, scored_fn, ink_fn=lambda i: 2_900_000 + 10_000 * (i % 3), det=True):
     fits = {}
     for i, t in enumerate(TAGS):
         fits[t] = {
@@ -108,14 +108,16 @@ def test_config_separation_without_ink_tracking_is_geometry_only():
         return [1, -1, 0][i % 3] * 0.01 + offs[ARMS[t][0]]
 
     res = decide(
-        _data(all_fn, scored_fn, ink_fn=lambda i: 2.9e6 + 1e4 * [1, 1, -2][i % 3])
+        _data(
+            all_fn, scored_fn, ink_fn=lambda i: 2_900_000 + 10_000 * [1, 1, -2][i % 3]
+        )
     )
     assert all(v["verdict"] == "SEPARATES CONFIGS" for v in res["q2_all"].values())
     assert res["verdict"] == "GEOMETRY-ONLY"
 
 
 def test_within_config_tracking_is_reading_relevant():
-    ink = [2.9e6 + 1e4 * ((i * 7) % 5) for i in range(12)]
+    ink = [2_900_000 + 10_000 * ((i * 7) % 5) for i in range(12)]
     res = decide(
         _data(
             lambda i, t, m: 1.0,
