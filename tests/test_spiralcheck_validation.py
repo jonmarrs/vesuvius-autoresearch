@@ -55,6 +55,17 @@ def test_inflated_fraction_is_derived_from_counts():
     assert row["inflated_bin_fraction"] == 0.1
 
 
+def test_geometry_keeps_fit_order_and_fraction_endpoints():
+    def alternating(i, t, m):
+        return (12 if m == "median_pitch" else 0) + i % 2
+
+    d = _data(alternating, alternating, ink_fn=lambda i: 100 + i % 2)
+    d["fits"] = dict(reversed(d["fits"].items()))
+    result = decide(d)
+    for metric in METRICS:
+        assert result["q3_scored"][metric]["r"] == pytest.approx(1)
+
+
 def test_oneway_matches_scipy():
     from scipy import stats
 
@@ -83,7 +94,10 @@ def test_partial_sample_is_refused():
 
 
 def test_satisfaction_endpoints_are_included_in_q4():
-    d = _data(lambda i, t, m: i, lambda i, t, m: i)
+    def ramp(i, t, m):
+        return i / (len(TAGS) - 1)
+
+    d = _data(ramp, ramp)
     verdict = decide(d)["verdict"]
     for i, tag in enumerate(TAGS):
         d["fits"][tag]["satisfied_area_fraction"] = i / (len(TAGS) - 1)
@@ -114,7 +128,7 @@ def test_constant_metric_is_uninformative_not_null():
 
 
 def test_config_separation_without_ink_tracking_is_geometry_only():
-    offs = {"anchor10cov": 0.0, "nosamecur": 1.0, "curbase": 2.0}
+    offs = {"anchor10cov": 0.1, "nosamecur": 0.4, "curbase": 0.7}
     noise = [0.01, -0.02, 0.01, 0.02, -0.01, -0.01, 0.0, 0.01, -0.01, 0.02, -0.02, 0.0]
 
     def all_fn(i, t, m):
@@ -138,7 +152,7 @@ def test_within_config_tracking_is_reading_relevant():
     res = decide(
         _data(
             lambda i, t, m: 1.0,
-            lambda i, t, m: ink[i] / 1e6,
+            lambda i, t, m: ink[i] / 1e7,
             ink_fn=lambda i: ink[i],
         )
     )

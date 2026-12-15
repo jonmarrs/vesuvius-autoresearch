@@ -269,6 +269,46 @@ def test_wrong_revision_preserves_verdict(
     assert "spiralcheck_commit" in error and study.SPIRALCHECK_COMMIT in error
 
 
+@pytest.mark.parametrize(
+    "study,folder,scope",
+    [
+        (validation, "spiralcheck_validation", "all"),
+        (validation, "spiralcheck_validation", "scored"),
+        (pinned, "spiralcheck_pinned", "scored"),
+    ],
+)
+@pytest.mark.parametrize(
+    "metric,value",
+    [
+        ("violated_bin_fraction", True),
+        ("collapsed_bin_fraction", False),
+        ("inflated_bin_fraction", "0.5"),
+        ("collapsed_bin_fraction", -0.01),
+        ("inflated_bin_fraction", 1.01),
+        ("violated_bin_fraction", float("nan")),
+        ("median_pitch", MISSING),
+        ("median_pitch", True),
+        ("median_pitch", float("inf")),
+        ("median_pitch", 10**400),
+    ],
+)
+def test_invalid_saved_geometry_preserves_verdict(
+    tmp_path, monkeypatch, capsys, study, folder, scope, metric, value
+):
+    archive = (
+        Path(__file__).resolve().parents[1] / "reports" / folder / "collected.json"
+    )
+    data = json.loads(archive.read_text())
+    tag = next(iter(data["fits"]))
+    metrics = data["fits"][tag][scope]
+    if value is MISSING:
+        del metrics[metric]
+    else:
+        metrics[metric] = value
+    error = replay_error(tmp_path, monkeypatch, capsys, study, data)
+    assert tag in error and scope in error and metric in error
+
+
 def replay_error(tmp_path, monkeypatch, capsys, study, data):
     src, out = tmp_path / "study.json", tmp_path / "verdict.json"
     src.write_text(json.dumps(data))

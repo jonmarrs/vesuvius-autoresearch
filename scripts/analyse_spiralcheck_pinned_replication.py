@@ -36,6 +36,7 @@ from analyse_spiralcheck_validation import (  # noqa: E402
     q3_verdict,
     r_critical,
     resolve_fit_dirs,
+    saved_geometry,
     saved_ink,
 )
 
@@ -82,10 +83,8 @@ def decide(data: dict) -> dict:
     tags = sorted(rows)
     groups = [ARMS[t] for t in tags]
     ink = saved_ink(rows, tags)
-    q3 = {
-        m: q3_verdict([rows[t]["scored"][m] for t in tags], ink, groups)
-        for m in METRICS
-    }
+    scored = saved_geometry(rows, tags, "scored")
+    q3 = {m: q3_verdict(scored[m], ink, groups) for m in METRICS}
     tracks = [m for m, v in q3.items() if v[0].startswith("TRACKS INK")]
     if tracks:
         head = "READING-RELEVANT ON PINNED"
