@@ -164,6 +164,43 @@ def test_the_compare_wrapper_fails_on_a_run_that_did_not_finish(tmp_path, monkey
     assert json.loads(out.read_text())["verdict"] == "DOES_NOT_RUN"
 
 
+def test_an_unscored_winding_is_left_out_of_the_distance_bins():
+    quality = {
+        "windings": {
+            "w010": {"excess": 0.2},
+            "w011": None,
+            "w012": {"excess": 0.4},
+            "w013": "unscored",
+            "w014": {"excess": None},
+            "w015": 3,
+            "w016": {"excess": 0.0},
+        }
+    }
+    distances = {
+        "w010": 1200.0,
+        "w011": 1200.0,
+        "w012": 400.0,
+        "w013": 1200.0,
+        "w014": 1200.0,
+        "w015": 1200.0,
+        "w016": 1600.0,
+    }
+    out = at.by_distance(quality, distances)
+    assert out["bins"]["1000-1500"] == {"windings": 1, "excess_median": 0.2}
+    assert out["bins"]["0-500"] == {"windings": 1, "excess_median": 0.4}
+    assert out["bins"]["1500-"] == {"windings": 1, "excess_median": 0.0}
+    assert out["outer_windings"] == 1 and out["outer_excess_median"] == 0.2
+    empty = at.by_distance(
+        {"windings": {"w010": None, "w011": "unscored"}},
+        {"w010": 1200.0, "w011": 1200.0},
+    )
+    assert empty["outer_windings"] == 0 and empty["outer_excess_median"] is None
+    assert (
+        at.outer_verdict({"outer_excess_median": 0.2, "outer_windings": 26}, empty)
+        == "OUTER_NOT_MEASURED"
+    )
+
+
 def test_the_summary_command_reads_both_arms(tmp_path):
     (tmp_path / "long.json").write_text(
         json.dumps({"verdict": "AXIS_READS_ALIKE", "registered": {"wrong": {"r": 0.8}}})

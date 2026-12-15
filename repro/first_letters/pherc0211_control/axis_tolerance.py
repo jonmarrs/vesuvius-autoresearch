@@ -130,12 +130,15 @@ def winding_distances(mesh_dir: Path, hand: dict) -> dict[str, float]:
 
 
 def by_distance(quality: dict, distances: dict[str, float]) -> dict:
-    """Excess of the windings by median distance from the published axis: the outer ones (in OUTER) and bins."""
-    rows = [
-        (distances[w], q["excess"])
-        for w, q in quality["windings"].items()
-        if w in distances and q.get("excess") is not None
-    ]
+    """Excess of scored windings by median distance from the published axis: outer ones and bins.
+
+    A winding the quality step left unscored (null, or not a dict with an excess) is left out.
+    """
+    rows = []
+    for name, entry in quality["windings"].items():
+        excess = entry.get("excess") if isinstance(entry, dict) else None
+        if name in distances and excess is not None:
+            rows.append((distances[name], excess))
     bins = {}
     for lo, hi in ((0, 500), (500, 1000), (1000, 1500), (1500, None)):
         sel = [e for d, e in rows if d >= lo and (hi is None or d < hi)]
