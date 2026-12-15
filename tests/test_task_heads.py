@@ -163,7 +163,7 @@ def test_the_training_loader_never_computes_the_frangi_target(
             return index
 
     def dataset(uri, *args, **kwargs):
-        if "train" in uri:
+        if uri == config.uris[0]:
             seen["source"] = kwargs.get("target_fiber_source")
             raise _Stop
         return Catalogue()

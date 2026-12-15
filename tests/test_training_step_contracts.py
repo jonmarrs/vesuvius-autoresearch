@@ -487,7 +487,7 @@ def test_both_labeled_datasets_read_inside_the_depth_band(tmp_path, monkeypatch)
             kwargs.get("depth_band"),
             kwargs.get("depth_margin"),
         )
-        if "train" in uri:
+        if uri == config.uris[0]:
             raise Stop
         return _Catalogue(10)
 
