@@ -59,6 +59,7 @@ from scripts import wandb_tracking
 from scripts.betti_loss_module import BettiLoss
 from scripts.cldice_loss import SoftClDiceLoss
 from scripts.training.checkpoint_paths import (
+    RUN_RESULT,
     validate_checkpoint_writes,
     validate_training_checkpoint_writes,
 )
@@ -97,6 +98,7 @@ from vesuvius_autoresearch.core.checkpoint_tools import (
     ink_probabilities,
     validate_targets,
 )
+from vesuvius_autoresearch.core.new_artifacts import staged_file
 
 try:
     sys.path.append(os.path.join(os.path.dirname(__file__), "villa/vesuvius/src"))
@@ -3124,12 +3126,23 @@ def train(config: ExperimentConfig, *, strict_warm_start=False, config_path=None
     }
 
     # Write run_result.json as the VERY LAST step
-    with open("run_result.json", "w") as f:
-        json.dump(result_data, f, indent=4)
-        f.flush()
-        os.fsync(f.fileno())
+    _write_run_result(result_data, config, config_path)
 
     wandb_tracking.finish_run(wandb_run)
+
+
+def _write_run_result(result_data, config, config_path):
+    """Publish complete metrics without truncating the previous result."""
+    with staged_file(RUN_RESULT) as staging:
+        with staging.open("w") as f:
+            json.dump(result_data, f, indent=4)
+            f.flush()
+            os.fsync(f.fileno())
+        # Check again after checkpoint saves and serialization. A rename
+        # alone would replace a linked or read-only result in a writable cwd.
+        validate_training_checkpoint_writes(config, config_path=config_path)
+        if os.path.exists(RUN_RESULT) and not os.access(RUN_RESULT, os.W_OK):
+            raise PermissionError(f"read-only training result: {RUN_RESULT}")
 
 
 def load_run_config(path):

@@ -560,3 +560,12 @@ def test_a_blocked_file_uri_stops_that_volumes_checks(workspace):
     report = status.inspect_workspace(repo)
     names = [item["name"] for item in report["checks"]]
     assert names.count("training[0]") == 1 and "training[0].labels" not in names
+
+
+def test_run_result_link_blocks_workspace_without_training(workspace):
+    repo, _ = workspace
+    result = repo / "run_result.json"
+    result.symlink_to("best_model.pt")
+    report = status.inspect_workspace(repo)
+    assert check(report, "checkpoint_outputs")["status"] == "blocked"
+    assert result.is_symlink() and not result.exists()
