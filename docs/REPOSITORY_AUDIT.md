@@ -8101,7 +8101,18 @@ The [regression tests](../tests/test_spiralcheck_collection.py) cover both
 formats and preservation of existing output. Both archived studies
 replayed byte for byte against the base revision in the same environment.
 
-Review the winding IDs in raw reports separately. A synthetic scored
-report listing w119 through w128 in `intrinsic.winding_ids` passed the
-count check because it still declared ten windings. The registered
-subset is w120 through w129.
+## Verify spiralcheck winding IDs during collection
+
+On `50b84ab7`, a synthetic scored report listing w119 through w128 in
+`intrinsic.winding_ids` passed the count check because it still declared
+ten windings. This omitted w129 from the [registered subset](preregistration/2026-09-24_spiralcheck_validation.md).
+
+The [shared collector](../scripts/analyse_spiralcheck_validation.py)
+now checks the sorted, distinct integer IDs in both runs. The scored
+report must list exactly w120 through w129. The full family must include
+those ten among its 120 IDs. The [collection tests](../tests/test_spiralcheck_collection.py)
+cover malformed IDs and verify that either study preserves prior output
+when a repeat reports the wrong subset.
+
+The compact archives omit winding IDs. Replay cannot independently
+verify the subset for historical runs. Retain raw reports for that check.
