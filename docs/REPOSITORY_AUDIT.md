@@ -8038,6 +8038,23 @@ records now stop before writing, as covered by the
 [CLI tests](../tests/test_spiralcheck_collection.py). Both unmodified
 archives produced byte-identical reports to the base revision here.
 
-Review the saved tool revision separately. Replacing `spiralcheck_commit`
-with forty zeros still produced a verdict for both archives. Collection
-checks the registered revision, but replay ignores that field.
+## Check the saved spiralcheck revision before replay
+
+On `d6d4247b`, deleting `spiralcheck_commit` or replacing it with forty
+zeros still produced a verdict and overwrote the prior report in both
+studies. The [12-fit validation](../scripts/analyse_spiralcheck_validation.py)
+and [24-fit replication](../scripts/analyse_spiralcheck_pinned_replication.py)
+now require the full registered revision already checked by both collectors.
+This checks the saved declaration without requiring a local spiralcheck
+installation. It cannot establish how the measurements were generated.
+
+The [CLI regression tests](../tests/test_spiralcheck_collection.py)
+cover missing, null, boolean, abbreviated and mismatched revisions.
+Both intact archives produced byte-identical output to the base revision
+in the same environment.
+
+Review the saved geometry metrics separately. Setting the scored
+`violated_bin_fraction` to JSON `true` in copies of the archives changed
+its within-config ink correlation from −0.170 to +0.093 for the 12-fit
+study (edit to `anchor10cov_pilot`) and from +0.344 to +0.213 for the
+24-fit study (edit to `baseline01`).
