@@ -8247,3 +8247,22 @@ The partial run still deletes the temporary NPY. Its hash can verify a
 separately saved copy. Recheck historical cards against original inputs
 before reuse. These hashes do not identify the external ScrollGT revision
 or target data.
+
+### Identify the ScrollGT target used for column scores
+
+On `99a77166`, changing one validity-mask pixel outside the scored
+columns of a synthetic target left both the metrics and scorecard
+identical. The [shared scorer](../repro/sota_data/column_scoring.py)
+also accepted a report naming a different target.
+
+Both baselines now record `target_sha256` for the files read by
+[ScrollGT's column loader](https://github.com/jonmarrs/scrollgt/blob/c7b2f6f22566c33c6adaa39a03fa46f826f5318a/src/scrollgt/columns.py#L37-L47).
+Each entry hashes the file bytes of `meta.json`, `columns.json` or
+`valid_mask.png`. A null mask entry means the optional mask was absent.
+A changed target snapshot or conflicting target ID stops publication.
+The [tests](../tests/test_fullband_stitch.py) cover both scoring paths.
+
+A synthetic prediction scored against the real PHerc1667 columns 17–19
+verified all three hashes and preserved the original ScrollGT fields.
+Historical scorecards still need independent verification. Record the
+scorer revision separately because the hashes identify only target data.
