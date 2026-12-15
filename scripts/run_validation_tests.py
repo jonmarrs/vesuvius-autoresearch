@@ -105,6 +105,7 @@ VALIDATION_TESTS = [
     "tests/test_prepare_studio_input_zarr.py",
     "tests/test_prepare_studio_input_model_smoke.py",
     "tests/test_surface_render_contracts.py",
+    "tests/test_fullband_stitch.py",
     "tests/test_render_revalidation.py",
     "tests/test_surface_control_v2.py",
     "tests/test_render_surface.py",

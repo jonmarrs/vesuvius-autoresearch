@@ -10,7 +10,6 @@ Region: cols 17-19 (text, single-strip, unflagged) — grid y0=100 x0=20800 h=17
 rendered by render_cli --tifxyz (fragment merged_cols17to19).
 """
 
-import glob
 import json
 import os
 import subprocess
@@ -20,6 +19,7 @@ import cv2
 import numpy as np
 
 sys.path.insert(0, os.path.abspath("."))
+from repro.sota_data.fragment import has_detector_inputs
 from repro.sota_data.scroll3_render import infer_no_label
 
 FRAG_ROOT = "local_data/rendered_1667"
@@ -34,8 +34,10 @@ OUT = "reports/detector"
 
 def main():
     frag = os.path.join(FRAG_ROOT, FRAG_ID)
-    if not glob.glob(os.path.join(frag, "layers", "*.tif")):
-        raise SystemExit(f"rendered fragment missing: {frag} — run the render first")
+    if not has_detector_inputs(FRAG_ROOT, FRAG_ID):
+        raise SystemExit(
+            f"rendered fragment missing or incomplete: {frag} — run the render first"
+        )
     rows = {}
     for name, ckpt in (("arm_C", ARM_C), ("legacy", LEGACY)):
         if not os.path.exists(ckpt):

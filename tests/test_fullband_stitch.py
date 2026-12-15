@@ -1,4 +1,4 @@
-"""Tests for the full-band chunk stitcher (merged-1667 column baselines)."""
+"""Render readiness and chunk stitching for the merged-1667 column baselines."""
 
 import sys
 from pathlib import Path
@@ -8,7 +8,89 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from repro.sota_data import (
+    columns_baseline as columns,
+    merged_fullband_render as render,
+    merged_fullband_score as score,
+)
 from repro.sota_data.merged_fullband_score import chunk_trims, stitch
+from repro.sota_data.render_surface import write_render_fragment
+
+
+def _fragment(root, fid):
+    return Path(
+        write_render_fragment(
+            np.ones((26, 4, 4), np.uint8), np.ones((4, 4), bool), root, fid, {}
+        )
+    )
+
+
+def test_fullband_resume_uses_only_requested_root(tmp_path, monkeypatch):
+    root = tmp_path / "run[1]"
+    fid = "merged_band_x00000"
+    _fragment(tmp_path / "run1", fid)
+    monkeypatch.setattr(render, "OUT_ROOT", root)
+    monkeypatch.setattr(render, "ensure_local_mesh", lambda: None)
+    monkeypatch.setattr(render, "premask_z_overrun", lambda: None)
+    monkeypatch.setattr(render, "chunk_specs", lambda: [(0, 4)])
+
+    def publish(*args, out_root, frag_id, **kwargs):
+        return _fragment(out_root, frag_id), {"valid_frac": 1, "clamped_frac": 0}
+
+    monkeypatch.setattr(render, "render_region_tifxyz", publish)
+    assert render.main() == 0
+    assert (root / fid / "layers/30.tif").is_file()
+    (tmp_path / "run1").rename(tmp_path / "other")
+    # Repeating the render must skip the existing chunk.
+    assert render.main() == 0
+
+
+@pytest.mark.parametrize("invalid", ["empty", "directory"])
+def test_fullband_resume_preserves_incomplete_render(tmp_path, monkeypatch, invalid):
+    fid = "merged_band_x00000"
+    layer = _fragment(tmp_path, fid) / "layers/30.tif"
+    layer.unlink()
+    if invalid == "empty":
+        layer.touch()
+    else:
+        layer.mkdir()
+    monkeypatch.setattr(render, "OUT_ROOT", tmp_path)
+    monkeypatch.setattr(render, "ensure_local_mesh", lambda: None)
+    monkeypatch.setattr(render, "premask_z_overrun", lambda: None)
+    monkeypatch.setattr(
+        render,
+        "render_region_tifxyz",
+        lambda *a, **kw: pytest.fail("started rendering"),
+    )
+    with pytest.raises(FileExistsError, match=f"incomplete render.*{fid}"):
+        render.main()
+    assert layer.exists()
+
+
+def test_fullband_scoring_uses_only_requested_root(tmp_path, monkeypatch):
+    root = tmp_path / "run[1]"
+    sibling = tmp_path / "run1"
+    fid = "merged_band_x00000"
+    _fragment(sibling, fid)
+    monkeypatch.setattr(score, "OUT_ROOT", root)
+    assert not score._chunk_done(fid)
+    sibling.rename(root)
+    assert score._chunk_done(fid)
+
+
+@pytest.mark.parametrize("missing", ["layers/30.tif", "merged_cols17to19_mask.png"])
+def test_column_readers_require_every_detector_input(tmp_path, monkeypatch, missing):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(columns, "FRAG_ROOT", tmp_path)
+    monkeypatch.setattr(score, "OUT_ROOT", tmp_path)
+    frag = _fragment(tmp_path, columns.FRAG_ID)
+    (frag / missing).unlink()
+    if missing.endswith(".tif"):
+        # A count of 26 TIFFs does not guarantee the detector's 17-42 window.
+        (frag / "layers/43.tif").write_bytes(b"extra")
+    with pytest.raises(SystemExit, match="fragment"):
+        columns.main()
+    assert not score._chunk_done(columns.FRAG_ID)
 
 
 def test_chunk_trims_cover_width_contiguously():

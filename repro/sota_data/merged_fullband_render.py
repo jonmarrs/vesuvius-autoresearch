@@ -10,10 +10,9 @@ Design notes:
 - The straightened mesh overruns the scan volume's z extent near the scroll ends; those
   points are pre-masked to the tifxyz invalid sentinel (they cannot be sampled) instead
   of tripping assert_bounds_fit. The masked fraction is logged and stored in provenance.
-- Resumable: a chunk whose fragment dir already has 26 layers is skipped.
+- Resumable: skip a chunk with its mask and all detector layers (17–42).
 """
 
-import glob
 import json
 import os
 import sys
@@ -22,6 +21,7 @@ import numpy as np
 import tifffile
 
 sys.path.insert(0, os.path.abspath("."))
+from repro.sota_data.fragment import has_detector_inputs
 from repro.sota_data.render_surface import render_region_tifxyz
 
 SEG = "20260612121456-w011_20260108140509268_merged_v4_flatboi_straightened_v4"
@@ -94,7 +94,11 @@ def main():
     for i, (x0, w) in enumerate(specs):
         fid = f"merged_band_x{x0:05d}"
         frag = os.path.join(OUT_ROOT, fid)
-        if len(glob.glob(os.path.join(frag, "layers", "*.tif"))) == 26:
+        if os.path.lexists(frag):
+            if not has_detector_inputs(OUT_ROOT, fid):
+                raise FileExistsError(
+                    f"incomplete render at {frag}; use a fresh output root"
+                )
             print(f"[{i + 1}/{len(specs)}] {fid}: exists, skipped", flush=True)
             continue
         print(

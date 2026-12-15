@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import stat
 import tempfile
 from pathlib import Path
 
@@ -66,6 +67,21 @@ def validate_fragment_id(frag_id):
     ):
         raise ValueError("fragment id must be a single nonempty directory name")
     return frag_id
+
+
+def has_detector_inputs(root, frag_id):
+    """Check for the default detector's mask and layers without decoding the volume."""
+    fragment = Path(root) / frag_id
+    paths = [fragment / f"{frag_id}_mask.png"]
+    paths.extend(fragment / "layers" / f"{i:02d}.tif" for i in range(17, 43))
+    for path in paths:
+        try:
+            info = path.stat()
+        except (FileNotFoundError, NotADirectoryError):
+            return False
+        if not stat.S_ISREG(info.st_mode) or not info.st_size:
+            return False
+    return True
 
 
 def write_fragment_artifact(

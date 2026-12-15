@@ -13,7 +13,6 @@ merged_fullband_render.py. This module:
 Run `--incremental` from a poll loop during the render; run without flags at the end.
 """
 
-import glob
 import json
 import os
 import subprocess
@@ -22,6 +21,7 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.abspath("."))
+from repro.sota_data.fragment import has_detector_inputs
 from repro.sota_data.merged_fullband_render import (
     CHUNK_W,
     OUT_ROOT,
@@ -73,7 +73,7 @@ def stitch(preds, specs, overlap, total_w):
 
 
 def _chunk_done(fid):
-    return len(glob.glob(os.path.join(OUT_ROOT, fid, "layers", "*.tif"))) == 26
+    return has_detector_inputs(OUT_ROOT, fid)
 
 
 def infer_available():
