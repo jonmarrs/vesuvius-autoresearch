@@ -8183,5 +8183,17 @@ to republish that chunk. The [full-band tests](../tests/test_fullband_stitch.py)
 now run in the curated suite.
 
 This check verifies nonempty files. Decoding still checks image content
-and shapes. Existing prediction caches are reused by filename, so verify
-their source render and model before reusing historical predictions.
+and shapes.
+
+### Full-band prediction reuse
+
+On `e77ac776`, replacing a checkpoint at the same path skipped inference,
+and removing a render still left its cached chunk marked complete. The
+[scorer](../repro/sota_data/merged_fullband_score.py) now checks the
+checkpoint, mask and 26 layer hashes before reuse and again at stitching.
+It publishes a versioned record with the prediction in one atomic rename.
+Legacy per-chunk `.npy` files remain untouched and require fresh inference.
+
+The checks read the inputs on every poll. Bump the cache version when the
+inference recipe changes. Historical stitched maps and scorecards still
+need independent provenance checks before reuse.

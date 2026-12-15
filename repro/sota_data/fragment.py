@@ -69,12 +69,17 @@ def validate_fragment_id(frag_id):
     return frag_id
 
 
-def has_detector_inputs(root, frag_id):
-    """Check for the default detector's mask and layers without decoding the volume."""
+def detector_input_paths(root, frag_id):
+    """Default detector mask followed by the ordered layer window."""
     fragment = Path(root) / frag_id
     paths = [fragment / f"{frag_id}_mask.png"]
     paths.extend(fragment / "layers" / f"{i:02d}.tif" for i in range(17, 43))
-    for path in paths:
+    return paths
+
+
+def has_detector_inputs(root, frag_id):
+    """Check for the default detector's mask and layers without decoding the volume."""
+    for path in detector_input_paths(root, frag_id):
         try:
             info = path.stat()
         except (FileNotFoundError, NotADirectoryError):

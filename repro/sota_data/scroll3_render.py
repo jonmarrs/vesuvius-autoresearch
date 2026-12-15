@@ -39,12 +39,16 @@ def _fetch_obj(seg):
     return fetch_obj(f"{BASE}/segments/{seg}/mesh/intermediate/{seg}_original.obj")
 
 
-def infer_no_label(frag_root, frag_id):
-    """Run arm C through the detector's label-free inference path."""
+def infer_no_label(frag_root, frag_id, *, checkpoint=None):
+    """Run label-free detector inference, defaulting to arm C."""
     from vesuvius_autoresearch.detector.config import DetectorConfig
     from vesuvius_autoresearch.detector.infer import infer
 
-    return infer(DetectorConfig(data_root=frag_root), ARM_C, frag_id)
+    return infer(
+        DetectorConfig(data_root=frag_root),
+        ARM_C if checkpoint is None else checkpoint,
+        frag_id,
+    )
 
 
 def main():

@@ -133,3 +133,116 @@ def test_stitch_refuses_wrong_chunk_shape():
     preds = {0: np.zeros((4, 40), np.float32), 32: np.zeros((4, 39), np.float32)}
     with pytest.raises(ValueError, match="shape"):
         stitch(preds, specs, overlap=8, total_w=72)
+
+
+@pytest.fixture
+def prediction_run(tmp_path, monkeypatch):
+    from repro.sota_data import scroll3_render
+
+    model = tmp_path / "model.ckpt"
+    model.write_bytes(b"first")
+    monkeypatch.setattr(score, "MODELS", {"demo": str(model)})
+    monkeypatch.setattr(score, "CACHE", tmp_path / "cache")
+    monkeypatch.setattr(score, "OUT_ROOT", tmp_path / "renders")
+    monkeypatch.setattr(score, "OUT", tmp_path)
+    monkeypatch.setattr(score, "H", 4, raising=False)
+    monkeypatch.setattr(score, "W_TOTAL", 4)
+    monkeypatch.setattr(score, "chunk_specs", lambda: [(0, 4)])
+    fragment = _fragment(score.OUT_ROOT, "merged_band_x00000")
+    calls = []
+
+    def infer(root, fid, *, checkpoint=None):
+        calls.append(Path(checkpoint or scroll3_render.ARM_C).read_bytes())
+        return np.full((4, 4), 0.25)
+
+    monkeypatch.setattr(scroll3_render, "infer_no_label", infer)
+    return model, fragment, calls
+
+
+@pytest.mark.parametrize("source", ["checkpoint", "mask", "layer"])
+def test_prediction_cache_tracks_input_bytes(prediction_run, source):
+    model, fragment, calls = prediction_run
+    assert score.infer_available() == {"demo": (1, 1)}
+    assert score.infer_available() == {"demo": (1, 1)}
+    assert calls == [b"first"]
+    if source == "checkpoint":
+        model.write_bytes(b"other")
+    elif source == "mask":
+        import cv2
+
+        assert cv2.imwrite(
+            str(fragment / f"{fragment.name}_mask.png"), np.eye(4, dtype=np.uint8)
+        )
+    else:
+        import tifffile
+
+        tifffile.imwrite(fragment / "layers/30.tif", np.zeros((4, 4), np.uint8))
+    assert score.infer_available() == {"demo": (1, 1)}
+    assert calls == [b"first", model.read_bytes()]
+    fragment.rename(fragment.with_name("archived"))
+    assert score.infer_available() == {"demo": (0, 1)}
+
+
+def test_unverified_or_damaged_predictions_are_recomputed(prediction_run):
+    _, _, calls = prediction_run
+    score.CACHE.mkdir()
+    legacy = score.CACHE / "demo_x00000.npy"
+    np.save(legacy, np.ones((4, 4), np.float32))
+    score.infer_available()
+    assert calls == [b"first"]
+    assert np.load(legacy).min() == 1
+    cache = score.CACHE / "demo_x00000.npz"
+    cache.write_bytes(cache.read_bytes()[:64])
+    score.infer_available()
+    assert calls == [b"first", b"first"]
+
+
+def test_changed_checkpoint_during_inference_prevents_publication(
+    prediction_run, monkeypatch
+):
+    from repro.sota_data import scroll3_render
+
+    model, _, _ = prediction_run
+
+    def infer(*args, **kwargs):
+        model.write_bytes(b"other")
+        return np.ones((4, 4))
+
+    monkeypatch.setattr(scroll3_render, "infer_no_label", infer)
+    with pytest.raises(ValueError, match="changed"):
+        score.infer_available()
+    assert not list(score.CACHE.iterdir())
+
+
+def test_stitch_rechecks_prediction_inputs(prediction_run, monkeypatch):
+    model, _, _ = prediction_run
+    score.infer_available()
+    model.write_bytes(b"other")
+    monkeypatch.setattr(
+        score.subprocess, "run", lambda *a, **kw: pytest.fail("scored stale prediction")
+    )
+    with pytest.raises(ValueError, match="demo.*merged_band_x00000"):
+        score.stitch_and_score()
+    assert not (score.CACHE / "demo_fullband.npy").exists()
+
+
+def test_stitch_uses_verified_predictions_for_each_model(prediction_run, monkeypatch):
+    from repro.sota_data import scroll3_render
+
+    model, _, calls = prediction_run
+    second = model.with_name("second.ckpt")
+    second.write_bytes(b"second")
+    monkeypatch.setitem(score.MODELS, "other", str(second))
+    default = scroll3_render.ARM_C
+    score.infer_available()
+    assert calls == [b"first", b"second"]
+    assert default == scroll3_render.ARM_C
+
+    def score_columns(cmd, **kwargs):
+        np.testing.assert_array_equal(
+            np.load(cmd[4]), np.full((4, 4), 0.25, np.float32)
+        )
+        Path(cmd[-1]).write_text('{"metrics": {"ok": true}}')
+
+    monkeypatch.setattr(score.subprocess, "run", score_columns)
+    assert score.stitch_and_score() == {"demo": {"ok": True}, "other": {"ok": True}}
