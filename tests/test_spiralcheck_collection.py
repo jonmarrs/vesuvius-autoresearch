@@ -191,12 +191,59 @@ def test_bad_last_satisfaction_stops_collection_before_scoring(
 def test_invalid_saved_measurement_preserves_verdict(
     tmp_path, monkeypatch, capsys, study, folder, field, value
 ):
+    assert_replay_refused(tmp_path, monkeypatch, capsys, study, folder, field, value)
+
+
+MISSING = object()
+
+
+@pytest.mark.parametrize(
+    "flags",
+    [
+        MISSING,
+        {},
+        {"all": True},
+        {"scored": True},
+        {"all": True, "scored": True, "other": False},
+        {"all": 1, "scored": True},
+        {"all": True, "scored": "false"},
+        {"all": False, "scored": None},
+        True,
+        None,
+    ],
+)
+def test_invalid_scope_flags_preserve_verdict(tmp_path, monkeypatch, capsys, flags):
+    assert_replay_refused(
+        tmp_path,
+        monkeypatch,
+        capsys,
+        validation,
+        "spiralcheck_validation",
+        "deterministic",
+        flags,
+    )
+
+
+@pytest.mark.parametrize("field", ["deterministic", "meshes_match"])
+@pytest.mark.parametrize("value", [MISSING, 1, 0, "false", None])
+def test_invalid_pinned_flags_preserve_verdict(
+    tmp_path, monkeypatch, capsys, field, value
+):
+    assert_replay_refused(
+        tmp_path, monkeypatch, capsys, pinned, "spiralcheck_pinned", field, value
+    )
+
+
+def assert_replay_refused(tmp_path, monkeypatch, capsys, study, folder, field, value):
     archive = (
         Path(__file__).resolve().parents[1] / "reports" / folder / "collected.json"
     )
     data = json.loads(archive.read_text())
     tag = next(iter(data["fits"]))
-    data["fits"][tag][field] = value
+    if value is MISSING:
+        del data["fits"][tag][field]
+    else:
+        data["fits"][tag][field] = value
     src, out = tmp_path / "study.json", tmp_path / "verdict.json"
     src.write_text(json.dumps(data))
     out.write_text("prior report")

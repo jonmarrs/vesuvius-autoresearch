@@ -57,6 +57,13 @@ N_CONFIGS = 6
 DF = len(ARMS) - N_CONFIGS - 1  # 17
 
 
+def passes_gates(tag: str, row: dict) -> bool:
+    for field in ("deterministic", "meshes_match"):
+        if not isinstance(row, dict) or not isinstance(row.get(field), bool):
+            raise ValueError(f"{tag}: {field} must be a boolean")
+    return row["deterministic"] and row["meshes_match"]
+
+
 def decide(data: dict) -> dict:
     rows = data["fits"]
     if set(rows) != set(ARMS):
@@ -64,9 +71,7 @@ def decide(data: dict) -> dict:
             f"partial sample refused: missing {sorted(set(ARMS) - set(rows))}, "
             f"unexpected {sorted(set(rows) - set(ARMS))}"
         )
-    bad = sorted(
-        t for t, r in rows.items() if not (r["deterministic"] and r["meshes_match"])
-    )
+    bad = sorted(t for t, r in rows.items() if not passes_gates(t, r))
     if bad:
         return {
             "verdict": "INVALID",

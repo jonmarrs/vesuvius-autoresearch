@@ -188,11 +188,24 @@ def satisfaction_fraction(row: object, source: str) -> float:
     return value
 
 
+def repeatable(tag: str, row: dict) -> bool:
+    flags = row.get("deterministic") if isinstance(row, dict) else None
+    if (
+        not isinstance(flags, dict)
+        or set(flags) != {"all", "scored"}
+        or not all(isinstance(value, bool) for value in flags.values())
+    ):
+        raise ValueError(
+            f"{tag}: deterministic must contain exactly two boolean flags (all, scored)"
+        )
+    return all(flags.values())
+
+
 def decide(data: dict) -> dict:
     """The registered rule. `data` is what `collect` writes."""
     rows = data["fits"]
     check_complete(rows)
-    nondet = sorted(t for t, r in rows.items() if not all(r["deterministic"].values()))
+    nondet = sorted(t for t, r in rows.items() if not repeatable(t, r))
     if nondet:
         return {
             "verdict": "INSTRUMENT NONDETERMINISTIC",
