@@ -6872,8 +6872,9 @@ the additional cases below. No research results were regenerated.
    covers real patch grids and their scroll axis. The
    [anchor gate follow-up](#require-every-reference-winding-at-the-anchor-gate)
    covers fitted winding meshes. The [analysis command follow-up](#pair-anchor-scores-before-printing-the-analysis-command)
-   covers the six input pairs. Check other historical readers before
-   using paths with wildcard characters.
+   covers the six input pairs. The [surface layer follow-up](#read-the-surface-layer-from-the-requested-render)
+   covers automatic scale selection and the Scroll 3 preview. Check other
+   historical readers before using paths with wildcard characters.
 5. **Retention.** Decide how to archive the tracked 11 MiB `run.log.old`
    before rotation. Confirm the provenance of byte-identical
    `reports/scroll23_evidence/candidate_009/fiber_label.tif` and its
@@ -8132,3 +8133,18 @@ Both original unversioned archives replayed byte for byte against the
 base revision. They omit IDs, so verifying their historical subsets still
 requires raw reports. Removing both the version and all lists makes a new
 record indistinguishable from the older format.
+
+## Read the surface layer from the requested render
+
+On `ad19595f`, [automatic scale selection](../repro/sota_data/render_cli.py)
+raised `IndexError` under `run[1]`. The [Scroll 3 reader](../repro/sota_data/scroll3_render.py)
+could silently score a sibling instead. With synthetic renders under
+`run[1]` and `run1`, it selected divisor 4 from the sibling instead of
+divisor 2 from the requested directory.
+
+Both readers now use the [rendered surface](../repro/sota_data/render_surface.py)
+at `layers/30.tif` directly. This is the zero-offset plane in the 26-layer
+detector render starting at 17. The [tests](../tests/test_surface_render_contracts.py)
+check probe cleanup, scale choice, preview pixels and missing inputs.
+Historical previews from paths containing glob characters need review
+against the original renders before reuse.

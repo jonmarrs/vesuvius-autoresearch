@@ -33,6 +33,7 @@ from repro.sota_data.render_surface import (
     grid_shape,
     render_region,
     render_region_tifxyz,
+    rendered_structure,
     validate_level_sign,
     validate_region,
 )
@@ -45,12 +46,6 @@ def infer_scale(
 ):
     """Render a probe at each candidate obj-level-div; return the div with the most
     papyrus-like surface structure (and reject empties)."""
-    import glob
-
-    import cv2
-
-    from repro.sota_data.render_surface import surface_structure
-
     h, w = grid_shape(size)
     full_shape = grid_shape(obj_grid_size if obj_grid_size is not None else size)
     validate_region(y0, x0, size, full_shape)
@@ -78,9 +73,7 @@ def infer_scale(
                     obj_level_div=div,
                     obj_grid_size=full_shape,
                 )
-                mid = sorted(glob.glob(f"{out_seg}/layers/*.tif"))[13]
-                mask = cv2.imread(f"{out_seg}/{fid}_mask.png", 0)
-                s = surface_structure(cv2.imread(mid, 0), mask > 127)
+                s = rendered_structure(out_seg, fid)
                 print(f"  scale probe div={div}: surface structure={s:.3f}", flush=True)
                 if math.isfinite(s) and s > max(best[1], 1e-6):
                     best = (div, s)
