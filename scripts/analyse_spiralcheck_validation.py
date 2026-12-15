@@ -59,6 +59,9 @@ ARMS: dict[str, tuple[str, str]] = {
 GROUP_SIZES = {"anchor10cov": 3, "nosamecur": 3, "curbase": 6}
 SCORED_WINDINGS = range(120, 130)  # what the render + ink scorer read
 
+# The validation study registers the whole fitted family and the scored subset.
+WINDING_COUNTS = {"all": 120, "scored": len(SCORED_WINDINGS)}
+
 METRICS = (
     "violated_bin_fraction",
     "collapsed_bin_fraction",
@@ -79,6 +82,14 @@ def check_spiralcheck_commit(data: dict) -> None:
     ):
         raise ValueError(
             f"spiralcheck_commit must match the registered revision {SPIRALCHECK_COMMIT}"
+        )
+
+
+def check_winding_count(value: object, scope: str, source: str) -> None:
+    expected = WINDING_COUNTS[scope]
+    if type(value) is not int or value != expected:
+        raise ValueError(
+            f"{source}: expected the integer {expected} for scope {scope!r}"
         )
 
 
@@ -261,6 +272,10 @@ def decide(data: dict) -> dict:
             "verdict": "INSTRUMENT NONDETERMINISTIC",
             "detail": f"repeat runs differed on {nondet}; no Q1-Q3 verdict is issued",
         }
+    for tag, row in rows.items():
+        for scope in WINDING_COUNTS:
+            field = f"{scope}_n_windings"
+            check_winding_count(row.get(field), scope, f"{tag}: {field}")
     tags = sorted(rows)
     groups = [ARMS[t][0] for t in tags]
     ink = saved_ink(rows, tags)
@@ -302,7 +317,9 @@ def decide(data: dict) -> dict:
 # ------------------------------------------------------------------ collect
 
 
-def _run_intrinsic(meshes: Path, out: Path) -> tuple[dict, dict[str, float]]:
+def _run_intrinsic(
+    meshes: Path, out: Path, scope: str
+) -> tuple[dict, dict[str, float]]:
     out.mkdir(parents=True, exist_ok=True)
     cmd = [
         "uv", "run", "--project", str(SPIRALCHECK), "spiralcheck", "intrinsic",
@@ -314,6 +331,9 @@ def _run_intrinsic(meshes: Path, out: Path) -> tuple[dict, dict[str, float]]:
         report = json.loads(path.read_text())
         if not isinstance(report, dict):
             raise ValueError("expected a report object")
+        meta = report.get("meta")
+        count = meta.get("n_windings") if isinstance(meta, dict) else None
+        check_winding_count(count, scope, "meta.n_windings")
         metrics = metric_row(report.get("intrinsic"))
     except ValueError as exc:
         raise ValueError(f"{path}: {exc}") from exc
@@ -384,8 +404,8 @@ def collect(out_dir: Path) -> dict:
         }
         row: dict = {"fit_dir": str(fitted), "deterministic": {}}
         for scope, meshes in inputs.items():
-            a, metrics = _run_intrinsic(meshes, out_dir / tag / f"{scope}_run1")
-            b, _ = _run_intrinsic(meshes, out_dir / tag / f"{scope}_run2")
+            a, metrics = _run_intrinsic(meshes, out_dir / tag / f"{scope}_run1", scope)
+            b, _ = _run_intrinsic(meshes, out_dir / tag / f"{scope}_run2", scope)
             row["deterministic"][scope] = a["intrinsic"] == b["intrinsic"]
             row[scope] = metrics
             row[f"{scope}_n_windings"] = a["meta"]["n_windings"]

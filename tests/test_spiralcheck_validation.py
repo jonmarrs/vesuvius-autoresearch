@@ -28,6 +28,8 @@ def _data(all_fn, scored_fn, ink_fn=lambda i: 2_900_000 + 10_000 * (i % 3)):
     for i, t in enumerate(TAGS):
         fits[t] = {
             "deterministic": {"all": True, "scored": True},
+            "all_n_windings": 120,
+            "scored_n_windings": 10,
             "all": {m: all_fn(i, t, m) for m in METRICS},
             "scored": {m: scored_fn(i, t, m) for m in METRICS},
             "total_fg_pixels": ink_fn(i),
