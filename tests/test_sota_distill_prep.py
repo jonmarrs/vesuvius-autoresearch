@@ -263,6 +263,30 @@ def test_checkpoints_are_in_epoch_order_and_one_run_only(tmp_path, runners):
         distill_run.epoch_checkpoints(str(tmp_path))
 
 
+@pytest.mark.parametrize("directory", ["run[1]", "run?", "run*"])
+def test_epochs_use_only_the_literal_model_dir(
+    tmp_path, monkeypatch, runners, directory
+):
+    distill, xscroll = runners
+    selected = tmp_path / directory
+    sibling = tmp_path / "run1"
+    selected.mkdir()
+    sibling.mkdir()
+    local = selected / "detector_epoch=2.ckpt"
+    local.touch()
+    other = sibling / "detector_epoch=99.ckpt"
+    other.touch()
+    monkeypatch.setattr(distill, "_measure", _stub_measure({other.name: 0.99}))
+
+    result = xscroll._epochs("held", model_dir=selected)
+    assert result["best"][1] == result["last"][1] == str(local)
+    assert list(result["per_epoch"]) == [local.name]
+
+    local.unlink()
+    with pytest.raises(ValueError, match="no checkpoints found"):
+        distill.epoch_checkpoints(str(selected))
+
+
 def test_a_best_epoch_that_is_the_last_is_reported_as_the_fixed_rule_row(runners):
     """Arm C's best epoch on its held-out region was its last (epoch 11 of 0-11)."""
     distill_run, _ = runners

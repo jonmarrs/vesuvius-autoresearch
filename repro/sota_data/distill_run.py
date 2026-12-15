@@ -233,10 +233,11 @@ def epoch_checkpoints(model_dir):
     """A training run's checkpoints in epoch order. A -v<k> name means model_dir holds
     a second run, whose epochs cannot be told from the first's: refused."""
     found = []
-    for path in glob.glob(os.path.join(model_dir, "detector_epoch=*.ckpt")):
-        match = _EPOCH_CHECKPOINT.match(os.path.basename(path))
+    for name in glob.glob("detector_epoch=*.ckpt", root_dir=model_dir):
+        match = _EPOCH_CHECKPOINT.match(name)
         if not match:
             continue
+        path = os.path.join(model_dir, name)
         if match.group(2):
             raise ValueError(
                 f"{path}: {model_dir} holds checkpoints of more than one run; train "
