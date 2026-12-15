@@ -22,11 +22,11 @@ TAGS = sorted(ARMS)
 GROUPS = [ARMS[t][0] for t in TAGS]
 
 
-def _data(all_fn, scored_fn, ink_fn=lambda i: 2_900_000 + 10_000 * (i % 3), det=True):
+def _data(all_fn, scored_fn, ink_fn=lambda i: 2_900_000 + 10_000 * (i % 3)):
     fits = {}
     for i, t in enumerate(TAGS):
         fits[t] = {
-            "deterministic": {"all": det, "scored": True},
+            "deterministic": {"all": True, "scored": True},
             "all": {m: all_fn(i, t, m) for m in METRICS},
             "scored": {m: scored_fn(i, t, m) for m in METRICS},
             "total_fg_pixels": ink_fn(i),
@@ -93,11 +93,14 @@ def test_satisfaction_endpoints_are_included_in_q4():
     assert result["verdict"] == verdict
 
 
-def test_nondeterminism_refuses_every_verdict():
-    d = _data(lambda i, t, m: i, lambda i, t, m: i, det=False)
+@pytest.mark.parametrize("scope", ["all", "scored"])
+def test_nondeterminism_refuses_every_verdict(scope):
+    d = _data(lambda i, t, m: i, lambda i, t, m: i)
+    d["fits"][TAGS[-1]]["deterministic"][scope] = False
     del d["fits"][TAGS[0]]["satisfied_area_fraction"]
     res = decide(d)
     assert res["verdict"] == "INSTRUMENT NONDETERMINISTIC"
+    assert TAGS[-1] in res["detail"]
     assert "q2_all" not in res and "q3_scored" not in res
 
 

@@ -8021,7 +8021,23 @@ cover malformed inputs and preservation of the prior verdict. Valid
 archived data produced byte-identical output to the base revision here.
 The original meshes and external spiralcheck runs were unavailable.
 
-One separate replay check remains. Removing `deterministic.scored` from
-`anchor10cov_pilot` still allows a verdict because the script checks
-only the flags present. Require evidence of repeatability for both
-`all` and `scored` before interpreting saved results.
+## Require complete boolean checks in saved spiralcheck studies
+
+On `f6132eac`, deleting `deterministic.scored` from `anchor10cov_pilot`
+in a copy of the 12-fit archive still produced a verdict. In the 24-fit
+archive, setting either `deterministic` or `meshes_match` on `baseline01`
+to the string `"false"` also allowed a verdict. All three replays
+overwrote the previous report.
+
+The [validation replay](../scripts/analyse_spiralcheck_validation.py)
+requires boolean repeatability flags for exactly the `all` and `scored`
+scopes. The [pinned replay](../scripts/analyse_spiralcheck_pinned_replication.py)
+requires booleans for both the repeat run and the mesh comparison.
+A genuine failed check still withholds the scientific verdict. Malformed
+records now stop before writing, as covered by the
+[CLI tests](../tests/test_spiralcheck_collection.py). Both unmodified
+archives produced byte-identical reports to the base revision here.
+
+Review the saved tool revision separately. Replacing `spiralcheck_commit`
+with forty zeros still produced a verdict for both archives. Collection
+checks the registered revision, but replay ignores that field.
