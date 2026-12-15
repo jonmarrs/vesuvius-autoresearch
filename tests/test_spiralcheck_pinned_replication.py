@@ -59,7 +59,7 @@ def test_constant_metrics_are_uninformative():
 
 def test_tracking_within_config_is_detected():
     ink = [1_600_000 + 30_000 * ((i * 7) % 11) for i in range(24)]
-    res = decide(_data(lambda i, t, m: ink[i] / 1e6, lambda i: ink[i]))
+    res = decide(_data(lambda i, t, m: ink[i] / 1e7, lambda i: ink[i]))
     assert res["verdict"] == "READING-RELEVANT ON PINNED"
 
 

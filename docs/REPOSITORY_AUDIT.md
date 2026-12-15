@@ -8053,8 +8053,23 @@ cover missing, null, boolean, abbreviated and mismatched revisions.
 Both intact archives produced byte-identical output to the base revision
 in the same environment.
 
-Review the saved geometry metrics separately. Setting the scored
+## Validate saved spiralcheck geometry before computing statistics
+
+On `6722c2c4`, setting the scored
 `violated_bin_fraction` to JSON `true` in copies of the archives changed
 its within-config ink correlation from −0.170 to +0.093 for the 12-fit
 study (edit to `anchor10cov_pilot`) and from +0.344 to +0.213 for the
 24-fit study (edit to `baseline01`).
+
+The [validation replay](../scripts/analyse_spiralcheck_validation.py)
+checks both the full and scored windings. The [pinned replay](../scripts/analyse_spiralcheck_pinned_replication.py)
+checks the scored windings. Both require finite numbers for all four
+metrics and restrict the three fractions to the inclusive range 0 to 1.
+The [CLI tests](../tests/test_spiralcheck_collection.py) cover invalid
+values and preservation of a prior report. Both intact archives produced
+byte-identical reports to the base revision in the same environment.
+
+Review raw collection separately. The shared `metric_row` still converts a
+boolean `violated_bin_fraction` to 1.0 and a boolean `n_inflated` to a count
+of one. Validate the original fields before conversion in both repeat runs.
+Once saved as numbers, those values look legitimate to replay.

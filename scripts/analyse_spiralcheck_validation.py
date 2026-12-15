@@ -190,6 +190,32 @@ def saved_ink(rows: dict[str, dict], tags: list[str]) -> list[float]:
     return counts
 
 
+def saved_geometry(
+    rows: dict[str, dict], tags: list[str], scope: str
+) -> dict[str, list[float]]:
+    """Read the registered metrics in the same fit order as the ink counts."""
+    columns: dict[str, list[float]] = {metric: [] for metric in METRICS}
+    for tag in tags:
+        record = rows[tag].get(scope)
+        if not isinstance(record, dict):
+            raise ValueError(f"{tag}: missing or invalid {scope} metrics")
+        for metric in METRICS:
+            value = record.get(metric)
+            source = f"{tag}: {scope}.{metric}"
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise ValueError(f"{source} must be a number")
+            if metric.endswith("_fraction") and not 0 <= value <= 1:
+                raise ValueError(f"{source} must be in [0, 1]")
+            try:
+                number = float(value)
+            except OverflowError as exc:
+                raise ValueError(f"{source} is too large") from exc
+            if not math.isfinite(number):
+                raise ValueError(f"{source} must be finite")
+            columns[metric].append(number)
+    return columns
+
+
 def satisfaction_fraction(row: object, source: str) -> float:
     value = row.get("satisfied_area_fraction") if isinstance(row, dict) else None
     if value is None or not is_satisfied_area_fraction(value):
@@ -228,20 +254,14 @@ def decide(data: dict) -> dict:
     ink = saved_ink(rows, tags)
     sat = [satisfaction_fraction(rows[t], t) for t in tags]
 
-    q2 = {m: q2_verdict([rows[t]["all"][m] for t in tags], groups) for m in METRICS}
-    q3 = {
-        m: q3_verdict([rows[t]["scored"][m] for t in tags], ink, groups)
-        for m in METRICS
-    }
+    all_metrics = saved_geometry(rows, tags, "all")
+    scored = saved_geometry(rows, tags, "scored")
+    q2 = {m: q2_verdict(all_metrics[m], groups) for m in METRICS}
+    q3 = {m: q3_verdict(scored[m], ink, groups) for m in METRICS}
     # descriptive only: agreement with villa's own geometry score, and seed noise
     # of the scored-region metrics
-    q4 = {
-        m: within_config_r([rows[t]["all"][m] for t in tags], sat, groups)
-        for m in METRICS
-    }
-    q1_scored = {
-        m: oneway([rows[t]["scored"][m] for t in tags], groups) for m in METRICS
-    }
+    q4 = {m: within_config_r(all_metrics[m], sat, groups) for m in METRICS}
+    q1_scored = {m: oneway(scored[m], groups) for m in METRICS}
 
     if any(v[0].startswith("TRACKS INK") for v in q3.values()):
         head = "READING-RELEVANT"
