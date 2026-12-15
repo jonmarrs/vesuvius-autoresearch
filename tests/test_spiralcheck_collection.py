@@ -177,6 +177,63 @@ def test_bad_last_satisfaction_stops_collection_before_scoring(
     assert not work.exists()
 
 
+@pytest.mark.parametrize("study", [validation, pinned])
+@pytest.mark.parametrize("bad_run", ["run1", "run2", None])
+def test_collect_validates_both_reports_before_comparing(
+    tmp_path, monkeypatch, capsys, study, bad_run
+):
+    tag = next(iter(study.ARMS))
+    monkeypatch.setattr(study, "ARMS", {tag: study.ARMS[tag]})
+    monkeypatch.setattr(study, "SPIRAL_OUT", tmp_path)
+    monkeypatch.setattr(study, "collect_ink", lambda work: 1)
+    monkeypatch.setattr(validation, "collect_satisfaction", lambda fit: 0.5)
+    monkeypatch.setattr(pinned, "meshes_match", lambda *a: True)
+    fit = tmp_path / f"run-patch_{tag}"
+    make_meshes(fit / "meshes" / f"fitted_{tag}", tag)
+
+    def run(cmd, **kwargs):
+        if cmd[0] == "git":
+            return SimpleNamespace(stdout=study.SPIRALCHECK_COMMIT)
+        out = Path(cmd[cmd.index("--out") + 1])
+        raw = {
+            "violated_bin_fraction": 0,
+            "collapsed_bin_fraction": 1,
+            "n_inflated": 1,
+            "n_bins_checked": 50,
+            "median_pitch": 18,
+        }
+        if bad_run and out.name.endswith(bad_run):
+            # True compares equal to 1, even when only the second run is corrupt.
+            raw["n_inflated"] = True
+        elif not bad_run and out.name.endswith("run2"):
+            # Same fraction, different raw counts must still fail repeatability.
+            raw.update(n_inflated=2, n_bins_checked=100)
+        report = {"intrinsic": raw, "meta": {"n_windings": 10}}
+        (out / "report.json").write_text(json.dumps(report))
+
+    monkeypatch.setattr(subprocess, "run", run)
+    dest = tmp_path / "collection.json"
+    dest.write_text("prior collection")
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["study", "collect", "--work", str(tmp_path / "work"), "--json", str(dest)],
+    )
+    if bad_run:
+        with pytest.raises(SystemExit) as exc:
+            study.main()
+        assert exc.value.code == 2
+        err = capsys.readouterr().err
+        assert tag in err and bad_run in err and "n_inflated" in err
+        assert dest.read_text() == "prior collection"
+    else:
+        assert study.main() == 0
+        row = json.loads(dest.read_text())["fits"][tag]
+        assert row["scored"]["inflated_bin_fraction"] == 0.02
+        expected = {"all": False, "scored": False} if study is validation else False
+        assert row["deterministic"] == expected
+
+
 @pytest.mark.parametrize(
     "study,folder,field",
     [

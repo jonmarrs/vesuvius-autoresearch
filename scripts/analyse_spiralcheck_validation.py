@@ -95,13 +95,35 @@ def check_complete(rows: dict[str, dict]) -> None:
         raise ValueError(f"group sizes {sizes} != registered {GROUP_SIZES}")
 
 
+def geometry_number(metric: str, value: object, source: str) -> float:
+    """Validate the original JSON value before any numeric coercion."""
+    source = f"{source}.{metric}"
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{source} must be a number")
+    if metric.endswith("_fraction") and not 0 <= value <= 1:
+        raise ValueError(f"{source} must be in [0, 1]")
+    try:
+        number = float(value)
+    except OverflowError as exc:
+        raise ValueError(f"{source} is too large") from exc
+    if not math.isfinite(number):
+        raise ValueError(f"{source} must be finite")
+    return number
+
+
 def metric_row(intrinsic: dict) -> dict[str, float]:
+    if not isinstance(intrinsic, dict):
+        raise ValueError("missing or invalid intrinsic metrics")
+    checked = intrinsic.get("n_bins_checked")
+    inflated = intrinsic.get("n_inflated")
+    if type(checked) is not int or checked <= 0:
+        raise ValueError("n_bins_checked must be a positive integer")
+    if type(inflated) is not int or not 0 <= inflated <= checked:
+        raise ValueError("n_inflated must be an integer between 0 and n_bins_checked")
+    values = {**intrinsic, "inflated_bin_fraction": inflated / checked}
     return {
-        "violated_bin_fraction": float(intrinsic["violated_bin_fraction"]),
-        "collapsed_bin_fraction": float(intrinsic["collapsed_bin_fraction"]),
-        "inflated_bin_fraction": float(intrinsic["n_inflated"])
-        / float(intrinsic["n_bins_checked"]),
-        "median_pitch": float(intrinsic["median_pitch"]),
+        metric: geometry_number(metric, values.get(metric), "intrinsic")
+        for metric in METRICS
     }
 
 
@@ -200,19 +222,9 @@ def saved_geometry(
         if not isinstance(record, dict):
             raise ValueError(f"{tag}: missing or invalid {scope} metrics")
         for metric in METRICS:
-            value = record.get(metric)
-            source = f"{tag}: {scope}.{metric}"
-            if isinstance(value, bool) or not isinstance(value, (int, float)):
-                raise ValueError(f"{source} must be a number")
-            if metric.endswith("_fraction") and not 0 <= value <= 1:
-                raise ValueError(f"{source} must be in [0, 1]")
-            try:
-                number = float(value)
-            except OverflowError as exc:
-                raise ValueError(f"{source} is too large") from exc
-            if not math.isfinite(number):
-                raise ValueError(f"{source} must be finite")
-            columns[metric].append(number)
+            columns[metric].append(
+                geometry_number(metric, record.get(metric), f"{tag}: {scope}")
+            )
     return columns
 
 
@@ -290,14 +302,22 @@ def decide(data: dict) -> dict:
 # ------------------------------------------------------------------ collect
 
 
-def _run_intrinsic(meshes: Path, out: Path) -> dict:
+def _run_intrinsic(meshes: Path, out: Path) -> tuple[dict, dict[str, float]]:
     out.mkdir(parents=True, exist_ok=True)
     cmd = [
         "uv", "run", "--project", str(SPIRALCHECK), "spiralcheck", "intrinsic",
         "--meshes", str(meshes), "--out", str(out), "--umbilicus", str(UMBILICUS),
     ]  # fmt: skip
     subprocess.run(cmd, check=True, capture_output=True, text=True)
-    return json.loads((out / "report.json").read_text())
+    path = out / "report.json"
+    try:
+        report = json.loads(path.read_text())
+        if not isinstance(report, dict):
+            raise ValueError("expected a report object")
+        metrics = metric_row(report.get("intrinsic"))
+    except ValueError as exc:
+        raise ValueError(f"{path}: {exc}") from exc
+    return report, metrics
 
 
 def _scored_subset(fitted: Path, tag: str, dest: Path) -> Path:
@@ -364,10 +384,10 @@ def collect(out_dir: Path) -> dict:
         }
         row: dict = {"fit_dir": str(fitted), "deterministic": {}}
         for scope, meshes in inputs.items():
-            a = _run_intrinsic(meshes, out_dir / tag / f"{scope}_run1")
-            b = _run_intrinsic(meshes, out_dir / tag / f"{scope}_run2")
+            a, metrics = _run_intrinsic(meshes, out_dir / tag / f"{scope}_run1")
+            b, _ = _run_intrinsic(meshes, out_dir / tag / f"{scope}_run2")
             row["deterministic"][scope] = a["intrinsic"] == b["intrinsic"]
-            row[scope] = metric_row(a["intrinsic"])
+            row[scope] = metrics
             row[f"{scope}_n_windings"] = a["meta"]["n_windings"]
         row["total_fg_pixels"] = counts[tag]
         row["satisfied_area_fraction"] = satisfaction[tag]

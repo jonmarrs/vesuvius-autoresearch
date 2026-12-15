@@ -8069,7 +8069,23 @@ The [CLI tests](../tests/test_spiralcheck_collection.py) cover invalid
 values and preservation of a prior report. Both intact archives produced
 byte-identical reports to the base revision in the same environment.
 
-Review raw collection separately. The shared `metric_row` still converts a
-boolean `violated_bin_fraction` to 1.0 and a boolean `n_inflated` to a count
-of one. Validate the original fields before conversion in both repeat runs.
-Once saved as numbers, those values look legitimate to replay.
+## Check both raw spiralcheck reports before converting measurements
+
+On `dd465c28`, `metric_row` converted JSON `true` to a violated fraction of
+1.0 and to one inflated bin. A repeat with `true` in place of a count of
+one could also pass the comparison because Python treats those values as
+equal.
+
+The [validation](../scripts/analyse_spiralcheck_validation.py) and
+[pinned](../scripts/analyse_spiralcheck_pinned_replication.py) collectors
+now validate both reports before comparing the original intrinsic data.
+They share the replay checks for fractions and pitch. Checked bins must
+be a positive integer and inflated bins an integer from zero through the
+number checked. The [collection tests](../tests/test_spiralcheck_collection.py)
+cover malformed first and second runs, preservation of prior output and
+different raw counts that give the same fraction.
+
+Review the reported winding count separately. Changing
+`anchor10cov_pilot.scored_n_windings` from ten to nine in a copy of the
+12-fit archive still produced a verdict. The registered scored subset
+spans ten windings, w120 through w129.
