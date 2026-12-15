@@ -29,9 +29,10 @@ The harness:
     as the noise probe does, so it refuses to start beside the loop and the
     watchdog cannot start the loop under it; both write and read
     run_result.json here. ./stop.sh stops it, and its cell, between runs or
-    mid-run. Nor does it start beside a training run no loop supervises (a
-    killed loop's or ablation's, or one started by hand), which shares the
-    GPU and can write run_result.json
+    mid-run. A stop saves the rows recorded so far and leaves the CSV
+    untouched if there are none. Nor does it start beside a training run
+    no loop supervises (a killed loop's or ablation's, or one started by
+    hand), which shares the GPU and can write run_result.json
   - clears run_result.json before each run, so a run that writes none is
     not credited with the previous run's result
   - runs each cell in its own process group, so a timeout or a stop ends
@@ -512,8 +513,14 @@ def main() -> int:
             print(f"error: {exc}", file=sys.stderr)
             return 1
 
+        if rows is None:
+            return 1
+        if not rows:
+            print("# no runs recorded, leaving CSV untouched", file=sys.stderr)
+            return 0
+
         # A long run can outlive the initial snapshot of the output paths.
-        if rows is None or not _outputs_safe(base_config, args.config, outputs):
+        if not _outputs_safe(base_config, args.config, outputs):
             return 1
         try:
             _write_csv(out_path, rows)
