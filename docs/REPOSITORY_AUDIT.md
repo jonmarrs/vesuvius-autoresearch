@@ -8114,5 +8114,21 @@ those ten among its 120 IDs. The [collection tests](../tests/test_spiralcheck_co
 cover malformed IDs and verify that either study preserves prior output
 when a repeat reports the wrong subset.
 
-The compact archives omit winding IDs. Replay cannot independently
-verify the subset for historical runs. Retain raw reports for that check.
+## Retain winding IDs for spiralcheck replay
+
+On `f90ddbab` a synthetic pinned collection received w120 through w129
+but saved only the count. A replay could not check the scored subset.
+
+New [validation](../scripts/analyse_spiralcheck_validation.py) and
+[pinned](../scripts/analyse_spiralcheck_pinned_replication.py) collections
+set `collection_version` to 2 and retain each fit's winding IDs alongside
+the counts and metrics from the first run. The repeatability check still
+compares both raw runs. Before computing study statistics, replay checks
+every saved list against the same rules as collection. The [regression
+tests](../tests/test_spiralcheck_collection.py) cover shifted lists,
+partial records and loss of every list from a versioned collection.
+
+Both original unversioned archives replayed byte for byte against the
+base revision. They omit IDs, so verifying their historical subsets still
+requires raw reports. Removing both the version and all lists makes a new
+record indistinguishable from the older format.

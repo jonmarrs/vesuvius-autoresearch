@@ -282,7 +282,12 @@ def test_collect_validates_both_reports_before_comparing(
         assert dest.read_text() == "prior collection"
     else:
         assert study.main() == 0
-        row = json.loads(dest.read_text())["fits"][tag]
+        collection = json.loads(dest.read_text())
+        row = collection["fits"][tag]
+        assert row["scored_winding_ids"] == list(range(120, 130))
+        if study is validation:
+            assert row["all_winding_ids"] == [1, *range(11, 130)]
+        assert collection["collection_version"] == 2
         assert row["scored_n_windings"] == 10
         assert row["scored"]["inflated_bin_fraction"] == 0.02
         expected = {"all": False, "scored": False} if study is validation else False
@@ -331,6 +336,69 @@ def test_validation_requires_registered_winding_counts(
             f"{scope}_n_windings",
             value,
         )
+
+
+@pytest.mark.parametrize(
+    "study,folder",
+    [(validation, "spiralcheck_validation"), (pinned, "spiralcheck_pinned")],
+)
+def test_replay_requires_complete_winding_ids(
+    tmp_path, monkeypatch, capsys, study, folder
+):
+    archive = (
+        Path(__file__).resolve().parents[1] / "reports" / folder / "collected.json"
+    )
+    data = json.loads(archive.read_text())
+    legacy = study.decide(data)
+    data["collection_version"] = 2
+    rows = data["fits"]
+    for row in rows.values():
+        row["scored_n_windings"] = 10
+    # Losing every list in a new archive must not trigger the legacy fallback.
+    assert "winding_ids" in replay_error(tmp_path, monkeypatch, capsys, study, data)
+    for row in rows.values():
+        row["scored_winding_ids"] = list(range(120, 130))
+        if study is validation:
+            row["all_winding_ids"] = [1, *range(11, 130)]
+    assert study.decide(data) == legacy
+
+    tag = next(reversed(rows))
+    scopes = ("all", "scored") if study is validation else ("scored",)
+    for scope in scopes:
+        field = f"{scope}_winding_ids"
+        valid = rows[tag][field]
+        rows[tag][field] = list(range(120)) if scope == "all" else list(range(119, 129))
+        error = replay_error(tmp_path, monkeypatch, capsys, study, data)
+        assert tag in error and field in error
+        del rows[tag][field]
+        error = replay_error(tmp_path, monkeypatch, capsys, study, data)
+        assert tag in error and field in error
+        rows[tag][field] = valid
+
+    # Dropping just the marker must not disable checks on surviving lists.
+    del data["collection_version"]
+    del rows[tag]["scored_winding_ids"]
+    error = replay_error(tmp_path, monkeypatch, capsys, study, data)
+    assert tag in error and "scored_winding_ids" in error
+
+
+def test_pinned_legacy_exemption_is_limited_to_unversioned_data(
+    tmp_path, monkeypatch, capsys
+):
+    archive = (
+        Path(__file__).resolve().parents[1]
+        / "reports/spiralcheck_pinned/collected.json"
+    )
+    data = json.loads(archive.read_text())
+    for version in (None, True, 2.0, 3):
+        data["collection_version"] = version
+        assert "collection_version" in replay_error(
+            tmp_path, monkeypatch, capsys, pinned, data
+        )
+    data["collection_version"] = 2
+    assert "scored_n_windings" in replay_error(
+        tmp_path, monkeypatch, capsys, pinned, data
+    )
 
 
 def test_pinned_replay_accepts_legacy_or_complete_counts(tmp_path, monkeypatch, capsys):
