@@ -587,13 +587,20 @@ def test_partial_rejects_changed_or_mismatched_target(
     assert not (columns.OUT / "columns_baseline_arm_C_pred.png").exists()
 
 
-def test_partial_scorer_records_git_head_and_local_edits(partial_run, scorer_checkout):
+def test_partial_scorer_records_git_head_and_local_edits(
+    partial_run, scorer_checkout, monkeypatch
+):
     import os
     import py_compile
 
+    # Hook variables must not redirect fixture writes into the caller's repository.
+    monkeypatch.setenv("GIT_DIR", str(scorer_checkout.parent / "unrelated.git"))
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+
     def git(*args):
         return subprocess.check_output(
-            ["git", *args], cwd=scorer_checkout, text=True
+            ["git", *args], cwd=scorer_checkout, text=True, env=env
         ).strip()
 
     git("init", "-q")
@@ -608,6 +615,7 @@ def test_partial_scorer_records_git_head_and_local_edits(partial_run, scorer_che
         "scorer",
     )
     head = git("rev-parse", "HEAD")
+    assert not (scorer_checkout.parent / "unrelated.git").exists()
     cli = scorer_checkout / "src/scrollgt/cli.py"
     original = cli.read_text()
     timestamp = cli.stat().st_mtime_ns
