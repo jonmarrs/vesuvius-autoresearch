@@ -8316,7 +8316,7 @@ A symlink at the temporary config path also let the harness overwrite
 the incumbent before the trainer could check its output paths.
 
 The [augmentation harness](../scripts/ablate_scroll_augmentations.py)
-now creates a private directory for each cell under `reports/ablation_logs`.
+now creates a private directory for each cell inside the ablation log directory.
 Cleanup stays inside that directory. Periodic learning curves remain
 in separate cell directories even for repeated conditions and seeds.
 The [isolation tests](../tests/test_ablation_harness_isolation.py) cover
