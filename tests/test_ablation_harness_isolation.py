@@ -619,3 +619,95 @@ def test_report_rejects_fifo_with_a_reader(tmp_path):
                 pytest.fail("accepted FIFO as a log")
     finally:
         os.close(reader)
+
+
+@pytest.mark.parametrize("existing", [False, True])
+def test_interrupted_summary_never_publishes_partial_rows(tmp_path, existing):
+    summary = tmp_path / "summary.csv"
+    if existing:
+        summary.write_bytes(b"previous summary")
+
+    def rows():
+        yield {"run_id": "baseline_seed0"}
+        raise OSError("interrupted after first row")
+
+    with pytest.raises(OSError, match="interrupted after first row"):
+        ablation._write_csv(summary, rows())
+    if existing:
+        assert summary.read_bytes() == b"previous summary"
+    assert list(tmp_path.iterdir()) == ([summary] if existing else [])
+
+
+def test_summary_replaces_only_after_rows_are_complete(tmp_path):
+    summary = tmp_path / "summary.csv"
+    summary.write_text("previous summary")
+    summary.chmod(0o640)
+
+    def rows():
+        for name in ("baseline_seed0", "squeeze_seed0"):
+            yield {"run_id": name}
+            assert summary.read_text() == "previous summary"
+
+    ablation._write_csv(summary, rows())
+    assert stat.S_IMODE(summary.stat().st_mode) == 0o640
+    with summary.open(newline="") as stream:
+        assert [row["run_id"] for row in csv.DictReader(stream)] == [
+            "baseline_seed0",
+            "squeeze_seed0",
+        ]
+    assert list(tmp_path.iterdir()) == [summary]
+
+
+def test_summary_refuses_link_added_during_serialization(tmp_path):
+    summary = tmp_path / "summary.csv"
+    original = tmp_path / "best_model.pt"
+    original.write_bytes(b"incumbent")
+
+    def rows():
+        yield {"run_id": "baseline_seed0"}
+        summary.symlink_to(original)
+
+    with pytest.raises(ValueError, match="regular file"):
+        ablation._write_csv(summary, rows())
+    assert summary.is_symlink()
+    assert original.read_bytes() == b"incumbent"
+    assert set(tmp_path.iterdir()) == {summary, original}
+
+
+def test_summary_replace_failure_keeps_previous_csv_and_releases_lock(
+    tmp_path, monkeypatch, capsys
+):
+    _project(tmp_path, monkeypatch)
+    summary = tmp_path / "ablation.csv"
+    summary.write_text("previous summary")
+    monkeypatch.setattr(ProcessSupervisor, "run", lambda *a, **kw: None)
+    replace = Path.replace
+
+    def fail_publish(self, target):
+        if Path(target).resolve() == summary:
+            raise OSError("cannot rename")
+        return replace(self, target)
+
+    monkeypatch.setattr(Path, "replace", fail_publish)
+    assert ablation.main() != 0
+    assert "cannot rename" in capsys.readouterr().err
+    assert summary.read_text() == "previous summary"
+    assert not list(tmp_path.glob(".ablation-*"))
+    assert _lock_is_free(tmp_path)
+
+
+def test_summary_preserves_report_without_write_access(tmp_path, monkeypatch):
+    summary = tmp_path / "summary.csv"
+    summary.write_text("previous summary")
+    access = os.access
+
+    def deny_summary(path, mode, **kwargs):
+        if path == summary and mode == os.W_OK:
+            return False
+        return access(path, mode, **kwargs)
+
+    monkeypatch.setattr(os, "access", deny_summary)
+    with pytest.raises(PermissionError, match="read-only summary"):
+        ablation._write_csv(summary, [])
+    assert summary.read_text() == "previous summary"
+    assert list(tmp_path.iterdir()) == [summary]

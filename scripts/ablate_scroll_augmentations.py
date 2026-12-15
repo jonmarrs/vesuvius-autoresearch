@@ -85,6 +85,7 @@ from scripts.process_supervisor import (  # noqa: E402
 from scripts.training.checkpoint_paths import validate_training_outputs  # noqa: E402
 from scripts.training.train import ExperimentConfig  # noqa: E402
 from vesuvius_autoresearch.core.file_modes import current_umask  # noqa: E402
+from vesuvius_autoresearch.core.new_artifacts import staged_file  # noqa: E402
 from vesuvius_autoresearch.core.prediction_artifacts import (  # noqa: E402
     validate_output_file,
 )
@@ -378,11 +379,23 @@ def _write_csv(out_path, rows):
         "is_success",
         "elapsed_s",
     ]
-    with _open_report(out_path, newline="") as f:
-        w = csv.DictWriter(f, fieldnames=fieldnames, extrasaction="ignore")
-        w.writeheader()
-        for r in rows:
-            w.writerow(r)
+    # Close and flush the complete summary before replacing the previous one.
+    with staged_file(out_path) as temporary:
+        with _open_report(temporary, newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=fieldnames, extrasaction="ignore")
+            writer.writeheader()
+            writer.writerows(rows)
+
+        # Recheck after serialization. Rename alone would replace links and
+        # read-only reports when the parent directory is writable.
+        try:
+            info = os.lstat(out_path)
+        except FileNotFoundError:
+            pass
+        else:
+            validate_output_file(out_path, info, label="ablation")
+            if not os.access(out_path, os.W_OK):
+                raise PermissionError(f"read-only summary: {out_path}")
 
 
 def main() -> int:
@@ -495,12 +508,20 @@ def main() -> int:
         log_dir.mkdir(parents=True, exist_ok=True)
         try:
             rows = _run_cells(args, base_config, cells)
-            # A long run can outlive the initial snapshot of the output paths.
-            if rows is None or not _outputs_safe(base_config, args.config, outputs):
-                return 1
-            _write_csv(out_path, rows)
         except _ReportOpenError as exc:
             print(f"error: {exc}", file=sys.stderr)
+            return 1
+
+        # A long run can outlive the initial snapshot of the output paths.
+        if rows is None or not _outputs_safe(base_config, args.config, outputs):
+            return 1
+        try:
+            _write_csv(out_path, rows)
+        except (OSError, ValueError, csv.Error, _ReportOpenError) as exc:
+            print(
+                f"error: cannot publish ablation summary {out_path}: {exc}",
+                file=sys.stderr,
+            )
             return 1
 
     total_elapsed = time.perf_counter() - t_start
