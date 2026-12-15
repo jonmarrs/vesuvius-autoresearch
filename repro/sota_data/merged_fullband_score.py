@@ -13,7 +13,6 @@ merged_fullband_render.py. This module:
 Run `--incremental` from a poll loop during the render; run without flags at the end.
 """
 
-import hashlib
 import json
 import os
 import sys
@@ -24,8 +23,13 @@ from zipfile import BadZipFile
 import numpy as np
 
 sys.path.insert(0, os.path.abspath("."))
-from repro.sota_data.column_scoring import publish_scorecard, score_columns
-from repro.sota_data.fragment import detector_input_paths, has_detector_inputs
+from repro.sota_data.column_scoring import (
+    file_sha256,
+    publish_scorecard,
+    render_hashes,
+    score_columns,
+)
+from repro.sota_data.fragment import has_detector_inputs
 from repro.sota_data.merged_fullband_render import (
     CHUNK_W,
     OUT_ROOT,
@@ -82,19 +86,10 @@ def _chunk_done(fid):
     return has_detector_inputs(OUT_ROOT, fid)
 
 
-def _sha256(path):
-    with open(path, "rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
-
-
-def _render_hashes(fid):
-    return [_sha256(path) for path in detector_input_paths(OUT_ROOT, fid)]
-
-
-def _cache_entry(name, x0, checkpoint_hash, render_hashes):
+def _cache_entry(name, x0, checkpoint_hash, hashes):
     # Bump the version when the label-free inference recipe changes.
     path = Path(CACHE) / f"{name}_x{x0:05d}.npz"
-    inputs = [CACHE_VERSION, f"merged_band_x{x0:05d}", checkpoint_hash, *render_hashes]
+    inputs = [CACHE_VERSION, f"merged_band_x{x0:05d}", checkpoint_hash, *hashes]
     return path, inputs
 
 
@@ -127,7 +122,7 @@ def _infer_chunk(name, ckpt, x0, width, cache, inputs):
     prob = infer_no_label(OUT_ROOT, fid, checkpoint=ckpt).astype(np.float32)
     if not _valid_prediction(prob, width):
         raise ValueError(f"invalid prediction for {name} on {fid}")
-    _, current = _cache_entry(name, x0, _sha256(ckpt), _render_hashes(fid))
+    _, current = _cache_entry(name, x0, file_sha256(ckpt), render_hashes(OUT_ROOT, fid))
     if current != inputs:
         raise ValueError(f"inputs changed during inference for {name} on {fid}")
     # Publish the prediction and its provenance together.
@@ -147,13 +142,11 @@ def infer_available():
         fid = f"merged_band_x{x0:05d}"
         if not _chunk_done(fid):
             continue
-        render_hashes = _render_hashes(fid)
+        hashes = render_hashes(OUT_ROOT, fid)
         for name, ckpt in MODELS.items():
             if name not in checkpoint_hashes:
-                checkpoint_hashes[name] = _sha256(ckpt)
-            cache, inputs = _cache_entry(
-                name, x0, checkpoint_hashes[name], render_hashes
-            )
+                checkpoint_hashes[name] = file_sha256(ckpt)
+            cache, inputs = _cache_entry(name, x0, checkpoint_hashes[name], hashes)
             if _cached_prediction(cache, inputs, width) is None:
                 _infer_chunk(name, ckpt, x0, width, cache, inputs)
             done[name] += 1
@@ -187,8 +180,8 @@ def _score_and_publish(name, full, checkpoint_hash, chunks):
             "checkpoint_sha256": checkpoint_hash,
             "chunks": chunks,
             "origin": [Y0, 0],
-            "prediction_sha256": _sha256(pred),
-            "preview_sha256": _sha256(preview),
+            "prediction_sha256": file_sha256(pred),
+            "preview_sha256": file_sha256(preview),
         }
         publish_scorecard(
             report,
@@ -203,12 +196,12 @@ def stitch_and_score():
     specs = chunk_specs()
     results = {}
     for name, ckpt in MODELS.items():
-        checkpoint_hash = _sha256(ckpt)
+        checkpoint_hash = file_sha256(ckpt)
         preds = {}
         chunks = []
         for x0, width in specs:
             fid = f"merged_band_x{x0:05d}"
-            hashes = _render_hashes(fid)
+            hashes = render_hashes(OUT_ROOT, fid)
             cache, inputs = _cache_entry(name, x0, checkpoint_hash, hashes)
             prob = _cached_prediction(cache, inputs, width)
             if prob is None:

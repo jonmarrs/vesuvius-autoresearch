@@ -435,3 +435,71 @@ def test_partial_run_preserves_existing_maps_and_default_model(
         np.testing.assert_array_equal(preview, np.full((2, 2), 127, np.uint8))
         report = json.loads((columns.OUT / f"{stem}.json").read_text())
         assert report["prediction"] == f"{stem}_pred.npy"
+
+
+def test_partial_card_identifies_scored_inputs_and_temporary_map(
+    partial_run, monkeypatch
+):
+    import tifffile
+
+    fragment = columns.FRAG_ROOT / columns.FRAG_ID
+    # Distinguish the layers so an ordering error changes the expected hashes.
+    for i in range(17, 43):
+        tifffile.imwrite(fragment / f"layers/{i}.tif", np.full((4, 4), i, np.uint8))
+
+    def digest(path):
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+
+    scored = {}
+
+    def score_columns(cmd, **kwargs):
+        pred = Path(cmd[4])
+        scored[pred.name] = digest(pred)
+        Path(cmd[-1]).write_text('{"metrics": {"auc": 0.5}, "per_column": [17]}')
+
+    monkeypatch.setattr(subprocess, "run", score_columns)
+    columns.LEGACY.write_bytes(b"legacy")
+    assert columns.main() == 0
+    assert not list(columns.OUT.rglob("*.npy"))
+    for name, model in (("arm_C", columns.ARM_C), ("legacy", columns.LEGACY)):
+        stem = f"columns_baseline_{name}"
+        report = json.loads((columns.OUT / f"{stem}.json").read_text())
+        assert report["metrics"] == {"auc": 0.5}
+        assert report["per_column"] == [17]
+        source = report["partial_provenance"]
+        assert source["fragment_id"] == columns.FRAG_ID
+        assert source["origin"] == [100, 20800]
+        assert source["checkpoint_sha256"] == digest(model)
+        assert source["mask_sha256"] == digest(fragment / f"{columns.FRAG_ID}_mask.png")
+        assert source["layers_17_42_sha256"] == [
+            digest(fragment / f"layers/{i}.tif") for i in range(17, 43)
+        ]
+        assert source["prediction_sha256"] == scored[f"{stem}_pred.npy"]
+        assert source["preview_sha256"] == digest(columns.OUT / f"{stem}_pred.png")
+
+
+@pytest.mark.parametrize("changed", ["checkpoint", "mask", "layer"])
+def test_partial_input_change_during_inference_preserves_card(
+    partial_run, monkeypatch, changed
+):
+    fragment = columns.FRAG_ROOT / columns.FRAG_ID
+    path = {
+        "checkpoint": columns.ARM_C,
+        "mask": fragment / f"{columns.FRAG_ID}_mask.png",
+        "layer": fragment / "layers/42.tif",
+    }[changed]
+    card = columns.OUT / "columns_baseline_arm_C.json"
+    card.write_text('{"metrics": {"old": true}}')
+
+    def infer(*args, **kwargs):
+        path.write_bytes(b"changed")
+        return np.zeros((4, 4), np.float32)
+
+    monkeypatch.setattr(columns, "infer_no_label", infer)
+    monkeypatch.setattr(
+        subprocess, "run", lambda *a, **kw: pytest.fail("scored changed inputs")
+    )
+    with pytest.raises(ValueError, match="inputs changed"):
+        columns.main()
+    assert json.loads(card.read_text()) == {"metrics": {"old": True}}
+    assert not (columns.OUT / "columns_baseline_arm_C_pred.png").exists()
