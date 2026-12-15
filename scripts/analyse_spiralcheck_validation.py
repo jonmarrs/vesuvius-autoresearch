@@ -41,6 +41,9 @@ UMBILICUS = Path("/home/jon/openclaw-workspace/Neo-VM/data/spiral_s1/umbilicus.j
 SPIRALCHECK = Path.home() / "tools" / "spiralcheck"
 SPIRALCHECK_COMMIT = "d1b50e2957409a870225fb9f5dcc5e25f7a0f9da"
 
+# Unversioned collections predate the per-fit winding ID lists.
+COLLECTION_VERSION = 2
+
 # fit tag -> (config, the detfit work dir holding its deterministic ink score)
 ARMS: dict[str, tuple[str, str]] = {
     "anchor10cov_pilot": ("anchor10cov", "detfit_an1"),
@@ -93,7 +96,9 @@ def check_winding_count(value: object, scope: str, source: str) -> None:
         )
 
 
-def check_winding_ids(value: object, scope: str) -> None:
+def check_winding_ids(
+    value: object, scope: str, source: str = "intrinsic.winding_ids"
+) -> None:
     """The pinned tool lists sorted IDs. Both scopes include the scored subset."""
     expected = WINDING_COUNTS[scope]
     if (
@@ -103,12 +108,41 @@ def check_winding_ids(value: object, scope: str) -> None:
         or value != sorted(set(value))
     ):
         raise ValueError(
-            f"intrinsic.winding_ids must list {expected} distinct integers in ascending order"
+            f"{source} must list {expected} distinct integers in ascending order"
         )
     if not set(SCORED_WINDINGS).issubset(value):
         raise ValueError(
-            f"intrinsic.winding_ids must include w{SCORED_WINDINGS[0]} through w{SCORED_WINDINGS[-1]}"
+            f"{source} must include w{SCORED_WINDINGS[0]} through w{SCORED_WINDINGS[-1]}"
         )
+
+
+def check_saved_windings(
+    data: dict, scopes: tuple[str, ...], *, legacy_counts_optional: bool = False
+) -> None:
+    rows = data["fits"]
+    if "collection_version" in data:
+        version = data["collection_version"]
+        if type(version) is not int or version != COLLECTION_VERSION:
+            raise ValueError(f"unsupported collection_version {version!r}")
+        require_ids = True
+    else:
+        require_ids = any(
+            f"{scope}_winding_ids" in row for row in rows.values() for scope in scopes
+        )
+    # The first pinned archive omitted even the scored count on every fit.
+    if (
+        legacy_counts_optional
+        and not require_ids
+        and not any("scored_n_windings" in row for row in rows.values())
+    ):
+        return
+    for tag, row in rows.items():
+        for scope in scopes:
+            count = f"{scope}_n_windings"
+            check_winding_count(row.get(count), scope, f"{tag}: {count}")
+            if require_ids:
+                ids = f"{scope}_winding_ids"
+                check_winding_ids(row.get(ids), scope, f"{tag}: {ids}")
 
 
 def check_complete(rows: dict[str, dict]) -> None:
@@ -290,10 +324,7 @@ def decide(data: dict) -> dict:
             "verdict": "INSTRUMENT NONDETERMINISTIC",
             "detail": f"repeat runs differed on {nondet}; no Q1-Q3 verdict is issued",
         }
-    for tag, row in rows.items():
-        for scope in WINDING_COUNTS:
-            field = f"{scope}_n_windings"
-            check_winding_count(row.get(field), scope, f"{tag}: {field}")
+    check_saved_windings(data, tuple(WINDING_COUNTS))
     tags = sorted(rows)
     groups = [ARMS[t][0] for t in tags]
     ink = saved_ink(rows, tags)
@@ -428,11 +459,17 @@ def collect(out_dir: Path) -> dict:
             row["deterministic"][scope] = a["intrinsic"] == b["intrinsic"]
             row[scope] = metrics
             row[f"{scope}_n_windings"] = a["meta"]["n_windings"]
+            row[f"{scope}_winding_ids"] = a["intrinsic"]["winding_ids"]
         row["total_fg_pixels"] = counts[tag]
         row["satisfied_area_fraction"] = satisfaction[tag]
         fits[tag] = row
         print(tag, row["all"], row["scored"], flush=True)
-    return {"spiralcheck_commit": head, "umbilicus": str(UMBILICUS), "fits": fits}
+    return {
+        "collection_version": COLLECTION_VERSION,
+        "spiralcheck_commit": head,
+        "umbilicus": str(UMBILICUS),
+        "fits": fits,
+    }
 
 
 def main() -> int:

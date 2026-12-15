@@ -23,6 +23,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from analyse_spiralcheck_validation import (  # noqa: E402
     ALPHA,
+    COLLECTION_VERSION,
     METRICS,
     SCORED_WINDINGS,
     SPIRAL_OUT,
@@ -30,8 +31,8 @@ from analyse_spiralcheck_validation import (  # noqa: E402
     SPIRALCHECK_COMMIT,
     _run_intrinsic,
     _scored_subset,
+    check_saved_windings,
     check_spiralcheck_commit,
-    check_winding_count,
     collect_ink,
     q3_verdict,
     r_critical,
@@ -80,12 +81,7 @@ def decide(data: dict) -> dict:
             "verdict": "INVALID",
             "detail": f"nondeterministic run or mesh mismatch on {bad}; no verdict issued",
         }
-    # The original pinned archive omitted counts on every fit.
-    if any("scored_n_windings" in row for row in rows.values()):
-        for tag, row in rows.items():
-            check_winding_count(
-                row.get("scored_n_windings"), "scored", f"{tag}: scored_n_windings"
-            )
+    check_saved_windings(data, ("scored",), legacy_counts_optional=True)
     tags = sorted(rows)
     groups = [ARMS[t] for t in tags]
     ink = saved_ink(rows, tags)
@@ -148,10 +144,15 @@ def collect(out_dir: Path) -> dict:
             "meshes_match": meshes_match(fitted, work, tag),
             "scored": metrics,
             "scored_n_windings": a["meta"]["n_windings"],
+            "scored_winding_ids": a["intrinsic"]["winding_ids"],
             "total_fg_pixels": counts[tag],
         }
         print(tag, fits[tag]["deterministic"], fits[tag]["meshes_match"], flush=True)
-    return {"spiralcheck_commit": head, "fits": fits}
+    return {
+        "collection_version": COLLECTION_VERSION,
+        "spiralcheck_commit": head,
+        "fits": fits,
+    }
 
 
 def main() -> int:
