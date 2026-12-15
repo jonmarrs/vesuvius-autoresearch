@@ -139,7 +139,22 @@ def test_stitch_refuses_wrong_chunk_shape():
 
 
 @pytest.fixture
-def column_target(tmp_path, monkeypatch):
+def scorer_checkout(tmp_path, monkeypatch):
+    checkout = tmp_path / "scorer"
+    package = checkout / "src" / "scrollgt"
+    package.mkdir(parents=True)
+    (package / "__init__.py").touch()
+    (package / "cli.py").write_text(
+        "import sys, pathlib\n"
+        'pathlib.Path(sys.argv[-1]).write_text(\'{"metrics":{"value":1}}\')\n'
+    )
+    monkeypatch.setattr(score, "SCROLLGT", str(checkout))
+    monkeypatch.setattr(columns, "SCROLLGT", str(checkout))
+    return checkout
+
+
+@pytest.fixture
+def column_target(tmp_path, monkeypatch, scorer_checkout):
     target = tmp_path / "target"
     target.mkdir()
     (target / "meta.json").write_text('{"target_id":"merged"}')
@@ -321,6 +336,11 @@ def test_fullband_card_identifies_scored_files_and_inputs(
     def digest(path):
         return hashlib.sha256(path.read_bytes()).hexdigest()
 
+    scorer = card["scrollgt_scorer"]
+    assert scorer["git_head"] is None
+    assert scorer["source_sha256"]["cli.py"] == digest(
+        Path(score.SCROLLGT) / "src/scrollgt/cli.py"
+    )
     assert card["target_sha256"] == {
         "meta.json": digest(column_target / "meta.json"),
         "columns.json": digest(column_target / "columns.json"),
@@ -565,3 +585,73 @@ def test_partial_rejects_changed_or_mismatched_target(
         columns.main()
     assert json.loads(card.read_text()) == {"metrics": {"old": True}}
     assert not (columns.OUT / "columns_baseline_arm_C_pred.png").exists()
+
+
+def test_partial_scorer_records_git_head_and_local_edits(partial_run, scorer_checkout):
+    import os
+    import py_compile
+
+    def git(*args):
+        return subprocess.check_output(
+            ["git", *args], cwd=scorer_checkout, text=True
+        ).strip()
+
+    git("init", "-q")
+    git("add", "src")
+    git(
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.invalid",
+        "commit",
+        "-qm",
+        "scorer",
+    )
+    head = git("rev-parse", "HEAD")
+    cli = scorer_checkout / "src/scrollgt/cli.py"
+    original = cli.read_text()
+    timestamp = cli.stat().st_mtime_ns
+    py_compile.compile(
+        str(cli),
+        doraise=True,
+        invalidation_mode=py_compile.PycInvalidationMode.TIMESTAMP,
+    )
+    for value in (1, 2):
+        cli.write_text(original.replace(":1", f":{value}"))
+        # A same-size change within a timestamp tick can leave valid-looking bytecode.
+        os.utime(cli, ns=(timestamp, timestamp))
+        assert columns.main() == 0
+        card = json.loads((columns.OUT / "columns_baseline_arm_C.json").read_text())
+        assert card["metrics"]["value"] == value
+        source = card["scrollgt_scorer"]
+        assert source["git_head"] == head
+        assert (
+            source["source_sha256"]["cli.py"]
+            == hashlib.sha256(cli.read_bytes()).hexdigest()
+        )
+
+
+def test_partial_scorer_ignores_shadow_package_in_cwd(
+    partial_run, tmp_path, monkeypatch
+):
+    shadow = tmp_path / "scrollgt"
+    shadow.mkdir()
+    (shadow / "__init__.py").touch()
+    (shadow / "cli.py").write_text('raise RuntimeError("wrong scorer")')
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("PYTHONSAFEPATH", raising=False)
+    assert columns.main() == 0
+    card = json.loads((columns.OUT / "columns_baseline_arm_C.json").read_text())
+    assert card["metrics"]["value"] == 1
+
+
+def test_partial_missing_scorer_does_not_fall_back(
+    partial_run, scorer_checkout, monkeypatch
+):
+    (scorer_checkout / "src/scrollgt/cli.py").unlink()
+    monkeypatch.setattr(
+        subprocess, "run", lambda *a, **kw: pytest.fail("unidentified scorer")
+    )
+    with pytest.raises(FileNotFoundError, match="ScrollGT"):
+        columns.main()
+    assert not (columns.OUT / "columns_baseline_arm_C.json").exists()
