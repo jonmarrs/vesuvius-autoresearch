@@ -138,6 +138,14 @@ def test_stitch_refuses_wrong_chunk_shape():
         stitch(preds, specs, overlap=8, total_w=72)
 
 
+def _mock_scorer(monkeypatch, score_columns):
+    def run(cmd, **kwargs):
+        score_columns(cmd, **kwargs)
+        Path(cmd[2]).write_text('{"python": "test"}')
+
+    monkeypatch.setattr(subprocess, "run", run)
+
+
 @pytest.fixture
 def scorer_checkout(tmp_path, monkeypatch):
     checkout = tmp_path / "scorer"
@@ -273,7 +281,7 @@ def test_stitch_uses_verified_predictions_for_each_model(prediction_run, monkeyp
         )
         Path(cmd[-1]).write_text('{"metrics": {"ok": true}}')
 
-    monkeypatch.setattr(subprocess, "run", score_columns)
+    _mock_scorer(monkeypatch, score_columns)
     assert score.stitch_and_score() == {"demo": {"ok": True}, "other": {"ok": True}}
 
 
@@ -308,7 +316,7 @@ def test_failed_scoring_preserves_prior_outputs(prediction_run, monkeypatch, fai
         if failure == "scorer":
             raise subprocess.CalledProcessError(1, cmd)
 
-    monkeypatch.setattr(subprocess, "run", score_columns)
+    _mock_scorer(monkeypatch, score_columns)
     if failure == "preview":
         monkeypatch.setattr(cv2, "imwrite", lambda *args: False)
     with pytest.raises((OSError, ValueError, subprocess.CalledProcessError)):
@@ -327,7 +335,7 @@ def test_fullband_card_identifies_scored_files_and_inputs(
         assert Path(cmd[4]).name == "demo_fullband.npy"
         Path(cmd[-1]).write_text('{"metrics": {"ok": true}, "per_column": [1]}')
 
-    monkeypatch.setattr(subprocess, "run", score_columns)
+    _mock_scorer(monkeypatch, score_columns)
     assert score.stitch_and_score() == {"demo": {"ok": True}}
     card = json.loads((score.OUT / "columns_fullband_demo.json").read_text())
     assert card["per_column"] == [1]
@@ -338,6 +346,7 @@ def test_fullband_card_identifies_scored_files_and_inputs(
 
     scorer = card["scrollgt_scorer"]
     assert scorer["git_head"] is None
+    assert scorer["runtime"] == {"python": "test"}
     assert scorer["source_sha256"]["cli.py"] == digest(
         Path(score.SCROLLGT) / "src/scrollgt/cli.py"
     )
@@ -381,7 +390,7 @@ def test_interrupted_fullband_publication_removes_obsolete_card(
             raise OSError("preview replacement failed")
         replace(src, dst)
 
-    monkeypatch.setattr(subprocess, "run", score_columns)
+    _mock_scorer(monkeypatch, score_columns)
     monkeypatch.setattr(score.os, "replace", interrupt)
     with pytest.raises(OSError, match="preview replacement failed"):
         score.stitch_and_score()
@@ -429,7 +438,7 @@ def test_partial_failure_preserves_outputs(partial_run, monkeypatch, failure):
         if failure == "scorer":
             raise subprocess.CalledProcessError(1, cmd)
 
-    monkeypatch.setattr(subprocess, "run", score_columns)
+    _mock_scorer(monkeypatch, score_columns)
     if failure == "preview":
         monkeypatch.setattr(cv2, "imwrite", lambda *args: False)
     with pytest.raises((OSError, ValueError, subprocess.CalledProcessError)):
@@ -459,7 +468,7 @@ def test_partial_run_preserves_existing_maps_and_default_model(
             json.dumps({"prediction": pred.name, "metrics": {"ok": True}})
         )
 
-    monkeypatch.setattr(subprocess, "run", score_columns)
+    _mock_scorer(monkeypatch, score_columns)
     assert columns.main() == 0
     assert existing.read_bytes() == b"other research"
     assert list(columns.OUT.rglob("*.npy")) == [existing]
@@ -495,7 +504,7 @@ def test_partial_card_identifies_scored_inputs_and_temporary_map(
         scored[pred.name] = digest(pred)
         Path(cmd[-1]).write_text('{"metrics": {"auc": 0.5}, "per_column": [17]}')
 
-    monkeypatch.setattr(subprocess, "run", score_columns)
+    _mock_scorer(monkeypatch, score_columns)
     columns.LEGACY.write_bytes(b"legacy")
     assert columns.main() == 0
     assert not list(columns.OUT.rglob("*.npy"))
@@ -549,7 +558,7 @@ def test_partial_card_tracks_target_bytes_at_same_path(
     def score_columns(cmd, **kwargs):
         Path(cmd[-1]).write_text('{"target":"merged","metrics":{"auc":0.5}}')
 
-    monkeypatch.setattr(subprocess, "run", score_columns)
+    _mock_scorer(monkeypatch, score_columns)
     mask = column_target / "valid_mask.png"
     for content in (b"first", b"other"):
         mask.write_bytes(content)
@@ -580,7 +589,7 @@ def test_partial_rejects_changed_or_mismatched_target(
             json.dumps({"target": target_id, "metrics": {"auc": 0.5}})
         )
 
-    monkeypatch.setattr(subprocess, "run", score_columns)
+    _mock_scorer(monkeypatch, score_columns)
     with pytest.raises(ValueError, match="target"):
         columns.main()
     assert json.loads(card.read_text()) == {"metrics": {"old": True}}
@@ -662,4 +671,46 @@ def test_partial_missing_scorer_does_not_fall_back(
     )
     with pytest.raises(FileNotFoundError, match="ScrollGT"):
         columns.main()
+    assert not (columns.OUT / "columns_baseline_arm_C.json").exists()
+
+
+def test_partial_scorer_tracks_child_runtime(partial_run, scorer_checkout, monkeypatch):
+    import platform
+
+    cli = scorer_checkout / "src/scrollgt/cli.py"
+    cli.write_text(
+        "import os, sys, types\n"
+        "sys.modules['numpy'] = types.SimpleNamespace(__version__=os.environ['TEST_NUMPY'])\n"
+        + cli.read_text()
+        + "sys.exit(0)\n"
+    )
+    cards = []
+    for version in ("1.26.4", "2.2.0"):
+        monkeypatch.setenv("TEST_NUMPY", version)
+        assert columns.main() == 0
+        cards.append(
+            json.loads((columns.OUT / "columns_baseline_arm_C.json").read_text())
+        )
+
+    assert cards[0]["metrics"] == cards[1]["metrics"]
+    first, second = (card["scrollgt_scorer"] for card in cards)
+    assert first["source_sha256"] == second["source_sha256"]
+    assert first["runtime"] == {
+        "python": platform.python_version(),
+        "numpy": "1.26.4",
+        "scipy": None,
+        "scikit-learn": None,
+        "pillow": None,
+    }
+    assert second["runtime"]["numpy"] == "2.2.0"
+
+
+def test_partial_scorer_propagates_exit_after_writing_card(
+    partial_run, scorer_checkout
+):
+    cli = scorer_checkout / "src/scrollgt/cli.py"
+    cli.write_text(cli.read_text() + "sys.exit(7)\n")
+    with pytest.raises(subprocess.CalledProcessError) as error:
+        columns.main()
+    assert error.value.returncode == 7
     assert not (columns.OUT / "columns_baseline_arm_C.json").exists()
