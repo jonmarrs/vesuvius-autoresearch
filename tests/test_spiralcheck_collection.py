@@ -177,6 +177,44 @@ def test_bad_last_satisfaction_stops_collection_before_scoring(
     assert not work.exists()
 
 
+def raw_metrics():
+    return {
+        "violated_bin_fraction": 0,
+        "collapsed_bin_fraction": 1,
+        "n_inflated": 1,
+        "n_bins_checked": 50,
+        "median_pitch": 18,
+    }
+
+
+@pytest.mark.parametrize(
+    "scope,ids",
+    [
+        ("scored", None),
+        ("scored", list(range(120, 129))),
+        ("scored", list(range(119, 130))),
+        ("scored", [120.0, *range(121, 130)]),
+        ("scored", [[120], *range(121, 130)]),
+        ("scored", list(range(129, 119, -1))),
+        ("all", list(range(120))),
+        ("all", [11, *range(11, 130)]),
+        ("all", [True, *range(11, 130)]),
+    ],
+)
+def test_rejects_invalid_raw_winding_ids(tmp_path, monkeypatch, scope, ids):
+    raw = raw_metrics()
+    if ids is not None:
+        raw["winding_ids"] = ids
+    report = {
+        "intrinsic": raw,
+        "meta": {"n_windings": validation.WINDING_COUNTS[scope]},
+    }
+    (tmp_path / "report.json").write_text(json.dumps(report))
+    monkeypatch.setattr(subprocess, "run", lambda *a, **kw: None)
+    with pytest.raises(ValueError, match=r"report\.json.*intrinsic\.winding_ids"):
+        validation._run_intrinsic(tmp_path, tmp_path, scope)
+
+
 @pytest.mark.parametrize("study", [validation, pinned])
 @pytest.mark.parametrize(
     "bad_run,field",
@@ -185,6 +223,8 @@ def test_bad_last_satisfaction_stops_collection_before_scoring(
         ("run2", "n_inflated"),
         ("run1", "n_windings"),
         ("run2", "n_windings"),
+        ("run1", "winding_ids"),
+        ("run2", "winding_ids"),
         (None, None),
     ],
 )
@@ -204,17 +244,18 @@ def test_collect_validates_both_reports_before_comparing(
         if cmd[0] == "git":
             return SimpleNamespace(stdout=study.SPIRALCHECK_COMMIT)
         out = Path(cmd[cmd.index("--out") + 1])
-        raw = {
-            "violated_bin_fraction": 0,
-            "collapsed_bin_fraction": 1,
-            "n_inflated": 1,
-            "n_bins_checked": 50,
-            "median_pitch": 18,
-        }
+        raw = raw_metrics()
         count = 120 if out.name.startswith("all_") else 10
+        # The full family need not have consecutive IDs outside the scored subset.
+        raw["winding_ids"] = (
+            [1, *range(11, 130)] if count == 120 else list(range(120, 130))
+        )
         if bad_run and out.name.endswith(bad_run):
             if field == "n_windings":
                 count -= 1
+            elif field == "winding_ids":
+                if count == 10:
+                    raw["winding_ids"] = list(range(119, 129))
             else:
                 # True compares equal to 1 even when the repeat is corrupt.
                 raw["n_inflated"] = True

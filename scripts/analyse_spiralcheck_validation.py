@@ -93,6 +93,24 @@ def check_winding_count(value: object, scope: str, source: str) -> None:
         )
 
 
+def check_winding_ids(value: object, scope: str) -> None:
+    """The pinned tool lists sorted IDs. Both scopes include the scored subset."""
+    expected = WINDING_COUNTS[scope]
+    if (
+        not isinstance(value, list)
+        or len(value) != expected
+        or any(type(w) is not int for w in value)
+        or value != sorted(set(value))
+    ):
+        raise ValueError(
+            f"intrinsic.winding_ids must list {expected} distinct integers in ascending order"
+        )
+    if not set(SCORED_WINDINGS).issubset(value):
+        raise ValueError(
+            f"intrinsic.winding_ids must include w{SCORED_WINDINGS[0]} through w{SCORED_WINDINGS[-1]}"
+        )
+
+
 def check_complete(rows: dict[str, dict]) -> None:
     """Refuse partial samples: all twelve fits, groups 3/3/6, nothing extra."""
     if set(rows) != set(ARMS):
@@ -335,6 +353,7 @@ def _run_intrinsic(
         count = meta.get("n_windings") if isinstance(meta, dict) else None
         check_winding_count(count, scope, "meta.n_windings")
         metrics = metric_row(report.get("intrinsic"))
+        check_winding_ids(report["intrinsic"].get("winding_ids"), scope)
     except ValueError as exc:
         raise ValueError(f"{path}: {exc}") from exc
     return report, metrics
