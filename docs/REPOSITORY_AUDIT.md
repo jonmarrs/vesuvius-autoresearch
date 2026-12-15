@@ -8307,3 +8307,22 @@ The list covers the [direct dependencies of that revision](https://github.com/jo
 Recheck it when ScrollGT changes. Transitive dependencies and native
 builds remain untracked. Historical cards still need independent evidence
 of the runtime used.
+
+## Isolate augmentation ablation configs and checkpoints
+
+On `529f1c45`, a failed trainer launch deleted an existing config,
+checkpoint, step snapshot and backup matching the cleanup pattern.
+A symlink at the temporary config path also let the harness overwrite
+the incumbent before the trainer could check its output paths.
+
+The [augmentation harness](../scripts/ablate_scroll_augmentations.py)
+now creates a private directory for each cell inside the ablation log directory.
+Cleanup stays inside that directory. Periodic learning curves remain
+in separate cell directories even for repeated conditions and seeds.
+The [isolation tests](../tests/test_ablation_harness_isolation.py) cover
+prior files, linked configs, failed launches, stops and repeated runs.
+
+The fixed per-cell log and summary CSV destinations are unchanged.
+Check those paths for collisions before reusing them. A hard kill can
+leave an unfinished cell directory. Verify no trainer is using it before
+deciding whether to retain its contents.

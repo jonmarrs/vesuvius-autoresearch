@@ -19,6 +19,9 @@ The harness:
     incumbent. It used to promote into best_model.pt and copy a backup
     back, leaving its rows in the loop's logs and, at the end, putting back
     a backup over any promotion the loop had made meanwhile.
+  - uses a fresh directory under reports/ablation_logs for each cell's
+    temporary config and checkpoints. Periodic learning curves stay in
+    that directory after cleanup.
   - holds this checkout's lock (autoresearch.lock) for the whole ablation,
     as the noise probe does, so it refuses to start beside the loop and the
     watchdog cannot start the loop under it; both write and read
@@ -52,14 +55,15 @@ from __future__ import annotations
 
 import argparse
 import csv
-import glob
 import json
 import math
 import os
 import statistics
 import subprocess
 import sys
+import tempfile
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -75,6 +79,7 @@ from scripts.process_supervisor import (  # noqa: E402
     stops_interrupt,
 )
 from scripts.training.train import ExperimentConfig  # noqa: E402
+from vesuvius_autoresearch.core.file_modes import current_umask  # noqa: E402
 
 AUGS = [
     "decohesion",
@@ -106,6 +111,30 @@ def _build_condition_config(
     cfg.pinned = False
     cfg.enforce_prize_gates = False  # never block on prize gates during ablation
     return cfg
+
+
+@contextmanager
+def _cell_files(log_dir: Path, run_id: str):
+    """Keep configs and checkpoints private, then expose only a retained curve."""
+    cell = Path(tempfile.mkdtemp(dir=log_dir, prefix=f"{run_id}_"))
+    checkpoint = cell / f"{run_id}.pt"
+    # Keep the config_temp prefix for orphan detection in loop_control.
+    cfg_path = cell / f"config_temp_ablation_{run_id}.json"
+    try:
+        yield cfg_path, checkpoint
+    finally:
+        try:
+            cfg_path.unlink(missing_ok=True)
+            checkpoint.unlink(missing_ok=True)
+            for step in cell.glob(f"{checkpoint.name}.step*.pt"):
+                step.unlink()
+            remaining = list(cell.iterdir())
+            if not remaining:
+                cell.rmdir()
+            elif remaining == [cell / f"{checkpoint.name}.curve.csv"]:
+                cell.chmod(0o777 & ~current_umask())
+        except OSError as exc:
+            print(f"warning: incomplete cleanup in {cell}: {exc}", file=sys.stderr)
 
 
 def _run_one(
@@ -349,31 +378,15 @@ def main() -> int:
                     if os.path.exists("run_result.json"):
                         os.remove("run_result.json")
 
-                    # Build condition-specific config
-                    checkpoint = str(log_dir / f"{run_id}.pt")
-                    cfg = _build_condition_config(
-                        args.config, cond, args.budget, checkpoint
-                    )
-                    cfg_path = f"config_temp_ablation_{run_id}.json"
-                    cfg.save(cfg_path)
-
-                    log_path = str(log_dir / f"{run_id}.log")
-                    try:
-                        result = _run_one(
-                            cfg_path, seed, args.budget, log_path, supervisor
+                    with _cell_files(log_dir, run_id) as (cfg_path, checkpoint):
+                        cfg = _build_condition_config(
+                            args.config, cond, args.budget, str(checkpoint)
                         )
-                    finally:
-                        # The temp config, and the run's checkpoints (only its
-                        # metrics are used; eval_every_steps adds .step<N>.pt).
-                        for path in [
-                            cfg_path,
-                            checkpoint,
-                            *glob.glob(f"{checkpoint}.step*.pt"),
-                        ]:
-                            try:
-                                os.remove(path)
-                            except OSError:
-                                pass
+                        cfg.save(cfg_path)
+                        log_path = str(log_dir / f"{run_id}.log")
+                        result = _run_one(
+                            str(cfg_path), seed, args.budget, log_path, supervisor
+                        )
                     result["condition"] = cond
                     result["seed"] = seed
                     result["run_id"] = run_id

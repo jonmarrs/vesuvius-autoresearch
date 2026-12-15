@@ -12,6 +12,7 @@ import inspect
 import json
 import os
 import signal
+import stat
 import subprocess
 import sys
 import textwrap
@@ -94,7 +95,7 @@ def test_the_ablation_leaves_the_loops_files_alone(tmp_path, monkeypatch):
     assert _lock_is_free(tmp_path)  # released at the end
     assert (tmp_path / "best_model.pt").read_bytes() == b"incumbent"
     assert not list(tmp_path.glob("best_model.pt.*"))  # no backup any more
-    assert not list((tmp_path / "reports" / "ablation_logs").glob("*.pt"))
+    assert not list((tmp_path / "reports" / "ablation_logs").iterdir())
     assert not list(tmp_path.glob("config_temp_ablation_*"))
 
 
@@ -174,6 +175,7 @@ def test_a_stop_ends_the_ablation_between_its_cells(tmp_path, monkeypatch, capsy
     assert ablation.main() == 0
     assert signal.getsignal(signal.SIGTERM) is before
     assert len(calls) == 2
+    assert all(not Path(path).parent.exists() for path in calls)
     assert "stopped after 1 of 2 runs" in capsys.readouterr().err
     with open(tmp_path / "ablation.csv") as f:
         assert [row["run_id"] for row in csv.DictReader(f)] == ["baseline_seed0"]
@@ -367,3 +369,96 @@ def test_invalid_ablation_counts_leave_existing_csv_intact(
         ablation.main()
     assert error.value.code == 2
     assert output.read_text() == "previous experiment"
+
+
+def test_failed_cell_scratch_preserves_prior_files(tmp_path, monkeypatch):
+    _project(tmp_path, monkeypatch)
+    logs = tmp_path / "reports" / "ablation_logs"
+    logs.mkdir(parents=True)
+    checkpoint = logs / "baseline_seed0.pt"
+    prior = [
+        tmp_path / "config_temp_ablation_baseline_seed0.json",
+        checkpoint,
+        logs / "baseline_seed0.pt.step100.pt",
+        logs / "baseline_seed0.pt.step_backup.pt",
+    ]
+    for path in prior:
+        path.write_bytes(b"previous run")
+
+    def fail(*args):
+        raise RuntimeError("trainer did not start")
+
+    monkeypatch.setattr(ablation, "_run_one", fail)
+    with pytest.raises(RuntimeError, match="trainer did not start"):
+        ablation.main()
+    assert [path.name for path in prior if not path.exists()] == []
+    assert all(path.read_bytes() == b"previous run" for path in prior)
+    assert set(logs.iterdir()) == set(prior[1:])
+
+
+def test_cell_scratch_cannot_overwrite_incumbent_via_config_link(tmp_path, monkeypatch):
+    _project(tmp_path, monkeypatch)
+    config = tmp_path / "config_temp_ablation_baseline_seed0.json"
+    config.symlink_to(tmp_path / "best_model.pt")
+    monkeypatch.setattr(
+        ablation, "_run_one", lambda *args: {"status": "FAILED", "elapsed_s": 0}
+    )
+    assert ablation.main() == 0
+    assert (tmp_path / "best_model.pt").read_bytes() == b"incumbent"
+    assert config.is_symlink()
+
+
+def test_cell_keeps_periodic_curves_separate_across_repeats(tmp_path, monkeypatch):
+    _project(tmp_path, monkeypatch)
+    monkeypatch.setattr(
+        sys, "argv", ["ablate", "--seeds", "1", "--conditions", "baseline", "baseline"]
+    )
+    curves = []
+
+    def run(cfg_path, *args):
+        assert Path(cfg_path).name.startswith("config_temp")
+        checkpoint = ExperimentConfig.load(cfg_path).checkpoint_out
+        Path(checkpoint).write_bytes(b"candidate")
+        Path(f"{checkpoint}.step10.pt").write_bytes(b"step")
+        curve = Path(f"{checkpoint}.curve.csv")
+        curve.write_text(f"curve {len(curves)}")
+        curves.append(curve)
+        return {"status": "OK", "elapsed_s": 1.0, "val_bpb": 0.5}
+
+    monkeypatch.setattr(ablation, "_run_one", run)
+    assert ablation.main() == 0
+    assert [path.read_text() for path in curves] == ["curve 0", "curve 1"]
+    for path in curves:
+        assert list(path.parent.iterdir()) == [path]
+
+
+def test_cleanup_error_does_not_hide_training_error(tmp_path, monkeypatch, capsys):
+    _project(tmp_path, monkeypatch)
+
+    def fail(cfg_path, *args):
+        Path(ExperimentConfig.load(cfg_path).checkpoint_out).mkdir()
+        raise RuntimeError("training failed")
+
+    monkeypatch.setattr(ablation, "_run_one", fail)
+    with pytest.raises(RuntimeError, match="training failed"):
+        ablation.main()
+    assert "incomplete cleanup" in capsys.readouterr().err
+
+
+def test_only_curve_directory_gets_normal_permissions(tmp_path):
+    previous = os.umask(0o027)
+    try:
+        with ablation._cell_files(tmp_path, "baseline") as (cfg, checkpoint):
+            assert stat.S_IMODE(cfg.parent.stat().st_mode) == 0o700
+            cfg.write_text("{}")
+            curve = Path(f"{checkpoint}.curve.csv")
+            curve.write_text("metrics")
+        assert list(cfg.parent.iterdir()) == [curve]
+        assert stat.S_IMODE(cfg.parent.stat().st_mode) == 0o750
+
+        with ablation._cell_files(tmp_path, "baseline") as (cfg, checkpoint):
+            Path(f"{checkpoint}.curve.csv").write_text("metrics")
+            (cfg.parent / "unfinished").touch()
+        assert stat.S_IMODE(cfg.parent.stat().st_mode) == 0o700
+    finally:
+        os.umask(previous)
