@@ -554,11 +554,68 @@ def test_regular_ablation_reports_can_be_replaced(tmp_path, monkeypatch):
     _project(tmp_path, monkeypatch)
     log = Path("reports/ablation_logs/baseline_seed0.log")
     log.parent.mkdir(parents=True)
-    log.write_text("old log")
+    log.write_text("a longer previous log")
+    log.chmod(0o640)
     Path("ablation.csv").write_text("old summary")
     monkeypatch.setattr(
         ProcessSupervisor, "run", lambda *a, **kw: kw["stdout"].write("new log")
     )
     assert ablation.main() == 0
     assert log.read_text() == "new log"
+    assert stat.S_IMODE(log.stat().st_mode) == 0o640
     assert Path("ablation.csv").read_text().startswith("run_id,")
+
+
+@pytest.mark.parametrize("kind", ["symlink", "hardlink"])
+@pytest.mark.parametrize("report", ["log", "csv"])
+def test_report_link_after_validation_preserves_incumbent(
+    tmp_path, monkeypatch, kind, report, capsys
+):
+    _project(tmp_path, monkeypatch)
+    incumbent = tmp_path / "best_model.pt"
+    output = (
+        tmp_path / "reports/ablation_logs/baseline_seed0.log"
+        if report == "log"
+        else tmp_path / "ablation.csv"
+    )
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text("old report")
+    started = []
+    monkeypatch.setattr(ProcessSupervisor, "run", lambda *a, **kw: started.append(True))
+
+    # Both writers are called after the last path check. Change only the
+    # directory entry, leaving the actual open and write to the harness.
+    writer = "_run_one" if report == "log" else "_write_csv"
+    original = getattr(ablation, writer)
+
+    def swap_then_write(*args):
+        output.unlink()
+        if kind == "symlink":
+            output.symlink_to(incumbent)
+        else:
+            output.hardlink_to(incumbent)
+        return original(*args)
+
+    monkeypatch.setattr(ablation, writer, swap_then_write)
+    status = ablation.main()
+    assert incumbent.read_bytes() == b"incumbent"
+    assert status != 0
+    assert output.name in capsys.readouterr().err
+    assert _lock_is_free(tmp_path)
+    if report == "log":
+        assert not started
+        assert not (tmp_path / "ablation.csv").exists()
+
+
+def test_report_rejects_fifo_with_a_reader(tmp_path):
+    fifo = tmp_path / "cell.log"
+    os.mkfifo(fifo)
+    # A waiting reader lets the open succeed. The descriptor check must
+    # still reject this output before handing it to the trainer.
+    reader = os.open(fifo, os.O_RDONLY | os.O_NONBLOCK)
+    try:
+        with pytest.raises(ablation._ReportOpenError, match="regular file"):
+            with ablation._open_report(fifo):
+                pytest.fail("accepted FIFO as a log")
+    finally:
+        os.close(reader)
