@@ -32,7 +32,6 @@ from analyse_spiralcheck_validation import (  # noqa: E402
     _scored_subset,
     check_spiralcheck_commit,
     collect_ink,
-    metric_row,
     q3_verdict,
     r_critical,
     resolve_fit_dirs,
@@ -133,14 +132,14 @@ def collect(out_dir: Path) -> dict:
         run_dir = run_dirs[tag]
         fitted = run_dir / "meshes" / f"fitted_{tag}"
         scored_in = _scored_subset(fitted, tag, out_dir / tag / "scored_in")
-        a = _run_intrinsic(scored_in, out_dir / tag / "run1")
-        b = _run_intrinsic(scored_in, out_dir / tag / "run2")
+        a, metrics = _run_intrinsic(scored_in, out_dir / tag / "run1")
+        b, _ = _run_intrinsic(scored_in, out_dir / tag / "run2")
         work = SPIRAL_OUT / f"outer_{tag}"
         fits[tag] = {
             "fit_dir": str(fitted),
             "deterministic": a["intrinsic"] == b["intrinsic"],
             "meshes_match": meshes_match(fitted, work, tag),
-            "scored": metric_row(a["intrinsic"]),
+            "scored": metrics,
             "total_fg_pixels": counts[tag],
         }
         print(tag, fits[tag]["deterministic"], fits[tag]["meshes_match"], flush=True)

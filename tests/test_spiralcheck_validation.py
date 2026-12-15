@@ -55,6 +55,38 @@ def test_inflated_fraction_is_derived_from_counts():
     assert row["inflated_bin_fraction"] == 0.1
 
 
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("violated_bin_fraction", True),
+        ("collapsed_bin_fraction", "0.2"),
+        ("violated_bin_fraction", -0.1),
+        ("collapsed_bin_fraction", 1.1),
+        ("median_pitch", False),
+        ("median_pitch", float("nan")),
+        ("n_inflated", True),
+        ("n_inflated", -1),
+        ("n_inflated", 51),
+        ("n_inflated", 1.5),
+        ("n_bins_checked", True),
+        ("n_bins_checked", "50"),
+        ("n_bins_checked", 0),
+        ("n_bins_checked", -1),
+    ],
+)
+def test_invalid_raw_measurements_are_refused(field, value):
+    raw = {
+        "violated_bin_fraction": 0,
+        "collapsed_bin_fraction": 1,
+        "n_inflated": 1,
+        "n_bins_checked": 50,
+        "median_pitch": 18,
+    }
+    raw[field] = value
+    with pytest.raises(ValueError, match=field):
+        metric_row(raw)
+
+
 def test_geometry_keeps_fit_order_and_fraction_endpoints():
     def alternating(i, t, m):
         return (12 if m == "median_pitch" else 0) + i % 2
