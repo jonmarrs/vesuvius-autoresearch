@@ -8288,3 +8288,22 @@ columns 17–19 verified all 11 Python source hashes against ScrollGT
 `c7b2f6f2`. The snapshot assumes a pure Python scorer. It does not track
 third-party dependencies. Historical cards still need separate evidence
 of the scorer used.
+
+### Identify the runtime used for column scores
+
+On `c09251c7`, changing the NumPy version reported by a substitute
+scorer left no trace in its scorecard. The [column tests](../tests/test_fullband_stitch.py)
+reproduce this with identical source hashes and metrics.
+
+The [runner](../repro/sota_data/_column_runner.py) now records Python
+and the versions of NumPy, SciPy, scikit-learn and Pillow loaded in the
+scoring process. Both baselines include these in `scrollgt_scorer.runtime`.
+A null entry means the module was absent at completion or exposed no
+version. A synthetic prediction scored against PHerc1667 columns 17–19
+with ScrollGT `c7b2f6f2` verified all five versions and retained the
+original score fields.
+
+The list covers the [direct dependencies of that revision](https://github.com/jonmarrs/scrollgt/blob/c7b2f6f22566c33c6adaa39a03fa46f826f5318a/pyproject.toml).
+Recheck it when ScrollGT changes. Transitive dependencies and native
+builds remain untracked. Historical cards still need independent evidence
+of the runtime used.

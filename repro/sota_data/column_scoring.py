@@ -75,18 +75,19 @@ def score_columns(pred, card, *, scrollgt, target, origin):
     """Score a staged prediction into a fresh card in a private directory."""
     target_id, hashes = _target_snapshot(target)
     # A fresh import root excludes stale bytecode. Safe path keeps the working
-    # directory from shadowing the staged package when running python -m.
+    # directory from shadowing the staged package during scoring.
     with tempfile.TemporaryDirectory() as tmp:
         if os.pathsep in tmp:
             raise ValueError(
                 f"cannot use temporary directory as one PYTHONPATH entry: {tmp}"
             )
         scorer = _stage_scorer(scrollgt, Path(tmp))
+        runtime_path = Path(tmp) / "runtime.json"
         subprocess.run(
             [
                 sys.executable,
-                "-m",
-                "scrollgt.cli",
+                str(Path(__file__).with_name("_column_runner.py")),
+                str(runtime_path),
                 "score-columns",
                 str(pred),
                 target,
@@ -99,6 +100,7 @@ def score_columns(pred, card, *, scrollgt, target, origin):
             check=True,
             env={**os.environ, "PYTHONPATH": tmp, "PYTHONSAFEPATH": "1"},
         )
+        scorer["runtime"] = json.loads(runtime_path.read_text())
     if _target_snapshot(target) != (target_id, hashes):
         raise ValueError(f"target changed during scoring: {target}")
     report = json.loads(card.read_text())
