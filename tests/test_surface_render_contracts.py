@@ -391,9 +391,11 @@ def test_empty_outside_bbox_does_not_fetch_chunks(monkeypatch):
     assert reader(5, 6, 0, 2, 0, 2).shape == (0, 2, 2)
 
 
+@pytest.mark.parametrize("directory", ["run", "run[1]"])
 def test_rectangular_scale_probes_clean_up_and_share_the_final_grid(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, directory
 ):
+    out_root = tmp_path / directory
     calls = []
 
     def render(*args, frag_id, obj_level_div, obj_grid_size, **kwargs):
@@ -408,12 +410,12 @@ def test_rectangular_scale_probes_clean_up_and_share_the_final_grid(
     monkeypatch.setattr(cli, "render_region", render)
     assert (
         cli.infer_scale(
-            "s", "obj", "vol", tmp_path, 2, 3, (8, 12), 0, 1, obj_grid_size=(20, 30)
+            "s", "obj", "vol", out_root, 2, 3, (8, 12), 0, 1, obj_grid_size=(20, 30)
         )
         == 2
     )
     assert calls == [((2, 3, (8, 12)), (20, 30))] * 3
-    assert not list(tmp_path.iterdir())
+    assert not list(out_root.iterdir())
 
 
 @pytest.mark.parametrize(
@@ -640,6 +642,46 @@ def test_clipped_uint16_sampling_is_identical_across_fetch_strategies():
     assert np.array_equal(grouped[0], individual[0])
     assert grouped[1] == individual[1] and np.array_equal(grouped[2], individual[2])
     assert grouped[1]["valid_frac"] == 0.75 and grouped[1]["clamped_frac"] > 0
+
+
+@pytest.mark.parametrize("missing", ["layers/30.tif", "demo_mask.png"])
+def test_render_score_requires_the_surface_and_mask(tmp_path, missing):
+    out = Path(
+        rs.write_render_fragment(
+            np.ones((26, 8, 8), np.uint8), np.ones((8, 8), bool), tmp_path, "demo", {}
+        )
+    )
+    (out / missing).unlink()
+    with pytest.raises(ValueError, match=missing):
+        rs.rendered_structure(out, "demo")
+
+
+def test_scroll3_scale_and_preview_use_the_requested_render(tmp_path, monkeypatch):
+    from repro.sota_data import scroll3_render as scroll
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(scroll, "OUT_ROOT", "run[1]")
+    monkeypatch.setattr(scroll, "SEGS", ["demo"])
+    monkeypatch.setattr(scroll, "_fetch_obj", lambda seg: "demo.obj")
+    monkeypatch.setattr(scroll, "infer_no_label", lambda *a: np.zeros((8, 8)))
+
+    def render(*args, out_root, frag_id, obj_level_div, **kwargs):
+        # The sibling would choose div=4 and show a different surface.
+        for root, best, level in (("run1", 4, 80), (out_root, 2, 200)):
+            layers = np.full((26, 8, 8), 20, np.uint8)
+            if obj_level_div == best:
+                layers[13, ::2] = level
+            path = rs.write_render_fragment(
+                layers, np.ones((8, 8), bool), root, frag_id, {}
+            )
+        return path, {"valid_frac": 1, "clamped_frac": 0}
+
+    monkeypatch.setattr(scroll, "render_region", render)
+    assert scroll.main() == 0
+    report = json.loads(Path("reports/detector/scroll3_first_look.json").read_text())
+    assert report["rows"][0]["chosen_obj_level_div"] == 2
+    preview = cv2.imread("reports/detector/scroll3_demo_surface.png", 0)
+    assert np.all(preview == 110)
 
 
 def test_scroll3_inference_never_touches_existing_labels(tmp_path, monkeypatch):

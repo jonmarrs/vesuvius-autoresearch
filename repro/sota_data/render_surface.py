@@ -407,6 +407,28 @@ def write_render_fragment(layers, valid, out_root, frag_id, provenance):
     )
 
 
+def read_surface_layer(out_seg):
+    """Read the zero-offset plane of a detector render (index 17 + 13)."""
+    import cv2
+
+    path = os.path.join(out_seg, "layers", "30.tif")
+    layer = cv2.imread(path, cv2.IMREAD_GRAYSCALE)
+    if layer is None:
+        raise ValueError(f"cannot read rendered surface layer {path}")
+    return layer
+
+
+def rendered_structure(out_seg, frag_id):
+    """Score the surface and mask from the same literal fragment directory."""
+    import cv2
+
+    path = os.path.join(out_seg, f"{frag_id}_mask.png")
+    mask = cv2.imread(path, cv2.IMREAD_GRAYSCALE)
+    if mask is None:
+        raise ValueError(f"cannot read render mask {path}")
+    return surface_structure(read_surface_layer(out_seg), mask > 127)
+
+
 def surface_structure(layer, mask):
     """Papyrus-texture score for a rendered surface layer: high-pass std over valid pixels.
     Real papyrus fibers give a high value; a wrong coordinate scale / empty render is flat.

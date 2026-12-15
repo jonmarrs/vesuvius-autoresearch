@@ -8,7 +8,6 @@ structure (high-pass std over valid pixels) — a coherence proxy, not a validat
 qualitative look at the renderer + arm C, NOT a reading claim.
 """
 
-import glob
 import json
 import os
 import sys
@@ -19,7 +18,11 @@ import numpy as np
 
 sys.path.insert(0, os.path.abspath("."))
 from repro.sota_data.obj_geometry import fetch_obj
-from repro.sota_data.render_surface import render_region, surface_structure
+from repro.sota_data.render_surface import (
+    read_surface_layer,
+    render_region,
+    rendered_structure,
+)
 
 SEGS = ["20240711124827-20240618142020", "20240828190516-20240716140050"]
 BASE = "vesuvius-challenge-open-data/PHerc0332"
@@ -34,12 +37,6 @@ CANDIDATE_DIVS = [4.0, 1.0, 2.0]  # obj-as-L0 (/4 for L2), obj-as-L2, obj-as-L1
 
 def _fetch_obj(seg):
     return fetch_obj(f"{BASE}/segments/{seg}/mesh/intermediate/{seg}_original.obj")
-
-
-def _structure(layer_path, mask):
-    """High-pass std over valid pixels: papyrus surface has fiber texture (high); a
-    wrong-scale / empty render is flat (low)."""
-    return surface_structure(cv2.imread(layer_path, 0), mask > 127)
 
 
 def infer_no_label(frag_root, frag_id):
@@ -78,8 +75,7 @@ def main():
                         "obj_level_div": div,
                     },
                 )
-                mid = sorted(glob.glob(f"{out_seg}/layers/*.tif"))[13]
-                s = _structure(mid, cv2.imread(f"{out_seg}/{fid}_mask.png", 0))
+                s = rendered_structure(out_seg, fid)
                 if s <= 1e-6:
                     print(f"{seg} div={div}: rejected flat/empty render", flush=True)
                     continue
@@ -97,7 +93,7 @@ def main():
         _, out_seg, stats = cand[best_div]
         fid = f"scroll3_{seg}_div{int(best_div)}"
         prob = infer_no_label(OUT_ROOT, fid)
-        surf = cv2.imread(sorted(glob.glob(f"{out_seg}/layers/*.tif"))[13], 0)
+        surf = read_surface_layer(out_seg)
         cv2.imwrite(
             f"reports/detector/scroll3_{seg}_surface.png",
             cv2.resize(surf, (surf.shape[1] // 2, surf.shape[0] // 2)),
