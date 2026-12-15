@@ -44,6 +44,7 @@ MODELS = {
 }
 CACHE = "local_data/fullband_preds"
 OUT = "reports/detector"
+CACHE_VERSION = "fullband-v1"
 
 
 def chunk_trims(specs, overlap):
@@ -93,7 +94,7 @@ def _render_hashes(fid):
 def _cache_entry(name, x0, checkpoint_hash, render_hashes):
     # Bump the version when the label-free inference recipe changes.
     path = Path(CACHE) / f"{name}_x{x0:05d}.npz"
-    inputs = ["fullband-v1", f"merged_band_x{x0:05d}", checkpoint_hash, *render_hashes]
+    inputs = [CACHE_VERSION, f"merged_band_x{x0:05d}", checkpoint_hash, *render_hashes]
     return path, inputs
 
 
@@ -161,49 +162,106 @@ def infer_available():
     return {name: (count, len(specs)) for name, count in done.items()}
 
 
-def stitch_and_score():
-    specs = chunk_specs()
-    results = {}
-    for name, ckpt in MODELS.items():
-        checkpoint_hash = _sha256(ckpt)
-        preds = {}
-        for x0, width in specs:
-            fid = f"merged_band_x{x0:05d}"
-            cache, inputs = _cache_entry(name, x0, checkpoint_hash, _render_hashes(fid))
-            prob = _cached_prediction(cache, inputs, width)
-            if prob is None:
-                raise ValueError(
-                    f"missing, invalid or stale prediction for {name} on {fid}"
-                )
-            preds[x0] = prob
-        full = stitch(preds, specs, OVERLAP, W_TOTAL)
-        pred_path = os.path.join(CACHE, f"{name}_fullband.npy")
-        np.save(pred_path, full)
-        import cv2
+def _score_and_publish(name, full, checkpoint_hash, chunks):
+    """Keep the last completed run intact until a fresh scorecard is ready."""
+    import cv2
 
-        cv2.imwrite(
-            os.path.join(OUT, f"columns_fullband_{name}_pred.png"),
-            (np.clip(full, 0, 1) * 255).astype(np.uint8)[::6, ::6],
-        )
-        card_path = os.path.join(OUT, f"columns_fullband_{name}.json")
+    from vesuvius_autoresearch.core.file_modes import replacement_mode
+
+    out = Path(OUT)
+    out.mkdir(parents=True, exist_ok=True)
+    # CACHE and OUT may be on different filesystems. Stage beside each destination.
+    with (
+        tempfile.TemporaryDirectory(dir=CACHE) as maps,
+        tempfile.TemporaryDirectory(dir=out) as reports,
+    ):
+        pred = Path(maps) / f"{name}_fullband.npy"
+        preview = Path(reports) / f"columns_fullband_{name}_pred.png"
+        card = Path(reports) / f"columns_fullband_{name}.json"
+        np.save(pred, full)
+        if not cv2.imwrite(str(preview), (full[::6, ::6] * 255).astype(np.uint8)):
+            raise OSError(f"failed to write {preview.name}")
         subprocess.run(
             [
                 sys.executable,
                 "-m",
                 "scrollgt.cli",
                 "score-columns",
-                pred_path,
+                str(pred),
                 TARGET,
                 "--origin",
                 str(Y0),
                 "0",
                 "--json-out",
-                card_path,
+                str(card),
             ],
             check=True,
             env={**os.environ, "PYTHONPATH": os.path.join(SCROLLGT, "src")},
         )
-        results[name] = json.load(open(card_path))["metrics"]
+        report = json.loads(card.read_text())
+        if (
+            not isinstance(report, dict)
+            or not isinstance(report.get("metrics"), dict)
+            or not report["metrics"]
+        ):
+            raise ValueError(f"missing or invalid metrics in {card.name}")
+        if report.get("prediction", pred.name) != pred.name:
+            raise ValueError(f"wrong prediction in {card.name}")
+        report["fullband_provenance"] = {
+            "cache_version": CACHE_VERSION,
+            "checkpoint_sha256": checkpoint_hash,
+            "chunks": chunks,
+            "origin": [Y0, 0],
+            "prediction_sha256": _sha256(pred),
+            "preview_sha256": _sha256(preview),
+        }
+        card.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
+
+        outputs = [
+            (pred, Path(CACHE) / pred.name),
+            (preview, out / preview.name),
+            (card, out / card.name),
+        ]
+        for staged, destination in outputs:
+            if destination.is_symlink() or (
+                destination.exists() and not destination.is_file()
+            ):
+                raise ValueError(f"unsafe output path: {destination}")
+            staged.chmod(replacement_mode(destination))
+        # A partial replacement must never carry the previous run's metrics.
+        (out / card.name).unlink(missing_ok=True)
+        for staged, destination in outputs:
+            os.replace(staged, destination)
+        return report["metrics"]
+
+
+def stitch_and_score():
+    specs = chunk_specs()
+    results = {}
+    for name, ckpt in MODELS.items():
+        checkpoint_hash = _sha256(ckpt)
+        preds = {}
+        chunks = []
+        for x0, width in specs:
+            fid = f"merged_band_x{x0:05d}"
+            hashes = _render_hashes(fid)
+            cache, inputs = _cache_entry(name, x0, checkpoint_hash, hashes)
+            prob = _cached_prediction(cache, inputs, width)
+            if prob is None:
+                raise ValueError(
+                    f"missing, invalid or stale prediction for {name} on {fid}"
+                )
+            preds[x0] = prob
+            chunks.append(
+                {
+                    "x0": x0,
+                    "width": width,
+                    "mask_sha256": hashes[0],
+                    "layers_17_42_sha256": hashes[1:],
+                }
+            )
+        full = stitch(preds, specs, OVERLAP, W_TOTAL)
+        results[name] = _score_and_publish(name, full, checkpoint_hash, chunks)
     print(json.dumps(results, indent=1, default=float))
     return results
 
