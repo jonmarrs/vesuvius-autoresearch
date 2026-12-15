@@ -22,9 +22,9 @@ The harness:
   - uses a fresh directory under reports/ablation_logs for each cell's
     temporary config and checkpoints. Periodic learning curves stay in
     that directory after cleanup.
-  - checks the CSV and all planned logs against loop files and training
-    inputs before launching cells. Repeated conditions get a _repeatN
-    suffix in both their log names and CSV run IDs.
+  - checks the CSV, planned logs and run_result.json against other loop
+    files and training inputs before launching cells. Repeated conditions
+    get a _repeatN suffix in both their log names and CSV run IDs.
   - holds this checkout's lock (autoresearch.lock) for the whole ablation,
     as the noise probe does, so it refuses to start beside the loop and the
     watchdog cannot start the loop under it; both write and read
@@ -83,7 +83,10 @@ from scripts.process_supervisor import (  # noqa: E402
     ProcessSupervisor,
     stops_interrupt,
 )
-from scripts.training.checkpoint_paths import validate_training_outputs  # noqa: E402
+from scripts.training.checkpoint_paths import (  # noqa: E402
+    RUN_RESULT,
+    validate_training_outputs,
+)
 from scripts.training.train import ExperimentConfig  # noqa: E402
 from vesuvius_autoresearch.core.file_modes import current_umask  # noqa: E402
 from vesuvius_autoresearch.core.new_artifacts import staged_file  # noqa: E402
@@ -148,7 +151,7 @@ def _cell_files(log_dir: Path, run_id: str):
 
 
 class _ReportOpenError(Exception):
-    """Opening a log or summary failed before the writer could use it."""
+    """The harness could not safely open a log, result or summary."""
 
 
 @contextmanager
@@ -220,9 +223,13 @@ def _run_one(
             }
     elapsed = time.perf_counter() - t0
 
-    result_path = PROJECT_ROOT / "run_result.json"
-    if not result_path.exists():
+    result_path = PROJECT_ROOT / RUN_RESULT
+    try:
+        validate_output_file(result_path, label="ablation result")
+    except FileNotFoundError:
         return {"status": "NO_RESULT", "elapsed_s": elapsed}
+    except (OSError, ValueError) as exc:
+        raise _ReportOpenError(f"unsafe ablation result: {exc}") from exc
 
     with result_path.open() as f:
         res = json.load(f)
@@ -312,7 +319,11 @@ def _plan_cells(chosen, seeds, log_dir):
 def _outputs_safe(config, config_path, paths):
     try:
         validate_training_outputs(
-            config, paths, config_path=config_path, label="ablation"
+            config,
+            paths,
+            config_path=config_path,
+            label="ablation",
+            include_run_result=True,
         )
     except (OSError, ValueError) as exc:
         print(f"error: unsafe ablation output: {exc}", file=sys.stderr)
@@ -335,8 +346,7 @@ def _run_cells(args, base_config, cells):
                 print(f"\n--- {run_id} ---")
 
                 # A run that writes no result must not read the previous one's.
-                if os.path.exists("run_result.json"):
-                    os.remove("run_result.json")
+                (PROJECT_ROOT / RUN_RESULT).unlink(missing_ok=True)
 
                 with _cell_files(log_path.parent, run_id) as (cfg_path, checkpoint):
                     cfg = _build_condition_config(

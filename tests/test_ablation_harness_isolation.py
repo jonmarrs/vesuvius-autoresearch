@@ -494,6 +494,7 @@ def test_only_curve_directory_gets_normal_permissions(tmp_path):
     [
         "best_model.pt",
         "custom.json",
+        "run_result.json",
         "foundation.pt",
         "reports/ablation_logs/squeeze_seed0.log",
     ],
@@ -736,3 +737,61 @@ def test_summary_preserves_report_without_write_access(tmp_path, monkeypatch):
         ablation._write_csv(summary, [])
     assert summary.read_text() == "previous summary"
     assert list(tmp_path.iterdir()) == [summary]
+
+
+@pytest.mark.parametrize(
+    "kind", ["config", "config_link", "foundation", "dangling", "hardlink"]
+)
+def test_unsafe_run_result_stops_before_first_cell(tmp_path, monkeypatch, kind, capsys):
+    _project(tmp_path, monkeypatch)
+    result = Path("run_result.json")
+    if kind in {"config", "config_link"}:
+        ExperimentConfig().save(result)
+        config = result
+        if kind == "config_link":
+            config = Path("selected.json")
+            config.symlink_to(result)
+        monkeypatch.setattr(sys, "argv", [*sys.argv, "--config", str(config)])
+    elif kind == "foundation":
+        ExperimentConfig(foundation_model_path=str(result)).save("config.json")
+    elif kind == "dangling":
+        result.unlink()
+        result.symlink_to("missing.json")
+    else:
+        Path("saved.json").hardlink_to(result)
+
+    before = result.read_bytes() if result.exists() else None
+    started = []
+    monkeypatch.setattr(ProcessSupervisor, "run", lambda *a, **kw: started.append(True))
+    status = ablation.main()
+    if kind == "dangling":
+        assert result.is_symlink() and not result.exists()
+    else:
+        assert result.read_bytes() == before
+    assert status != 0 and not started
+    assert "run_result.json" in capsys.readouterr().err
+    assert not Path("reports").exists()
+
+
+@pytest.mark.parametrize("during_read", [True, False])
+def test_run_result_link_between_cells_stops_before_cleanup(
+    tmp_path, monkeypatch, during_read
+):
+    _project(tmp_path, monkeypatch)
+    result = Path("run_result.json")
+    started = []
+
+    def run(*args, **kwargs):
+        started.append(True)
+        result.symlink_to("best_model.pt")
+        if not during_read:
+            # A failed trainer skips result reading. Recheck before the next cell.
+            raise subprocess.CalledProcessError(1, "train")
+
+    monkeypatch.setattr(ProcessSupervisor, "run", run)
+    assert ablation.main() != 0
+    assert len(started) == 1
+    assert result.is_symlink()
+    assert Path("best_model.pt").read_bytes() == b"incumbent"
+    assert not Path("ablation.csv").exists()
+    assert _lock_is_free(tmp_path)

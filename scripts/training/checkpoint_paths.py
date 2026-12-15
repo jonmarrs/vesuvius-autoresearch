@@ -26,11 +26,12 @@ _URL_SCHEMES = frozenset(
     | {"ftp", "sftp", "file", "data"}
 )
 
+RUN_RESULT = "run_result.json"
 LOOP_STATE = (
     "best_model.pt",
     "last_model.pt",
     "config.json",
-    "run_result.json",
+    RUN_RESULT,
     "results.tsv",
     "history.tsv",
     "prize_readiness.tsv",
@@ -64,7 +65,12 @@ def _is_url(raw):
 
 
 def validate_checkpoint_writes(
-    paths, *, inputs=(), base_dir=None, label="training checkpoint"
+    paths,
+    *,
+    inputs=(),
+    base_dir=None,
+    label="training checkpoint",
+    include_run_result=False,
 ):
     """Protect loop state and supplied inputs before creating or replacing files.
 
@@ -72,6 +78,10 @@ def validate_checkpoint_writes(
     not. Checks are snapshots. Callers serialize writers and recheck before saves.
     """
     base = Path.cwd() if base_dir is None else Path(base_dir)
+    # A harness clearing the shared result must check it against inputs and
+    # other outputs. It remains reserved for callers naming their own files.
+    if include_run_result:
+        paths = [*paths, RUN_RESULT]
     writes = []
     for path in paths:
         raw = os.fspath(path)
@@ -87,7 +97,11 @@ def validate_checkpoint_writes(
         if info is not None:
             validate_output_file(destination, info, label=label)
         writes.append((destination, label))
-    protected = [(base / name, "loop state") for name in LOOP_STATE]
+    protected = [
+        (base / name, "loop state")
+        for name in LOOP_STATE
+        if not (include_run_result and name == RUN_RESULT)
+    ]
     protected.extend((base / path, "training input") for path in inputs)
     validate_plan_paths(writes, protected)
 
@@ -115,7 +129,13 @@ def validate_training_checkpoint_writes(
 
 
 def validate_training_outputs(
-    config, paths, *, config_path=None, base_dir=None, label="training checkpoint"
+    config,
+    paths,
+    *,
+    config_path=None,
+    base_dir=None,
+    label="training checkpoint",
+    include_run_result=False,
 ):
     """Protect the same local inputs for checkpoints and experiment reports."""
     base = Path.cwd() if base_dir is None else Path(base_dir).absolute()
@@ -137,4 +157,10 @@ def validate_training_outputs(
             )
     if getattr(config, "foundation_model_path", None):
         inputs.append(config.foundation_model_path)
-    validate_checkpoint_writes(paths, inputs=inputs, base_dir=base, label=label)
+    validate_checkpoint_writes(
+        paths,
+        inputs=inputs,
+        base_dir=base,
+        label=label,
+        include_run_result=include_run_result,
+    )
