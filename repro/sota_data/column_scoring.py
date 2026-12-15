@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 from repro.sota_data.fragment import detector_input_paths
@@ -35,26 +36,69 @@ def _target_snapshot(target):
     }
 
 
+def _git_head(root):
+    # An unpacked source tree can itself be inside an unrelated repository.
+    if not (root / ".git").exists():
+        return None
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "--verify", "HEAD"],
+            cwd=root,
+            env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
+            capture_output=True,
+            text=True,
+        )
+    except FileNotFoundError:
+        return None
+    return result.stdout.strip() if result.returncode == 0 else None
+
+
+def _stage_scorer(scrollgt, directory):
+    """Run the exact Python sources we hash, including uncommitted edits."""
+    root = Path(scrollgt)
+    package = root / "src" / "scrollgt"
+    head = _git_head(root)
+    hashes = {}
+    for path in sorted(package.rglob("*.py")):
+        relative = path.relative_to(package)
+        source = path.read_bytes()
+        staged = directory / "scrollgt" / relative
+        staged.parent.mkdir(parents=True, exist_ok=True)
+        staged.write_bytes(source)
+        hashes[relative.as_posix()] = hashlib.sha256(source).hexdigest()
+    if not {"__init__.py", "cli.py"} <= hashes.keys():
+        raise FileNotFoundError(f"incomplete ScrollGT package at {package}")
+    return {"git_head": head, "source_sha256": hashes}
+
+
 def score_columns(pred, card, *, scrollgt, target, origin):
     """Score a staged prediction into a fresh card in a private directory."""
     target_id, hashes = _target_snapshot(target)
-    subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "scrollgt.cli",
-            "score-columns",
-            str(pred),
-            target,
-            "--origin",
-            str(origin[0]),
-            str(origin[1]),
-            "--json-out",
-            str(card),
-        ],
-        check=True,
-        env={**os.environ, "PYTHONPATH": os.path.join(scrollgt, "src")},
-    )
+    # A fresh import root excludes stale bytecode. Safe path keeps the working
+    # directory from shadowing the staged package when running python -m.
+    with tempfile.TemporaryDirectory() as tmp:
+        if os.pathsep in tmp:
+            raise ValueError(
+                f"cannot use temporary directory as one PYTHONPATH entry: {tmp}"
+            )
+        scorer = _stage_scorer(scrollgt, Path(tmp))
+        subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "scrollgt.cli",
+                "score-columns",
+                str(pred),
+                target,
+                "--origin",
+                str(origin[0]),
+                str(origin[1]),
+                "--json-out",
+                str(card),
+            ],
+            check=True,
+            env={**os.environ, "PYTHONPATH": tmp, "PYTHONSAFEPATH": "1"},
+        )
     if _target_snapshot(target) != (target_id, hashes):
         raise ValueError(f"target changed during scoring: {target}")
     report = json.loads(card.read_text())
@@ -68,6 +112,7 @@ def score_columns(pred, card, *, scrollgt, target, origin):
         raise ValueError(f"wrong prediction in {card.name}")
     if report.get("target", target_id) != target_id:
         raise ValueError(f"wrong target in {card.name}")
+    report["scrollgt_scorer"] = scorer
     report["target_sha256"] = hashes
     return report
 

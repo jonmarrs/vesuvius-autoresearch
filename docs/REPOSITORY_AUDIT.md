@@ -8266,3 +8266,25 @@ A synthetic prediction scored against the real PHerc1667 columns 17–19
 verified all three hashes and preserved the original ScrollGT fields.
 Historical scorecards still need independent verification. Record the
 scorer revision separately because the hashes identify only target data.
+
+### Identify the ScrollGT scorer used for column scores
+
+On `e85661db`, column scorecards omitted the scorer revision. A
+`scrollgt` package in the working directory also took precedence over
+the configured checkout when Python launched the CLI.
+
+The [shared scorer](../repro/sota_data/column_scoring.py) now runs a
+private copy of the [ScrollGT Python sources](https://github.com/jonmarrs/scrollgt/tree/c7b2f6f22566c33c6adaa39a03fa46f826f5318a/src/scrollgt).
+It excludes
+cached bytecode and prevents the working directory from shadowing the
+copy. Both baselines record `scrollgt_scorer.git_head` when available
+and `scrollgt_scorer.source_sha256` keyed by package-relative path.
+Compare the hashes even when the commits agree. Local edits can change
+the scorer without changing HEAD.
+
+The [column tests](../tests/test_fullband_stitch.py) cover local edits,
+shadowing, missing source and non-Git copies. A synthetic prediction for
+columns 17–19 verified all 11 Python source hashes against ScrollGT
+`c7b2f6f2`. The snapshot assumes a pure Python scorer. It does not track
+third-party dependencies. Historical cards still need separate evidence
+of the scorer used.
