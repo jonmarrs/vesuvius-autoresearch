@@ -8409,3 +8409,21 @@ successful and failed trainers.
 Keep writers serialized. These checks cannot prevent a path change
 between inspection and use. The main loop and standalone trainer retain
 their existing result handling.
+
+### Protect inputs when the trainer publishes metrics
+
+On `16868a50`, the [trainer](../scripts/training/train.py) reached GPU
+setup with its config or foundation weights at `run_result.json`. In a
+synthetic CPU run, a link added after checkpoint saving redirected the
+final JSON write into a weights file.
+
+The [shared checks](../scripts/training/checkpoint_paths.py) now include
+the result even for runs without a separate checkpoint or learning curve.
+[Workspace inspection](WORKSPACE_STATUS.md) uses the same checks. The
+trainer writes and syncs a temporary file, closes it, rechecks the output
+plan and renames the file into place. The [training tests](../tests/test_training_data_sources.py)
+cover early rejection, a late link and serialization failure.
+
+Keep writers serialized and the directory writable. This protects result
+publication only. It does not roll back checkpoints already saved or
+change how the main loop clears stale results before starting a trainer.

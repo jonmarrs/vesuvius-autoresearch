@@ -78,8 +78,8 @@ def validate_checkpoint_writes(
     not. Checks are snapshots. Callers serialize writers and recheck before saves.
     """
     base = Path.cwd() if base_dir is None else Path(base_dir)
-    # A harness clearing the shared result must check it against inputs and
-    # other outputs. It remains reserved for callers naming their own files.
+    # Clearing or publishing the shared result requires checking it against
+    # inputs and other outputs. Other callers must leave it alone.
     if include_run_result:
         paths = [*paths, RUN_RESULT]
     writes = []
@@ -109,7 +109,7 @@ def validate_checkpoint_writes(
 def validate_training_checkpoint_writes(
     config, *, config_path=None, step=None, base_dir=None
 ):
-    """Check configured experiment output, curve CSV and an optional step snapshot.
+    """Check the shared result, experiment output, curve CSV and step snapshot.
 
     Protect named local CT trees and their selected arrays, labels (including
     pseudo-labels), masks, catalogues, foundation weights and the active config.
@@ -123,9 +123,14 @@ def validate_training_checkpoint_writes(
         paths.append(f"{prefix}.curve.csv")
         if step is not None:
             paths.append(f"{prefix}.step{step}.pt")
-    if not paths:
-        return
-    validate_training_outputs(config, paths, config_path=config_path, base_dir=base_dir)
+    # Every run writes metrics, even without a checkpoint_out or a curve.
+    validate_training_outputs(
+        config,
+        paths,
+        config_path=config_path,
+        base_dir=base_dir,
+        include_run_result=True,
+    )
 
 
 def validate_training_outputs(

@@ -184,16 +184,105 @@ def _config(uri, **kwargs):
     )
 
 
-@pytest.mark.parametrize("workers", [0, 2])
-def test_fallback_reports_only_count_this_training_run(tmp_path, monkeypatch, workers):
-    from vesuvius_autoresearch.core import vesuvius_loader
+@pytest.mark.parametrize("checkpoint", [None, "trial.pt"])
+@pytest.mark.parametrize("collision", ["config", "foundation", "symlink", "hardlink"])
+def test_run_result_collision_stops_before_gpu(
+    tmp_path, monkeypatch, checkpoint, collision
+):
+    monkeypatch.chdir(tmp_path)
+    config = _config(_volume(tmp_path / "train"), checkpoint_out=checkpoint)
+    result = Path("run_result.json")
+    active = result if collision == "config" else Path("active.json")
+    if collision == "foundation":
+        config.foundation_model_path = str(result)
+        result.write_bytes(b"weights")
+    config.save(active)
+    if collision == "symlink":
+        result.symlink_to(active)
+    elif collision == "hardlink":
+        result.hardlink_to(active)
 
+    def too_early(*args, **kwargs):
+        pytest.fail("GPU setup reached before result preflight")
+
+    monkeypatch.setattr(train.torch, "set_float32_matmul_precision", too_early)
+    before = result.read_bytes()
+    with pytest.raises(ValueError, match="run_result.json"):
+        train.train(config, config_path=active)
+    assert result.read_bytes() == before
+
+
+@pytest.fixture
+def cpu_trainer(tmp_path, monkeypatch):
     class CpuTorch:
         def __getattr__(self, name):
             return getattr(torch, name)
 
         def device(self, name):
             return torch.device("cpu")
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv(train.LOADER_WORKERS_ENV, "0")
+    monkeypatch.setattr(train, "torch", CpuTorch())
+    monkeypatch.setattr(
+        train,
+        "build_model",
+        lambda *args: train.GenericMultiTaskWrapper(torch.nn.Conv3d(1, 1, 1)),
+    )
+
+
+def test_run_result_link_after_checkpoint_save_preserves_weights(
+    tmp_path, monkeypatch, cpu_trainer
+):
+    config = ExperimentConfig(
+        uris=[_volume(tmp_path / "train", depth=16)],
+        val_uri=_volume(tmp_path / "val", depth=16),
+        num_layers=8,
+        patch_size=16,
+        batch_size=1,
+        time_budget=0,
+        checkpoint_out="trial.pt",
+        cache_dir=str(tmp_path / "cache"),
+        disable_augmentation=True,
+        use_wandb=False,
+    )
+    result = Path("run_result.json")
+    weights = Path("weights.pt")
+    weights.write_bytes(b"original weights")
+    save = train.save_cycle_checkpoints
+
+    def save_and_link(*args):
+        saved = save(*args)
+        result.symlink_to(weights)
+        return saved
+
+    monkeypatch.setattr(train, "save_cycle_checkpoints", save_and_link)
+    with pytest.raises(ValueError, match="run_result.json"):
+        train.train(config)
+    assert weights.read_bytes() == b"original weights"
+    assert result.is_symlink()
+    assert not list(tmp_path.glob(".run_result-*"))
+
+
+def test_run_result_serialization_failure_preserves_previous_file(
+    tmp_path, monkeypatch
+):
+    monkeypatch.chdir(tmp_path)
+    result = Path("run_result.json")
+    result.write_bytes(b"previous metrics")
+    with pytest.raises(TypeError, match="JSON serializable"):
+        train._write_run_result(
+            {"steps": 1, "invalid": object()}, _config("train.zarr"), None
+        )
+    assert result.read_bytes() == b"previous metrics"
+    assert list(tmp_path.iterdir()) == [tmp_path / result]
+
+
+@pytest.mark.parametrize("workers", [0, 2])
+def test_fallback_reports_only_count_this_training_run(
+    tmp_path, monkeypatch, workers, cpu_trainer
+):
+    from vesuvius_autoresearch.core import vesuvius_loader
 
     training_workers = []
 
@@ -211,9 +300,7 @@ def test_fallback_reports_only_count_this_training_run(tmp_path, monkeypatch, wo
         training_workers.clear()
         return collect_validation(*args, **kwargs)
 
-    monkeypatch.chdir(tmp_path)
     monkeypatch.setenv(train.LOADER_WORKERS_ENV, str(workers))
-    monkeypatch.setattr(train, "torch", CpuTorch())
     monkeypatch.setattr(train, "DataLoader", TrackedLoader)
     monkeypatch.setattr(
         train, "collect_validation_predictions", validate_after_worker_exit
@@ -241,11 +328,6 @@ def test_fallback_reports_only_count_this_training_run(tmp_path, monkeypatch, wo
         cache_dir=str(tmp_path / "cache"),
         disable_augmentation=True,
         use_wandb=False,
-    )
-    monkeypatch.setattr(
-        train,
-        "build_model",
-        lambda *args: train.GenericMultiTaskWrapper(torch.nn.Conv3d(1, 1, 1)),
     )
     result_path = tmp_path / "run_result.json"
     train.train(config)
