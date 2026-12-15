@@ -139,7 +139,18 @@ def test_stitch_refuses_wrong_chunk_shape():
 
 
 @pytest.fixture
-def prediction_run(tmp_path, monkeypatch):
+def column_target(tmp_path, monkeypatch):
+    target = tmp_path / "target"
+    target.mkdir()
+    (target / "meta.json").write_text('{"target_id":"merged"}')
+    (target / "columns.json").write_text('{"columns":[]}')
+    monkeypatch.setattr(score, "TARGET", str(target))
+    monkeypatch.setattr(columns, "TARGET", str(target))
+    return target
+
+
+@pytest.fixture
+def prediction_run(tmp_path, monkeypatch, column_target):
     from repro.sota_data import scroll3_render
 
     model = tmp_path / "model.ckpt"
@@ -291,7 +302,9 @@ def test_failed_scoring_preserves_prior_outputs(prediction_run, monkeypatch, fai
         assert path.read_bytes() == content, path.name
 
 
-def test_fullband_card_identifies_scored_files_and_inputs(prediction_run, monkeypatch):
+def test_fullband_card_identifies_scored_files_and_inputs(
+    prediction_run, monkeypatch, column_target
+):
     model, fragment, _ = prediction_run
     score.infer_available()
 
@@ -308,6 +321,11 @@ def test_fullband_card_identifies_scored_files_and_inputs(prediction_run, monkey
     def digest(path):
         return hashlib.sha256(path.read_bytes()).hexdigest()
 
+    assert card["target_sha256"] == {
+        "meta.json": digest(column_target / "meta.json"),
+        "columns.json": digest(column_target / "columns.json"),
+        "valid_mask.png": None,
+    }
     assert source["prediction_sha256"] == digest(score.CACHE / "demo_fullband.npy")
     assert source["preview_sha256"] == digest(
         score.OUT / "columns_fullband_demo_pred.png"
@@ -352,7 +370,7 @@ def test_interrupted_fullband_publication_removes_obsolete_card(
 
 
 @pytest.fixture
-def partial_run(tmp_path, monkeypatch):
+def partial_run(tmp_path, monkeypatch, column_target):
     from repro.sota_data import scroll3_render
 
     _fragment(tmp_path, columns.FRAG_ID)
@@ -500,6 +518,50 @@ def test_partial_input_change_during_inference_preserves_card(
         subprocess, "run", lambda *a, **kw: pytest.fail("scored changed inputs")
     )
     with pytest.raises(ValueError, match="inputs changed"):
+        columns.main()
+    assert json.loads(card.read_text()) == {"metrics": {"old": True}}
+    assert not (columns.OUT / "columns_baseline_arm_C_pred.png").exists()
+
+
+def test_partial_card_tracks_target_bytes_at_same_path(
+    partial_run, column_target, monkeypatch
+):
+    def score_columns(cmd, **kwargs):
+        Path(cmd[-1]).write_text('{"target":"merged","metrics":{"auc":0.5}}')
+
+    monkeypatch.setattr(subprocess, "run", score_columns)
+    mask = column_target / "valid_mask.png"
+    for content in (b"first", b"other"):
+        mask.write_bytes(content)
+        assert columns.main() == 0
+        card = json.loads((columns.OUT / "columns_baseline_arm_C.json").read_text())
+        assert card["target_sha256"] == {
+            path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+            for path in column_target.iterdir()
+        }
+
+
+@pytest.mark.parametrize(
+    "change", ["meta.json", "columns.json", "valid_mask.png", "wrong_id"]
+)
+def test_partial_rejects_changed_or_mismatched_target(
+    partial_run, column_target, monkeypatch, change
+):
+    card = columns.OUT / "columns_baseline_arm_C.json"
+    card.write_text('{"metrics":{"old":true}}')
+
+    def score_columns(cmd, **kwargs):
+        if change == "wrong_id":
+            target_id = "unrelated"
+        else:
+            target_id = "merged"
+            (column_target / change).write_bytes(b"{}")
+        Path(cmd[-1]).write_text(
+            json.dumps({"target": target_id, "metrics": {"auc": 0.5}})
+        )
+
+    monkeypatch.setattr(subprocess, "run", score_columns)
+    with pytest.raises(ValueError, match="target"):
         columns.main()
     assert json.loads(card.read_text()) == {"metrics": {"old": True}}
     assert not (columns.OUT / "columns_baseline_arm_C_pred.png").exists()
