@@ -8274,7 +8274,8 @@ On `e85661db`, column scorecards omitted the scorer revision. A
 the configured checkout when Python launched the CLI.
 
 The [shared scorer](../repro/sota_data/column_scoring.py) now runs a
-private copy of the Python sources under `src/scrollgt`. It excludes
+private copy of the [ScrollGT Python sources](https://github.com/jonmarrs/scrollgt/tree/c7b2f6f22566c33c6adaa39a03fa46f826f5318a/src/scrollgt).
+It excludes
 cached bytecode and prevents the working directory from shadowing the
 copy. Both baselines record `scrollgt_scorer.git_head` when available
 and `scrollgt_scorer.source_sha256` keyed by package-relative path.
