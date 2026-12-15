@@ -8364,3 +8364,16 @@ before training. Replacing a regular report preserves its permissions.
 Continue to serialize writers. Parent directory changes, substitution of
 another ordinary file and new links after the descriptor check remain
 outside this protection. A write failure can still leave a partial report.
+
+### Publish complete ablation summaries
+
+On `b231f449`, interrupting CSV generation after one row left a partial
+summary and lost any previous results at that path. The
+[harness](../scripts/ablate_scroll_augmentations.py) now writes and closes
+a temporary file beside the summary, checks the destination again and
+replaces it in one rename. The [regressions](../tests/test_ablation_harness_isolation.py)
+cover interrupted writes, permissions, late links and rename failures.
+
+The parent directory must be writable. Keep writers serialized and the
+directory stable. A hard kill can leave a temporary file behind. Cell logs
+still stream during training and may be incomplete after an interruption.
