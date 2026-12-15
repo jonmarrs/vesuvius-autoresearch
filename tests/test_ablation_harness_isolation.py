@@ -12,6 +12,7 @@ import inspect
 import json
 import os
 import signal
+import stat
 import subprocess
 import sys
 import textwrap
@@ -442,3 +443,22 @@ def test_cleanup_error_does_not_hide_training_error(tmp_path, monkeypatch, capsy
     with pytest.raises(RuntimeError, match="training failed"):
         ablation.main()
     assert "incomplete cleanup" in capsys.readouterr().err
+
+
+def test_only_curve_directory_gets_normal_permissions(tmp_path):
+    previous = os.umask(0o027)
+    try:
+        with ablation._cell_files(tmp_path, "baseline") as (cfg, checkpoint):
+            assert stat.S_IMODE(cfg.parent.stat().st_mode) == 0o700
+            cfg.write_text("{}")
+            curve = Path(f"{checkpoint}.curve.csv")
+            curve.write_text("metrics")
+        assert list(cfg.parent.iterdir()) == [curve]
+        assert stat.S_IMODE(cfg.parent.stat().st_mode) == 0o750
+
+        with ablation._cell_files(tmp_path, "baseline") as (cfg, checkpoint):
+            Path(f"{checkpoint}.curve.csv").write_text("metrics")
+            (cfg.parent / "unfinished").touch()
+        assert stat.S_IMODE(cfg.parent.stat().st_mode) == 0o700
+    finally:
+        os.umask(previous)

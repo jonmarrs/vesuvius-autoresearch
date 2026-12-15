@@ -63,6 +63,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -78,6 +79,7 @@ from scripts.process_supervisor import (  # noqa: E402
     stops_interrupt,
 )
 from scripts.training.train import ExperimentConfig  # noqa: E402
+from vesuvius_autoresearch.core.file_modes import current_umask  # noqa: E402
 
 AUGS = [
     "decohesion",
@@ -111,19 +113,28 @@ def _build_condition_config(
     return cfg
 
 
-def _clean_cell(cfg_path: Path, checkpoint: Path) -> None:
-    """Remove disposable files without losing metrics if cleanup fails."""
-    cell = checkpoint.parent
+@contextmanager
+def _cell_files(log_dir: Path, run_id: str):
+    """Keep configs and checkpoints private, then expose only a retained curve."""
+    cell = Path(tempfile.mkdtemp(dir=log_dir, prefix=f"{run_id}_"))
+    checkpoint = cell / f"{run_id}.pt"
+    # Keep the config_temp prefix for orphan detection in loop_control.
+    cfg_path = cell / f"config_temp_ablation_{run_id}.json"
     try:
-        cfg_path.unlink(missing_ok=True)
-        checkpoint.unlink(missing_ok=True)
-        for step in cell.glob(f"{checkpoint.name}.step*.pt"):
-            step.unlink()
-        # Periodic evaluation also writes a .curve.csv worth keeping.
-        if not any(cell.iterdir()):
-            cell.rmdir()
-    except OSError as exc:
-        print(f"warning: incomplete cleanup in {cell}: {exc}", file=sys.stderr)
+        yield cfg_path, checkpoint
+    finally:
+        try:
+            cfg_path.unlink(missing_ok=True)
+            checkpoint.unlink(missing_ok=True)
+            for step in cell.glob(f"{checkpoint.name}.step*.pt"):
+                step.unlink()
+            remaining = list(cell.iterdir())
+            if not remaining:
+                cell.rmdir()
+            elif remaining == [cell / f"{checkpoint.name}.curve.csv"]:
+                cell.chmod(0o777 & ~current_umask())
+        except OSError as exc:
+            print(f"warning: incomplete cleanup in {cell}: {exc}", file=sys.stderr)
 
 
 def _run_one(
@@ -367,12 +378,7 @@ def main() -> int:
                     if os.path.exists("run_result.json"):
                         os.remove("run_result.json")
 
-                    # Only clean up files in this cell's private directory.
-                    # Keep the config_temp prefix for orphan detection in loop_control.
-                    cell = Path(tempfile.mkdtemp(dir=log_dir, prefix=f"{run_id}_"))
-                    checkpoint = cell / f"{run_id}.pt"
-                    cfg_path = cell / f"config_temp_ablation_{run_id}.json"
-                    try:
+                    with _cell_files(log_dir, run_id) as (cfg_path, checkpoint):
                         cfg = _build_condition_config(
                             args.config, cond, args.budget, str(checkpoint)
                         )
@@ -381,8 +387,6 @@ def main() -> int:
                         result = _run_one(
                             str(cfg_path), seed, args.budget, log_path, supervisor
                         )
-                    finally:
-                        _clean_cell(cfg_path, checkpoint)
                     result["condition"] = cond
                     result["seed"] = seed
                     result["run_id"] = run_id
