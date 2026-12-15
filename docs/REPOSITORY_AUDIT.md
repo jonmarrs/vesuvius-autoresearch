@@ -8377,3 +8377,16 @@ cover interrupted writes, permissions, late links and rename failures.
 The parent directory must be writable. Keep writers serialized and the
 directory stable. A hard kill can leave a temporary file behind. Cell logs
 still stream during training and may be incomplete after an interruption.
+
+### Preserve the ablation summary on a stop before the first result
+
+On `a3435e7c`, stopping the first cell replaced the previous experiment
+with a header-only CSV. Atomic replacement protected against a failed
+write, but the harness treated zero recorded rows as a complete summary.
+
+The [harness](../scripts/ablate_scroll_augmentations.py) now leaves the CSV
+path untouched in this case. A graceful stop still exits successfully and
+publishes any rows already recorded, including failed or timed-out cells.
+The [stop tests](../tests/test_ablation_harness_isolation.py) cover new and
+existing destinations, a later stop and lock release. Live logs can still
+be incomplete after a stop.

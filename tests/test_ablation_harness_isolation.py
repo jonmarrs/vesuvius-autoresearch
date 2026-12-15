@@ -158,6 +158,31 @@ def test_the_ablation_will_not_run_beside_a_run_no_loop_supervises(
     assert not (tmp_path / "ablation.csv").exists()
 
 
+@pytest.mark.parametrize("existing", [False, True])
+def test_stop_before_first_result_leaves_summary_untouched(
+    tmp_path, monkeypatch, capsys, existing
+):
+    _project(tmp_path, monkeypatch)
+    summary = tmp_path / "ablation.csv"
+    if existing:
+        summary.write_bytes(b"previous experiment")
+
+    def stop(*args, **kwargs):
+        signal.raise_signal(signal.SIGTERM)
+
+    monkeypatch.setattr(ProcessSupervisor, "run", stop)
+    assert ablation.main() == 0
+    if existing:
+        assert summary.read_bytes() == b"previous experiment"
+    else:
+        assert not summary.exists()
+    captured = capsys.readouterr()
+    assert "stopped after 0 of 2 runs" in captured.err
+    assert "leaving CSV untouched" in captured.err
+    assert "# wrote" not in captured.out
+    assert _lock_is_free(tmp_path)
+
+
 def test_a_stop_ends_the_ablation_between_its_cells(tmp_path, monkeypatch, capsys):
     """./stop.sh sends SIGTERM to the lock's PID: the cell in flight ends, the
     lock is released, and the runs so far are written."""
