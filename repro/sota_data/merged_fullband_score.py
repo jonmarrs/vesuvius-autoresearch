@@ -13,21 +13,26 @@ merged_fullband_render.py. This module:
 Run `--incremental` from a poll loop during the render; run without flags at the end.
 """
 
+import hashlib
 import json
 import os
 import subprocess
 import sys
+import tempfile
+from pathlib import Path
+from zipfile import BadZipFile
 
 import numpy as np
 
 sys.path.insert(0, os.path.abspath("."))
-from repro.sota_data.fragment import has_detector_inputs
+from repro.sota_data.fragment import detector_input_paths, has_detector_inputs
 from repro.sota_data.merged_fullband_render import (
     CHUNK_W,
     OUT_ROOT,
     OVERLAP,
     W_TOTAL,
     Y0,
+    H,
     chunk_specs,
 )
 
@@ -76,44 +81,101 @@ def _chunk_done(fid):
     return has_detector_inputs(OUT_ROOT, fid)
 
 
+def _sha256(path):
+    with open(path, "rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def _render_hashes(fid):
+    return [_sha256(path) for path in detector_input_paths(OUT_ROOT, fid)]
+
+
+def _cache_entry(name, x0, checkpoint_hash, render_hashes):
+    # Bump the version when the label-free inference recipe changes.
+    path = Path(CACHE) / f"{name}_x{x0:05d}.npz"
+    inputs = ["fullband-v1", f"merged_band_x{x0:05d}", checkpoint_hash, *render_hashes]
+    return path, inputs
+
+
+def _valid_prediction(prob, width):
+    return (
+        isinstance(prob, np.ndarray)
+        and prob.shape == (H, width)
+        and prob.dtype == np.float32
+        and prob.min() >= 0
+        and prob.max() <= 1
+    )
+
+
+def _cached_prediction(path, inputs, width):
+    try:
+        with np.load(path, allow_pickle=False) as record:
+            if not np.array_equal(record["inputs"], inputs):
+                return None
+            prob = record["prob"]
+    except (FileNotFoundError, BadZipFile, EOFError, KeyError, TypeError, ValueError):
+        return None
+    return prob if _valid_prediction(prob, width) else None
+
+
+def _infer_chunk(name, ckpt, x0, width, cache, inputs):
+    fid = f"merged_band_x{x0:05d}"
+    from repro.sota_data.scroll3_render import infer_no_label
+
+    print(f"inferring {name} on {fid} ...", flush=True)
+    prob = infer_no_label(OUT_ROOT, fid, checkpoint=ckpt).astype(np.float32)
+    if not _valid_prediction(prob, width):
+        raise ValueError(f"invalid prediction for {name} on {fid}")
+    _, current = _cache_entry(name, x0, _sha256(ckpt), _render_hashes(fid))
+    if current != inputs:
+        raise ValueError(f"inputs changed during inference for {name} on {fid}")
+    # Publish the prediction and its provenance together.
+    with tempfile.TemporaryDirectory(dir=cache.parent) as tmp:
+        staged = Path(tmp) / cache.name
+        np.savez(staged, inputs=inputs, prob=prob)
+        os.replace(staged, cache)
+
+
 def infer_available():
-    """Run inference for every completed, not-yet-inferred chunk. Returns
-    (n_done, n_total) per model."""
+    """Infer completed chunks and return (n_done, n_total) per model."""
     os.makedirs(CACHE, exist_ok=True)
     specs = chunk_specs()
-    status = {}
-    for name, ckpt in MODELS.items():
-        done = 0
-        for x0, _w in specs:
-            fid = f"merged_band_x{x0:05d}"
-            cache = os.path.join(CACHE, f"{name}_x{x0:05d}.npy")
-            if os.path.exists(cache):
-                done += 1
-                continue
-            if not _chunk_done(fid):
-                continue
-            import repro.sota_data.scroll3_render as s3r
-
-            s3r.ARM_C = ckpt
-            from repro.sota_data.scroll3_render import infer_no_label
-
-            print(f"inferring {name} on {fid} ...", flush=True)
-            prob = infer_no_label(OUT_ROOT, fid).astype(np.float32)
-            np.save(cache, prob)
-            done += 1
-        status[name] = (done, len(specs))
-        print(f"{name}: {done}/{len(specs)} chunks inferred", flush=True)
-    return status
+    done = dict.fromkeys(MODELS, 0)
+    checkpoint_hashes = {}
+    for x0, width in specs:
+        fid = f"merged_band_x{x0:05d}"
+        if not _chunk_done(fid):
+            continue
+        render_hashes = _render_hashes(fid)
+        for name, ckpt in MODELS.items():
+            if name not in checkpoint_hashes:
+                checkpoint_hashes[name] = _sha256(ckpt)
+            cache, inputs = _cache_entry(
+                name, x0, checkpoint_hashes[name], render_hashes
+            )
+            if _cached_prediction(cache, inputs, width) is None:
+                _infer_chunk(name, ckpt, x0, width, cache, inputs)
+            done[name] += 1
+    for name, count in done.items():
+        print(f"{name}: {count}/{len(specs)} chunks inferred", flush=True)
+    return {name: (count, len(specs)) for name, count in done.items()}
 
 
 def stitch_and_score():
     specs = chunk_specs()
     results = {}
-    for name in MODELS:
+    for name, ckpt in MODELS.items():
+        checkpoint_hash = _sha256(ckpt)
         preds = {}
-        for x0, _w in specs:
-            cache = os.path.join(CACHE, f"{name}_x{x0:05d}.npy")
-            preds[x0] = np.load(cache)
+        for x0, width in specs:
+            fid = f"merged_band_x{x0:05d}"
+            cache, inputs = _cache_entry(name, x0, checkpoint_hash, _render_hashes(fid))
+            prob = _cached_prediction(cache, inputs, width)
+            if prob is None:
+                raise ValueError(
+                    f"missing, invalid or stale prediction for {name} on {fid}"
+                )
+            preds[x0] = prob
         full = stitch(preds, specs, OVERLAP, W_TOTAL)
         pred_path = os.path.join(CACHE, f"{name}_fullband.npy")
         np.save(pred_path, full)
