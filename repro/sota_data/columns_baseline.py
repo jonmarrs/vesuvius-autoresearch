@@ -20,7 +20,12 @@ import cv2
 import numpy as np
 
 sys.path.insert(0, os.path.abspath("."))
-from repro.sota_data.column_scoring import publish_scorecard, score_columns
+from repro.sota_data.column_scoring import (
+    file_sha256,
+    publish_scorecard,
+    render_hashes,
+    score_columns,
+)
 from repro.sota_data.fragment import has_detector_inputs
 from repro.sota_data.scroll3_render import infer_no_label
 
@@ -45,7 +50,14 @@ def main():
         if not os.path.exists(ckpt):
             print(f"{name}: checkpoint {ckpt} missing — skipped", flush=True)
             continue
+        checkpoint_hash = file_sha256(ckpt)
+        hashes = render_hashes(FRAG_ROOT, FRAG_ID)
         prob = infer_no_label(FRAG_ROOT, FRAG_ID, checkpoint=ckpt).astype(np.float32)
+        if (
+            file_sha256(ckpt) != checkpoint_hash
+            or render_hashes(FRAG_ROOT, FRAG_ID) != hashes
+        ):
+            raise ValueError(f"inputs changed during inference for {name} on {FRAG_ID}")
         out = Path(OUT)
         out.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=out) as tmp:
@@ -57,9 +69,19 @@ def main():
             pixels = (np.clip(prob[::3, ::3], 0, 1) * 255).astype(np.uint8)
             if not cv2.imwrite(str(preview), pixels):
                 raise OSError(f"failed to write {preview.name}")
+            prediction_hash = file_sha256(pred)
             report = score_columns(
                 pred, card, scrollgt=SCROLLGT, target=TARGET, origin=ORIGIN
             )
+            report["partial_provenance"] = {
+                "fragment_id": FRAG_ID,
+                "origin": list(ORIGIN),
+                "checkpoint_sha256": checkpoint_hash,
+                "mask_sha256": hashes[0],
+                "layers_17_42_sha256": hashes[1:],
+                "prediction_sha256": prediction_hash,
+                "preview_sha256": file_sha256(preview),
+            }
             # Only the preview and card are retained for this partial baseline.
             publish_scorecard(report, card, out, [(preview, out / preview.name)])
             rows[name] = report["metrics"]

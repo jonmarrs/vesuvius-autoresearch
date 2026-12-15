@@ -1,9 +1,21 @@
 """ScrollGT scoring and publication shared by the PHerc1667 column baselines."""
 
+import hashlib
 import json
 import os
 import subprocess
 import sys
+
+from repro.sota_data.fragment import detector_input_paths
+
+
+def file_sha256(path):
+    with open(path, "rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def render_hashes(root, fid):
+    return [file_sha256(path) for path in detector_input_paths(root, fid)]
 
 
 def score_columns(pred, card, *, scrollgt, target, origin):

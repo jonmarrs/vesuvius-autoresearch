@@ -8230,6 +8230,20 @@ NPY privately, retains just the PNG and JSON as before, and passes each
 checkpoint explicitly. The [tests](../tests/test_fullband_stitch.py)
 check both models, the partial grid origin and failure cleanup.
 
-Recheck historical partial scores against the original renders and
-checkpoints before reuse. The partial baseline still discards its temporary
-full-resolution map and does not record input hashes.
+### Identify the inputs to partial column scores
+
+On `0377c3d3`, the partial scorecard could not distinguish two checkpoint
+versions at the same path. Changing a checkpoint, mask or layer during
+inference still sent the prediction to ScrollGT.
+
+New cards include `partial_provenance` with the fragment ID, grid origin
+and SHA-256 hashes of the checkpoint, mask, ordered layers 17–42, temporary
+NPY and published PNG. The baseline checks the checkpoint and render
+before and after inference. A mismatch stops scoring for that model
+and preserves its prior outputs. Both baselines use the same hashing
+code. The full-band cache format is unchanged.
+
+The partial run still deletes the temporary NPY. Its hash can verify a
+separately saved copy. Recheck historical cards against original inputs
+before reuse. These hashes do not identify the external ScrollGT revision
+or target data.
