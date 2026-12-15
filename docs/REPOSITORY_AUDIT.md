@@ -8347,3 +8347,20 @@ These checks assume serialized writers. They cannot prevent a path swap
 between validation and opening a file. Separate invocations can still
 replace ordinary reports at the same paths. Archive those reports before
 rerunning if the earlier logs or CSV are needed.
+
+### Check the opened ablation report before truncation
+
+On `535f147b`, substituting a symlink or hard link to the incumbent
+after the final path check let a cell log empty the checkpoint or the
+summary CSV replace it with report data. The [regressions](../tests/test_ablation_harness_isolation.py)
+use a temporary checkpoint and a stub trainer.
+
+The [harness](../scripts/ablate_scroll_augmentations.py) now opens logs
+and summaries without truncating or following a final symlink. It checks
+the opened file descriptor for a regular file with one link, then truncates
+and writes through that same descriptor. A rejected log stops the cell
+before training. Replacing a regular report preserves its permissions.
+
+Continue to serialize writers. Parent directory changes, substitution of
+another ordinary file and new links after the descriptor check remain
+outside this protection. A write failure can still leave a partial report.

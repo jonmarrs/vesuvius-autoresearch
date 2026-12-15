@@ -66,7 +66,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from copy import copy
 from pathlib import Path
 
@@ -85,6 +85,9 @@ from scripts.process_supervisor import (  # noqa: E402
 from scripts.training.checkpoint_paths import validate_training_outputs  # noqa: E402
 from scripts.training.train import ExperimentConfig  # noqa: E402
 from vesuvius_autoresearch.core.file_modes import current_umask  # noqa: E402
+from vesuvius_autoresearch.core.prediction_artifacts import (  # noqa: E402
+    validate_output_file,
+)
 
 AUGS = [
     "decohesion",
@@ -142,6 +145,34 @@ def _cell_files(log_dir: Path, run_id: str):
             print(f"warning: incomplete cleanup in {cell}: {exc}", file=sys.stderr)
 
 
+class _ReportOpenError(Exception):
+    """Opening a log or summary failed before the writer could use it."""
+
+
+@contextmanager
+def _open_report(path, *, newline=None):
+    """Check the opened file before truncating it, even after path preflight."""
+
+    def opener(name, flags):
+        # A late FIFO must not block waiting for a reader. O_NOFOLLOW
+        # rejects a final symlink even if its target is an ordinary file.
+        flags = (flags & ~os.O_TRUNC) | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOCTTY
+        return os.open(name, flags, 0o666)
+
+    with ExitStack() as stack:
+        try:
+            stream = stack.enter_context(
+                open(path, "w", opener=opener, newline=newline)
+            )
+            validate_output_file(path, os.fstat(stream.fileno()), label="ablation")
+            stream.truncate(0)
+        except (OSError, ValueError) as exc:
+            raise _ReportOpenError(
+                f"cannot open ablation report {path}: {exc}"
+            ) from exc
+        yield stream
+
+
 def _run_one(
     cfg_path: str,
     seed: int,
@@ -168,7 +199,7 @@ def _run_one(
         str(seed),
     ]
     timeout_s = budget + 240  # +4 min for imports / validation / IO
-    with open(log_path, "w") as logf:
+    with _open_report(log_path) as logf:
         try:
             supervisor.run(
                 cmd,
@@ -347,7 +378,7 @@ def _write_csv(out_path, rows):
         "is_success",
         "elapsed_s",
     ]
-    with open(out_path, "w", newline="") as f:
+    with _open_report(out_path, newline="") as f:
         w = csv.DictWriter(f, fieldnames=fieldnames, extrasaction="ignore")
         w.writeheader()
         for r in rows:
@@ -462,11 +493,15 @@ def main() -> int:
         t_start = time.perf_counter()
         Path(out_path).parent.mkdir(parents=True, exist_ok=True)
         log_dir.mkdir(parents=True, exist_ok=True)
-        rows = _run_cells(args, base_config, cells)
-        # A long run can outlive the initial snapshot of the output paths.
-        if rows is None or not _outputs_safe(base_config, args.config, outputs):
+        try:
+            rows = _run_cells(args, base_config, cells)
+            # A long run can outlive the initial snapshot of the output paths.
+            if rows is None or not _outputs_safe(base_config, args.config, outputs):
+                return 1
+            _write_csv(out_path, rows)
+        except _ReportOpenError as exc:
+            print(f"error: {exc}", file=sys.stderr)
             return 1
-        _write_csv(out_path, rows)
 
     total_elapsed = time.perf_counter() - t_start
     print(
