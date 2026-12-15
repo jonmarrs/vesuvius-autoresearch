@@ -8427,3 +8427,22 @@ cover early rejection, a late link and serialization failure.
 Keep writers serialized and the directory writable. This protects result
 publication only. It does not roll back checkpoints already saved or
 change how the main loop clears stale results before starting a trainer.
+
+### Check the shared result before loop cleanup and promotion
+
+On `f9029b0d`, the [loop](../run_autoresearch_loop.py) deleted foundation
+weights named by the sampled configuration when they occupied
+`run_result.json`. A simulated trainer could also trigger promotion by
+linking that path to an earlier success record.
+
+The loop now runs the [training path checks](../scripts/training/checkpoint_paths.py)
+before clearing the previous result or recording the trial. It stops the
+shift on a conflict. After training it opens the result without following
+a final symlink and checks the descriptor for a regular file with one
+link. An unsafe result takes the existing crash recovery path. The
+[cycle tests](../tests/test_autoresearch_measurement.py) cover input aliases,
+stale results, linked decisions and restoration of the incumbent.
+
+Keep writers serialized. A separate writer can still substitute a
+different ordinary file. These checks do not authenticate the metrics
+or bind a result to a specific cycle.

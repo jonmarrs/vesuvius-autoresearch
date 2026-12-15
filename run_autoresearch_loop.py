@@ -18,6 +18,10 @@ from typing import Any
 
 from scripts.loop_control import acquire_lock, describe_run, unsupervised_runs
 from scripts.process_supervisor import ProcessSupervisor
+from scripts.training.checkpoint_paths import (
+    RUN_RESULT,
+    validate_training_checkpoint_writes,
+)
 from scripts.training.config import ExperimentConfig, configuration_fingerprint
 from scripts.training.promotion import (
     IncumbentUnavailable,
@@ -26,6 +30,7 @@ from scripts.training.promotion import (
     first_use_record,
 )
 from vesuvius_autoresearch.core.file_modes import replacement_mode
+from vesuvius_autoresearch.core.prediction_artifacts import validate_output_file
 
 LOCK_FILE = "autoresearch.lock"
 
@@ -779,6 +784,18 @@ def unsupervised_runs_reason(running):
     )
 
 
+def _read_run_result():
+    """Check the opened result file before reading a promotion decision."""
+
+    def opener(path, flags):
+        # A FIFO must not block settlement while stops are deferred.
+        return os.open(path, flags | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOCTTY)
+
+    with open(RUN_RESULT, opener=opener) as stream:
+        validate_output_file(RUN_RESULT, os.fstat(stream.fileno()), label="cycle")
+        return json.load(stream)
+
+
 def exit_description(returncode):
     if returncode is not None and returncode < 0:
         try:
@@ -1293,6 +1310,18 @@ def main():
                 f"Cycle {i}: {max_retries} retries exhausted; accepting last sampled config ({attr}={val})."
             )
             config = test_config
+        # The trainer checks its outputs too late to protect an input that
+        # stale-result cleanup would delete. Check the sampled config before
+        # recording a trial or launching the smoke check.
+        try:
+            validate_training_checkpoint_writes(config, config_path=TEMP_CONFIG)
+            Path(RUN_RESULT).unlink(missing_ok=True)
+        except (OSError, ValueError) as exc:
+            print(f"Stopping before cycle {i}: {exc}")
+            with open(log_filename, "a") as log:
+                log.write(f"- **Stopped before cycle {i}**: {exc}\n\n")
+            break
+
         recent_configs = [*recent_configs, cfg_dict][-20:]
         save_recent_configs(recent_configs)
 
@@ -1334,9 +1363,6 @@ def main():
             incumbent_sha256 = (
                 None  # An unidentified incumbent cannot support the replicate rule.
             )
-
-        if os.path.exists("run_result.json"):
-            os.remove("run_result.json")
 
         # Rotate run.log if it grows too large (> 10MB)
         if os.path.exists("run.log") and os.path.getsize("run.log") > 10 * 1024 * 1024:
@@ -1447,7 +1473,7 @@ def main():
         is_crash = False
         oom_detected = False
 
-        if training_returncode != 0 or not os.path.exists("run_result.json"):
+        if training_returncode != 0 or not os.path.exists(RUN_RESULT):
             is_crash = True
             # Promotion requires a clean exit as well as a result (2026-10-01).
             if failure is None:
@@ -1456,7 +1482,7 @@ def main():
                     if training_returncode == 0
                     else exit_description(training_returncode)
                 )
-            if os.path.exists("run_result.json"):  # deleted before the run
+            if os.path.exists(RUN_RESULT):  # deleted before the run
                 failure += " after writing run_result.json"
             log_line = log_line or last_log_line()
             if os.path.exists("run.log"):
@@ -1480,8 +1506,7 @@ def main():
                     )
         else:
             try:
-                with open("run_result.json") as f:
-                    res = json.load(f)
+                res = _read_run_result()
                 result = res
                 val_bpb = res.get("val_bpb", "N/A")  # type: ignore[attr-defined]
                 train_loss = res.get("train_loss", "N/A")  # type: ignore[attr-defined]
