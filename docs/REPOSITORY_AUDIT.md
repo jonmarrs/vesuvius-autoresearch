@@ -6873,8 +6873,10 @@ the additional cases below. No research results were regenerated.
    [anchor gate follow-up](#require-every-reference-winding-at-the-anchor-gate)
    covers fitted winding meshes. The [analysis command follow-up](#pair-anchor-scores-before-printing-the-analysis-command)
    covers the six input pairs. The [surface layer follow-up](#read-the-surface-layer-from-the-requested-render)
-   covers automatic scale selection and the Scroll 3 preview. Check other
-   historical readers before using paths with wildcard characters.
+   covers automatic scale selection and the Scroll 3 preview. The
+   [checkpoint follow-up](#score-checkpoints-from-the-requested-model-directory)
+   covers distillation and cross-scroll scoring. Check other historical
+   readers before using paths with wildcard characters.
 5. **Retention.** Decide how to archive the tracked 11 MiB `run.log.old`
    before rotation. Confirm the provenance of byte-identical
    `reports/scroll23_evidence/candidate_009/fiber_label.tif` and its
@@ -8148,3 +8150,18 @@ detector render starting at 17. The [tests](../tests/test_surface_render_contrac
 check probe cleanup, scale choice, preview pixels and missing inputs.
 Historical previews from paths containing glob characters need review
 against the original renders before reuse.
+
+## Score checkpoints from the requested model directory
+
+On `c3587410`, requesting `run[1]` returned epoch 99 from `run1` and
+missed the requested epoch 2. With `run?` or `run*`, the scorer pooled
+epochs from both directories. This could change both the best and last
+checkpoints reported for a run.
+
+The [distillation reader](../repro/sota_data/distill_run.py) shared by
+[cross-scroll scoring](../repro/sota_data/xscroll_run.py) now applies
+the filename pattern inside the literal model directory. The
+[regression tests](../tests/test_sota_distill_prep.py) give the sibling
+a higher score and check that an empty requested directory still fails.
+Before reusing historical scores from paths with glob characters, compare
+the recorded epochs with the original checkpoint directory.
