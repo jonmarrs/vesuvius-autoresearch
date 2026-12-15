@@ -1,5 +1,7 @@
 """Render readiness and chunk stitching for the merged-1667 column baselines."""
 
+import hashlib
+import json
 import sys
 from pathlib import Path
 
@@ -246,3 +248,103 @@ def test_stitch_uses_verified_predictions_for_each_model(prediction_run, monkeyp
 
     monkeypatch.setattr(score.subprocess, "run", score_columns)
     assert score.stitch_and_score() == {"demo": {"ok": True}, "other": {"ok": True}}
+
+
+@pytest.mark.parametrize(
+    "failure",
+    ["no_card", "scorer", "bad_metrics", "preview", "wrong_prediction", "nonfinite"],
+)
+def test_failed_scoring_preserves_prior_outputs(prediction_run, monkeypatch, failure):
+    import cv2
+
+    score.infer_available()
+    previous = {
+        score.CACHE / "demo_fullband.npy": b"prior prediction",
+        score.OUT / "columns_fullband_demo_pred.png": b"prior preview",
+        score.OUT / "columns_fullband_demo.json": b'{"metrics": {"old": true}}',
+    }
+    for path, content in previous.items():
+        path.write_bytes(content)
+
+    def score_columns(cmd, **kwargs):
+        if failure == "no_card":
+            return
+        if failure == "preview":
+            pytest.fail("scored despite failed preview")
+        if failure == "wrong_prediction":
+            Path(cmd[-1]).write_text('{"metrics":{"x":1},"prediction":"other.npy"}')
+            return
+        if failure == "nonfinite":
+            Path(cmd[-1]).write_text('{"metrics":{"x":NaN}}')
+            return
+        Path(cmd[-1]).write_text('{"metrics": null}')
+        if failure == "scorer":
+            raise score.subprocess.CalledProcessError(1, cmd)
+
+    monkeypatch.setattr(score.subprocess, "run", score_columns)
+    if failure == "preview":
+        monkeypatch.setattr(cv2, "imwrite", lambda *args: False)
+    with pytest.raises((OSError, ValueError, score.subprocess.CalledProcessError)):
+        score.stitch_and_score()
+    for path, content in previous.items():
+        assert path.read_bytes() == content, path.name
+
+
+def test_fullband_card_identifies_scored_files_and_inputs(prediction_run, monkeypatch):
+    model, fragment, _ = prediction_run
+    score.infer_available()
+
+    def score_columns(cmd, **kwargs):
+        assert Path(cmd[4]).name == "demo_fullband.npy"
+        Path(cmd[-1]).write_text('{"metrics": {"ok": true}, "per_column": [1]}')
+
+    monkeypatch.setattr(score.subprocess, "run", score_columns)
+    assert score.stitch_and_score() == {"demo": {"ok": True}}
+    card = json.loads((score.OUT / "columns_fullband_demo.json").read_text())
+    assert card["per_column"] == [1]
+    source = card["fullband_provenance"]
+
+    def digest(path):
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+
+    assert source["prediction_sha256"] == digest(score.CACHE / "demo_fullband.npy")
+    assert source["preview_sha256"] == digest(
+        score.OUT / "columns_fullband_demo_pred.png"
+    )
+    assert source["checkpoint_sha256"] == digest(model)
+    assert source["origin"] == [score.Y0, 0]
+    assert source["chunks"] == [
+        {
+            "x0": 0,
+            "width": 4,
+            "mask_sha256": digest(fragment / f"{fragment.name}_mask.png"),
+            "layers_17_42_sha256": [
+                digest(fragment / f"layers/{i}.tif") for i in range(17, 43)
+            ],
+        }
+    ]
+
+
+def test_interrupted_fullband_publication_removes_obsolete_card(
+    prediction_run, monkeypatch
+):
+    score.infer_available()
+    card = score.OUT / "columns_fullband_demo.json"
+    card.write_text('{"metrics": {"old": true}}')
+
+    def score_columns(cmd, **kwargs):
+        Path(cmd[-1]).write_text('{"metrics": {"new": true}}')
+
+    replace = score.os.replace
+
+    def interrupt(src, dst):
+        if Path(dst).suffix == ".png":
+            raise OSError("preview replacement failed")
+        replace(src, dst)
+
+    monkeypatch.setattr(score.subprocess, "run", score_columns)
+    monkeypatch.setattr(score.os, "replace", interrupt)
+    with pytest.raises(OSError, match="preview replacement failed"):
+        score.stitch_and_score()
+    assert (score.CACHE / "demo_fullband.npy").exists()
+    assert not card.exists()

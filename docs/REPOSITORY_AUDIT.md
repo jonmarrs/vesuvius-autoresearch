@@ -8197,3 +8197,22 @@ Legacy per-chunk `.npy` files remain untouched and require fresh inference.
 The checks read the inputs on every poll. Bump the cache version when the
 inference recipe changes. Historical stitched maps and scorecards still
 need independent provenance checks before reuse.
+
+### Publish the full-band scorecard with its prediction
+
+On `450337ce`, a successful scorer process that wrote no JSON returned
+the previous run's metrics for a new map. A failed process could also
+leave the old scorecard beside a replaced prediction.
+
+The [full-band scorer](../repro/sota_data/merged_fullband_score.py) now
+stages each model's map, preview and scorecard at fresh paths. A scoring
+or preview failure leaves the previous outputs intact. Once publication
+starts, the old card is removed before either file changes. An interrupted
+replacement can leave files without a card, so rerun scoring in that case.
+
+New cards record SHA-256 hashes for the map, preview, checkpoint and
+render inputs in `fullband_provenance`. Compare those hashes before reuse.
+The [regression tests](../tests/test_fullband_stitch.py) use synthetic
+renders and a substitute scorer. Historical cards still need independent
+verification. The hashes do not identify the external ScrollGT revision
+or target data.
