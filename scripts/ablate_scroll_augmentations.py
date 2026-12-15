@@ -22,6 +22,9 @@ The harness:
   - uses a fresh directory under reports/ablation_logs for each cell's
     temporary config and checkpoints. Periodic learning curves stay in
     that directory after cleanup.
+  - checks the CSV and all planned logs against loop files and training
+    inputs before launching cells. Repeated conditions get a _repeatN
+    suffix in both their log names and CSV run IDs.
   - holds this checkout's lock (autoresearch.lock) for the whole ablation,
     as the noise probe does, so it refuses to start beside the loop and the
     watchdog cannot start the loop under it; both write and read
@@ -64,6 +67,7 @@ import sys
 import tempfile
 import time
 from contextlib import contextmanager
+from copy import copy
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -78,6 +82,7 @@ from scripts.process_supervisor import (  # noqa: E402
     ProcessSupervisor,
     stops_interrupt,
 )
+from scripts.training.checkpoint_paths import validate_training_outputs  # noqa: E402
 from scripts.training.train import ExperimentConfig  # noqa: E402
 from vesuvius_autoresearch.core.file_modes import current_umask  # noqa: E402
 
@@ -96,12 +101,12 @@ CONDITIONS = ["baseline"] + AUGS
 
 
 def _build_condition_config(
-    base_config_path: str, condition: str, budget: int, checkpoint_out: str
+    base_config: ExperimentConfig, condition: str, budget: int, checkpoint_out: str
 ) -> ExperimentConfig:
-    """Load config.json, force exactly one scroll aug on (or none for baseline).
+    """Copy the validated config, force exactly one scroll aug on (or none for baseline).
     checkpoint_out makes the run an experiment run: it leaves the loop's
     files alone (train.save_cycle_checkpoints)."""
-    cfg = ExperimentConfig.load(base_config_path)
+    cfg = copy(base_config)
     cfg.checkpoint_out = checkpoint_out
     for a in AUGS:
         setattr(cfg, f"aug_scroll_{a}_p", 0.0)
@@ -261,6 +266,94 @@ def _summarize(rows: list[dict]) -> dict[str, dict]:
     return out
 
 
+def _plan_cells(chosen, seeds, log_dir):
+    repeats = {}
+    for condition in chosen:
+        count = repeats.get(condition, 0) + 1
+        repeats[condition] = count
+        suffix = "" if count == 1 else f"_repeat{count}"
+        for seed in range(seeds):
+            yield condition, seed, log_dir / f"{condition}_seed{seed}{suffix}.log"
+
+
+def _outputs_safe(config, config_path, paths):
+    try:
+        validate_training_outputs(
+            config, paths, config_path=config_path, label="ablation"
+        )
+    except (OSError, ValueError) as exc:
+        print(f"error: unsafe ablation output: {exc}", file=sys.stderr)
+        return False
+    return True
+
+
+def _run_cells(args, base_config, cells):
+    supervisor = ProcessSupervisor()
+    rows: list[dict] = []
+    try:
+        # SIGTERM (./stop.sh) and SIGHUP (a closed terminal) end the current
+        # cell as Ctrl-C does; by default they ended the harness at once,
+        # releasing the lock with its cell still training.
+        with stops_interrupt():
+            for cond, seed, log_path in cells:
+                run_id = log_path.stem
+                if not _outputs_safe(base_config, args.config, [log_path]):
+                    return None
+                print(f"\n--- {run_id} ---")
+
+                # A run that writes no result must not read the previous one's.
+                if os.path.exists("run_result.json"):
+                    os.remove("run_result.json")
+
+                with _cell_files(log_path.parent, run_id) as (cfg_path, checkpoint):
+                    cfg = _build_condition_config(
+                        base_config, cond, args.budget, str(checkpoint)
+                    )
+                    cfg.save(cfg_path)
+                    result = _run_one(
+                        str(cfg_path), seed, args.budget, str(log_path), supervisor
+                    )
+                result["condition"] = cond
+                result["seed"] = seed
+                result["run_id"] = run_id
+                rows.append(result)
+
+                print(_cell_line(result))
+    except KeyboardInterrupt:
+        print(f"\n# stopped after {len(rows)} of {len(cells)} runs", file=sys.stderr)
+    finally:
+        supervisor.stop()
+    return rows
+
+
+def _write_csv(out_path, rows):
+    fieldnames = [
+        "run_id",
+        "condition",
+        "seed",
+        "status",
+        "val_f1",
+        "val_f1_threshold",
+        "ap_prevalence_lift",
+        "roc_auc",
+        "warm_start_loaded",
+        "warm_start_tensors",
+        "warm_start_reason",
+        "val_bpb",
+        "train_loss",
+        "avg_skel_dist",
+        "avg_centerline_dice",
+        "avg_cc_diff",
+        "is_success",
+        "elapsed_s",
+    ]
+    with open(out_path, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=fieldnames, extrasaction="ignore")
+        w.writeheader()
+        for r in rows:
+            w.writerow(r)
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument(
@@ -340,6 +433,12 @@ def main() -> int:
         print("# --dry-run: not executing")
         return 0
 
+    base_config = ExperimentConfig.load(args.config)
+    cells = list(_plan_cells(chosen, args.seeds, log_dir))
+    outputs = [out_path, *(path for _, _, path in cells)]
+    if not _outputs_safe(base_config, args.config, outputs):
+        return 1
+
     # Held until the end: the watchdog restarts a loop that is down but not
     # paused, and start.sh refuses while the lock is held. loop_control knows
     # this script, so ./stop.sh can stop it (SIGTERM ends the current cell).
@@ -359,76 +458,17 @@ def main() -> int:
         lock.close()
         print(f"error: not starting: {refusal}", file=sys.stderr)
         return 1
-    supervisor = ProcessSupervisor()
-    rows: list[dict] = []
-    t_start = time.perf_counter()
-    try:
+    with lock:
+        t_start = time.perf_counter()
         Path(out_path).parent.mkdir(parents=True, exist_ok=True)
         log_dir.mkdir(parents=True, exist_ok=True)
-        # SIGTERM (./stop.sh) and SIGHUP (a closed terminal) end the current
-        # cell as Ctrl-C does; by default they ended the harness at once,
-        # releasing the lock with its cell still training.
-        with stops_interrupt():
-            for cond in chosen:
-                for seed in range(args.seeds):
-                    run_id = f"{cond}_seed{seed}"
-                    print(f"\n--- {run_id} ---")
-
-                    # A run that writes no result must not read the previous one's.
-                    if os.path.exists("run_result.json"):
-                        os.remove("run_result.json")
-
-                    with _cell_files(log_dir, run_id) as (cfg_path, checkpoint):
-                        cfg = _build_condition_config(
-                            args.config, cond, args.budget, str(checkpoint)
-                        )
-                        cfg.save(cfg_path)
-                        log_path = str(log_dir / f"{run_id}.log")
-                        result = _run_one(
-                            str(cfg_path), seed, args.budget, log_path, supervisor
-                        )
-                    result["condition"] = cond
-                    result["seed"] = seed
-                    result["run_id"] = run_id
-                    rows.append(result)
-
-                    print(_cell_line(result))
-    except KeyboardInterrupt:
-        print(f"\n# stopped after {len(rows)} of {total_runs} runs", file=sys.stderr)
-    finally:
-        try:
-            supervisor.stop()
-        finally:
-            lock.close()
+        rows = _run_cells(args, base_config, cells)
+        # A long run can outlive the initial snapshot of the output paths.
+        if rows is None or not _outputs_safe(base_config, args.config, outputs):
+            return 1
+        _write_csv(out_path, rows)
 
     total_elapsed = time.perf_counter() - t_start
-
-    # Write CSV
-    fieldnames = [
-        "run_id",
-        "condition",
-        "seed",
-        "status",
-        "val_f1",
-        "val_f1_threshold",
-        "ap_prevalence_lift",
-        "roc_auc",
-        "warm_start_loaded",
-        "warm_start_tensors",
-        "warm_start_reason",
-        "val_bpb",
-        "train_loss",
-        "avg_skel_dist",
-        "avg_centerline_dice",
-        "avg_cc_diff",
-        "is_success",
-        "elapsed_s",
-    ]
-    with open(out_path, "w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=fieldnames, extrasaction="ignore")
-        w.writeheader()
-        for r in rows:
-            w.writerow(r)
     print(
         f"\n# wrote {out_path}  ({len(rows)} rows, {total_elapsed / 60:.1f} min total)"
     )
