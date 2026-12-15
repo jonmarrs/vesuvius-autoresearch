@@ -8216,3 +8216,20 @@ The [regression tests](../tests/test_fullband_stitch.py) use synthetic
 renders and a substitute scorer. Historical cards still need independent
 verification. The hashes do not identify the external ScrollGT revision
 or target data.
+
+### Protect partial column predictions and scorecards
+
+The [columns 17–19 baseline](../repro/sota_data/columns_baseline.py) still
+returned old metrics on `81f46b5b` if ScrollGT exited successfully without
+writing a card. A failed process replaced the preview. A successful run
+overwrote and deleted any existing NPY at the temporary prediction name.
+
+Both column baselines now [validate fresh scorecards and publish them
+last](../repro/sota_data/column_scoring.py). The partial run stages its
+NPY privately, retains just the PNG and JSON as before, and passes each
+checkpoint explicitly. The [tests](../tests/test_fullband_stitch.py)
+check both models, the partial grid origin and failure cleanup.
+
+Recheck historical partial scores against the original renders and
+checkpoints before reuse. The partial baseline still discards its temporary
+full-resolution map and does not record input hashes.

@@ -16,7 +16,6 @@ Run `--incremental` from a poll loop during the render; run without flags at the
 import hashlib
 import json
 import os
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -25,6 +24,7 @@ from zipfile import BadZipFile
 import numpy as np
 
 sys.path.insert(0, os.path.abspath("."))
+from repro.sota_data.column_scoring import publish_scorecard, score_columns
 from repro.sota_data.fragment import detector_input_paths, has_detector_inputs
 from repro.sota_data.merged_fullband_render import (
     CHUNK_W,
@@ -166,8 +166,6 @@ def _score_and_publish(name, full, checkpoint_hash, chunks):
     """Keep the last completed run intact until a fresh scorecard is ready."""
     import cv2
 
-    from vesuvius_autoresearch.core.file_modes import replacement_mode
-
     out = Path(OUT)
     out.mkdir(parents=True, exist_ok=True)
     # CACHE and OUT may be on different filesystems. Stage beside each destination.
@@ -181,32 +179,9 @@ def _score_and_publish(name, full, checkpoint_hash, chunks):
         np.save(pred, full)
         if not cv2.imwrite(str(preview), (full[::6, ::6] * 255).astype(np.uint8)):
             raise OSError(f"failed to write {preview.name}")
-        subprocess.run(
-            [
-                sys.executable,
-                "-m",
-                "scrollgt.cli",
-                "score-columns",
-                str(pred),
-                TARGET,
-                "--origin",
-                str(Y0),
-                "0",
-                "--json-out",
-                str(card),
-            ],
-            check=True,
-            env={**os.environ, "PYTHONPATH": os.path.join(SCROLLGT, "src")},
+        report = score_columns(
+            pred, card, scrollgt=SCROLLGT, target=TARGET, origin=(Y0, 0)
         )
-        report = json.loads(card.read_text())
-        if (
-            not isinstance(report, dict)
-            or not isinstance(report.get("metrics"), dict)
-            or not report["metrics"]
-        ):
-            raise ValueError(f"missing or invalid metrics in {card.name}")
-        if report.get("prediction", pred.name) != pred.name:
-            raise ValueError(f"wrong prediction in {card.name}")
         report["fullband_provenance"] = {
             "cache_version": CACHE_VERSION,
             "checkpoint_sha256": checkpoint_hash,
@@ -215,23 +190,12 @@ def _score_and_publish(name, full, checkpoint_hash, chunks):
             "prediction_sha256": _sha256(pred),
             "preview_sha256": _sha256(preview),
         }
-        card.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
-
-        outputs = [
-            (pred, Path(CACHE) / pred.name),
-            (preview, out / preview.name),
-            (card, out / card.name),
-        ]
-        for staged, destination in outputs:
-            if destination.is_symlink() or (
-                destination.exists() and not destination.is_file()
-            ):
-                raise ValueError(f"unsafe output path: {destination}")
-            staged.chmod(replacement_mode(destination))
-        # A partial replacement must never carry the previous run's metrics.
-        (out / card.name).unlink(missing_ok=True)
-        for staged, destination in outputs:
-            os.replace(staged, destination)
+        publish_scorecard(
+            report,
+            card,
+            out,
+            [(pred, Path(CACHE) / pred.name), (preview, out / preview.name)],
+        )
         return report["metrics"]
 
 

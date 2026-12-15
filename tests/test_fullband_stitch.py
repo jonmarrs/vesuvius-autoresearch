@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -221,7 +222,7 @@ def test_stitch_rechecks_prediction_inputs(prediction_run, monkeypatch):
     score.infer_available()
     model.write_bytes(b"other")
     monkeypatch.setattr(
-        score.subprocess, "run", lambda *a, **kw: pytest.fail("scored stale prediction")
+        subprocess, "run", lambda *a, **kw: pytest.fail("scored stale prediction")
     )
     with pytest.raises(ValueError, match="demo.*merged_band_x00000"):
         score.stitch_and_score()
@@ -246,7 +247,7 @@ def test_stitch_uses_verified_predictions_for_each_model(prediction_run, monkeyp
         )
         Path(cmd[-1]).write_text('{"metrics": {"ok": true}}')
 
-    monkeypatch.setattr(score.subprocess, "run", score_columns)
+    monkeypatch.setattr(subprocess, "run", score_columns)
     assert score.stitch_and_score() == {"demo": {"ok": True}, "other": {"ok": True}}
 
 
@@ -279,12 +280,12 @@ def test_failed_scoring_preserves_prior_outputs(prediction_run, monkeypatch, fai
             return
         Path(cmd[-1]).write_text('{"metrics": null}')
         if failure == "scorer":
-            raise score.subprocess.CalledProcessError(1, cmd)
+            raise subprocess.CalledProcessError(1, cmd)
 
-    monkeypatch.setattr(score.subprocess, "run", score_columns)
+    monkeypatch.setattr(subprocess, "run", score_columns)
     if failure == "preview":
         monkeypatch.setattr(cv2, "imwrite", lambda *args: False)
-    with pytest.raises((OSError, ValueError, score.subprocess.CalledProcessError)):
+    with pytest.raises((OSError, ValueError, subprocess.CalledProcessError)):
         score.stitch_and_score()
     for path, content in previous.items():
         assert path.read_bytes() == content, path.name
@@ -298,7 +299,7 @@ def test_fullband_card_identifies_scored_files_and_inputs(prediction_run, monkey
         assert Path(cmd[4]).name == "demo_fullband.npy"
         Path(cmd[-1]).write_text('{"metrics": {"ok": true}, "per_column": [1]}')
 
-    monkeypatch.setattr(score.subprocess, "run", score_columns)
+    monkeypatch.setattr(subprocess, "run", score_columns)
     assert score.stitch_and_score() == {"demo": {"ok": True}}
     card = json.loads((score.OUT / "columns_fullband_demo.json").read_text())
     assert card["per_column"] == [1]
@@ -342,9 +343,95 @@ def test_interrupted_fullband_publication_removes_obsolete_card(
             raise OSError("preview replacement failed")
         replace(src, dst)
 
-    monkeypatch.setattr(score.subprocess, "run", score_columns)
+    monkeypatch.setattr(subprocess, "run", score_columns)
     monkeypatch.setattr(score.os, "replace", interrupt)
     with pytest.raises(OSError, match="preview replacement failed"):
         score.stitch_and_score()
     assert (score.CACHE / "demo_fullband.npy").exists()
     assert not card.exists()
+
+
+@pytest.fixture
+def partial_run(tmp_path, monkeypatch):
+    from repro.sota_data import scroll3_render
+
+    _fragment(tmp_path, columns.FRAG_ID)
+    model = tmp_path / "arm.ckpt"
+    model.write_bytes(b"arm")
+    monkeypatch.setattr(columns, "FRAG_ROOT", tmp_path)
+    monkeypatch.setattr(columns, "OUT", tmp_path)
+    monkeypatch.setattr(columns, "ARM_C", model)
+    monkeypatch.setattr(columns, "LEGACY", tmp_path / "legacy.ckpt")
+    monkeypatch.setattr(scroll3_render, "ARM_C", "default.ckpt")
+    calls = []
+
+    def infer(root, fid, *, checkpoint=None):
+        calls.append(checkpoint)
+        return np.full((4, 4), 0.5, np.float32)
+
+    monkeypatch.setattr(columns, "infer_no_label", infer)
+    return calls
+
+
+@pytest.mark.parametrize("failure", ["missing", "scorer", "preview", "invalid"])
+def test_partial_failure_preserves_outputs(partial_run, monkeypatch, failure):
+    import cv2
+
+    preview = columns.OUT / "columns_baseline_arm_C_pred.png"
+    card = columns.OUT / "columns_baseline_arm_C.json"
+    preview.write_bytes(b"old preview")
+    card.write_text('{"metrics": {"old": true}}')
+
+    def score_columns(cmd, **kwargs):
+        if failure == "preview":
+            pytest.fail("preview failed but scoring started")
+        if failure == "missing":
+            return
+        Path(cmd[-1]).write_text('{"metrics": null}')
+        if failure == "scorer":
+            raise subprocess.CalledProcessError(1, cmd)
+
+    monkeypatch.setattr(subprocess, "run", score_columns)
+    if failure == "preview":
+        monkeypatch.setattr(cv2, "imwrite", lambda *args: False)
+    with pytest.raises((OSError, ValueError, subprocess.CalledProcessError)):
+        columns.main()
+    assert preview.read_bytes() == b"old preview"
+    assert json.loads(card.read_text()) == {"metrics": {"old": True}}
+    assert not list(columns.OUT.rglob("*.npy"))
+
+
+def test_partial_run_preserves_existing_maps_and_default_model(
+    partial_run, monkeypatch
+):
+    import cv2
+
+    from repro.sota_data import scroll3_render
+
+    default = scroll3_render.ARM_C
+    columns.LEGACY.write_bytes(b"legacy")
+    existing = columns.OUT / "columns_baseline_arm_C_pred.npy"
+    existing.write_bytes(b"other research")
+
+    def score_columns(cmd, **kwargs):
+        assert cmd[6:9] == ["--origin", "100", "20800"]
+        pred = Path(cmd[4])
+        np.testing.assert_array_equal(np.load(pred), np.full((4, 4), 0.5))
+        Path(cmd[-1]).write_text(
+            json.dumps({"prediction": pred.name, "metrics": {"ok": True}})
+        )
+
+    monkeypatch.setattr(subprocess, "run", score_columns)
+    assert columns.main() == 0
+    assert existing.read_bytes() == b"other research"
+    assert list(columns.OUT.rglob("*.npy")) == [existing]
+    assert partial_run == [columns.ARM_C, columns.LEGACY]
+    assert default == scroll3_render.ARM_C
+    for name in ("arm_C", "legacy"):
+        stem = f"columns_baseline_{name}"
+        preview = cv2.imread(
+            str(columns.OUT / f"{stem}_pred.png"), cv2.IMREAD_GRAYSCALE
+        )
+        np.testing.assert_array_equal(preview, np.full((2, 2), 127, np.uint8))
+        report = json.loads((columns.OUT / f"{stem}.json").read_text())
+        assert report["prediction"] == f"{stem}_pred.npy"
