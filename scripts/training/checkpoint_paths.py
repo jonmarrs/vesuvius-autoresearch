@@ -63,7 +63,9 @@ def _is_url(raw):
     )
 
 
-def validate_checkpoint_writes(paths, *, inputs=(), base_dir=None):
+def validate_checkpoint_writes(
+    paths, *, inputs=(), base_dir=None, label="training checkpoint"
+):
     """Protect loop state and supplied inputs before creating or replacing files.
 
     Ordinary existing checkpoint files may be replaced; links/special files may
@@ -75,7 +77,7 @@ def validate_checkpoint_writes(paths, *, inputs=(), base_dir=None):
         raw = os.fspath(path)
         if not raw.strip() or _is_url(raw):
             raise ValueError(
-                "checkpoint outputs must be nonempty local filesystem paths, not URLs"
+                f"{label} outputs must be nonempty local filesystem paths, not URLs"
             )
         destination = base / raw
         try:
@@ -83,8 +85,8 @@ def validate_checkpoint_writes(paths, *, inputs=(), base_dir=None):
         except FileNotFoundError:
             info = None
         if info is not None:
-            validate_output_file(destination, info, label="training checkpoint")
-        writes.append((destination, "training checkpoint/curve"))
+            validate_output_file(destination, info, label=label)
+        writes.append((destination, label))
     protected = [(base / name, "loop state") for name in LOOP_STATE]
     protected.extend((base / path, "training input") for path in inputs)
     validate_plan_paths(writes, protected)
@@ -109,6 +111,13 @@ def validate_training_checkpoint_writes(
             paths.append(f"{prefix}.step{step}.pt")
     if not paths:
         return
+    validate_training_outputs(config, paths, config_path=config_path, base_dir=base_dir)
+
+
+def validate_training_outputs(
+    config, paths, *, config_path=None, base_dir=None, label="training checkpoint"
+):
+    """Protect the same local inputs for checkpoints and experiment reports."""
     base = Path.cwd() if base_dir is None else Path(base_dir).absolute()
     inputs = [config_path] if config_path is not None else []
     uris = list(getattr(config, "uris", None) or []) + [config.val_uri]
@@ -128,4 +137,4 @@ def validate_training_checkpoint_writes(
             )
     if getattr(config, "foundation_model_path", None):
         inputs.append(config.foundation_model_path)
-    validate_checkpoint_writes(paths, inputs=inputs, base_dir=base)
+    validate_checkpoint_writes(paths, inputs=inputs, base_dir=base, label=label)

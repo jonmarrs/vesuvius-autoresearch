@@ -462,3 +462,103 @@ def test_only_curve_directory_gets_normal_permissions(tmp_path):
         assert stat.S_IMODE(cfg.parent.stat().st_mode) == 0o700
     finally:
         os.umask(previous)
+
+
+@pytest.mark.parametrize(
+    "destination",
+    [
+        "best_model.pt",
+        "custom.json",
+        "foundation.pt",
+        "reports/ablation_logs/squeeze_seed0.log",
+    ],
+)
+def test_output_collision_stops_before_first_cell(tmp_path, monkeypatch, destination):
+    _project(tmp_path, monkeypatch)
+    ExperimentConfig(foundation_model_path="foundation.pt").save("custom.json")
+    Path("foundation.pt").write_bytes(b"weights")
+    output = Path(destination)
+    before = output.read_bytes() if output.exists() else None
+    monkeypatch.setattr(
+        sys, "argv", [*sys.argv, "--config", "custom.json", "--out", destination]
+    )
+    started = []
+    monkeypatch.setattr(ProcessSupervisor, "run", lambda *a, **kw: started.append(True))
+    status = ablation.main()
+    assert (output.read_bytes() if output.exists() else None) == before
+    assert status != 0 and not started
+    assert json.loads(Path("run_result.json").read_text()) == {"val_bpb": 9.0}
+    assert not Path("reports").exists()
+
+
+@pytest.mark.parametrize("kind", ["symlink", "hardlink"])
+def test_later_log_link_preserves_incumbent(tmp_path, monkeypatch, kind):
+    _project(tmp_path, monkeypatch)
+    log = Path("reports/ablation_logs/squeeze_seed0.log")
+    log.parent.mkdir(parents=True)
+    incumbent = tmp_path / "best_model.pt"
+    if kind == "symlink":
+        log.symlink_to(incumbent)
+    else:
+        log.hardlink_to(incumbent)
+    monkeypatch.setattr(ProcessSupervisor, "run", lambda *a, **kw: None)
+    status = ablation.main()
+    assert incumbent.read_bytes() == b"incumbent"
+    assert status != 0 and not Path("ablation.csv").exists()
+    assert not (log.parent / "baseline_seed0.log").exists()
+
+
+def test_repeat_logs_match_distinct_csv_run_ids(tmp_path, monkeypatch):
+    _project(tmp_path, monkeypatch)
+    monkeypatch.setattr(
+        sys, "argv", [*sys.argv, "--conditions", "baseline", "baseline"]
+    )
+    values = iter(["first", "second"])
+
+    def run(self, cmd, **kwargs):
+        kwargs["stdout"].write(next(values))
+
+    monkeypatch.setattr(ProcessSupervisor, "run", run)
+    assert ablation.main() == 0
+    with Path("ablation.csv").open() as stream:
+        names = [row["run_id"] for row in csv.DictReader(stream)]
+    logs = Path("reports/ablation_logs")
+    assert [(logs / f"{name}.log").read_text() for name in names] == ["first", "second"]
+
+
+@pytest.mark.parametrize(
+    "destination", ["ablation.csv", "reports/ablation_logs/squeeze_seed0.log"]
+)
+def test_output_link_created_during_training_is_rechecked(
+    tmp_path, monkeypatch, destination
+):
+    _project(tmp_path, monkeypatch)
+    incumbent = tmp_path / "best_model.pt"
+    calls = []
+
+    def run(self, cmd, **kwargs):
+        calls.append(cmd)
+        if len(calls) == 1:
+            Path(destination).symlink_to(incumbent)
+
+    monkeypatch.setattr(ProcessSupervisor, "run", run)
+    assert ablation.main() != 0
+    assert incumbent.read_bytes() == b"incumbent"
+    assert _lock_is_free(tmp_path)
+    if destination.endswith(".log"):
+        assert len(calls) == 1
+        assert not Path("ablation.csv").exists()
+
+
+def test_regular_ablation_reports_can_be_replaced(tmp_path, monkeypatch):
+    _project(tmp_path, monkeypatch)
+    log = Path("reports/ablation_logs/baseline_seed0.log")
+    log.parent.mkdir(parents=True)
+    log.write_text("old log")
+    Path("ablation.csv").write_text("old summary")
+    monkeypatch.setattr(
+        ProcessSupervisor, "run", lambda *a, **kw: kw["stdout"].write("new log")
+    )
+    assert ablation.main() == 0
+    assert log.read_text() == "new log"
+    assert Path("ablation.csv").read_text().startswith("run_id,")

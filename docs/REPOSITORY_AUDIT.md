@@ -8326,3 +8326,24 @@ The fixed per-cell log and summary CSV destinations are unchanged.
 Check those paths for collisions before reusing them. A hard kill can
 leave an unfinished cell directory. Verify no trainer is using it before
 deciding whether to retain its contents.
+
+### Check augmentation ablation logs and summary paths
+
+On `235a9799`, a summary CSV could replace the incumbent, the selected
+config, foundation weights or a cell log. Opening a linked log also
+truncated the incumbent. Repeating a condition reused the first log.
+
+The [harness](../scripts/ablate_scroll_augmentations.py) now checks
+the CSV and all planned logs together before starting the first cell.
+It uses the [trainer's path checks](../scripts/training/checkpoint_paths.py)
+for loop state, the selected config and named local training inputs.
+Each cell copies the same validated config. Repeated conditions use
+distinct log names and matching CSV run IDs.
+
+The [tests](../tests/test_ablation_harness_isolation.py) also cover links
+introduced during training. The harness rechecks each log before its
+cell and the output plan before writing the CSV under the checkout lock.
+These checks assume serialized writers. They cannot prevent a path swap
+between validation and opening a file. Separate invocations can still
+replace ordinary reports at the same paths. Archive those reports before
+rerunning if the earlier logs or CSV are needed.
