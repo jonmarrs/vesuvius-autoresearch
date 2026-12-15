@@ -6875,8 +6875,10 @@ the additional cases below. No research results were regenerated.
    covers the six input pairs. The [surface layer follow-up](#read-the-surface-layer-from-the-requested-render)
    covers automatic scale selection and the Scroll 3 preview. The
    [checkpoint follow-up](#score-checkpoints-from-the-requested-model-directory)
-   covers distillation and cross-scroll scoring. Check other historical
-   readers before using paths with wildcard characters.
+   covers distillation and cross-scroll scoring. The
+   [PHerc1667 follow-up](#check-the-requested-pherc1667-render-before-resuming-or-scoring)
+   covers the column baselines. Check other historical readers before
+   using paths with wildcard characters.
 5. **Retention.** Decide how to archive the tracked 11 MiB `run.log.old`
    before rotation. Confirm the provenance of byte-identical
    `reports/scroll23_evidence/candidate_009/fiber_label.tif` and its
@@ -8165,3 +8167,21 @@ the filename pattern inside the literal model directory. The
 a higher score and check that an empty requested directory still fails.
 Before reusing historical scores from paths with glob characters, compare
 the recorded epochs with the original checkpoint directory.
+
+## Check the requested PHerc1667 render before resuming or scoring
+
+On `6a65a9d2`, the [full-band scorer](../repro/sota_data/merged_fullband_score.py)
+reported a chunk in `run[1]` as complete when only `run1` contained it.
+Moving the same chunk into `run[1]` then made it invisible. Counting TIFFs
+also allowed layer 43 to stand in for a missing layer 30.
+
+The [renderer](../repro/sota_data/merged_fullband_render.py), incremental
+scorer and [partial baseline](../repro/sota_data/columns_baseline.py) now
+check the literal fragment path for the mask and each layer from 17 to
+42. An incomplete existing chunk stops the renderer before it attempts
+to republish that chunk. The [full-band tests](../tests/test_fullband_stitch.py)
+now run in the curated suite.
+
+This check verifies nonempty files. Decoding still checks image content
+and shapes. Existing prediction caches are reused by filename, so verify
+their source render and model before reusing historical predictions.
