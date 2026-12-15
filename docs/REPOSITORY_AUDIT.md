@@ -8390,3 +8390,22 @@ publishes any rows already recorded, including failed or timed-out cells.
 The [stop tests](../tests/test_ablation_harness_isolation.py) cover new and
 existing destinations, a later stop and lock release. Live logs can still
 be incomplete after a stop.
+
+### Protect ablation inputs when clearing the shared result
+
+On `2977a870`, selecting `run_result.json` as the base config let the
+[harness](../scripts/ablate_scroll_augmentations.py) delete that config
+before launching the first cell. The same happened to a foundation file
+at that path. The output plan treated the result as a protected input
+even though each cell clears it and the trainer writes it again.
+
+The [path checks](../scripts/training/checkpoint_paths.py) now include
+the shared result as a write for ablations. The harness rechecks it
+before each cell and rejects linked or special files before reading
+metrics. The [tests](../tests/test_ablation_harness_isolation.py) cover
+config aliases, foundation weights, report collisions and links left by
+successful and failed trainers.
+
+Keep writers serialized. These checks cannot prevent a path change
+between inspection and use. The main loop and standalone trainer retain
+their existing result handling.
