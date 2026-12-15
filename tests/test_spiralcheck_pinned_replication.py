@@ -7,13 +7,18 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from analyse_spiralcheck_pinned_replication import ARMS, DF, decide  # noqa: E402
-from analyse_spiralcheck_validation import METRICS, r_critical  # noqa: E402
+from analyse_spiralcheck_validation import (  # noqa: E402
+    METRICS,
+    SPIRALCHECK_COMMIT,
+    r_critical,
+)
 
 TAGS = sorted(ARMS)
 
 
 def _data(scored_fn, ink_fn, det=True, match=True):
     return {
+        "spiralcheck_commit": SPIRALCHECK_COMMIT,
         "fits": {
             t: {
                 "deterministic": det,
@@ -22,7 +27,7 @@ def _data(scored_fn, ink_fn, det=True, match=True):
                 "total_fg_pixels": ink_fn(i),
             }
             for i, t in enumerate(TAGS)
-        }
+        },
     }
 
 

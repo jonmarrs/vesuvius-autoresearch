@@ -71,6 +71,17 @@ ALPHA = 0.05 / len(METRICS)  # Bonferroni within each question: 0.0125
 # ----------------------------------------------------------------- the rule
 
 
+def check_spiralcheck_commit(data: dict) -> None:
+    """Require the same full revision that both collectors check and record."""
+    if (
+        not isinstance(data, dict)
+        or data.get("spiralcheck_commit") != SPIRALCHECK_COMMIT
+    ):
+        raise ValueError(
+            f"spiralcheck_commit must match the registered revision {SPIRALCHECK_COMMIT}"
+        )
+
+
 def check_complete(rows: dict[str, dict]) -> None:
     """Refuse partial samples: all twelve fits, groups 3/3/6, nothing extra."""
     if set(rows) != set(ARMS):
@@ -203,6 +214,7 @@ def repeatable(tag: str, row: dict) -> bool:
 
 def decide(data: dict) -> dict:
     """The registered rule. `data` is what `collect` writes."""
+    check_spiralcheck_commit(data)
     rows = data["fits"]
     check_complete(rows)
     nondet = sorted(t for t, r in rows.items() if not repeatable(t, r))

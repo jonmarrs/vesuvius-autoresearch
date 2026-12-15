@@ -11,6 +11,7 @@ from analyse_spiralcheck_validation import (  # noqa: E402
     ALPHA,
     ARMS,
     METRICS,
+    SPIRALCHECK_COMMIT,
     decide,
     metric_row,
     oneway,
@@ -32,7 +33,7 @@ def _data(all_fn, scored_fn, ink_fn=lambda i: 2_900_000 + 10_000 * (i % 3)):
             "total_fg_pixels": ink_fn(i),
             "satisfied_area_fraction": 0.85,
         }
-    return {"fits": fits}
+    return {"spiralcheck_commit": SPIRALCHECK_COMMIT, "fits": fits}
 
 
 def test_registered_constants():

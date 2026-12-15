@@ -30,6 +30,7 @@ from analyse_spiralcheck_validation import (  # noqa: E402
     SPIRALCHECK_COMMIT,
     _run_intrinsic,
     _scored_subset,
+    check_spiralcheck_commit,
     collect_ink,
     metric_row,
     q3_verdict,
@@ -65,6 +66,7 @@ def passes_gates(tag: str, row: dict) -> bool:
 
 
 def decide(data: dict) -> dict:
+    check_spiralcheck_commit(data)
     rows = data["fits"]
     if set(rows) != set(ARMS):
         raise ValueError(

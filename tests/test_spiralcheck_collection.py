@@ -244,6 +244,32 @@ def assert_replay_refused(tmp_path, monkeypatch, capsys, study, folder, field, v
         del data["fits"][tag][field]
     else:
         data["fits"][tag][field] = value
+    error = replay_error(tmp_path, monkeypatch, capsys, study, data)
+    assert tag in error and field in error
+
+
+@pytest.mark.parametrize(
+    "study,folder",
+    [(validation, "spiralcheck_validation"), (pinned, "spiralcheck_pinned")],
+)
+@pytest.mark.parametrize("revision", [MISSING, None, True, "0" * 40, "d1b50e29"])
+def test_wrong_revision_preserves_verdict(
+    tmp_path, monkeypatch, capsys, study, folder, revision
+):
+    archive = (
+        Path(__file__).resolve().parents[1] / "reports" / folder / "collected.json"
+    )
+    data = json.loads(archive.read_text())
+    assert data["spiralcheck_commit"] == study.SPIRALCHECK_COMMIT
+    if revision is MISSING:
+        del data["spiralcheck_commit"]
+    else:
+        data["spiralcheck_commit"] = revision
+    error = replay_error(tmp_path, monkeypatch, capsys, study, data)
+    assert "spiralcheck_commit" in error and study.SPIRALCHECK_COMMIT in error
+
+
+def replay_error(tmp_path, monkeypatch, capsys, study, data):
     src, out = tmp_path / "study.json", tmp_path / "verdict.json"
     src.write_text(json.dumps(data))
     out.write_text("prior report")
@@ -254,5 +280,5 @@ def assert_replay_refused(tmp_path, monkeypatch, capsys, study, folder, field, v
         study.main()
     assert exc.value.code == 2
     output = capsys.readouterr()
-    assert tag in output.err and field in output.err
     assert not output.out and out.read_text() == "prior report"
+    return output.err
