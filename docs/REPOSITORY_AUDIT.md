@@ -8085,7 +8085,23 @@ number checked. The [collection tests](../tests/test_spiralcheck_collection.py)
 cover malformed first and second runs, preservation of prior output and
 different raw counts that give the same fraction.
 
-Review the reported winding count separately. Changing
-`anchor10cov_pilot.scored_n_windings` from ten to nine in a copy of the
-12-fit archive still produced a verdict. The registered scored subset
-spans ten windings, w120 through w129.
+## Enforce registered spiralcheck winding counts
+
+On `ce0309ff`, changing `anchor10cov_pilot` to report nine scored windings
+or 119 full-family windings in a copy of the 12-fit archive still produced
+a verdict and replaced the prior report.
+
+The [validation study](../scripts/analyse_spiralcheck_validation.py)
+requires the [registered counts](preregistration/2026-09-24_spiralcheck_validation.md)
+of 120 full-family and ten scored windings. Both collectors check the
+reported count in each repeat before saving. New [pinned collections](../scripts/analyse_spiralcheck_pinned_replication.py)
+record the scored count on every fit. The original pinned archive has no
+counts, so replay accepts that format but rejects partial count coverage.
+The [regression tests](../tests/test_spiralcheck_collection.py) cover both
+formats and preservation of existing output. Both archived studies
+replayed byte for byte against the base revision in the same environment.
+
+Review the winding IDs in raw reports separately. A synthetic scored
+report listing w119 through w128 in `intrinsic.winding_ids` passed the
+count check because it still declared ten windings. The registered
+subset is w120 through w129.

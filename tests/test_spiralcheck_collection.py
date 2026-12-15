@@ -178,9 +178,18 @@ def test_bad_last_satisfaction_stops_collection_before_scoring(
 
 
 @pytest.mark.parametrize("study", [validation, pinned])
-@pytest.mark.parametrize("bad_run", ["run1", "run2", None])
+@pytest.mark.parametrize(
+    "bad_run,field",
+    [
+        ("run1", "n_inflated"),
+        ("run2", "n_inflated"),
+        ("run1", "n_windings"),
+        ("run2", "n_windings"),
+        (None, None),
+    ],
+)
 def test_collect_validates_both_reports_before_comparing(
-    tmp_path, monkeypatch, capsys, study, bad_run
+    tmp_path, monkeypatch, capsys, study, bad_run, field
 ):
     tag = next(iter(study.ARMS))
     monkeypatch.setattr(study, "ARMS", {tag: study.ARMS[tag]})
@@ -202,13 +211,17 @@ def test_collect_validates_both_reports_before_comparing(
             "n_bins_checked": 50,
             "median_pitch": 18,
         }
+        count = 120 if out.name.startswith("all_") else 10
         if bad_run and out.name.endswith(bad_run):
-            # True compares equal to 1, even when only the second run is corrupt.
-            raw["n_inflated"] = True
+            if field == "n_windings":
+                count -= 1
+            else:
+                # True compares equal to 1 even when the repeat is corrupt.
+                raw["n_inflated"] = True
         elif not bad_run and out.name.endswith("run2"):
             # Same fraction, different raw counts must still fail repeatability.
             raw.update(n_inflated=2, n_bins_checked=100)
-        report = {"intrinsic": raw, "meta": {"n_windings": 10}}
+        report = {"intrinsic": raw, "meta": {"n_windings": count}}
         (out / "report.json").write_text(json.dumps(report))
 
     monkeypatch.setattr(subprocess, "run", run)
@@ -224,11 +237,12 @@ def test_collect_validates_both_reports_before_comparing(
             study.main()
         assert exc.value.code == 2
         err = capsys.readouterr().err
-        assert tag in err and bad_run in err and "n_inflated" in err
+        assert tag in err and bad_run in err and field in err
         assert dest.read_text() == "prior collection"
     else:
         assert study.main() == 0
         row = json.loads(dest.read_text())["fits"][tag]
+        assert row["scored_n_windings"] == 10
         assert row["scored"]["inflated_bin_fraction"] == 0.02
         expected = {"all": False, "scored": False} if study is validation else False
         assert row["deterministic"] == expected
@@ -252,6 +266,50 @@ def test_invalid_saved_measurement_preserves_verdict(
 
 
 MISSING = object()
+
+
+@pytest.mark.parametrize("scope,expected", [("all", 120), ("scored", 10)])
+def test_validation_requires_registered_winding_counts(
+    tmp_path, monkeypatch, capsys, scope, expected
+):
+    for value in (
+        MISSING,
+        None,
+        True,
+        float(expected),
+        str(expected),
+        expected - 1,
+        expected + 1,
+    ):
+        assert_replay_refused(
+            tmp_path,
+            monkeypatch,
+            capsys,
+            validation,
+            "spiralcheck_validation",
+            f"{scope}_n_windings",
+            value,
+        )
+
+
+def test_pinned_replay_accepts_legacy_or_complete_counts(tmp_path, monkeypatch, capsys):
+    archive = (
+        Path(__file__).resolve().parents[1]
+        / "reports/spiralcheck_pinned/collected.json"
+    )
+    data = json.loads(archive.read_text())
+    legacy = pinned.decide(data)
+    for row in data["fits"].values():
+        row["scored_n_windings"] = 10
+    assert pinned.decide(data) == legacy
+    tag = "baseline01"
+    for value in (9, 10.0, MISSING):
+        if value is MISSING:
+            del data["fits"][tag]["scored_n_windings"]
+        else:
+            data["fits"][tag]["scored_n_windings"] = value
+        error = replay_error(tmp_path, monkeypatch, capsys, pinned, data)
+        assert tag in error and "scored_n_windings" in error
 
 
 @pytest.mark.parametrize(

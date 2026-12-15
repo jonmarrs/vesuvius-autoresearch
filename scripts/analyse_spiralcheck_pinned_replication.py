@@ -31,6 +31,7 @@ from analyse_spiralcheck_validation import (  # noqa: E402
     _run_intrinsic,
     _scored_subset,
     check_spiralcheck_commit,
+    check_winding_count,
     collect_ink,
     q3_verdict,
     r_critical,
@@ -79,6 +80,12 @@ def decide(data: dict) -> dict:
             "verdict": "INVALID",
             "detail": f"nondeterministic run or mesh mismatch on {bad}; no verdict issued",
         }
+    # The original pinned archive omitted counts on every fit.
+    if any("scored_n_windings" in row for row in rows.values()):
+        for tag, row in rows.items():
+            check_winding_count(
+                row.get("scored_n_windings"), "scored", f"{tag}: scored_n_windings"
+            )
     tags = sorted(rows)
     groups = [ARMS[t] for t in tags]
     ink = saved_ink(rows, tags)
@@ -132,14 +139,15 @@ def collect(out_dir: Path) -> dict:
         run_dir = run_dirs[tag]
         fitted = run_dir / "meshes" / f"fitted_{tag}"
         scored_in = _scored_subset(fitted, tag, out_dir / tag / "scored_in")
-        a, metrics = _run_intrinsic(scored_in, out_dir / tag / "run1")
-        b, _ = _run_intrinsic(scored_in, out_dir / tag / "run2")
+        a, metrics = _run_intrinsic(scored_in, out_dir / tag / "run1", "scored")
+        b, _ = _run_intrinsic(scored_in, out_dir / tag / "run2", "scored")
         work = SPIRAL_OUT / f"outer_{tag}"
         fits[tag] = {
             "fit_dir": str(fitted),
             "deterministic": a["intrinsic"] == b["intrinsic"],
             "meshes_match": meshes_match(fitted, work, tag),
             "scored": metrics,
+            "scored_n_windings": a["meta"]["n_windings"],
             "total_fg_pixels": counts[tag],
         }
         print(tag, fits[tag]["deterministic"], fits[tag]["meshes_match"], flush=True)
