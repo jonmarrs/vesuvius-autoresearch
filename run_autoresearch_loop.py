@@ -14,7 +14,8 @@ import tempfile
 import time
 import uuid
 from collections import Counter, defaultdict
-from dataclasses import asdict
+from contextlib import ExitStack
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
@@ -615,20 +616,29 @@ def hold_incumbent():
         except OSError as e:
             print(f"Warning: could not hold {INCUMBENT} for this cycle ({e}).")
             held = None
-    CYCLE_HOLD.update(active=True, held=held, logs=_log_ends())
+    with ExitStack() as files:
+        logs = _log_ends(files)
+        CYCLE_HOLD.update(active=True, held=held, logs=logs, log_files=files.pop_all())
     return held
 
 
-def _log_ends():
-    """Each promotion log's bytes, or None where there is none. The logs are
-    small (a row per promotion); content, not the inode, tells whether a log was
-    only appended to, since a file git or an operator recreates can get its old
-    inode number back."""
+@dataclass(frozen=True)
+class _LogSnapshot:
+    identity: os.stat_result
+    data: bytes
+
+
+def _log_ends(files: ExitStack):
+    """Snapshot the original files and bytes, or None for a missing log."""
     ends = {}
     for path in PROMOTION_LOGS:
         try:
             with open(path, "rb", opener=log_opener) as f:
-                ends[path] = _read_log(path, f)
+                data = _read_log(path, f)
+                # Pin the inode until settlement. Unlinking and recreating a
+                # log could otherwise reuse its number even with a new file.
+                files.callback(os.close, os.dup(f.fileno()))
+                ends[path] = _LogSnapshot(os.fstat(f.fileno()), data)
         except FileNotFoundError:
             ends[path] = None
         except (OSError, ValueError) as e:
@@ -655,7 +665,9 @@ def _restore_rotated_log(path, current, old):
     for archive in sorted(glob.glob(pattern), reverse=True):
         try:
             with open(archive, "rb", opener=log_opener) as f:
-                if _read_log(archive, f) != old:
+                if not os.path.samestat(old.identity, os.fstat(f.fileno())):
+                    continue
+                if _read_log(archive, f) != old.data:
                     continue
                 _check_log_path(archive, f)
         except (OSError, ValueError) as e:
@@ -669,9 +681,9 @@ def _restore_rotated_log(path, current, old):
 
 def _undo_promotion_rows(before):
     """Put each promotion log back as it was before the run, so the reports read
-    no promotion the loop undid. A log that still begins with its old bytes is
-    cut to them; one the run created is removed; one append_tsv_row rotated
-    (moved aside for a new header) is moved back. Any other change is left."""
+    no promotion the loop undid. Trim only the original log with its prefix
+    intact. Restore a rotation only from the unchanged original file.
+    Remove a log created during the run."""
     undone, left = [], []
     for path, old in before.items():
         try:
@@ -680,15 +692,18 @@ def _undo_promotion_rows(before):
             except FileNotFoundError:
                 continue
             with current:
-                now = _read_log(path, current)
                 if old is None:
                     _check_log_path(path, current)
                     os.remove(path)
-                elif now.startswith(old):
-                    if now == old:
+                elif os.path.samestat(old.identity, os.fstat(current.fileno())):
+                    now = _read_log(path, current)
+                    if now == old.data:
+                        continue
+                    if not now.startswith(old.data):
+                        left.append(path)
                         continue
                     _check_log_path(path, current)
-                    current.truncate(len(old))
+                    current.truncate(len(old.data))
                 elif not _restore_rotated_log(path, current, old):
                     left.append(path)
                     continue
@@ -710,6 +725,11 @@ def settle_incumbent(held, failed, *, promotion_reported=False):
     """
     logs = CYCLE_HOLD["logs"]
     CYCLE_HOLD.update(active=False, logs={})
+    with CYCLE_HOLD.pop("log_files"):
+        return _settle_incumbent(held, failed, promotion_reported, logs)
+
+
+def _settle_incumbent(held, failed, promotion_reported, logs):
     if held and not os.path.exists(INCUMBENT_HELD):
         print(f"Warning: {INCUMBENT_HELD} disappeared during the cycle; not settled.")
         held = None
