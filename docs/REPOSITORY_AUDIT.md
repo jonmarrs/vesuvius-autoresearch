@@ -8654,3 +8654,22 @@ Keep writers serialized. The last path check and a rename or removal
 are separate operations. A regular replacement with the same prefix
 can still look like an append, and a new regular file where no log
 existed can still look like the trainer's output.
+
+### Identify the original promotion log during rollback
+
+On `0ac5485c`, the [loop](../run_autoresearch_loop.py) truncated a
+replacement file that began with the old log's bytes. An empty original
+let rollback erase the entire replacement. If an unrelated archive had
+identical bytes, rollback could move that archive over the current log.
+
+The loop keeps a read descriptor for each existing log until settlement
+so the filesystem cannot reuse its inode during the cycle. Rollback
+trims only the original file with its prefix intact. To undo a rotation
+it requires the original file and an exact match to the saved bytes.
+The [tests](../tests/test_autoresearch_measurement.py) cover replacement,
+duplicate archives and rewrites in place.
+
+Keep writers serialized. An unrelated append to the original file or
+a new file at a previously absent path still looks like trainer output.
+The identity check on a rotated archive does not establish who created
+the new log after rotation.

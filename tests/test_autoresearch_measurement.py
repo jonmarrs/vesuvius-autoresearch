@@ -20,6 +20,7 @@ import subprocess
 import sys
 import threading
 import time
+from contextlib import ExitStack
 from dataclasses import asdict
 from pathlib import Path
 from types import SimpleNamespace
@@ -1770,8 +1771,16 @@ def test_an_unreadable_run_result_is_a_crash_that_restores_the_incumbent(
     assert _history(tmp_path)["lr"] == 2.0  # a crash decays no family
 
 
+@pytest.fixture
+def log_files():
+    with ExitStack() as files:
+        yield files
+
+
 @pytest.mark.parametrize("kind", ["symlink", "dangling", "hardlink"])
-def test_loop_log_snapshot_omits_unsafe_entries(tmp_path, monkeypatch, capsys, kind):
+def test_loop_log_snapshot_omits_unsafe_entries(
+    tmp_path, monkeypatch, log_files, capsys, kind
+):
     import run_autoresearch_loop as loop
 
     monkeypatch.chdir(tmp_path)
@@ -1784,14 +1793,14 @@ def test_loop_log_snapshot_omits_unsafe_entries(tmp_path, monkeypatch, capsys, k
     else:
         log.symlink_to(other)
 
-    assert loop._log_ends() == {"prize_readiness.tsv": None}
+    assert loop._log_ends(log_files) == {"prize_readiness.tsv": None}
     assert "could not read results.tsv" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("hardlink", [False, True])
 @pytest.mark.parametrize("old", [None, b"header\n"])
 def test_loop_log_rollback_leaves_linked_replacements(
-    tmp_path, monkeypatch, hardlink, old
+    tmp_path, monkeypatch, log_files, hardlink, old
 ):
     import run_autoresearch_loop as loop
 
@@ -1799,7 +1808,7 @@ def test_loop_log_rollback_leaves_linked_replacements(
     log = Path("results.tsv")
     if old is not None:
         log.write_bytes(old)
-    before = loop._log_ends()
+    before = loop._log_ends(log_files)
     log.unlink(missing_ok=True)
     other = Path("other")
     original = b"header\nunrelated\n"
@@ -1818,13 +1827,15 @@ def test_loop_log_rollback_leaves_linked_replacements(
 
 
 @pytest.mark.parametrize("hardlink", [False, True])
-def test_loop_log_rollback_rejects_linked_archive(tmp_path, monkeypatch, hardlink):
+def test_loop_log_rollback_rejects_linked_archive(
+    tmp_path, monkeypatch, log_files, hardlink
+):
     import run_autoresearch_loop as loop
 
     monkeypatch.chdir(tmp_path)
     log = Path("results.tsv")
     log.write_bytes(b"old\n")
-    before = loop._log_ends()
+    before = loop._log_ends(log_files)
     log.rename("other")
     archive = Path("results.until-x.tsv")
     if hardlink:
@@ -1838,11 +1849,13 @@ def test_loop_log_rollback_rejects_linked_archive(tmp_path, monkeypatch, hardlin
     assert archive.samefile("other")
 
 
-def test_loop_log_rechecks_path_after_reading(tmp_path, monkeypatch):
+def test_loop_log_rechecks_path_after_reading(tmp_path, monkeypatch, log_files):
     import run_autoresearch_loop as loop
 
     monkeypatch.chdir(tmp_path)
     log = Path("results.tsv")
+    log.write_bytes(b"header\n")
+    before = loop._log_ends(log_files)
     log.write_bytes(b"header\npartial")
     read = loop._read_log
 
@@ -1853,7 +1866,7 @@ def test_loop_log_rechecks_path_after_reading(tmp_path, monkeypatch):
         return data
 
     monkeypatch.setattr(loop, "_read_log", swap)
-    assert loop._undo_promotion_rows({"results.tsv": b"header\n"}) == (
+    assert loop._undo_promotion_rows(before) == (
         [],
         ["results.tsv"],
     )
@@ -1861,7 +1874,9 @@ def test_loop_log_rechecks_path_after_reading(tmp_path, monkeypatch):
     assert Path("moved").read_bytes() == b"header\npartial"
 
 
-def test_loop_log_recovers_partial_row_and_skips_unsafe_archive(tmp_path, monkeypatch):
+def test_loop_log_recovers_partial_row_and_skips_unsafe_archive(
+    tmp_path, monkeypatch, log_files
+):
     import run_autoresearch_loop as loop
 
     monkeypatch.chdir(tmp_path)
@@ -1869,7 +1884,7 @@ def test_loop_log_recovers_partial_row_and_skips_unsafe_archive(tmp_path, monkey
     other = Path("prize_readiness.tsv")
     log.write_bytes(b"old\n")
     other.write_bytes(b"header\n")
-    before = loop._log_ends()
+    before = loop._log_ends(log_files)
     log.rename("results.until-a.tsv")
     link = Path("results.until-z.tsv")
     link.symlink_to("results.until-a.tsv")
@@ -1882,14 +1897,64 @@ def test_loop_log_recovers_partial_row_and_skips_unsafe_archive(tmp_path, monkey
     assert other.read_bytes() == b"header\n"
 
 
-def test_a_promotion_log_rotated_during_the_run_is_moved_back(tmp_path, monkeypatch):
+@pytest.mark.parametrize("original", [b"", b"header\nrow\n"])
+def test_loop_log_preserves_replacement_with_same_prefix(
+    tmp_path, monkeypatch, log_files, original
+):
+    import run_autoresearch_loop as loop
+
+    monkeypatch.chdir(tmp_path)
+    log = Path("results.tsv")
+    log.write_bytes(original)
+    before = loop._log_ends(log_files)
+    log.unlink()
+    replacement = original + b"other work\n"
+    log.write_bytes(replacement)
+
+    outcome = loop._undo_promotion_rows(before)
+    assert log.read_bytes() == replacement
+    assert outcome == ([], ["results.tsv"])
+
+
+@pytest.mark.parametrize("rotated", [True, False])
+def test_loop_log_identifies_original_among_equal_archives(
+    tmp_path, monkeypatch, log_files, rotated
+):
+    import run_autoresearch_loop as loop
+
+    monkeypatch.chdir(tmp_path)
+    log = Path("results.tsv")
+    log.write_bytes(b"old\n")
+    copy = Path("results.until-z.tsv")
+    copy.write_bytes(log.read_bytes())
+    before = loop._log_ends(log_files)
+    if rotated:
+        log.rename("results.until-a.tsv")
+    else:
+        log.unlink()
+    log.write_bytes(b"new\n")
+
+    outcome = loop._undo_promotion_rows(before)
+    assert copy.read_bytes() == b"old\n"
+    if rotated:
+        assert outcome == (["results.tsv"], [])
+        assert log.read_bytes() == b"old\n"
+        assert not Path("results.until-a.tsv").exists()
+    else:
+        assert outcome == ([], ["results.tsv"])
+        assert log.read_bytes() == b"new\n"
+
+
+def test_a_promotion_log_rotated_during_the_run_is_moved_back(
+    tmp_path, monkeypatch, log_files
+):
     """append_tsv_row moves a log whose header changed aside and starts a new
     one with the run's row; the old one is put back."""
     import run_autoresearch_loop as loop
 
     monkeypatch.chdir(tmp_path)
     (tmp_path / "results.tsv").write_text("old header\nrow\n")
-    before = loop._log_ends()
+    before = loop._log_ends(log_files)
     os.replace(tmp_path / "results.tsv", tmp_path / "results.until-x.tsv")
     (tmp_path / "results.tsv").write_text("new header\npromoted\n")
     assert loop._undo_promotion_rows(before) == (["results.tsv"], [])
@@ -1897,16 +1962,18 @@ def test_a_promotion_log_rotated_during_the_run_is_moved_back(tmp_path, monkeypa
     assert not (tmp_path / "results.until-x.tsv").exists()
 
 
-def test_a_promotion_log_rewritten_during_the_run_is_left(tmp_path, monkeypatch):
-    """A log replaced by other content during the run (a git checkout of the
-    tracked prize_readiness.tsv can reuse its inode number) is not cut: the
-    length recorded before the run would fall mid-row in it."""
+@pytest.mark.parametrize("recreate", [False, True])
+def test_a_promotion_log_rewritten_during_the_run_is_left(
+    tmp_path, monkeypatch, log_files, recreate
+):
+    """A rewrite can also happen in place, so identity alone is insufficient."""
     import run_autoresearch_loop as loop
 
     monkeypatch.chdir(tmp_path)
     (tmp_path / "prize_readiness.tsv").write_text("ts\tsubmittable\n")
-    before = loop._log_ends()
-    (tmp_path / "prize_readiness.tsv").unlink()
+    before = loop._log_ends(log_files)
+    if recreate:
+        (tmp_path / "prize_readiness.tsv").unlink()
     (tmp_path / "prize_readiness.tsv").write_text(
         "ts\tsubmittable\twindow_ok\npulled\n"
     )
