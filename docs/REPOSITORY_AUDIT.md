@@ -8673,3 +8673,24 @@ Keep writers serialized. An unrelated append to the original file or
 a new file at a previously absent path still looks like trainer output.
 The identity check on a rotated archive does not establish who created
 the new log after rotation.
+
+### Keep promotion backups open through rollback
+
+On `c5795be5`, removing the backup of `best_model.pt` before a failed
+log append or history write made rollback delete the live checkpoint.
+Replacing that backup with a symlink or a different file installed
+unrelated bytes. Rollback inferred which originals existed by inspecting
+the backup directory after the failure.
+
+[Manual and replicate promotion](../scripts/promote_loop_candidate.py)
+now record which logs were absent, check for single-link regular files
+when copying originals and create backups exclusively. They keep the
+backup files open until the writes finish. Rollback reads from those
+handles even when the directory entries change. The
+[tests](../tests/test_promote_loop_candidate.py) cover both failure
+stages, linked originals and a late backup for a previously absent log.
+
+Keep writers serialized. Open handles cannot prevent in-place edits,
+identify another writer's changes at the live paths or repair a deleted
+backup after the process exits. A Git failure still leaves the promotion
+on disk for the operator to inspect.
