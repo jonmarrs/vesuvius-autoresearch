@@ -52,10 +52,8 @@ from scripts.training.promotion import (  # noqa: E402
     validation_inputs_fingerprint,
     validation_protocol,
 )
+from scripts.training.tsv_logs import log_opener, validate_log, write_row  # noqa: E402
 from vesuvius_autoresearch.core.file_modes import replacement_mode  # noqa: E402
-from vesuvius_autoresearch.core.prediction_artifacts import (
-    validate_output_file,  # noqa: E402
-)
 
 # run_autoresearch_loop.PROMOTION_FILES: what a promotion commits
 PROMOTION_FILES = ("config.json", "best_model.pt", "autoresearch_history.json")
@@ -222,12 +220,8 @@ def _replace(path: Path, write) -> None:
 
 
 def _log_opener(name, flags):
-    # Append must not create a missing manual log. The replicate rule
-    # creates new logs exclusively. Never follow links or wait on a FIFO.
-    if flags & os.O_APPEND:
-        flags &= ~os.O_CREAT
     try:
-        return os.open(name, flags | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOCTTY, 0o666)
+        return log_opener(name, flags)
     except FileNotFoundError:
         raise
     except OSError as exc:
@@ -236,8 +230,7 @@ def _log_opener(name, flags):
 
 def _prepare_log(path, stream, columns, *, created=False):
     try:
-        info = os.fstat(stream.fileno())
-        validate_output_file(path, info, label="promotion log")
+        validate_log(path, stream)
     except ValueError as exc:
         raise SystemExit(str(exc)) from exc
 
@@ -248,9 +241,6 @@ def _prepare_log(path, stream, columns, *, created=False):
         stream.seek(0)
         if stream.readline(len(header) + 1).rstrip("\n") != header:
             raise SystemExit(f"{path.name}'s header is not train.py's")
-        # Do not splice a new row onto a header or an interrupted write.
-        if os.pread(stream.fileno(), 1, info.st_size - 1) not in (b"\n", b"\r"):
-            raise SystemExit(f"{path.name} must end with a line break before appending")
 
 
 def _check_header(path: Path, columns: tuple, missing_ok: bool = False) -> None:
@@ -274,10 +264,7 @@ def _append(path: Path, columns: tuple, values: list, missing_ok: bool = False) 
         created = True
     with stream as f:
         _prepare_log(path, f, columns, created=created)
-        f.seek(0, os.SEEK_END)
-        f.write("\t".join(str(v) for v in values) + "\n")
-        f.flush()
-        os.fsync(f.fileno())
+        write_row(f, values)
 
 
 def promote_files(loop: Path, candidate_raw: bytes, new_rows: dict, stamp: str, missing_ok: bool = False) -> Path:  # fmt: skip

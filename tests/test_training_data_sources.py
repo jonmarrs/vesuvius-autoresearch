@@ -289,6 +289,25 @@ def test_augmentation_wrapper_reports_only_the_requested_cell_id(
         assert result["ablation_cell_id"] == cell_id
 
 
+@pytest.mark.parametrize("name", ["results.tsv", "prize_readiness.tsv"])
+def test_unsafe_promotion_log_stops_before_checkpoint_publication(
+    tmp_path, monkeypatch, cpu_trainer, name
+):
+    config = _cpu_trial_config(tmp_path)
+    config.checkpoint_out = None
+    monkeypatch.setattr(train, "promotion_decision", lambda *a, **kw: (True, 0.1, None))
+    monkeypatch.setattr(os, "sync", lambda: None)
+    Path(name).symlink_to("unrelated.tsv")
+
+    with pytest.raises((OSError, ValueError), match=name):
+        train.train(config, cycle_id="test-cycle")
+    assert not Path("best_model.pt").exists()
+    assert not Path("last_model.pt").exists()
+    assert not Path("unrelated.tsv").exists()
+    assert Path(name).is_symlink()
+    assert not Path("run_result.json").exists()
+
+
 def test_trainer_reports_digest_of_staged_promotion(tmp_path, monkeypatch, cpu_trainer):
     config = _cpu_trial_config(tmp_path)
     config.checkpoint_out = None
