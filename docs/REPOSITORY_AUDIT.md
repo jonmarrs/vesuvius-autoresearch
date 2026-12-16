@@ -8812,3 +8812,22 @@ checks can miss changes during a scan on coarse filesystems, and a write
 can still race the final check. Inspect a preserved log before retrying
 because it may include both writers' data. Edits before backup and changes
 to other promotion destinations remain separate concerns.
+
+### Preserve configuration and history edits during manual promotion
+
+On `9d8fcc75`, manual promotion could overwrite changes to `config.json`
+and `autoresearch_history.json` after reading them. Edits after replacement
+could enter the promotion commit or disappear on rollback.
+
+[Manual promotion](../scripts/promote_loop_candidate.py) now compares the
+backups with the bytes used for validation and history updates. It checks
+the original file and contents before each rename, then tracks the staged
+file and bytes for rollback and the final check after scanning both logs.
+The [tests](../tests/test_promote_loop_candidate.py) cover edits before
+backup, during staging, after replacement and during rollback. They also
+cover removal and replacement during the final log scan.
+
+Keep writers serialized through the Git commit. Checks and renames are
+separate operations, and Git can still see changes after the final check.
+Inspect any preserved edits before retrying. This change leaves checkpoint
+replacement and the replicate rule's write set unchanged.
