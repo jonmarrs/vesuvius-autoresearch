@@ -8551,3 +8551,22 @@ Keep writers serialized during recovery. Inspect both paths and the
 promotion logs before restoring a checkpoint. Recovery still depends
 on the initial hard link succeeding and cannot detect in-place changes
 to the shared inode.
+
+### Honor unresolved checkpoint holds during manual promotion
+
+On `dd55b1bd`, the loop refused to restart with a dangling
+`.best_model.pt.held` symlink, but manual promotion treated the hold as
+absent. In two synthetic checkouts, `--apply` replaced the checkpoint,
+updated the logs and committed the candidate despite the unresolved hold.
+
+[Manual promotion](../scripts/promote_loop_candidate.py) now checks the
+directory entry without following symlinks before acquiring the checkout
+lock and again under the lock. Only a missing entry clears this check.
+The [regressions](../tests/test_promote_loop_candidate.py) cover a hold
+present at launch and one created between checks. Both leave the hold,
+the five promotion files and Git HEAD unchanged.
+
+Dry runs still check candidate eligibility only. Resolve any leftover
+hold before applying a candidate and keep writers serialized. The lock
+cannot prevent another process that ignores it from creating a hold
+after the second check.

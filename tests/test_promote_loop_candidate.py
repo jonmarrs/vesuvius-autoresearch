@@ -292,6 +292,31 @@ def test_apply_refuses_unless_the_loop_is_stopped(tmp_path, monkeypatch):
         _run(loop, candidate, "--apply", monkeypatch=monkeypatch)
 
 
+@pytest.mark.parametrize("during_lock", [False, True])
+def test_apply_refuses_an_unresolved_hold(tmp_path, monkeypatch, during_lock):
+    loop, candidate = _loop(tmp_path)
+    hold = loop / ".best_model.pt.held"
+    before, head = _hashes(loop), _git(loop, "rev-parse", "HEAD")
+    if during_lock:
+        acquire = P.loop_control.acquire_lock
+
+        def acquire_with_hold(path):
+            hold.symlink_to("missing.pt")
+            return acquire(path)
+
+        monkeypatch.setattr(P.loop_control, "acquire_lock", acquire_with_hold)
+    else:
+        hold.symlink_to("missing.pt")
+
+    with pytest.raises(SystemExit, match="held incumbent"):
+        _run(loop, candidate, "--apply", monkeypatch=monkeypatch)
+    assert hold.readlink() == Path("missing.pt")
+    assert _hashes(loop) == before
+    assert _git(loop, "rev-parse", "HEAD") == head
+    assert not (loop / "local_data/loop_promotions").exists()
+    assert (loop / "autoresearch.lock").exists() == during_lock
+
+
 def test_apply_promotes_as_the_loop_does_and_keeps_the_old_files(tmp_path, monkeypatch):
     loop, candidate = _loop(tmp_path)
     old = {f: (loop / f).read_bytes() for f in FILES}
