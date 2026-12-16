@@ -236,7 +236,8 @@ def _log_opener(name, flags):
 
 def _prepare_log(path, stream, columns, *, created=False):
     try:
-        validate_output_file(path, os.fstat(stream.fileno()), label="promotion log")
+        info = os.fstat(stream.fileno())
+        validate_output_file(path, info, label="promotion log")
     except ValueError as exc:
         raise SystemExit(str(exc)) from exc
 
@@ -245,8 +246,11 @@ def _prepare_log(path, stream, columns, *, created=False):
         stream.write(header + "\n")
     else:
         stream.seek(0)
-        if stream.readline().rstrip("\n") != header:
+        if stream.readline(len(header) + 1).rstrip("\n") != header:
             raise SystemExit(f"{path.name}'s header is not train.py's")
+        # Do not splice a new row onto a header or an interrupted write.
+        if os.pread(stream.fileno(), 1, info.st_size - 1) not in (b"\n", b"\r"):
+            raise SystemExit(f"{path.name} must end with a line break before appending")
 
 
 def _check_header(path: Path, columns: tuple, missing_ok: bool = False) -> None:

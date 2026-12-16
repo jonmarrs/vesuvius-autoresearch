@@ -201,6 +201,19 @@ def test_changed_log_at_append_rolls_back_promotion(tmp_path, monkeypatch, chang
     assert _git(loop, "rev-parse", "HEAD") == head
 
 
+@pytest.mark.parametrize("tail", [b"", b"\npartial row"])
+def test_manual_promotion_preserves_unterminated_log(tmp_path, monkeypatch, tail):
+    loop, candidate = _loop(tmp_path)
+    log = loop / "results.tsv"
+    log.write_bytes(log.read_bytes().rstrip(b"\n") + tail)
+    before = _hashes(loop)
+
+    with pytest.raises(SystemExit, match="results.tsv.*line break"):
+        _run(loop, candidate, "--apply", monkeypatch=monkeypatch)
+    assert _hashes(loop) == before
+    assert not (loop / "local_data/loop_promotions").exists()
+
+
 def test_replicate_promotion_refuses_dangling_log(tmp_path):
     loop, candidate = _loop(tmp_path)
     path = loop / "results.tsv"
