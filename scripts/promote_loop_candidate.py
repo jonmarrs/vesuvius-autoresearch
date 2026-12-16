@@ -191,7 +191,14 @@ def stopped(loop: Path, *, check_lock: bool = True) -> None:
     runs = loop_control.unsupervised_runs(loop)
     if runs:
         raise SystemExit(f"training runs are going in this checkout: {runs}")
-    if (loop / HELD).exists():
+    # Restart leaves even a dangling hold for the operator to inspect.
+    try:
+        (loop / HELD).lstat()
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        raise SystemExit(f"cannot inspect {HELD}: {exc}") from exc
+    else:
         raise SystemExit(
             f"{HELD} exists: a run's held incumbent needs the operator's call first"
         )
