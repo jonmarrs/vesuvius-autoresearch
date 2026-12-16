@@ -317,6 +317,46 @@ def test_apply_refuses_an_unresolved_hold(tmp_path, monkeypatch, during_lock):
     assert (loop / "autoresearch.lock").exists() == during_lock
 
 
+@pytest.mark.parametrize("kind", ["file", "symlink", "hardlink"])
+def test_promotion_staging_preserves_existing_entries(tmp_path, monkeypatch, kind):
+    loop, candidate = _loop(tmp_path)
+    old = loop / ".best_model.pt.promote.tmp"
+    other = tmp_path / "unrelated.pt"
+    other.write_bytes(b"unrelated")
+    if kind == "symlink":
+        old.symlink_to(other)
+    elif kind == "hardlink":
+        old.hardlink_to(other)
+    else:
+        old.write_bytes(b"prior temporary file")
+    original = old.lstat()
+    contents = old.read_bytes()
+    model = loop / "best_model.pt"
+    model.chmod(0o640)
+
+    assert _run(loop, candidate, "--apply", monkeypatch=monkeypatch) == 0
+    assert other.read_bytes() == b"unrelated"
+    assert old.lstat().st_ino == original.st_ino
+    assert old.read_bytes() == contents
+    assert not model.is_symlink() and model.stat().st_nlink == 1
+    assert model.stat().st_mode & 0o777 == 0o640
+    assert model.read_bytes() == candidate.read_bytes()
+
+
+def test_failed_staging_cleans_up_only_its_own_output(tmp_path):
+    target = tmp_path / "config.json"
+    target.write_text("original")
+
+    def interrupted(path):
+        path.write_text("partial")
+        raise OSError("interrupted write")
+
+    with pytest.raises(OSError, match="interrupted write"):
+        P._replace(target, interrupted)
+    assert target.read_text() == "original"
+    assert list(tmp_path.iterdir()) == [target]
+
+
 def test_apply_promotes_as_the_loop_does_and_keeps_the_old_files(tmp_path, monkeypatch):
     loop, candidate = _loop(tmp_path)
     old = {f: (loop / f).read_bytes() for f in FILES}
@@ -402,6 +442,11 @@ def test_the_row_schemas_are_train_pys():
 def test_a_promotion_that_fails_partway_puts_the_old_files_back(tmp_path, monkeypatch):
     """A real append failure after checkpoint replacement restores the original bytes."""
     loop, candidate = _loop(tmp_path)
+    # Rollback also rewrites the logs through the staging helper.
+    unrelated = tmp_path / "other.tsv"
+    unrelated.write_text("unrelated")
+    old = loop / ".results.tsv.promote.tmp"
+    old.symlink_to(unrelated)
     original_append = P._append
 
     def failed_append(path, columns, values, missing_ok=False):
@@ -413,6 +458,8 @@ def test_a_promotion_that_fails_partway_puts_the_old_files_back(tmp_path, monkey
     before = _hashes(loop)
     with pytest.raises(OSError, match="simulated append failure"):
         _run(loop, candidate, "--apply", monkeypatch=monkeypatch)
+    assert unrelated.read_text() == "unrelated"
+    assert old.readlink() == unrelated
     assert _hashes(loop) == before
 
 

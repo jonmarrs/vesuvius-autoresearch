@@ -31,6 +31,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from dataclasses import asdict
 from pathlib import Path
 
@@ -205,13 +206,16 @@ def stopped(loop: Path, *, check_lock: bool = True) -> None:
 
 
 def _replace(path: Path, write) -> None:
-    """write(temporary path), then rename it over path with path's mode."""
-    tmp = path.with_name(f".{path.name}.promote.tmp")
-    write(tmp)
-    os.chmod(tmp, replacement_mode(path))
-    with open(tmp, "rb") as f:
-        os.fsync(f.fileno())
-    os.replace(tmp, path)
+    """Stage each write privately on the destination filesystem, including rollback."""
+    with tempfile.TemporaryDirectory(
+        dir=path.parent, prefix=".promote-", suffix=".tmp"
+    ) as directory:
+        tmp = Path(directory) / path.name
+        write(tmp)
+        with tmp.open("rb") as f:
+            os.fchmod(f.fileno(), replacement_mode(path))
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
 
 
 def _check_header(path: Path, columns: tuple, missing_ok: bool = False) -> None:

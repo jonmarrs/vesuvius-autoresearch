@@ -8570,3 +8570,21 @@ Dry runs still check candidate eligibility only. Resolve any leftover
 hold before applying a candidate and keep writers serialized. The lock
 cannot prevent another process that ignores it from creating a hold
 after the second check.
+
+### Isolate checkpoint promotion and rollback writes
+
+The [temporary path collision](#isolate-augmentation-ablation-configs-and-checkpoints)
+also affected the [promotion helper](../scripts/promote_loop_candidate.py).
+On `4d5ebb52`, manual promotion replaced an existing file at
+`.best_model.pt.promote.tmp`. A symlink or hard link there redirected
+checkpoint bytes into an unrelated file. After an append failed, rollback
+also wrote through a symlink at `.results.tsv.promote.tmp`.
+
+Manual and replicate-rule promotions now stage each replacement in a
+private directory beside its destination. The helper preserves permissions,
+syncs the file and renames it into place. The [tests](../tests/test_promote_loop_candidate.py)
+cover existing entries, cleanup after a partial write and log restoration.
+
+Each rename covers one file. Keep writers serialized and inspect the final
+log paths before promotion because the append operations still follow links.
+A hard kill can leave a staging directory behind.
