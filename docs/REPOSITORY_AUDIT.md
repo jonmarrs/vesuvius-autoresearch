@@ -8531,3 +8531,23 @@ candidate checks. Keep writers serialized through commit. A digest does
 not authenticate the writer or protect against changes after verification.
 If the filesystem refused the initial hard link, the loop still cannot
 restore the previous model.
+
+### Preserve the held checkpoint on restart
+
+On `aeff5113`, after an interrupted cycle, startup followed a symlink
+from `best_model.pt` to `.best_model.pt.held` and deleted the only
+checkpoint. A dangling hold could also raise `FileNotFoundError`, and
+a missing incumbent prompted instructions to delete the hold.
+
+The [loop](../run_autoresearch_loop.py) now checks both directory
+entries without following symlinks. It releases the hold automatically
+only when both names are regular files with the same device and inode.
+If either entry is a symlink or a special file, or the
+incumbent is missing, startup stops for inspection without suggesting
+a deletion. The [restart tests](../tests/test_autoresearch_measurement.py)
+also cover unchanged hard links and distinct regular checkpoints.
+
+Keep writers serialized during recovery. Inspect both paths and the
+promotion logs before restoring a checkpoint. Recovery still depends
+on the initial hard link succeeding and cannot detect in-place changes
+to the shared inode.

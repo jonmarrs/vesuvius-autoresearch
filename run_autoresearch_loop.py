@@ -7,6 +7,7 @@ import os
 import random
 import re
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -731,9 +732,26 @@ def leftover_hold():
     (a kill or power loss; a stop settles). Released if best_model.pt is still
     the held file. Otherwise it cannot be told whether that run or the operator
     changed best_model.pt since, so the choice is left to the operator."""
-    if not os.path.lexists(INCUMBENT_HELD):
+    try:
+        held = os.lstat(INCUMBENT_HELD)
+    except FileNotFoundError:
         return None
-    if os.path.exists(INCUMBENT) and os.path.samefile(INCUMBENT, INCUMBENT_HELD):
+
+    # samefile follows symlinks. If the incumbent points to the hold,
+    # releasing it would delete the only copy of the checkpoint.
+    try:
+        current = os.lstat(INCUMBENT)
+    except FileNotFoundError:
+        current = None
+    if current is None or not (
+        stat.S_ISREG(held.st_mode) and stat.S_ISREG(current.st_mode)
+    ):
+        return (
+            f"{INCUMBENT_HELD} remains after an interrupted cycle. "
+            f"Expected regular files at both {INCUMBENT_HELD} and {INCUMBENT}. "
+            "Inspect both paths and the promotion logs before recovering manually."
+        )
+    if os.path.samestat(current, held):
         os.remove(INCUMBENT_HELD)
         return None
     return (
