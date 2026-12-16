@@ -8889,3 +8889,21 @@ Keep Git writers serialized through commit. The checks do not lock the
 index across Git commands. A failed add or commit still leaves the
 promotion on disk for inspection. The automated loop has a separate
 commit path and is unchanged.
+
+### Preserve staged edits during automated promotion commits
+
+On `081cc3af`, the automated loop's `git add` overwrote staged edits
+and deletions on each of the three promotion paths. A rejecting commit
+hook also left the operator's version missing from the index.
+
+The [loop](../run_autoresearch_loop.py) now checks for staged changes to
+`config.json`, `best_model.pt` and `autoresearch_history.json` before
+staging a promotion. It skips the commit on a conflict or failed index
+check. The [tests](../tests/test_autoresearch_measurement.py) compare the
+complete staged tree and HEAD in temporary repositories and verify the
+sprint log after an improvement. Unrelated staged changes remain allowed.
+
+This check happens after the loop updates the working files. If the log
+reports a conflict, inspect the staged version and the promoted files on
+disk before committing. Keep Git writers serialized through commit
+because the index check and subsequent commands are separate operations.
