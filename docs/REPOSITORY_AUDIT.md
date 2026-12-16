@@ -8869,3 +8869,23 @@ checkpoint in place.
 Keep writers serialized through commit. A same-size edit may escape
 detection during backup on filesystems with coarse timestamps. Inspect
 any partial operator backups before retrying.
+
+### Preserve staged edits on manual promotion paths
+
+On `b657bb5e`, manual promotion replaced Git index entries for
+`config.json`, `best_model.pt` and `autoresearch_history.json` even when
+the operator had staged different content. A failed `git add` also
+triggered a reset that could erase another process's staged deletion.
+
+[Manual promotion](../scripts/promote_loop_candidate.py) now checks those
+three paths before creating backups and again while it can still roll
+back its writes. It refuses staged changes and stops if it cannot check
+the index. It only unstages the promotion after a successful add followed
+by a failed commit. The [tests](../tests/test_promote_loop_candidate.py)
+cover early and late edits, failed index checks, failed adds and failed
+commits with unrelated staged work.
+
+Keep Git writers serialized through commit. The checks do not lock the
+index across Git commands. A failed add or commit still leaves the
+promotion on disk for inspection. The automated loop has a separate
+commit path and is unchanged.
