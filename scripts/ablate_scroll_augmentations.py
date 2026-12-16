@@ -59,7 +59,6 @@ from __future__ import annotations
 
 import argparse
 import csv
-import json
 import math
 import os
 import statistics
@@ -85,6 +84,7 @@ from scripts.process_supervisor import (  # noqa: E402
 )
 from scripts.training.checkpoint_paths import (  # noqa: E402
     RUN_RESULT,
+    read_run_result,
     validate_training_outputs,
 )
 from scripts.training.train import ExperimentConfig  # noqa: E402
@@ -226,13 +226,12 @@ def _run_one(
     result_path = PROJECT_ROOT / RUN_RESULT
     try:
         validate_output_file(result_path, label="ablation result")
+        res = read_run_result(result_path, label="ablation result")
     except FileNotFoundError:
         return {"status": "NO_RESULT", "elapsed_s": elapsed}
     except (OSError, ValueError) as exc:
         raise _ReportOpenError(f"unsafe ablation result: {exc}") from exc
 
-    with result_path.open() as f:
-        res = json.load(f)
     warm = res.get("warm_start")
     warm = warm if isinstance(warm, dict) else {}
     return {

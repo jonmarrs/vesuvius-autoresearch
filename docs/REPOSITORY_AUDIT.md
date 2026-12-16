@@ -8446,3 +8446,20 @@ stale results, linked decisions and restoration of the incumbent.
 Keep writers serialized. A separate writer can still substitute a
 different ordinary file. These checks do not authenticate the metrics
 or bind a result to a specific cycle.
+
+### Check the opened ablation result before reporting metrics
+
+On `da083baa`, replacing `run_result.json` with a symlink or hard link
+after the ablation path check let a simulated cell print an earlier
+run's F1 of 0.98 as its own. The next path check stopped the sweep,
+but the harness had already reported the cell as successful.
+
+The [ablation harness](../scripts/ablate_scroll_augmentations.py) and
+the main loop now share a [result reader](../scripts/training/checkpoint_paths.py)
+that refuses final symlinks and checks the opened file before parsing it.
+The [regressions](../tests/test_ablation_harness_isolation.py) check that
+the harness rejects both substitutions before reporting the score, keeps
+the previous CSV and releases the lock.
+
+Keep writers serialized. Another ordinary file with one link can still
+supply unrelated metrics. The result format has no per-cell identifier.
