@@ -8733,3 +8733,21 @@ also check cleanup of the promotion's own logs after failure.
 Keep writers serialized. A path can still change between the last
 check and removal. File identity cannot distinguish edits in place.
 Rollback of files present at backup still assumes stable destinations.
+
+### Check the contents of newly created replicate logs
+
+On `ff6cb259`, an append, same-length edit or truncation of a new
+`results.tsv` during the second append went undetected. Promotion either
+reported success or deleted the edited log when the second append failed.
+
+[Promotion](../scripts/promote_loop_candidate.py) now checks the open
+file and its expected bytes before writing, before reporting success
+and before removing a new log on rollback. New logs use append mode
+with exclusive creation so the first write preserves intervening data.
+The [tests](../tests/test_promote_loop_candidate.py) also cover an edit
+before the first write and cleanup after a short write.
+
+Keep writers serialized. If another writer intervenes, the preserved log
+may contain output from both writers and needs inspection. The check and
+removal are separate operations. Rollback of files already present at
+backup still assumes stable destinations.

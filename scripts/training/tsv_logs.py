@@ -7,7 +7,10 @@ from vesuvius_autoresearch.core.prediction_artifacts import validate_output_file
 
 def log_opener(name, flags):
     """Open an existing log for append or require exclusive creation with 'x'."""
-    if flags & os.O_APPEND:
+    if flags & os.O_EXCL:
+        # Never overwrite data added between exclusive creation and the first write.
+        flags |= os.O_APPEND
+    elif flags & os.O_APPEND:
         flags &= ~os.O_CREAT
     return os.open(name, flags | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOCTTY, 0o666)
 
@@ -24,8 +27,12 @@ def validate_log(path, stream):
     return info
 
 
+def format_row(values):
+    return "\t".join(str(v) for v in values) + "\n"
+
+
 def write_row(stream, values):
     stream.seek(0, os.SEEK_END)
-    stream.write("\t".join(str(v) for v in values) + "\n")
+    stream.write(format_row(values))
     stream.flush()
     os.fsync(stream.fileno())
