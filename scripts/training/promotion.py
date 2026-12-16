@@ -317,7 +317,7 @@ def check_incumbent(
     return val_f1, source
 
 
-def save_checkpoint_atomic(payload, path: str) -> None:
+def save_checkpoint_atomic(payload, path: str, *, digest=None) -> None:
     """torch.save to a sibling temporary file, then rename over ``path``.
 
     A writer stopped mid-save (stop.sh, the supervisor's timeout) leaves the
@@ -334,11 +334,15 @@ def save_checkpoint_atomic(payload, path: str) -> None:
         prefix=staging_prefix(path, include_suffix=True), suffix=".tmp", dir=directory
     )
     try:
-        with os.fdopen(fd, "wb") as handle:
+        with os.fdopen(fd, "w+b") as handle:
             os.fchmod(handle.fileno(), mode)
             torch.save(payload, handle)
             handle.flush()
             os.fsync(handle.fileno())
+            if digest is not None:
+                # Hash the bytes we saved before the destination can be swapped.
+                handle.seek(0)
+                hashlib.file_digest(handle, lambda: digest)
         os.replace(temporary, path)
     finally:
         if os.path.exists(temporary):

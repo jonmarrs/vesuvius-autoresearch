@@ -1,5 +1,6 @@
 """Path checks for training artifacts and shared result reading."""
 
+import hashlib
 import json
 import os
 import re
@@ -52,16 +53,36 @@ LOOP_STATE = (
 )
 
 
+def _open_cycle_file(name, flags):
+    # A FIFO must not block settlement while stops are deferred.
+    return os.open(name, flags | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOCTTY)
+
+
 def read_run_result(path, *, label):
     """Check the opened result file before reading metrics for a cycle or ablation."""
-
-    def opener(name, flags):
-        # A FIFO must not block settlement while stops are deferred.
-        return os.open(name, flags | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOCTTY)
-
-    with open(path, opener=opener) as stream:
+    with open(path, opener=_open_cycle_file) as stream:
         validate_output_file(path, os.fstat(stream.fileno()), label=label)
         return json.load(stream)
+
+
+def verify_promoted_checkpoint(path, expected):
+    """Compare the installed checkpoint with the trainer's staged bytes."""
+    if not isinstance(expected, str) or not re.fullmatch(r"[0-9a-f]{64}", expected):
+        raise ValueError("missing or invalid promoted checkpoint digest")
+    with open(path, "rb", opener=_open_cycle_file) as stream:
+        info = os.fstat(stream.fileno())
+        validate_output_file(path, info, label="promoted checkpoint")
+        if hashlib.file_digest(stream, "sha256").hexdigest() != expected:
+            raise ValueError(f"{path} differs from the promoted checkpoint")
+        # In-place changes leave the device and inode unchanged.
+        after = os.lstat(path)
+        if (
+            not os.path.samestat(info, after)
+            or info.st_size != after.st_size
+            or info.st_mtime_ns != after.st_mtime_ns
+            or info.st_ctime_ns != after.st_ctime_ns
+        ):
+            raise ValueError(f"{path} changed during promotion verification")
 
 
 def _is_url(raw):

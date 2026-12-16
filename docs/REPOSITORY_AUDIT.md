@@ -8505,3 +8505,29 @@ Restart the loop and trainer together when updating a research checkout.
 Older history needs no migration. Keep writers serialized. The ID detects
 accidental result substitution but does not authenticate a writer or
 verify the contents of the checkpoint.
+
+### Verify the promoted checkpoint before accepting the cycle
+
+On `f7627f99`, a valid cycle ID and a success result let the loop
+commit a configuration even after `best_model.pt` disappeared, changed
+or became a symlink. The string `"false"` also counted as success.
+
+For a direct loop promotion, the [trainer](../scripts/training/train.py)
+now hashes the [staged file](../scripts/training/promotion.py) before
+renaming it and includes `promoted_sha256` in the result. The
+[loop](../run_autoresearch_loop.py) requires a boolean decision and
+[checks the installed file](../scripts/training/checkpoint_paths.py)
+before accepting a promotion. It also checks file identity, size and
+change timestamps across the read. A mismatch triggers crash recovery. The
+[cycle tests](../tests/test_autoresearch_measurement.py) cover restoration
+of the held model and removal of failed promotion rows even if a first
+checkpoint disappeared. A [CPU training test](../tests/test_training_data_sources.py)
+replaces the file immediately after publication to check which bytes
+the trainer hashed.
+
+Deploy the loop and trainer together. Direct promotions add two streaming
+reads of the promoted model. The replicate rule retains its separate
+candidate checks. Keep writers serialized through commit. A digest does
+not authenticate the writer or protect against changes after verification.
+If the filesystem refused the initial hard link, the loop still cannot
+restore the previous model.

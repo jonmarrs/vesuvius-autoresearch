@@ -23,6 +23,7 @@ from scripts.training.checkpoint_paths import (
     RUN_RESULT,
     read_run_result,
     validate_training_checkpoint_writes,
+    verify_promoted_checkpoint,
 )
 from scripts.training.config import ExperimentConfig, configuration_fingerprint
 from scripts.training.promotion import (
@@ -672,7 +673,7 @@ def _undo_promotion_rows(before):
     return undone, left
 
 
-def settle_incumbent(held, failed):
+def settle_incumbent(held, failed, *, promotion_reported=False):
     """After a run: a failed one promotes neither the config nor the model.
 
     train.py replaces best_model.pt before it writes run_result.json and exits,
@@ -687,15 +688,18 @@ def settle_incumbent(held, failed):
         print(f"Warning: {INCUMBENT_HELD} disappeared during the cycle; not settled.")
         held = None
     if held:
+        # A symlink to the hold would dangle as soon as we release it.
         replaced = not (
-            os.path.exists(INCUMBENT) and os.path.samefile(INCUMBENT, INCUMBENT_HELD)
+            os.path.lexists(INCUMBENT)
+            and os.path.samestat(os.lstat(INCUMBENT), os.lstat(INCUMBENT_HELD))
         )
     else:
-        replaced = held is False and os.path.exists(INCUMBENT)
+        replaced = held is False and os.path.lexists(INCUMBENT)
     note = None
-    if failed and replaced:
+    # A reported promotion can leave rows even if the new model disappeared.
+    if failed and (replaced or (promotion_reported and held is not None)):
         aside = None
-        if os.path.exists(INCUMBENT):
+        if replaced and os.path.lexists(INCUMBENT):
             stamp = time.strftime("%Y%m%d-%H%M%S")
             aside = f"{INCUMBENT}.failed-run-{stamp}"
             n = 1
@@ -703,7 +707,7 @@ def settle_incumbent(held, failed):
                 n += 1
                 aside = f"{INCUMBENT}.failed-run-{stamp}-{n}"
             os.replace(INCUMBENT, aside)
-        if held:
+        if held and replaced:
             os.replace(INCUMBENT_HELD, INCUMBENT)
         undone, left = _undo_promotion_rows(logs)
         note = (
@@ -1463,6 +1467,7 @@ def main():
         warm_start = None
         promotion_blocked = None
         is_success = False
+        promotion_reported = False
         is_crash = False
         oom_detected = False
 
@@ -1504,6 +1509,15 @@ def main():
                 # before accepting metrics or settling the held incumbent.
                 if not isinstance(res, dict) or res.get("cycle_id") != cycle_id:
                     raise ValueError("missing or mismatched cycle ID")
+                promotion_reported = (
+                    res.get("is_success") is True or "promoted_sha256" in res
+                )
+                if not isinstance(res.get("is_success"), bool):
+                    raise ValueError("is_success must be a boolean")
+                if res["is_success"]:
+                    verify_promoted_checkpoint(INCUMBENT, res.get("promoted_sha256"))
+                elif "promoted_sha256" in res:
+                    raise ValueError("unexpected promoted checkpoint digest")
                 result = res
                 val_bpb = res.get("val_bpb", "N/A")  # type: ignore[attr-defined]
                 train_loss = res.get("train_loss", "N/A")  # type: ignore[attr-defined]
@@ -1511,15 +1525,17 @@ def main():
                 vram = res.get("peak_vram_mb", "N/A")  # type: ignore[attr-defined]
                 vps = res.get("throughput_Mvps", "N/A")  # type: ignore[attr-defined]
                 val_f1 = res.get("val_f1", "N/A")  # type: ignore[attr-defined]
-                is_success = res.get("is_success", False)  # type: ignore[attr-defined]
                 promotion_blocked = res.get("promotion_blocked")  # type: ignore[attr-defined]
                 skipped_updates = res.get("skipped_updates", 0)  # type: ignore[attr-defined]
                 warm_start = warm_start_note(res.get("warm_start"))  # type: ignore[attr-defined]
+                is_success = res["is_success"]
             except Exception as e:
                 print(f"Error reading run_result.json: {e}")
                 is_crash = True
                 failure = f"run_result.json is unreadable ({e})"
-        incumbent_note = settle_incumbent(held, failed=is_crash)
+        incumbent_note = settle_incumbent(
+            held, failed=is_crash, promotion_reported=promotion_reported
+        )
 
         # The replicate rule: before the outcome is recorded, so a promotion by it
         # takes the same path as train.py's (the family's reward, config.json, the

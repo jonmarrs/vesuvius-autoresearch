@@ -10,6 +10,7 @@ candidate replace it. See docs/DESIGN_ARCHITECTURE_REVIEW_2026-10-12_AUTORESEARC
 
 from __future__ import annotations
 
+import hashlib
 import itertools
 import json
 import os
@@ -733,7 +734,7 @@ def test_every_cycle_saves_its_candidate_and_a_promotion_the_incumbent(
     monkeypatch.setattr(
         train,
         "save_checkpoint_atomic",
-        lambda record, path: saved.append((path, record)),
+        lambda record, path, **kwargs: saved.append((path, record)),
     )
     record = {"val_f1": 0.5}
     assert train.save_cycle_checkpoints(record, checkpoint_out, promoted) == written
@@ -1002,7 +1003,7 @@ def test_the_family_weight_decay_is_saved_after_a_reverted_cycle(tmp_path, monke
 def test_a_promotion_saves_the_decay_and_the_reward(tmp_path, monkeypatch):
     ExperimentConfig().save(tmp_path / "config.json")
     (tmp_path / "autoresearch_history.json").write_text(json.dumps({"lr": 2.0}))
-    _drive_loop(tmp_path, monkeypatch, 1, result={"is_success": True, "val_f1": 0.6})
+    _drive_loop(tmp_path, monkeypatch, 1, run=_promoting_run(tmp_path))
     assert _history(tmp_path)["lr"] == pytest.approx(2.0 * 0.95 + 1)
 
 
@@ -1096,6 +1097,9 @@ def _promoting_run(tmp_path, returncode=0, result=True, timeout=False):
                     {
                         "is_success": True,
                         "val_f1": 0.9,
+                        "promoted_sha256": hashlib.sha256(
+                            (tmp_path / "best_model.pt").read_bytes()
+                        ).hexdigest(),
                         "cycle_id": command[command.index("--cycle_id") + 1],
                     }
                 )
@@ -2741,3 +2745,86 @@ def test_unrelated_cycle_result_restores_incumbent(tmp_path, monkeypatch, source
     assert ExperimentConfig.load(tmp_path / "config.json") == config
     assert not Path("results.tsv").exists()
     assert not Path("prize_readiness.tsv").exists()
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "missing",
+        "changed",
+        "linked",
+        "during_hash",
+        "held_link",
+        "hardlink",
+        "no_digest",
+        "flag",
+        "contradiction",
+    ],
+)
+def test_unverified_promotion_restores_incumbent(tmp_path, monkeypatch, change):
+    """Matching cycle IDs alone do not tie a promotion to the installed model."""
+    config = ExperimentConfig()
+    config.save(tmp_path / "config.json")
+    best = _checkpoint(tmp_path / "best_model.pt")
+    before = best.read_bytes()
+    promote = _promoting_run(tmp_path)
+    commits = []
+
+    def run(command, log):
+        done = promote(command, log)
+        path = tmp_path / "run_result.json"
+        result = json.loads(path.read_text())
+        if change == "missing":
+            best.unlink()
+        elif change == "changed":
+            best.write_bytes(b"unrelated checkpoint")
+        elif change == "linked":
+            other = best.rename(tmp_path / "other.pt")
+            best.symlink_to(other)
+        elif change == "during_hash":
+            read = hashlib.file_digest
+
+            def change_after_read(stream, digest):
+                observed = read(stream, digest)
+                best.write_bytes(b"changed in place")
+                return observed
+
+            monkeypatch.setattr(hashlib, "file_digest", change_after_read)
+        elif change == "held_link":
+            best.unlink()
+            best.symlink_to(tmp_path / ".best_model.pt.held")
+        elif change == "hardlink":
+            (tmp_path / "other.pt").hardlink_to(best)
+        elif change == "contradiction":
+            result["is_success"] = False
+        elif change == "no_digest":
+            result.pop("promoted_sha256", None)
+        else:
+            result["is_success"] = "false"
+        path.write_text(json.dumps(result))
+        return done
+
+    _drive_loop(tmp_path, monkeypatch, 1, run=run, commit=commits.append)
+    assert not commits
+    assert not best.is_symlink() and best.read_bytes() == before
+    assert ExperimentConfig.load(tmp_path / "config.json") == config
+    assert not (tmp_path / "results.tsv").exists()
+    assert not (tmp_path / "prize_readiness.tsv").exists()
+    record = json.loads((tmp_path / "cycles.jsonl").read_text())
+    assert record["status"] == "CRASHED" and record["result"] is None
+
+
+def test_missing_first_checkpoint_does_not_leave_promotion_rows(tmp_path, monkeypatch):
+    ExperimentConfig().save(tmp_path / "config.json")
+    promote = _promoting_run(tmp_path)
+
+    def run(command, log):
+        done = promote(command, log)
+        (tmp_path / "best_model.pt").unlink()
+        return done
+
+    commits = []
+    _drive_loop(tmp_path, monkeypatch, 1, run=run, commit=commits.append)
+    assert not commits and not (tmp_path / "best_model.pt").exists()
+    assert not (tmp_path / "results.tsv").exists()
+    assert not (tmp_path / "prize_readiness.tsv").exists()
