@@ -561,6 +561,55 @@ def test_rollback_uses_original_checkpoint_after_backup_path_changes(
     assert _git(loop, "rev-parse", "HEAD") == head
 
 
+@pytest.mark.parametrize("replicate", [False, True])
+@pytest.mark.parametrize("truncate", [False, True])
+def test_in_place_backup_edits_do_not_change_rollback(
+    tmp_path, monkeypatch, replicate, truncate
+):
+    loop, candidate = _loop(tmp_path)
+    # Exercise the disk-backed snapshot as well as small in-memory ones.
+    with (loop / "results.tsv").open("ab") as log:
+        log.write(b"row\n" * 300_000)
+    before = _hashes(loop)
+    head = _git(loop, "rev-parse", "HEAD")
+    append = P._append
+
+    def fail_after_append(path, *args):
+        append(path, *args)
+        if path.name == "prize_readiness.tsv":
+            kept = next((loop / "local_data/loop_promotions").iterdir())
+            for name in FILES:
+                backup = kept / name
+                backup.write_bytes(b"" if truncate else b"x" * backup.stat().st_size)
+            raise OSError("simulated failure")
+
+    monkeypatch.setattr(P, "_append", fail_after_append)
+    with pytest.raises(OSError, match="simulated failure"):
+        if replicate:
+            rows = {"results.tsv": ["row"], "prize_readiness.tsv": ["row"]}
+            P.promote_files(
+                loop, candidate.read_bytes(), rows, "stamp", missing_ok=True
+            )
+        else:
+            _run(loop, candidate, "--apply", monkeypatch=monkeypatch)
+    assert _hashes(loop) == before
+    assert _git(loop, "rev-parse", "HEAD") == head
+
+
+@pytest.mark.parametrize("suffix", [b"", b"X", b"ZX"])
+def test_promotion_checks_entire_incumbent_before_reusing_bytes(tmp_path, suffix):
+    loop, candidate = _loop(tmp_path)
+    prefix = b"a" * (1024 * 1024)
+    (loop / "best_model.pt").write_bytes(prefix + suffix)
+    before = _hashes(loop)
+
+    with pytest.raises(SystemExit, match="best_model.pt changed after validation"):
+        P.promote_files(
+            loop, candidate.read_bytes(), {}, "stamp", incumbent_raw=prefix + b"Z"
+        )
+    assert _hashes(loop) == before
+
+
 def test_replicate_rollback_ignores_late_backup_path(tmp_path, monkeypatch):
     loop, candidate = _loop(tmp_path)
     log = loop / "results.tsv"
