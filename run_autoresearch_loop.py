@@ -33,7 +33,9 @@ from scripts.training.promotion import (
     check_incumbent,
     first_use_record,
 )
+from scripts.training.tsv_logs import log_opener
 from vesuvius_autoresearch.core.file_modes import replacement_mode
+from vesuvius_autoresearch.core.prediction_artifacts import validate_output_file
 
 LOCK_FILE = "autoresearch.lock"
 
@@ -625,18 +627,44 @@ def _log_ends():
     ends = {}
     for path in PROMOTION_LOGS:
         try:
-            with open(path, "rb") as f:
-                ends[path] = f.read()
+            with open(path, "rb", opener=log_opener) as f:
+                ends[path] = _read_log(path, f)
         except FileNotFoundError:
             ends[path] = None
-        except OSError as e:
+        except (OSError, ValueError) as e:
             print(f"Warning: could not read {path} before the run ({e}).")
     return ends
 
 
-def _read_bytes(path):
-    with open(path, "rb") as f:
-        return f.read()
+def _read_log(path, stream):
+    # Unlike append, recovery must accept a row interrupted mid-write.
+    validate_output_file(path, os.fstat(stream.fileno()), label="promotion log")
+    return stream.read()
+
+
+def _check_log_path(path, stream):
+    entry = os.lstat(path)
+    validate_output_file(path, entry, label="promotion log")
+    if not os.path.samestat(entry, os.fstat(stream.fileno())):
+        raise ValueError(f"{path} changed during recovery")
+
+
+def _restore_rotated_log(path, current, old):
+    stem, ext = os.path.splitext(path)
+    pattern = f"{glob.escape(stem)}.until-*{ext}"
+    for archive in sorted(glob.glob(pattern), reverse=True):
+        try:
+            with open(archive, "rb", opener=log_opener) as f:
+                if _read_log(archive, f) != old:
+                    continue
+                _check_log_path(archive, f)
+        except (OSError, ValueError) as e:
+            print(f"Warning: skipping {archive} during recovery ({e}).")
+            continue
+        _check_log_path(path, current)
+        os.replace(archive, path)
+        return True
+    return False
 
 
 def _undo_promotion_rows(before):
@@ -647,28 +675,25 @@ def _undo_promotion_rows(before):
     undone, left = [], []
     for path, old in before.items():
         try:
-            if not os.path.exists(path):
+            try:
+                current = open(path, "r+b", opener=log_opener)
+            except FileNotFoundError:
                 continue
-            now = _read_bytes(path)
-            if old is None:
-                os.remove(path)
-                undone.append(path)
-            elif now.startswith(old):
-                if len(now) > len(old):
-                    os.truncate(path, len(old))
-                    undone.append(path)
-            else:
-                stem, ext = os.path.splitext(path)
-                pattern = f"{glob.escape(stem)}.until-*{ext}"
-                rotated = [
-                    a for a in sorted(glob.glob(pattern)) if _read_bytes(a) == old
-                ]
-                if rotated:
-                    os.replace(rotated[-1], path)
-                    undone.append(path)
-                else:
+            with current:
+                now = _read_log(path, current)
+                if old is None:
+                    _check_log_path(path, current)
+                    os.remove(path)
+                elif now.startswith(old):
+                    if now == old:
+                        continue
+                    _check_log_path(path, current)
+                    current.truncate(len(old))
+                elif not _restore_rotated_log(path, current, old):
                     left.append(path)
-        except OSError as e:
+                    continue
+                undone.append(path)
+        except (OSError, ValueError) as e:
             print(f"Warning: could not restore {path} ({e}).")
             left.append(path)
     return undone, left

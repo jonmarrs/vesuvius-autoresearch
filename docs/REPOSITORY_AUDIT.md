@@ -8634,3 +8634,23 @@ unsafe promotion logs stop publication. Keep writers serialized. A
 failure after preflight can still leave a saved checkpoint or a partial
 set of rows. The loop's separate log snapshots and crash recovery still
 assume stable paths.
+
+### Check promotion logs during loop recovery
+
+On `f1b79b33`, replacing a promotion log with a symlink or hard link
+after the snapshot let rollback truncate an unrelated file sharing
+the old prefix. The loop also removed linked entries at previously
+absent paths and restored linked archives with matching bytes.
+
+The [loop](../run_autoresearch_loop.py) skips unsafe snapshots with a
+warning. It checks each opened log or archive before reading it and
+rechecks the directory entry before making changes. It trims a partial
+append through the same descriptor it read. An unsafe log stays in
+place for inspection while recovery continues on the other log.
+The [regressions](../tests/test_autoresearch_measurement.py) cover
+linked paths, a substitution after reading and interrupted writes.
+
+Keep writers serialized. The last path check and a rename or removal
+are separate operations. A regular replacement with the same prefix
+can still look like an append, and a new regular file where no log
+existed can still look like the trainer's output.

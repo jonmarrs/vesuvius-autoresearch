@@ -1770,6 +1770,118 @@ def test_an_unreadable_run_result_is_a_crash_that_restores_the_incumbent(
     assert _history(tmp_path)["lr"] == 2.0  # a crash decays no family
 
 
+@pytest.mark.parametrize("kind", ["symlink", "dangling", "hardlink"])
+def test_loop_log_snapshot_omits_unsafe_entries(tmp_path, monkeypatch, capsys, kind):
+    import run_autoresearch_loop as loop
+
+    monkeypatch.chdir(tmp_path)
+    log = Path("results.tsv")
+    other = Path("other")
+    if kind != "dangling":
+        other.write_bytes(b"header\n")
+    if kind == "hardlink":
+        log.hardlink_to(other)
+    else:
+        log.symlink_to(other)
+
+    assert loop._log_ends() == {"prize_readiness.tsv": None}
+    assert "could not read results.tsv" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("hardlink", [False, True])
+@pytest.mark.parametrize("old", [None, b"header\n"])
+def test_loop_log_rollback_leaves_linked_replacements(
+    tmp_path, monkeypatch, hardlink, old
+):
+    import run_autoresearch_loop as loop
+
+    monkeypatch.chdir(tmp_path)
+    log = Path("results.tsv")
+    if old is not None:
+        log.write_bytes(old)
+    before = loop._log_ends()
+    log.unlink(missing_ok=True)
+    other = Path("other")
+    original = b"header\nunrelated\n"
+    other.write_bytes(original)
+    if hardlink:
+        log.hardlink_to(other)
+    else:
+        log.symlink_to(other)
+    Path("prize_readiness.tsv").write_bytes(b"promoted\n")
+
+    result = loop._undo_promotion_rows(before)
+    assert other.read_bytes() == original
+    assert log.samefile(other)
+    assert result == (["prize_readiness.tsv"], ["results.tsv"])
+    assert not Path("prize_readiness.tsv").exists()
+
+
+@pytest.mark.parametrize("hardlink", [False, True])
+def test_loop_log_rollback_rejects_linked_archive(tmp_path, monkeypatch, hardlink):
+    import run_autoresearch_loop as loop
+
+    monkeypatch.chdir(tmp_path)
+    log = Path("results.tsv")
+    log.write_bytes(b"old\n")
+    before = loop._log_ends()
+    log.rename("other")
+    archive = Path("results.until-x.tsv")
+    if hardlink:
+        archive.hardlink_to("other")
+    else:
+        archive.symlink_to("other")
+    log.write_bytes(b"new\npromoted\n")
+
+    assert loop._undo_promotion_rows(before) == ([], ["results.tsv"])
+    assert log.read_bytes() == b"new\npromoted\n"
+    assert archive.samefile("other")
+
+
+def test_loop_log_rechecks_path_after_reading(tmp_path, monkeypatch):
+    import run_autoresearch_loop as loop
+
+    monkeypatch.chdir(tmp_path)
+    log = Path("results.tsv")
+    log.write_bytes(b"header\npartial")
+    read = loop._read_log
+
+    def swap(path, stream):
+        data = read(path, stream)
+        log.rename("moved")
+        log.write_bytes(b"unrelated\n")
+        return data
+
+    monkeypatch.setattr(loop, "_read_log", swap)
+    assert loop._undo_promotion_rows({"results.tsv": b"header\n"}) == (
+        [],
+        ["results.tsv"],
+    )
+    assert log.read_bytes() == b"unrelated\n"
+    assert Path("moved").read_bytes() == b"header\npartial"
+
+
+def test_loop_log_recovers_partial_row_and_skips_unsafe_archive(tmp_path, monkeypatch):
+    import run_autoresearch_loop as loop
+
+    monkeypatch.chdir(tmp_path)
+    log = Path("results.tsv")
+    other = Path("prize_readiness.tsv")
+    log.write_bytes(b"old\n")
+    other.write_bytes(b"header\n")
+    before = loop._log_ends()
+    log.rename("results.until-a.tsv")
+    link = Path("results.until-z.tsv")
+    link.symlink_to("results.until-a.tsv")
+    log.write_bytes(b"new\npromoted\n")
+    other.write_bytes(b"header\npartial")
+
+    assert loop._undo_promotion_rows(before) == (list(loop.PROMOTION_LOGS), [])
+    assert log.read_bytes() == b"old\n"
+    assert link.is_symlink()
+    assert other.read_bytes() == b"header\n"
+
+
 def test_a_promotion_log_rotated_during_the_run_is_moved_back(tmp_path, monkeypatch):
     """append_tsv_row moves a log whose header changed aside and starts a new
     one with the run's row; the old one is put back."""
