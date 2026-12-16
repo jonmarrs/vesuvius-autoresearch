@@ -8765,7 +8765,9 @@ backups. It now registers each existing destination for rollback just
 before attempting its write, so even a write that fails after publishing
 its changes can be undone. The [tests](../tests/test_promote_loop_candidate.py)
 cover both promotion paths and interruptions after configuration and
-history replacement.
+history replacement. Rollback still restores the model, configuration
+and history before logs so an error restoring a log cannot split the
+model from its configuration.
 
 Keep writers serialized. Another writer's changes to an existing
 destination can still be lost once promotion attempts to write it.

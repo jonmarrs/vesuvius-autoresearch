@@ -379,7 +379,7 @@ def _promotion(
         backups = _backups(loop, kept, files, missing_ok, incumbent_raw)
         # Keep all operator backups, but restore only attempted writes. Register
         # each before writing because a failed write may already have changed it.
-        rollback = {INCUMBENT: backups[INCUMBENT]}
+        attempted = {INCUMBENT}
         created = {}
         try:
             _replace(loop / INCUMBENT, lambda tmp: tmp.write_bytes(candidate_raw))
@@ -390,7 +390,7 @@ def _promotion(
                 path = loop / name
                 values = new_rows[name]
                 if name in backups:
-                    rollback[name] = backups[name]
+                    attempted.add(name)
                 else:
                     # A file that appeared since backup belongs to another writer.
                     stream = files.enter_context(
@@ -399,20 +399,22 @@ def _promotion(
                     created[path] = _NewLog(stream)
                 _append(path, columns, values, created.get(path))
             for name, write in extra_writes:
-                rollback[name] = backups[name]
+                attempted.add(name)
                 _replace(loop / name, write)
             for path, log in created.items():
                 if not log.unchanged(path):
                     raise SystemExit(f"{path} changed during promotion")
             return kept
         except BaseException:
-            _restore(loop, rollback, created)
+            _restore(loop, backups, attempted, created)
             raise
 
 
-def _restore(loop, backups, created):
-    """Restore snapshots and remove only unchanged new logs."""
+def _restore(loop, backups, attempted, created):
+    """Restore attempted writes in backup order so model and config precede logs."""
     for name, backup in backups.items():
+        if name not in attempted:
+            continue
         _replace(loop / name, lambda tmp, f=backup: _copy_backup(f, tmp))
     for path, log in created.items():
         if log.unchanged(path):

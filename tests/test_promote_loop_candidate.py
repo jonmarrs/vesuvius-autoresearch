@@ -598,6 +598,29 @@ def test_failure_after_history_replacement_restores_all_files(tmp_path, monkeypa
     assert _hashes(loop) == before
 
 
+def test_log_restore_failure_does_not_split_model_from_config(tmp_path, monkeypatch):
+    loop, candidate = _loop(tmp_path)
+    before = _hashes(loop)
+    replace = P._replace
+    restoring = False
+
+    def interrupt(path, write):
+        nonlocal restoring
+        if restoring and path.name == "results.tsv":
+            raise OSError("log restore failed")
+        replace(path, write)
+        if not restoring and path.name == "autoresearch_history.json":
+            restoring = True
+            raise OSError("promotion interrupted")
+
+    monkeypatch.setattr(P, "_replace", interrupt)
+    with pytest.raises(OSError, match="log restore failed"):
+        _run(loop, candidate, "--apply", monkeypatch=monkeypatch)
+    after = _hashes(loop)
+    for name in P.PROMOTION_FILES:
+        assert after[name] == before[name], name
+
+
 @pytest.mark.parametrize("change", ["remove", "symlink", "replace"])
 @pytest.mark.parametrize("fail_at", ["append", "history"])
 def test_rollback_uses_original_checkpoint_after_backup_path_changes(
