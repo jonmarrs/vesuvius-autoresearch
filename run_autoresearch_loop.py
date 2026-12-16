@@ -883,7 +883,7 @@ PROMOTION_FILES = (CONFIG_FILE, INCUMBENT, HISTORY_FILE)
 
 
 def commit_promotion(message):
-    """Commit a promotion: exactly PROMOTION_FILES, whatever else is staged.
+    """Commit only PROMOTION_FILES if none of them have staged changes.
 
     `git add ... && git commit` committed the whole index, so changes the
     operator had staged went in under "improved model" (a 248-line
@@ -893,6 +893,26 @@ def commit_promotion(message):
     unstages them again. Returns True, or why the commit failed.
     """
     try:
+        # --only protects other paths, but add would replace these index entries.
+        code, output = _run_git(
+            "diff",
+            "--cached",
+            "--name-only",
+            "--no-renames",
+            "--exit-code",
+            "--",
+            *PROMOTION_FILES,
+            timeout=30,
+        )
+        if code == 1:
+            # _run_git includes stderr, which may contain unrelated warnings.
+            names = [line for line in output.splitlines() if line in PROMOTION_FILES]
+            if names:
+                return f"staged changes to {', '.join(names)}"
+        if code != 0:
+            return (
+                f"cannot check promotion index: git diff {_git_failure(code, output)}"
+            )
         code, output = _run_git("add", "--", *PROMOTION_FILES)
         if code != 0:
             return f"git add {_git_failure(code, output)}"

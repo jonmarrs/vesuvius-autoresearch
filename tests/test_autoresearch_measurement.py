@@ -2379,6 +2379,86 @@ def test_a_promotion_commits_only_the_loops_files(tmp_path, monkeypatch):
     assert "work.py" in _git(tmp_path, "diff", "--name-only").split()
 
 
+@pytest.mark.parametrize(
+    "name", ["config.json", "best_model.pt", "autoresearch_history.json"]
+)
+@pytest.mark.parametrize("change", ["partial", "delete", "reject_hook"])
+def test_loop_preserves_staged_promotion_paths(tmp_path, monkeypatch, name, change):
+    import run_autoresearch_loop as loop
+
+    _scratch_repo(tmp_path, monkeypatch)
+    path = tmp_path / name
+    if change == "delete":
+        _git(tmp_path, "rm", "--cached", "--", name)
+    else:
+        path.write_text("operator's staged version\n")
+        _git(tmp_path, "add", "--", name)
+        path.write_text("after\n")
+    if change == "reject_hook":
+        hook = tmp_path / ".git" / "hooks" / "pre-commit"
+        hook.write_text("#!/bin/sh\ntouch hook-ran\nexit 1\n")
+        hook.chmod(0o755)
+
+    index = _git(tmp_path, "write-tree")
+    head = _git(tmp_path, "rev-parse", "HEAD")
+    failure = loop.commit_promotion("improved model")
+    assert _git(tmp_path, "write-tree") == index
+    assert _git(tmp_path, "rev-parse", "HEAD") == head
+    assert not (tmp_path / "hook-ran").exists()
+    assert failure == f"staged changes to {name}"
+    for filename in loop.PROMOTION_FILES:
+        assert (tmp_path / filename).read_text() == "after\n"
+
+
+@pytest.mark.parametrize(
+    "code,reason", [(128, "fatal: bad index"), (None, "timed out after 30 s")]
+)
+def test_failed_promotion_index_check_stops_before_add(monkeypatch, code, reason):
+    import run_autoresearch_loop as loop
+
+    calls = []
+
+    def fail(*args, **kwargs):
+        calls.append(args[0])
+        return code, reason
+
+    monkeypatch.setattr(loop, "_run_git", fail)
+    failure = loop.commit_promotion("improved model")
+    assert calls == ["diff"]
+    assert reason in failure
+
+
+def test_promotion_index_check_logs_uncommitted_improvement(tmp_path, monkeypatch):
+    import run_autoresearch_loop as loop
+
+    _scratch_repo(tmp_path, monkeypatch)
+    _git(tmp_path, "add", "config.json")
+    index = _git(tmp_path, "write-tree")
+    ExperimentConfig().save(tmp_path / "config.json")
+    _checkpoint(tmp_path / "best_model.pt")
+    (tmp_path / "autoresearch_history.json").write_text("{}")
+    _drive_loop(
+        tmp_path,
+        monkeypatch,
+        1,
+        run=_promoting_run(tmp_path),
+        commit=loop.commit_promotion,
+    )
+    assert _git(tmp_path, "write-tree") == index
+    log = next((tmp_path / "sprint_logs").glob("*.md")).read_text()
+    assert "failed (staged changes to config.json)" in log
+    assert "promoted on disk but not committed" in log
+    assert torch.load(tmp_path / "best_model.pt")["val_f1"] == 0.9
+
+
+def test_promotion_index_check_does_not_mask_add_failure(tmp_path, monkeypatch):
+    import run_autoresearch_loop as loop
+
+    _scratch_repo(tmp_path, monkeypatch)
+    (tmp_path / ".git" / "index.lock").touch()
+    assert loop.commit_promotion("message").startswith("git add exited 128: fatal:")
+
+
 def test_a_failed_promotion_commit_names_the_cause_and_unstages(tmp_path, monkeypatch):
     """A failed commit leaves the index as it found it (or the operator's next
     commit would take in the loop's files), and the reason is git's own."""
@@ -2496,7 +2576,9 @@ def test_a_failed_promotion_commit_is_recorded(tmp_path, monkeypatch):
 
     monkeypatch.chdir(tmp_path)  # not a git repository
     monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path.parent))
-    assert loop.commit_promotion("message").startswith("git add exited 128: fatal:")
+    assert loop.commit_promotion("message").startswith(
+        "cannot check promotion index: git diff exited"
+    )
     ExperimentConfig().save(tmp_path / "config.json")
     _checkpoint(tmp_path / "best_model.pt")
     messages = []
