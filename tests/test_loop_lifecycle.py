@@ -743,7 +743,13 @@ def test_failed_training_cannot_promote_a_success_result(tmp_path, monkeypatch):
             if "--smoke" in command:
                 return subprocess.CompletedProcess(command, 0)
             (tmp_path / "run_result.json").write_text(
-                json.dumps({"is_success": True, "val_f1": 1})
+                json.dumps(
+                    {
+                        "is_success": True,
+                        "val_f1": 1,
+                        "cycle_id": command[command.index("--cycle_id") + 1],
+                    }
+                )
             )
             return subprocess.CompletedProcess(command, 1)
 
@@ -876,7 +882,10 @@ def _one_day_cycle(tmp_path, monkeypatch, returncode, result):
         def run(self, command, **kwargs):
             if "--smoke" in command:
                 return subprocess.CompletedProcess(command, 0)
-            (tmp_path / "run_result.json").write_text(json.dumps(result))
+            cycle_id = command[command.index("--cycle_id") + 1]
+            (tmp_path / "run_result.json").write_text(
+                json.dumps({**result, "cycle_id": cycle_id})
+            )
             return subprocess.CompletedProcess(command, returncode)
 
     monkeypatch.setattr(loop, "supervisor", FakeSupervisor())
@@ -918,7 +927,8 @@ def test_every_cycle_is_recorded_with_its_tweak_code_and_result(
     )  # not a git checkout
     if returncode == 0:
         assert record["status"] == "REVERTED" and record["failure"] is None
-        assert record["result"] == result
+        assert record["cycle_id"]
+        assert record["result"] == {**result, "cycle_id": record["cycle_id"]}
     else:
         assert record["status"] == "CRASHED"
         assert record["failure"] == "exited with code 1 after writing run_result.json"

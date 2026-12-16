@@ -328,7 +328,10 @@ def _cycle(
             result = {"is_success": False, "val_f1": f1, "roc_auc": 0.5905, "incumbent_val_f1": inc,
                       "ap_prevalence_lift": 1.24, "submittable": True, "promotion_blocked": None,
                       "val_protocol": protocol, "validation_diag": dict(common["validation_diag"])}  # fmt: skip
-            (tmp_path / "run_result.json").write_text(json.dumps(result))
+            cycle_id = command[command.index("--cycle_id") + 1]
+            (tmp_path / "run_result.json").write_text(
+                json.dumps({**result, "cycle_id": cycle_id})
+            )
             return subprocess.CompletedProcess(command, 0)
 
     monkeypatch.setattr(loop, "supervisor", FakeSupervisor())

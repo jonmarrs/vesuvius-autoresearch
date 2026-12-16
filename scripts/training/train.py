@@ -2131,6 +2131,7 @@ def train(
     strict_warm_start=False,
     config_path=None,
     ablation_cell_id=None,
+    cycle_id=None,
 ):
     validate_training_choices(config)
     read_policy = data_read_policy(config)
@@ -3131,6 +3132,8 @@ def train(
         "is_success": bool(is_improvement),
     }
 
+    if cycle_id is not None:
+        result_data["cycle_id"] = cycle_id
     if ablation_cell_id is not None:
         result_data["ablation_cell_id"] = ablation_cell_id
 
@@ -3166,16 +3169,10 @@ def load_run_config(path):
     return ExperimentConfig.load(path)
 
 
-if __name__ == "__main__":
-    import torch.multiprocessing as mp
-
-    try:
-        mp.set_start_method("spawn")
-    except RuntimeError:
-        pass
-
+def main():
     class TrainArgs(Tap):
         config: str = "config.json"  # Path to configuration JSON
+        cycle_id: str | None = None  # Echo the loop launch ID in run_result.json
         test: bool = False  # Run a 30s smoke test
         smoke: bool = False  # Preflight: build model + one fwd/bwd, then exit
 
@@ -3201,6 +3198,15 @@ if __name__ == "__main__":
 
     if args.test:
         config.time_budget = 30
-        train(config, config_path=args.config)
-    else:
-        train(config, config_path=args.config)
+    train(config, config_path=args.config, cycle_id=args.cycle_id)
+
+
+if __name__ == "__main__":
+    import torch.multiprocessing as mp
+
+    try:
+        mp.set_start_method("spawn")
+    except RuntimeError:
+        pass
+
+    main()

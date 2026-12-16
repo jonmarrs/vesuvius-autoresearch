@@ -38,7 +38,12 @@ def _one_cycle(tmp_path, monkeypatch, templates, pick, cycles=1):
             if "--smoke" in command:
                 return subprocess.CompletedProcess(command, 0)
             ran.append(json.loads((tmp_path / "config_temp.json").read_text()))
-            (tmp_path / "run_result.json").write_text(json.dumps({"is_success": False, "val_f1": 0.27}))  # fmt: skip
+            result = {
+                "is_success": False,
+                "val_f1": 0.27,
+                "cycle_id": command[command.index("--cycle_id") + 1],
+            }
+            (tmp_path / "run_result.json").write_text(json.dumps(result))
             return subprocess.CompletedProcess(command, 0)
 
     monkeypatch.setattr(loop, "supervisor", FakeSupervisor())

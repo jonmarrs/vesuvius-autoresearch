@@ -833,7 +833,10 @@ def _drive_loop(
                 return run(command, kwargs["stdout"])
             if result is None:
                 return subprocess.CompletedProcess(command, 1)
-            (tmp_path / "run_result.json").write_text(json.dumps(result))
+            cycle_id = command[command.index("--cycle_id") + 1]
+            (tmp_path / "run_result.json").write_text(
+                json.dumps({**result, "cycle_id": cycle_id})
+            )
             return subprocess.CompletedProcess(command, 0)
 
         def stop(self):
@@ -1089,7 +1092,13 @@ def _promoting_run(tmp_path, returncode=0, result=True, timeout=False):
                 f.write("promoted\t0.9\n")
         if result:
             (tmp_path / "run_result.json").write_text(
-                json.dumps({"is_success": True, "val_f1": 0.9})
+                json.dumps(
+                    {
+                        "is_success": True,
+                        "val_f1": 0.9,
+                        "cycle_id": command[command.index("--cycle_id") + 1],
+                    }
+                )
             )
         log.write("RuntimeError: teardown failed\n")
         if timeout:
@@ -2688,3 +2697,47 @@ def test_stale_success_is_cleared_before_smoke_and_not_credited(tmp_path, monkey
     assert len(launched) == 1 and not commits
     log = next((tmp_path / "sprint_logs").glob("*.md")).read_text()
     assert "wrote no run_result.json" in log
+
+
+@pytest.mark.parametrize("source", ["replay", "untagged", "ablation", "reverted"])
+def test_unrelated_cycle_result_restores_incumbent(tmp_path, monkeypatch, source):
+    """Replay an ordinary result after cleanup, even across a failed launch."""
+    import run_autoresearch_loop as loop
+
+    config = ExperimentConfig()
+    config.save(tmp_path / "config.json")
+    _checkpoint(tmp_path / "best_model.pt")
+    promote = _promoting_run(tmp_path, result=False)
+    commits = []
+    launches = []
+
+    def run(command, log):
+        launches.append(command)
+        done = promote(command, log)
+        record = {"is_success": source != "reverted", "val_f1": 0.9}
+        first = launches[0]
+        if "--cycle_id" in first:
+            record["cycle_id"] = first[first.index("--cycle_id") + 1]
+        if source == "untagged":
+            record.pop("cycle_id", None)
+        elif source == "ablation":
+            record["ablation_cell_id"] = record.pop("cycle_id", "other")
+        Path("run_result.json").write_text(json.dumps(record))
+        if len(launches) == 1:
+            return subprocess.CompletedProcess(command, 1)
+        return done
+
+    def unexpected_rule(*args):
+        pytest.fail("unrelated metrics reached replicate-rule promotion")
+
+    monkeypatch.setattr(loop, "replicate_rule_promotion", unexpected_rule)
+    _drive_loop(tmp_path, monkeypatch, 2, run=run, commit=commits.append)
+    assert len(launches) == 2 and not commits
+    first, second = map(json.loads, Path("cycles.jsonl").read_text().splitlines())
+    assert second["status"] == "CRASHED" and second["result"] is None
+    assert "cycle ID" in second["failure"]
+    assert first["cycle_id"] != second["cycle_id"]
+    assert torch.load(tmp_path / "best_model.pt")["val_f1"] == 0.47
+    assert ExperimentConfig.load(tmp_path / "config.json") == config
+    assert not Path("results.tsv").exists()
+    assert not Path("prize_readiness.tsv").exists()

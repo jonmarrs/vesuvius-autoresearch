@@ -8483,3 +8483,25 @@ and [CPU training tests](../tests/test_training_data_sources.py).
 Keep writers serialized. The ID detects accidental substitutions and
 does not authenticate a writer. The main loop still lacks a per-cycle
 identifier. Existing CSV files and standalone training need no migration.
+
+### Match promotion decisions to the current training cycle
+
+On `76e41f57`, replaying an ordinary result from a failed launch after
+cleanup let the next cycle promote. An untagged result and an ablation
+result also triggered a simulated commit. A replayed non-improvement
+reached the replicate rule.
+
+The [loop](../run_autoresearch_loop.py) now records a fresh `cycle_id`
+in each cycle's provenance and passes it to the training command.
+The [trainer](../scripts/training/train.py) echoes the ID in
+`run_result.json` only when supplied. The loop checks it before using
+metrics or settling the incumbent. A mismatch follows crash recovery,
+including restoration of the held model and removal of the failed
+promotion's rows. The [cycle tests](../tests/test_autoresearch_measurement.py)
+exercise both promotion paths. The [CPU tests](../tests/test_training_data_sources.py)
+exercise the trainer CLI with and without an ID.
+
+Restart the loop and trainer together when updating a research checkout.
+Older history needs no migration. Keep writers serialized. The ID detects
+accidental result substitution but does not authenticate a writer or
+verify the contents of the checkpoint.
