@@ -215,7 +215,7 @@ def stopped(loop: Path, *, check_lock: bool = True) -> None:
         )
 
 
-def _replace(path: Path, write) -> None:
+def _replace(path: Path, write, *, original_log=None) -> None:
     """Stage each write privately on the destination filesystem, including rollback."""
     with tempfile.TemporaryDirectory(
         dir=path.parent, prefix=".promote-", suffix=".tmp"
@@ -225,6 +225,9 @@ def _replace(path: Path, write) -> None:
         with tmp.open("rb") as f:
             os.fchmod(f.fileno(), replacement_mode(path))
             os.fsync(f.fileno())
+        # Staging a large rollback copy can outlast the original log at this path.
+        if original_log is not None and not original_log.matches(path):
+            return
         os.replace(tmp, path)
 
 
@@ -426,7 +429,11 @@ def _restore(loop, backups, attempted, logs):
         path = loop / name
         if name in logs and not logs[name].matches(path):
             continue
-        _replace(path, lambda tmp, f=backup: _copy_backup(f, tmp))
+        _replace(
+            path,
+            lambda tmp, f=backup: _copy_backup(f, tmp),
+            original_log=logs.get(name),
+        )
     for name, log in logs.items():
         path = loop / name
         if name not in backups and log.matches(path):

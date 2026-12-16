@@ -249,6 +249,35 @@ def test_promotion_preserves_swapped_existing_log(
             assert after[name] == before[name], name
 
 
+def test_existing_log_replaced_during_restore_copy(tmp_path, monkeypatch):
+    loop, candidate = _loop(tmp_path)
+    log = loop / "results.tsv"
+    prize = loop / "prize_readiness.tsv"
+    model = loop / "best_model.pt"
+    before = model.read_bytes(), prize.read_bytes()
+    copy_backup = P._copy_backup
+    append = P._append
+
+    def replace_during_copy(backup, tmp):
+        copy_backup(backup, tmp)
+        if tmp.name == log.name:
+            log.unlink()
+            log.write_bytes(b"other work\n")
+
+    def fail_after_append(path, *args):
+        append(path, *args)
+        if path == prize:
+            raise OSError("second append failed")
+
+    monkeypatch.setattr(P, "_copy_backup", replace_during_copy)
+    monkeypatch.setattr(P, "_append", fail_after_append)
+    rows = {"results.tsv": ["row"], "prize_readiness.tsv": ["row"]}
+    with pytest.raises(OSError, match="second append failed"):
+        P.promote_files(loop, candidate.read_bytes(), rows, "stamp", missing_ok=True)
+    assert log.read_bytes() == b"other work\n"
+    assert (model.read_bytes(), prize.read_bytes()) == before
+
+
 @pytest.mark.parametrize("tail", [b"", b"\npartial row"])
 def test_manual_promotion_preserves_unterminated_log(tmp_path, monkeypatch, tail):
     loop, candidate = _loop(tmp_path)
@@ -333,7 +362,7 @@ def test_apply_holds_the_checkout_lock_during_file_replacement(tmp_path, monkeyp
     original_replace = P._replace
     checked = []
 
-    def require_lock(path, write):
+    def require_lock(path, write, **kwargs):
         probe = subprocess.run(
             [
                 sys.executable,
@@ -351,7 +380,7 @@ def test_apply_holds_the_checkout_lock_during_file_replacement(tmp_path, monkeyp
         )
         assert probe.returncode == 0, "the checkout was not locked during promotion"
         checked.append(path.name)
-        original_replace(path, write)
+        original_replace(path, write, **kwargs)
 
     monkeypatch.setattr(P, "_replace", require_lock)
     assert _run(loop, candidate, "--apply", monkeypatch=monkeypatch) == 0
@@ -610,8 +639,8 @@ def test_config_failure_preserves_untouched_history(tmp_path, monkeypatch):
     before = _hashes(loop)
     replace = P._replace
 
-    def fail_config(path, write):
-        replace(path, write)
+    def fail_config(path, write, **kwargs):
+        replace(path, write, **kwargs)
         if path.name == "config.json" and history.exists():
             history.unlink()
             raise OSError("config replacement interrupted")
@@ -633,9 +662,9 @@ def test_failure_after_history_replacement_restores_all_files(tmp_path, monkeypa
     replace = P._replace
     failed = False
 
-    def fail_after_history(path, write):
+    def fail_after_history(path, write, **kwargs):
         nonlocal failed
-        replace(path, write)
+        replace(path, write, **kwargs)
         if path.name == "autoresearch_history.json" and not failed:
             failed = True
             raise OSError("history replacement interrupted")
@@ -652,11 +681,11 @@ def test_log_restore_failure_does_not_split_model_from_config(tmp_path, monkeypa
     replace = P._replace
     restoring = False
 
-    def interrupt(path, write):
+    def interrupt(path, write, **kwargs):
         nonlocal restoring
         if restoring and path.name == "results.tsv":
             raise OSError("log restore failed")
-        replace(path, write)
+        replace(path, write, **kwargs)
         if not restoring and path.name == "autoresearch_history.json":
             restoring = True
             raise OSError("promotion interrupted")
@@ -698,10 +727,10 @@ def test_rollback_uses_original_checkpoint_after_backup_path_changes(
             fail()
         return append(path, *args)
 
-    def fail_history(path, write):
+    def fail_history(path, write, **kwargs):
         if path.name == "autoresearch_history.json" and not damaged:
             fail()
-        return replace(path, write)
+        return replace(path, write, **kwargs)
 
     if fail_at == "append":
         monkeypatch.setattr(P, "_append", fail_append)
@@ -774,8 +803,8 @@ def test_replicate_promotion_preserves_late_live_log(tmp_path, monkeypatch, fail
     before = model.read_bytes(), results.read_bytes()
     replace = P._replace
 
-    def create_after_backup(path, write):
-        replace(path, write)
+    def create_after_backup(path, write, **kwargs):
+        replace(path, write, **kwargs)
         if path == model and not log.exists():
             log.write_bytes(contents)
             if fail_early:
@@ -1000,11 +1029,11 @@ def test_a_failed_config_or_history_write_puts_the_old_files_back(
     loop, candidate = _loop(tmp_path)
     original_replace, failed = P._replace, []
 
-    def replace(path, write):
+    def replace(path, write, **kwargs):
         if path.name == name and not failed:
             failed.append(path)
             raise OSError("simulated write failure")
-        original_replace(path, write)
+        original_replace(path, write, **kwargs)
 
     monkeypatch.setattr(P, "_replace", replace)
     before, status = _hashes(loop), _git(loop, "status", "--porcelain", "--", *FILES)

@@ -8783,7 +8783,9 @@ the replacement with the original log.
 [Promotion](../scripts/promote_loop_candidate.py) now holds the original
 log open from backup through rollback. It checks the append descriptor
 against that file and verifies the live path before accepting promotion
-or restoring the log. The [tests](../tests/test_promote_loop_candidate.py)
+or restoring the log. Review caught an overwrite during the rollback
+copy, so promotion checks again just before renaming the staged file.
+The [tests](../tests/test_promote_loop_candidate.py)
 cover both promotion paths and preserve replacements even when a link
 or invalid header triggers refusal. Inspect any changed log before retrying.
 
