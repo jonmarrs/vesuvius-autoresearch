@@ -20,6 +20,7 @@ from scripts.loop_control import acquire_lock, describe_run, unsupervised_runs
 from scripts.process_supervisor import ProcessSupervisor
 from scripts.training.checkpoint_paths import (
     RUN_RESULT,
+    read_run_result,
     validate_training_checkpoint_writes,
 )
 from scripts.training.config import ExperimentConfig, configuration_fingerprint
@@ -30,7 +31,6 @@ from scripts.training.promotion import (
     first_use_record,
 )
 from vesuvius_autoresearch.core.file_modes import replacement_mode
-from vesuvius_autoresearch.core.prediction_artifacts import validate_output_file
 
 LOCK_FILE = "autoresearch.lock"
 
@@ -784,18 +784,6 @@ def unsupervised_runs_reason(running):
     )
 
 
-def _read_run_result():
-    """Check the opened result file before reading a promotion decision."""
-
-    def opener(path, flags):
-        # A FIFO must not block settlement while stops are deferred.
-        return os.open(path, flags | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOCTTY)
-
-    with open(RUN_RESULT, opener=opener) as stream:
-        validate_output_file(RUN_RESULT, os.fstat(stream.fileno()), label="cycle")
-        return json.load(stream)
-
-
 def exit_description(returncode):
     if returncode is not None and returncode < 0:
         try:
@@ -1506,7 +1494,7 @@ def main():
                     )
         else:
             try:
-                res = _read_run_result()
+                res = read_run_result(RUN_RESULT, label="cycle")
                 result = res
                 val_bpb = res.get("val_bpb", "N/A")  # type: ignore[attr-defined]
                 train_loss = res.get("train_loss", "N/A")  # type: ignore[attr-defined]

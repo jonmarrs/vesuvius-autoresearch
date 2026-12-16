@@ -795,3 +795,38 @@ def test_run_result_link_between_cells_stops_before_cleanup(
     assert Path("best_model.pt").read_bytes() == b"incumbent"
     assert not Path("ablation.csv").exists()
     assert _lock_is_free(tmp_path)
+
+
+@pytest.mark.parametrize("kind", ["symlink", "hardlink"])
+def test_result_link_after_path_check_cannot_supply_cell_metrics(
+    tmp_path, monkeypatch, kind, capsys
+):
+    _project(tmp_path, monkeypatch)
+    result = tmp_path / "run_result.json"
+    previous = tmp_path / "previous.json"
+    previous.write_text(json.dumps({"val_f1": 0.98}))
+    summary = tmp_path / "ablation.csv"
+    summary.write_text("prior summary")
+    check = ablation.validate_output_file
+
+    def swap_after_check(path, *args, **kwargs):
+        check(path, *args, **kwargs)
+        if path == result:
+            result.unlink()
+            if kind == "symlink":
+                result.symlink_to(previous)
+            else:
+                result.hardlink_to(previous)
+
+    def run(*args, **kwargs):
+        result.write_text(json.dumps({"val_f1": 0.25}))
+
+    monkeypatch.setattr(ablation, "validate_output_file", swap_after_check)
+    monkeypatch.setattr(ProcessSupervisor, "run", run)
+    assert ablation.main() != 0
+    captured = capsys.readouterr()
+    assert result.samefile(previous)
+    assert "val_f1=0.980000" not in captured.out
+    assert "unsafe ablation result" in captured.err
+    assert summary.read_text() == "prior summary"
+    assert _lock_is_free(tmp_path)

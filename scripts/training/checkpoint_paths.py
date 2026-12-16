@@ -1,5 +1,6 @@
-"""Read-only path checks for experiment checkpoints and learning-curve artifacts."""
+"""Path checks for training artifacts and shared result reading."""
 
+import json
 import os
 import re
 from pathlib import Path
@@ -49,6 +50,18 @@ LOOP_STATE = (
     "watchdog.log",
     "sprint_logs",
 )
+
+
+def read_run_result(path, *, label):
+    """Check the opened result file before reading metrics for a cycle or ablation."""
+
+    def opener(name, flags):
+        # A FIFO must not block settlement while stops are deferred.
+        return os.open(name, flags | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOCTTY)
+
+    with open(path, opener=opener) as stream:
+        validate_output_file(path, os.fstat(stream.fileno()), label=label)
+        return json.load(stream)
 
 
 def _is_url(raw):
