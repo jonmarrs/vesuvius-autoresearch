@@ -8714,3 +8714,22 @@ of corruption, a large log and changes beyond the first checkpoint chunk.
 Keep writers serialized. These snapshots last only through the promotion
 writes. They cannot repair damaged operator backups after exit or protect
 another writer's changes at the live destinations.
+
+### Preserve late and replaced logs during replicate promotion
+
+On `e5110c58`, [replicate promotion](../scripts/promote_loop_candidate.py)
+appended to a log that appeared after backup if its header matched.
+An earlier failure could instead delete that log without ever opening it.
+Rollback also deleted a replacement at the path of a newly created log.
+
+For logs missing at backup, promotion now requires exclusive creation.
+It holds the file open and checks that the directory entry still names
+that file with a single link before reporting success or removing it
+during rollback. The [tests](../tests/test_promote_loop_candidate.py)
+cover late creation, replacement with a regular file or link, and
+removal during the second append. The [live replicate tests](../tests/test_replicate_rule_live.py)
+also check cleanup of the promotion's own logs after failure.
+
+Keep writers serialized. A path can still change between the last
+check and removal. File identity cannot distinguish edits in place.
+Rollback of files present at backup still assumes stable destinations.
