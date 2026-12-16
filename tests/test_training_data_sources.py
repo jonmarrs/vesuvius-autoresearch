@@ -231,10 +231,8 @@ def cpu_trainer(tmp_path, monkeypatch):
     )
 
 
-def test_run_result_link_after_checkpoint_save_preserves_weights(
-    tmp_path, monkeypatch, cpu_trainer
-):
-    config = ExperimentConfig(
+def _cpu_trial_config(tmp_path):
+    return ExperimentConfig(
         uris=[_volume(tmp_path / "train", depth=16)],
         val_uri=_volume(tmp_path / "val", depth=16),
         num_layers=8,
@@ -246,6 +244,37 @@ def test_run_result_link_after_checkpoint_save_preserves_weights(
         disable_augmentation=True,
         use_wandb=False,
     )
+
+
+@pytest.mark.parametrize("cell_id", [None, "test-cell"])
+def test_augmentation_wrapper_reports_only_the_requested_cell_id(
+    tmp_path, monkeypatch, cpu_trainer, cell_id
+):
+    from scripts import train_with_new_augs as entry, training
+
+    # The wrapper imports the package module. Use this fixture's CPU trainer.
+    monkeypatch.setattr(training, "train", train, raising=False)
+    monkeypatch.setattr(
+        entry.torch.multiprocessing, "set_start_method", lambda *a: None
+    )
+    config = _cpu_trial_config(tmp_path)
+    config.save("trial.json")
+    argv = ["train_with_new_augs.py", "--config", "trial.json"]
+    if cell_id is not None:
+        argv.extend(["--cell-id", cell_id])
+    monkeypatch.setattr(sys, "argv", argv)
+    assert entry.main() == 0
+    result = json.loads(Path("run_result.json").read_text())
+    if cell_id is None:
+        assert "ablation_cell_id" not in result
+    else:
+        assert result["ablation_cell_id"] == cell_id
+
+
+def test_run_result_link_after_checkpoint_save_preserves_weights(
+    tmp_path, monkeypatch, cpu_trainer
+):
+    config = _cpu_trial_config(tmp_path)
     result = Path("run_result.json")
     weights = Path("weights.pt")
     weights.write_bytes(b"original weights")

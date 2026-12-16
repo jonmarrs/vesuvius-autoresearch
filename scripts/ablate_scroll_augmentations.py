@@ -33,8 +33,8 @@ The harness:
     untouched if there are none. Nor does it start beside a training run
     no loop supervises (a killed loop's or ablation's, or one started by
     hand), which shares the GPU and can write run_result.json
-  - clears run_result.json before each run, so a run that writes none is
-    not credited with the previous run's result
+  - clears run_result.json before each run and checks a fresh cell ID
+    before reporting metrics, even for repeated conditions and seeds
   - runs each cell in its own process group, so a timeout or a stop ends
     the trainer itself, not just its `uv run` launcher
   - never modifies train.py: each cell runs scripts/train_with_new_augs.py,
@@ -66,6 +66,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import uuid
 from contextlib import ExitStack, contextmanager
 from copy import copy
 from pathlib import Path
@@ -192,6 +193,8 @@ def _run_one(
     timeout or a stop: killing only `uv run` left the trainer running, on the
     GPU and writing run_result.json during later cells."""
     t0 = time.perf_counter()
+    # A condition and seed can recur within a sweep or on a later launch.
+    cell_id = uuid.uuid4().hex
     cmd = [
         "uv",
         "run",
@@ -202,6 +205,8 @@ def _run_one(
         cfg_path,
         "--seed",
         str(seed),
+        "--cell-id",
+        cell_id,
     ]
     timeout_s = budget + 240  # +4 min for imports / validation / IO
     with _open_report(log_path) as logf:
@@ -231,6 +236,11 @@ def _run_one(
         return {"status": "NO_RESULT", "elapsed_s": elapsed}
     except (OSError, ValueError) as exc:
         raise _ReportOpenError(f"unsafe ablation result: {exc}") from exc
+
+    if not isinstance(res, dict) or res.get("ablation_cell_id") != cell_id:
+        raise _ReportOpenError(
+            f"{result_path} does not match the current ablation cell ({log_path})"
+        )
 
     warm = res.get("warm_start")
     warm = warm if isinstance(warm, dict) else {}

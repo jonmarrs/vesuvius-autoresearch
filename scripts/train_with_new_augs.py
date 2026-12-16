@@ -7,7 +7,7 @@ replaced the function with itself and is gone; what remains is the seed and
 the spawn start method train.py's own __main__ sets.
 
 Usage:
-    uv run python scripts/train_with_new_augs.py --config <path>.json [--seed N]
+    uv run python scripts/train_with_new_augs.py --config <path>.json [--seed N] [--cell-id ID]
 
 CLI mirrors train.py's --config flag plus an optional --seed that pins
 torch / numpy / random seeds before train.train() is invoked, so the
@@ -34,6 +34,9 @@ def main() -> int:
         default=None,
         help="Optional global seed for torch / numpy / random.",
     )
+    parser.add_argument(
+        "--cell-id", help="Ablation launch identifier to echo in run_result.json."
+    )
     args = parser.parse_args()
 
     # Match train.py's own __main__ behavior.
@@ -54,7 +57,7 @@ def main() -> int:
     from scripts.training import train
 
     config = train.ExperimentConfig.load(args.config)
-    train.train(config, config_path=args.config)
+    train.train(config, config_path=args.config, ablation_cell_id=args.cell_id)
     return 0
 
 

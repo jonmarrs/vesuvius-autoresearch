@@ -8463,3 +8463,23 @@ the previous CSV and releases the lock.
 
 Keep writers serialized. Another ordinary file with one link can still
 supply unrelated metrics. The result format has no per-cell identifier.
+
+### Match ablation metrics to the launch that produced them
+
+On `fae6fe3a`, a simulated second run of the same condition and seed
+could replay the first run's ordinary JSON file. The harness reported
+both cells as successful and replaced the summary. An untagged result
+also counted, and a JSON list caused an uncaught exception.
+
+The [harness](../scripts/ablate_scroll_augmentations.py) now generates a
+fresh ID for each launch. The [wrapper](../scripts/train_with_new_augs.py)
+passes it to the [trainer](../scripts/training/train.py), which includes
+`ablation_cell_id` in the result only when supplied. A present result must
+be an object with the expected ID. A mismatch stops the sweep before the
+score is printed and preserves the previous CSV. A missing file still
+produces `NO_RESULT`. See the [replay tests](../tests/test_ablation_harness_isolation.py)
+and [CPU training tests](../tests/test_training_data_sources.py).
+
+Keep writers serialized. The ID detects accidental substitutions and
+does not authenticate a writer. The main loop still lacks a per-cycle
+identifier. Existing CSV files and standalone training need no migration.
