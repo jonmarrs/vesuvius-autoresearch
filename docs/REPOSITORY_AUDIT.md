@@ -8849,3 +8849,23 @@ These checks add full checkpoint reads in bounded chunks. Keep writers
 serialized through commit because checks, renames and Git operations
 remain separate. Inspect preserved edits and the operator backups before
 retrying a failed promotion.
+
+### Keep promotion logs open from header validation through backup
+
+On `b24fe3e4`, manual and replicate promotion reopened the log paths
+after checking their headers. Both accepted replacements and edits
+before backup. Replicate promotion also recreated a removed log or
+appended to a log that appeared after the check.
+
+[Promotion](../scripts/promote_loop_candidate.py) now takes each backup
+from the descriptor used for header validation. It checks the file's
+identity, link count, size and timestamps before copying and rechecks
+both paths after backup, before publishing the checkpoint. It also
+remembers which logs were absent. The [tests](../tests/test_promote_loop_candidate.py)
+cover identical replacements, same-length edits, changes during copying,
+removal and creation. They verify that refusal leaves the original
+checkpoint in place.
+
+Keep writers serialized through commit. A same-size edit may escape
+detection during backup on filesystems with coarse timestamps. Inspect
+any partial operator backups before retrying.

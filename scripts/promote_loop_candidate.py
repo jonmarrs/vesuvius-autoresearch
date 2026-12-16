@@ -242,7 +242,7 @@ def _log_opener(name, flags):
 
 def _prepare_log(path, stream, columns):
     try:
-        validate_log(path, stream)
+        info = validate_log(path, stream)
     except ValueError as exc:
         raise SystemExit(str(exc)) from exc
 
@@ -250,15 +250,34 @@ def _prepare_log(path, stream, columns):
     start = os.pread(stream.fileno(), len(header) + 1, 0)
     if start not in (header + b"\n", header + b"\r"):
         raise SystemExit(f"{path.name}'s header is not train.py's")
+    return info
 
 
-def _check_header(path: Path, columns: tuple, missing_ok: bool = False) -> None:
+def _open_log(files, path, columns, missing_ok):
+    """Pin the file checked at preflight, including its state before header reads."""
     try:
-        with open(path, "rb", opener=_log_opener) as f:
-            _prepare_log(path, f, columns)
+        stream = files.enter_context(open(path, "rb", opener=_log_opener))
     except FileNotFoundError:
         if not missing_ok:
             raise
+        return None, None
+    return stream, _prepare_log(path, stream, columns)
+
+
+def _unchanged(path, before):
+    try:
+        entry = path.lstat()
+    except FileNotFoundError:
+        return before is None
+    return (
+        before is not None
+        and entry.st_nlink == 1
+        and entry.st_size == before.st_size
+        and os.path.samestat(entry, before)
+        # Catch rewrites of an earlier block while we read the rest.
+        and entry.st_mtime_ns == before.st_mtime_ns
+        and entry.st_ctime_ns == before.st_ctime_ns
+    )
 
 
 class _PromotionFile:
@@ -284,17 +303,8 @@ class _PromotionFile:
         if os.pread(fd, len(self.appended) + 1, offset) != self.appended:
             return False
 
-        try:
-            entry = path.lstat()
-        except FileNotFoundError:
-            return False
-        return (
-            entry.st_nlink == 1
-            and entry.st_size == offset + len(self.appended)
-            and os.path.samestat(entry, before)
-            # Catch rewrites of an earlier block while we read the rest.
-            and entry.st_mtime_ns == before.st_mtime_ns
-            and entry.st_ctime_ns == before.st_ctime_ns
+        return before.st_size == offset + len(self.appended) and _unchanged(
+            path, before
         )
 
 
@@ -357,23 +367,28 @@ def _rollback_snapshot(source, files, directory, expected):
     return snapshot
 
 
-def _backups(loop, kept, files, missing_ok, expected):
+def _backups(loop, kept, files, missing_ok, expected, logs):
     """Save operator backups and return private rollback snapshots."""
     backups = {}
     tracked = {}
     for name in CHANGED:
         path = loop / name
-        try:
-            source = open(path, "rb", opener=log_opener)
-        except FileNotFoundError:
-            if not missing_ok or name == INCUMBENT:
-                raise
-            continue
         with ExitStack() as local:
-            is_log = name not in PROMOTION_FILES
-            track_replacement = name in expected
-            (files if is_log or track_replacement else local).enter_context(source)
-            validate_output_file(path, os.fstat(source.fileno()), label="promotion")
+            if name in logs:
+                source, before = logs[name]
+                if not _unchanged(path, before):
+                    raise SystemExit(f"{path} changed after log preflight")
+                if source is None:
+                    continue
+            else:
+                try:
+                    source = open(path, "rb", opener=log_opener)
+                except FileNotFoundError:
+                    if not missing_ok or name == INCUMBENT:
+                        raise
+                    continue
+                (files if name in expected else local).enter_context(source)
+                validate_output_file(path, os.fstat(source.fileno()), label="promotion")
             snapshot = _rollback_snapshot(source, files, kept, expected.get(name))
             with (kept / name).open("xb") as backup:
                 os.fchmod(backup.fileno(), 0o600)
@@ -381,9 +396,9 @@ def _backups(loop, kept, files, missing_ok, expected):
                 backup.flush()
                 shutil.copystat(source.fileno(), backup.fileno())
             backups[name] = snapshot
-            if is_log:
+            if name in logs:
                 tracked[name] = _PromotionLog(source, snapshot)
-            elif track_replacement:
+            elif name in expected:
                 tracked[name] = _PromotionFile(source, snapshot)
     return backups, tracked
 
@@ -402,16 +417,21 @@ def _promotion(
         "results.tsv": RESULTS_COLUMNS,
         "prize_readiness.tsv": PRIZE_READINESS_COLUMNS,
     }
-    for name, columns in logs.items():
-        _check_header(loop / name, columns, missing_ok)
     kept = (
         loop / "local_data/loop_promotions" / stamp.replace(" ", "_").replace(":", "-")
     )
-    kept.mkdir(parents=True)
     with ExitStack() as files:
+        sources = {
+            name: _open_log(files, loop / name, columns, missing_ok)
+            for name, columns in logs.items()
+        }
+        kept.mkdir(parents=True)
         expected = {INCUMBENT: incumbent_raw}
         expected.update({name: raw for name, raw, _ in extra_writes})
-        backups, tracked = _backups(loop, kept, files, missing_ok, expected)
+        backups, tracked = _backups(loop, kept, files, missing_ok, expected, sources)
+        for name, (_, before) in sources.items():
+            if not _unchanged(loop / name, before):
+                raise SystemExit(f"{loop / name} changed during backup")
         # Keep all operator backups, but restore only attempted writes. Register
         # each before writing because a failed write may already have changed it.
         attempted = set()
@@ -497,8 +517,6 @@ def apply(
     incumbent_raw: bytes | None = None,
     config_raw: bytes | None = None,
 ) -> Path:
-    _check_header(loop / "results.tsv", RESULTS_COLUMNS)
-    _check_header(loop / "prize_readiness.tsv", PRIZE_READINESS_COLUMNS)
     if config_raw is None:
         config_raw = (loop / "config.json").read_bytes()
     history_raw = (loop / "autoresearch_history.json").read_bytes()
