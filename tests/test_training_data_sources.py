@@ -10,6 +10,7 @@ docs/DESIGN_ARCHITECTURE_REVIEW_2026-10-14_TRAINING_DATA_SOURCES.md.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sys
@@ -288,6 +289,26 @@ def test_augmentation_wrapper_reports_only_the_requested_cell_id(
         assert result["ablation_cell_id"] == cell_id
 
 
+def test_trainer_reports_digest_of_staged_promotion(tmp_path, monkeypatch, cpu_trainer):
+    config = _cpu_trial_config(tmp_path)
+    config.checkpoint_out = None
+    monkeypatch.setattr(train, "promotion_decision", lambda *a, **kw: (True, 0.1, None))
+    monkeypatch.setattr(os, "sync", lambda: None)
+    replace = os.replace
+    saved = []
+
+    def replace_and_swap(src, dst):
+        replace(src, dst)
+        if Path(dst).name == "best_model.pt":
+            saved.append(Path(dst).read_bytes())
+            Path(dst).write_bytes(b"unrelated checkpoint")
+
+    monkeypatch.setattr(os, "replace", replace_and_swap)
+    train.train(config, cycle_id="test-cycle")
+    result = json.loads(Path("run_result.json").read_text())
+    assert result["promoted_sha256"] == hashlib.sha256(saved[0]).hexdigest()
+
+
 def test_run_result_link_after_checkpoint_save_preserves_weights(
     tmp_path, monkeypatch, cpu_trainer
 ):
@@ -297,8 +318,8 @@ def test_run_result_link_after_checkpoint_save_preserves_weights(
     weights.write_bytes(b"original weights")
     save = train.save_cycle_checkpoints
 
-    def save_and_link(*args):
-        saved = save(*args)
+    def save_and_link(*args, **kwargs):
+        saved = save(*args, **kwargs)
         result.symlink_to(weights)
         return saved
 

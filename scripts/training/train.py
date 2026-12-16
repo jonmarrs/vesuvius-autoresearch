@@ -17,6 +17,7 @@ if site_packages:
 import atexit
 import copy
 import functools
+import hashlib
 import json
 import math
 import time
@@ -2026,7 +2027,9 @@ def build_model(config: ExperimentConfig, v_config: VesuviusConfig, device):
     return model
 
 
-def save_cycle_checkpoints(checkpoint, checkpoint_out, is_improvement) -> list[str]:
+def save_cycle_checkpoints(
+    checkpoint, checkpoint_out, is_improvement, *, promoted_digest=None
+) -> list[str]:
     """Save this cycle's model and return the paths written.
 
     An experiment run (checkpoint_out) writes only its own file and leaves the
@@ -2043,10 +2046,11 @@ def save_cycle_checkpoints(checkpoint, checkpoint_out, is_improvement) -> list[s
         save_checkpoint_atomic(checkpoint, checkpoint_out)
         print(f"Saved experiment checkpoint to {checkpoint_out} (loop state untouched)")
         return [checkpoint_out]
-    paths = ["last_model.pt"] + (["best_model.pt"] if is_improvement else [])
-    for path in paths:
-        save_checkpoint_atomic(checkpoint, path)
-    return paths
+    save_checkpoint_atomic(checkpoint, "last_model.pt")
+    if not is_improvement:
+        return ["last_model.pt"]
+    save_checkpoint_atomic(checkpoint, "best_model.pt", digest=promoted_digest)
+    return ["last_model.pt", "best_model.pt"]
 
 
 def preflight_smoke(config: ExperimentConfig) -> None:
@@ -3028,7 +3032,10 @@ def train(
             f"(ap_lift {ap_prevalence_lift:.3f}, thr {val_f1_threshold:.3f})"
         )
     validate_training_checkpoint_writes(config, config_path=config_path)
-    save_cycle_checkpoints(checkpoint, ckpt_out, is_improvement)
+    promoted_digest = hashlib.sha256() if promoted and cycle_id is not None else None
+    save_cycle_checkpoints(
+        checkpoint, ckpt_out, is_improvement, promoted_digest=promoted_digest
+    )
     if promoted:
         stamp = time.strftime("%Y-%m-%d %H:%M:%S")
         cfg_json = json.dumps(asdict(config))
@@ -3132,6 +3139,8 @@ def train(
         "is_success": bool(is_improvement),
     }
 
+    if promoted_digest is not None:
+        result_data["promoted_sha256"] = promoted_digest.hexdigest()
     if cycle_id is not None:
         result_data["cycle_id"] = cycle_id
     if ablation_cell_id is not None:
