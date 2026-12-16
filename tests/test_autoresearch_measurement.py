@@ -2607,3 +2607,84 @@ def test_an_incomplete_validation_sample_names_its_failed_batches(tmp_path):
         0.47,
         "the validation sample is incomplete (failed batches)",
     )
+
+
+@pytest.mark.parametrize(
+    "kind", ["foundation", "alias", "symlink", "dangling", "hardlink"]
+)
+def test_unsafe_stale_result_stops_before_cycle(tmp_path, monkeypatch, kind, capsys):
+    result = tmp_path / "run_result.json"
+    weights = tmp_path / "foundation.pt"
+    config = ExperimentConfig()
+    if kind in {"foundation", "alias"}:
+        result.write_bytes(b"weights")
+        if kind == "alias":
+            weights.symlink_to(result)
+        config.foundation_model_path = str(weights if kind == "alias" else result)
+    else:
+        if kind != "dangling":
+            weights.write_bytes(b"weights")
+        if kind == "hardlink":
+            result.hardlink_to(weights)
+        else:
+            result.symlink_to(weights)
+    config.save(tmp_path / "config.json")
+    before = result.lstat()
+    commands = []
+    _drive_loop(tmp_path, monkeypatch, 1, commands=commands)
+
+    assert result.lstat().st_ino == before.st_ino
+    if kind != "dangling":
+        assert result.read_bytes() == b"weights"
+    assert not commands
+    assert "run_result.json" in capsys.readouterr().out
+    for name in ("config_temp.json", "recent_configs.json", "cycles.jsonl"):
+        assert not (tmp_path / name).exists()
+
+
+@pytest.mark.parametrize("kind", ["symlink", "hardlink"])
+def test_linked_cycle_result_cannot_promote(tmp_path, monkeypatch, kind):
+    config = ExperimentConfig()
+    config.save(tmp_path / "config.json")
+    _checkpoint(tmp_path / "best_model.pt")
+    previous = tmp_path / "previous.json"
+    previous.write_text(json.dumps({"is_success": True, "val_f1": 0.9}))
+    promote = _promoting_run(tmp_path, result=False)
+
+    def link_result(command, log):
+        done = promote(command, log)
+        result = tmp_path / "run_result.json"
+        if kind == "symlink":
+            result.symlink_to(previous)
+        else:
+            result.hardlink_to(previous)
+        return done
+
+    commits = []
+    _drive_loop(tmp_path, monkeypatch, 1, run=link_result, commit=commits.append)
+    assert not commits
+    assert torch.load(tmp_path / "best_model.pt")["val_f1"] == 0.47
+    assert ExperimentConfig.load(tmp_path / "config.json") == config
+    log = next((tmp_path / "sprint_logs").glob("*.md")).read_text()
+    assert "run_result.json is unreadable" in log
+
+
+def test_stale_success_is_cleared_before_smoke_and_not_credited(tmp_path, monkeypatch):
+    ExperimentConfig().save(tmp_path / "config.json")
+    result = tmp_path / "run_result.json"
+    result.write_text(json.dumps({"is_success": True, "val_f1": 0.9}))
+
+    def smoke(command, kwargs):
+        assert not result.exists()
+        return subprocess.CompletedProcess(command, 0)
+
+    def no_result(command, log):
+        return subprocess.CompletedProcess(command, 0)
+
+    commits = []
+    launched = _drive_loop(
+        tmp_path, monkeypatch, 1, preflight=smoke, run=no_result, commit=commits.append
+    )
+    assert len(launched) == 1 and not commits
+    log = next((tmp_path / "sprint_logs").glob("*.md")).read_text()
+    assert "wrote no run_result.json" in log
