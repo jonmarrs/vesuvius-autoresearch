@@ -154,6 +154,70 @@ def test_apply_uses_the_checkpoint_bytes_that_passed_validation(tmp_path, monkey
 
 
 @pytest.mark.parametrize("log", ["results.tsv", "prize_readiness.tsv"])
+@pytest.mark.parametrize("link", ["symlink", "hardlink"])
+def test_manual_promotion_refuses_linked_logs(tmp_path, monkeypatch, log, link):
+    loop, candidate = _loop(tmp_path)
+    target = tmp_path / "other.tsv"
+    path = loop / log
+    path.rename(target)
+    if link == "symlink":
+        path.symlink_to(target)
+    else:
+        path.hardlink_to(target)
+    before, head = _hashes(loop), _git(loop, "rev-parse", "HEAD")
+
+    with pytest.raises(SystemExit, match=log):
+        _run(loop, candidate, "--apply", monkeypatch=monkeypatch)
+    assert path.samefile(target) and _hashes(loop) == before
+    assert _git(loop, "rev-parse", "HEAD") == head
+    assert not (loop / "local_data/loop_promotions").exists()
+
+
+@pytest.mark.parametrize("change", ["symlink", "hardlink", "wrong_header"])
+def test_changed_log_at_append_rolls_back_promotion(tmp_path, monkeypatch, change):
+    loop, candidate = _loop(tmp_path)
+    before, head = _hashes(loop), _git(loop, "rev-parse", "HEAD")
+    log = loop / "prize_readiness.tsv"
+    header = log.read_bytes()
+    target = tmp_path / "other.tsv"
+    target.write_bytes(header)
+
+    def swap_before_append(path, mode="r", *args, **kwargs):
+        if path == log and mode.startswith("a"):
+            log.unlink()
+            if change == "symlink":
+                log.symlink_to(target)
+            elif change == "hardlink":
+                log.hardlink_to(target)
+            else:
+                log.write_text("unexpected header\n")
+        return open(path, mode, *args, **kwargs)
+
+    monkeypatch.setattr(P, "open", swap_before_append, raising=False)
+    with pytest.raises(SystemExit, match=log.name):
+        _run(loop, candidate, "--apply", monkeypatch=monkeypatch)
+    assert target.read_bytes() == header
+    assert _hashes(loop) == before and not log.samefile(target)
+    assert _git(loop, "rev-parse", "HEAD") == head
+
+
+def test_replicate_promotion_refuses_dangling_log(tmp_path):
+    loop, candidate = _loop(tmp_path)
+    path = loop / "results.tsv"
+    path.unlink()
+    target = tmp_path / "missing.tsv"
+    path.symlink_to(target)
+    model = (loop / "best_model.pt").read_bytes()
+    rows = {"results.tsv": ["row"], "prize_readiness.tsv": ["row"]}
+
+    with pytest.raises(SystemExit, match=path.name):
+        P.promote_files(loop, candidate.read_bytes(), rows, "stamp", missing_ok=True)
+    assert path.is_symlink() and not target.exists()
+    assert (loop / "best_model.pt").read_bytes() == model
+    assert not (loop / "local_data/loop_promotions").exists()
+
+
+@pytest.mark.parametrize("log", ["results.tsv", "prize_readiness.tsv"])
 def test_invalid_log_headers_refuse_before_changing_promotion_files(
     tmp_path, monkeypatch, log
 ):
