@@ -8612,3 +8612,25 @@ Keep writers serialized. Another ordinary file with the expected header
 can still pass. Backup and restore assume stable paths. The trainer's
 separate [TSV writer](../scripts/training/train.py) still follows links
 and rotates logs with older headers. Review that path separately.
+
+### Protect trainer logs during append and rotation
+
+On `f998ff7c`, the [trainer](../scripts/training/train.py) followed
+linked TSV paths and joined new rows to incomplete lines. Two header
+changes within a second also overwrote the first archive. Synthetic
+promotions published checkpoints even with a dangling promotion log.
+
+The trainer and manual promotion now share [TSV file checks](../scripts/training/tsv_logs.py).
+The trainer checks both promotion logs before saving checkpoints. For
+history and promotion rows it checks and appends through one descriptor,
+rejects links and partial lines, and creates new logs exclusively. A
+different header still triggers rotation. If an archive name is taken,
+the trainer adds a numeric suffix.
+
+The [writer tests](../tests/test_training_step_contracts.py) cover links,
+partial lines, repeated rotation and a substitution after rotation.
+[CPU training tests](../tests/test_training_data_sources.py) check that
+unsafe promotion logs stop publication. Keep writers serialized. A
+failure after preflight can still leave a saved checkpoint or a partial
+set of rows. The loop's separate log snapshots and crash recovery still
+assume stable paths.

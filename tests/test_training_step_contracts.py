@@ -331,6 +331,70 @@ def test_batchgeneratorsv2_fallbacks_are_counted(monkeypatch):
 REPO = Path(__file__).resolve().parents[1]
 
 
+@pytest.mark.parametrize("kind", ["symlink", "hardlink", "dangling", "old_header"])
+def test_trainer_log_refuses_links_before_append_or_rotation(tmp_path, kind):
+    log = tmp_path / "results.tsv"
+    target = tmp_path / "other.tsv"
+    original = b"old\n" if kind == "old_header" else b"step\n1\n"
+    if kind != "dangling":
+        target.write_bytes(original)
+    if kind == "hardlink":
+        log.hardlink_to(target)
+    else:
+        log.symlink_to(target)
+
+    with pytest.raises((ValueError, OSError)):
+        train.append_tsv_row(str(log), ("step",), [2])
+    if kind == "dangling":
+        assert not target.exists() and log.is_symlink()
+    else:
+        assert target.read_bytes() == original and log.samefile(target)
+    assert not list(tmp_path.glob("*.until-*.tsv"))
+
+
+@pytest.mark.parametrize("tail", [b"", b"\npartial row"])
+def test_trainer_log_refuses_unterminated_lines(tmp_path, tail):
+    log = tmp_path / "prize_readiness.tsv"
+    original = b"step" + tail
+    log.write_bytes(original)
+    with pytest.raises(ValueError, match="line break"):
+        train.append_tsv_row(str(log), ("step",), [2])
+    assert log.read_bytes() == original
+    assert not list(tmp_path.glob("*.until-*.tsv"))
+
+
+def test_trainer_log_rotation_preserves_an_earlier_archive(tmp_path, monkeypatch):
+    monkeypatch.setattr(train.time, "strftime", lambda fmt: "20261216-100000")
+    log = tmp_path / "history.tsv"
+    log.write_text("first\n1\n")
+    train.append_tsv_row(str(log), ("second",), [2])
+    train.append_tsv_row(str(log), ("third",), [3])
+    assert log.read_text() == "third\n3\n"
+    assert {p.read_text() for p in tmp_path.glob("history.until-*.tsv")} == {
+        "first\n1\n",
+        "second\n2\n",
+    }
+
+
+def test_trainer_log_refuses_replacement_after_rotation(tmp_path, monkeypatch):
+    log = tmp_path / "history.tsv"
+    log.write_text("old\n1\n")
+    target = tmp_path / "other.tsv"
+    target.write_text("step\n")
+    replace = os.replace
+
+    def replace_and_link(src, dst):
+        replace(src, dst)
+        log.symlink_to(target)
+
+    monkeypatch.setattr(os, "replace", replace_and_link)
+    with pytest.raises(FileExistsError):
+        train.append_tsv_row(str(log), ("step",), [2])
+    assert target.read_text() == "step\n"
+    (archive,) = tmp_path.glob("history.until-*.tsv")
+    assert archive.read_text() == "old\n1\n"
+
+
 def test_a_log_whose_header_differs_is_moved_aside_not_appended_to(tmp_path):
     log = tmp_path / "history.tsv"
     log.write_text("timestamp\tval_bpb\n2026-01-01\t0.5\n")

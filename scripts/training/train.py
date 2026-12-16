@@ -94,6 +94,7 @@ from scripts.training.promotion import (
     validation_protocol,
     validation_record_sha256,
 )
+from scripts.training.tsv_logs import log_opener, validate_log, write_row
 from scroll_augmentations import apply_scroll_specific_3d_augmentations
 from vesuvius_autoresearch.core.checkpoint_tools import (
     ink_probabilities,
@@ -561,21 +562,44 @@ def append_tsv_row(path: str, columns, values) -> None:
     if len(values) != len(columns):
         raise ValueError(f"{path}: {len(values)} values for {len(columns)} columns")
     header = "\t".join(columns) + "\n"
-    if os.path.exists(path):
-        with open(path) as f:
-            existing = f.readline()
-        if existing != header:
+    try:
+        stream = open(path, "a+", opener=log_opener)
+    except FileNotFoundError:
+        pass
+    else:
+        with stream as f:
+            info = validate_log(path, f)
+            f.seek(0)
+            if f.readline(len(header)) == header:
+                write_row(f, values)
+                return
+
+            # Keep both archives if two schema changes occur in one second.
             stem, ext = os.path.splitext(path)
-            aside = f"{stem}.until-{time.strftime('%Y%m%d-%H%M%S')}{ext}"
+            prefix = f"{stem}.until-{time.strftime('%Y%m%d-%H%M%S')}"
+            aside = prefix + ext
+            n = 1
+            while os.path.lexists(aside):
+                n += 1
+                aside = f"{prefix}-{n}{ext}"
+            if not os.path.samestat(info, os.lstat(path)):
+                raise ValueError(f"{path} changed before log rotation")
             os.replace(path, aside)
             print(f"{path}: header differs from the current columns; moved to {aside}")
-    start = not os.path.exists(path)
-    with open(path, "a") as f:
-        if start:
-            f.write(header)
-        f.write("\t".join(str(v) for v in values) + "\n")
-        f.flush()
-        os.fsync(f.fileno())
+
+    with open(path, "x", opener=log_opener) as f:
+        validate_log(path, f)
+        f.write(header)
+        write_row(f, values)
+
+
+def _check_promotion_log(path):
+    """Refuse unsafe logs before publishing either checkpoint."""
+    try:
+        with open(path, "a+", opener=log_opener) as f:
+            validate_log(path, f)
+    except FileNotFoundError:
+        pass
 
 
 HISTORY_COLUMNS = (
@@ -3027,6 +3051,8 @@ def train(
     ckpt_out = getattr(config, "checkpoint_out", None)
     promoted = is_improvement and not ckpt_out
     if promoted:
+        _check_promotion_log(log_file)
+        _check_promotion_log("prize_readiness.tsv")
         print(
             f"Saving new best model — val_f1: {val_f1:.6f} "
             f"(ap_lift {ap_prevalence_lift:.3f}, thr {val_f1_threshold:.3f})"
