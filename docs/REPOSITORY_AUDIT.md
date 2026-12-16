@@ -8771,3 +8771,24 @@ model from its configuration.
 
 Keep writers serialized. Another writer's changes to an existing
 destination can still be lost once promotion attempts to write it.
+
+### Identify existing promotion logs through rollback
+
+On `6860f93d`, replacing an existing `results.tsv` after backup with
+another file bearing the expected header let both manual and replicate
+promotion append to the replacement. Swapping the file after the append
+also went undetected. A failed second append caused rollback to overwrite
+the replacement with the original log.
+
+[Promotion](../scripts/promote_loop_candidate.py) now holds the original
+log open from backup through rollback. It checks the append descriptor
+against that file and verifies the live path before accepting promotion
+or restoring the log. Review caught an overwrite during the rollback
+copy, so promotion checks again just before renaming the staged file.
+The [tests](../tests/test_promote_loop_candidate.py)
+cover both promotion paths and preserve replacements even when a link
+or invalid header triggers refusal. Inspect any changed log before retrying.
+
+Keep writers serialized. This does not detect edits in place to an existing
+log or changes before backup. A path can still change between inspection
+and replacement. A moved original may retain the promotion row.
