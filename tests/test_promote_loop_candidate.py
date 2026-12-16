@@ -516,6 +516,88 @@ def test_the_row_schemas_are_train_pys():
     )
 
 
+@pytest.mark.parametrize("replicate", [False, True])
+def test_failed_first_append_preserves_untouched_destinations(
+    tmp_path, monkeypatch, replicate
+):
+    loop, candidate = _loop(tmp_path)
+    config = loop / "config.json"
+    history = loop / "autoresearch_history.json"
+    prize = loop / "prize_readiness.tsv"
+    model = loop / "best_model.pt"
+    results = loop / "results.tsv"
+    before = model.read_bytes(), results.read_bytes()
+    original_config = config.read_bytes()
+    edited_prize = prize.read_bytes() + b"other work\n"
+    append = P._append
+
+    def fail_after_first_append(path, *args):
+        assert path == results
+        append(path, *args)
+        config.write_bytes(b'{"changed": true}')
+        history.unlink()
+        prize.write_bytes(edited_prize)
+        raise OSError("first append failed")
+
+    monkeypatch.setattr(P, "_append", fail_after_first_append)
+    with pytest.raises(OSError, match="first append failed"):
+        if replicate:
+            rows = {"results.tsv": ["row"], "prize_readiness.tsv": ["row"]}
+            P.promote_files(
+                loop, candidate.read_bytes(), rows, "stamp", missing_ok=True
+            )
+        else:
+            _run(loop, candidate, "--apply", monkeypatch=monkeypatch)
+    assert (model.read_bytes(), results.read_bytes()) == before
+    assert config.read_bytes() == b'{"changed": true}'
+    assert not history.exists()
+    assert prize.read_bytes() == edited_prize
+    kept = next((loop / "local_data/loop_promotions").iterdir())
+    assert (kept / config.name).read_bytes() == original_config
+
+
+def test_config_failure_preserves_untouched_history(tmp_path, monkeypatch):
+    loop, candidate = _loop(tmp_path)
+    history = loop / "autoresearch_history.json"
+    before = _hashes(loop)
+    replace = P._replace
+
+    def fail_config(path, write):
+        replace(path, write)
+        if path.name == "config.json" and history.exists():
+            history.unlink()
+            raise OSError("config replacement interrupted")
+
+    monkeypatch.setattr(P, "_replace", fail_config)
+    with pytest.raises(OSError, match="config replacement interrupted"):
+        _run(loop, candidate, "--apply", monkeypatch=monkeypatch)
+    assert not history.exists()
+    for name in FILES:
+        if name != history.name:
+            assert (
+                hashlib.sha256((loop / name).read_bytes()).hexdigest() == before[name]
+            )
+
+
+def test_failure_after_history_replacement_restores_all_files(tmp_path, monkeypatch):
+    loop, candidate = _loop(tmp_path)
+    before = _hashes(loop)
+    replace = P._replace
+    failed = False
+
+    def fail_after_history(path, write):
+        nonlocal failed
+        replace(path, write)
+        if path.name == "autoresearch_history.json" and not failed:
+            failed = True
+            raise OSError("history replacement interrupted")
+
+    monkeypatch.setattr(P, "_replace", fail_after_history)
+    with pytest.raises(OSError, match="history replacement interrupted"):
+        _run(loop, candidate, "--apply", monkeypatch=monkeypatch)
+    assert _hashes(loop) == before
+
+
 @pytest.mark.parametrize("change", ["remove", "symlink", "replace"])
 @pytest.mark.parametrize("fail_at", ["append", "history"])
 def test_rollback_uses_original_checkpoint_after_backup_path_changes(

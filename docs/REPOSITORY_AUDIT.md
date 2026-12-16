@@ -8751,3 +8751,21 @@ Keep writers serialized. If another writer intervenes, the preserved log
 may contain output from both writers and needs inspection. The check and
 removal are separate operations. Rollback of files already present at
 backup still assumes stable destinations.
+
+### Leave untouched files alone during promotion rollback
+
+On `299ac630`, a failure during the first log append overwrote edits to
+the configuration and second log and recreated a deleted history file.
+This also happened in replicate promotion, which never writes the
+configuration or history. A failure during manual configuration
+replacement likewise restored history before promotion had reached it.
+
+[Promotion](../scripts/promote_loop_candidate.py) still saves all operator
+backups. It now registers each existing destination for rollback just
+before attempting its write, so even a write that fails after publishing
+its changes can be undone. The [tests](../tests/test_promote_loop_candidate.py)
+cover both promotion paths and interruptions after configuration and
+history replacement.
+
+Keep writers serialized. Another writer's changes to an existing
+destination can still be lost once promotion attempts to write it.

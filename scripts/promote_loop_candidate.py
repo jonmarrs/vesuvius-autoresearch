@@ -32,7 +32,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack
 from dataclasses import asdict
 from pathlib import Path
 
@@ -311,10 +311,7 @@ def promote_files(
     The caller holds the checkout lock. With missing_ok, missing logs start with their schema; malformed logs are refused.
     Pass the already validated incumbent_raw to reuse those bytes for rollback after checking the current file.
     """
-    with _promotion(
-        loop, candidate_raw, new_rows, stamp, missing_ok, incumbent_raw
-    ) as kept:
-        return kept
+    return _promotion(loop, candidate_raw, new_rows, stamp, missing_ok, incumbent_raw)
 
 
 def _rollback_snapshot(source, files, directory, expected):
@@ -362,9 +359,15 @@ def _backups(loop, kept, files, missing_ok, incumbent_raw):
     return backups
 
 
-@contextmanager
 def _promotion(
-    loop, candidate_raw, new_rows, stamp, missing_ok=False, incumbent_raw=None
+    loop,
+    candidate_raw,
+    new_rows,
+    stamp,
+    missing_ok=False,
+    incumbent_raw=None,
+    *,
+    extra_writes=(),
 ):
     _check_header(loop / "results.tsv", RESULTS_COLUMNS, missing_ok)
     _check_header(loop / "prize_readiness.tsv", PRIZE_READINESS_COLUMNS, missing_ok)
@@ -374,6 +377,9 @@ def _promotion(
     kept.mkdir(parents=True)
     with ExitStack() as files:
         backups = _backups(loop, kept, files, missing_ok, incumbent_raw)
+        # Keep all operator backups, but restore only attempted writes. Register
+        # each before writing because a failed write may already have changed it.
+        rollback = {INCUMBENT: backups[INCUMBENT]}
         created = {}
         try:
             _replace(loop / INCUMBENT, lambda tmp: tmp.write_bytes(candidate_raw))
@@ -382,19 +388,25 @@ def _promotion(
                 ("prize_readiness.tsv", PRIZE_READINESS_COLUMNS),
             ):
                 path = loop / name
-                if name not in backups:
+                values = new_rows[name]
+                if name in backups:
+                    rollback[name] = backups[name]
+                else:
                     # A file that appeared since backup belongs to another writer.
                     stream = files.enter_context(
                         open(path, "x+b", buffering=0, opener=_log_opener)
                     )
                     created[path] = _NewLog(stream)
-                _append(path, columns, new_rows[name], created.get(path))
+                _append(path, columns, values, created.get(path))
+            for name, write in extra_writes:
+                rollback[name] = backups[name]
+                _replace(loop / name, write)
             for path, log in created.items():
                 if not log.unchanged(path):
                     raise SystemExit(f"{path} changed during promotion")
-            yield kept
+            return kept
         except BaseException:
-            _restore(loop, backups, created)
+            _restore(loop, rollback, created)
             raise
 
 
@@ -432,11 +444,20 @@ def apply(
         counts[family]
     ):
         raise SystemExit(f"history weight for {family!r} must be finite")
-    with _promotion(
-        loop, candidate_raw, new_rows, stamp, incumbent_raw=incumbent_raw
-    ) as kept:
-        _replace(loop / "config.json", cfg.save)
-        _replace(loop / "autoresearch_history.json", lambda tmp: tmp.write_text(json.dumps(counts, indent=4)))  # fmt: skip
+    kept = _promotion(
+        loop,
+        candidate_raw,
+        new_rows,
+        stamp,
+        incumbent_raw=incumbent_raw,
+        extra_writes=(
+            ("config.json", cfg.save),
+            (
+                "autoresearch_history.json",
+                lambda tmp: tmp.write_text(json.dumps(counts, indent=4)),
+            ),
+        ),
+    )
     git = ["git", "-C", str(loop)]
     done = subprocess.run([*git, "add", "--", *PROMOTION_FILES])
     if done.returncode == 0:
