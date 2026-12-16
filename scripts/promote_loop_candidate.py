@@ -12,7 +12,8 @@ pass every other part of the gate and beat the incumbent, and its config must be
 --apply the loop must be stopped: .loop_paused present (so the watchdog leaves it), no lock holder, no training run in
 the checkout, no held incumbent. It holds the checkout lock while applying and refuses if the checked incumbent or
 config changed. It installs the captured checkpoint bytes that passed validation. Before changing anything it
-validates both log headers and the history weights, then copies the five files it changes to
+refuses staged changes to the three commit paths, validates both log headers and the history weights, then
+copies the five files it changes to
 local_data/loop_promotions/<stamp>/. Without --apply it checks and changes nothing. Run it from the loop's checkout:
 
     cd <loop checkout> && python3 <repo>/scripts/promote_loop_candidate.py --candidate <checkpoint> \
@@ -412,6 +413,7 @@ def _promotion(
     incumbent_raw=None,
     *,
     extra_writes=(),
+    before_accept=None,
 ):
     logs = {
         "results.tsv": RESULTS_COLUMNS,
@@ -474,6 +476,8 @@ def _promotion(
                 path = loop / name
                 if not tracked[name].matches(path):
                     raise SystemExit(f"{path} changed during promotion")
+            if before_accept is not None:
+                before_accept()
             return kept
         except BaseException:
             _restore(loop, backups, attempted, tracked)
@@ -517,6 +521,30 @@ def apply(
     incumbent_raw: bytes | None = None,
     config_raw: bytes | None = None,
 ) -> Path:
+    git = ["git", "-C", str(loop)]
+
+    def check_index():
+        # --only protects unrelated paths, but add overwrites these index entries.
+        result = subprocess.run(
+            [
+                *git,
+                "diff",
+                "--cached",
+                "--name-only",
+                "--no-renames",
+                "--",
+                *PROMOTION_FILES,
+            ],
+            stdout=subprocess.PIPE,
+            text=True,
+        )
+        if result.returncode:
+            raise SystemExit("cannot check the Git index for staged promotion files")
+        if result.stdout:
+            names = ", ".join(result.stdout.splitlines())
+            raise SystemExit(f"refused: staged changes to {names}")
+
+    check_index()
     if config_raw is None:
         config_raw = (loop / "config.json").read_bytes()
     history_raw = (loop / "autoresearch_history.json").read_bytes()
@@ -532,6 +560,7 @@ def apply(
         new_rows,
         stamp,
         incumbent_raw=incumbent_raw,
+        before_accept=check_index,
         extra_writes=(
             ("config.json", config_raw, cfg.save),
             (
@@ -541,14 +570,14 @@ def apply(
             ),
         ),
     )
-    git = ["git", "-C", str(loop)]
     done = subprocess.run([*git, "add", "--", *PROMOTION_FILES])
     if done.returncode == 0:
         done = subprocess.run(
             [*git, "commit", "--only", "-m", message, "--", *PROMOTION_FILES]
         )
+        if done.returncode != 0:
+            subprocess.run([*git, "reset", "-q", "--", *PROMOTION_FILES])
     if done.returncode != 0:
-        subprocess.run([*git, "reset", "-q", "--", *PROMOTION_FILES])
         raise SystemExit(
             f"promoted on disk but not committed; the old files are in {kept}"
         )

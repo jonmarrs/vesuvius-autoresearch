@@ -1330,18 +1330,86 @@ def test_a_failed_config_or_history_write_puts_the_old_files_back(
     assert _git(loop, "status", "--porcelain", "--", *FILES) == status
 
 
-def test_a_failed_git_add_says_where_the_old_files_are(tmp_path, monkeypatch):
+@pytest.mark.parametrize("name", P.PROMOTION_FILES)
+@pytest.mark.parametrize("late", [False, True])
+def test_apply_preserves_staged_promotion_edits(tmp_path, monkeypatch, name, late):
     loop, candidate = _loop(tmp_path)
+    before, head = _hashes(loop), _git(loop, "rev-parse", "HEAD")
+    # The staged content exists only in the index, never in the working tree.
+    other = tmp_path / "operator"
+    other.write_bytes(b"operator's staged work")
+    blob = _git(loop, "hash-object", "-w", str(other)).strip()
+    replace = P._replace
+
+    def stage():
+        _git(loop, "update-index", "--cacheinfo", f"100644,{blob},{name}")
+
+    def stage_after_last_write(path, write, **kwargs):
+        replace(path, write, **kwargs)
+        if path.name == "autoresearch_history.json" and "original" not in kwargs:
+            stage()
+
+    if late:
+        monkeypatch.setattr(P, "_replace", stage_after_last_write)
+    else:
+        stage()
+    with pytest.raises(SystemExit, match=f"staged.*{name}"):
+        _run(loop, candidate, "--apply", monkeypatch=monkeypatch)
+    assert _git(loop, "rev-parse", f":{name}").strip() == blob
+    assert _git(loop, "rev-parse", "HEAD") == head
+    assert _hashes(loop) == before
+    if not late:
+        assert not (loop / "local_data/loop_promotions").exists()
+
+
+@pytest.mark.parametrize("fail_on", [1, 2])
+def test_failed_index_check_preserves_originals(tmp_path, monkeypatch, fail_on):
+    loop, candidate = _loop(tmp_path)
+    before = _hashes(loop)
+    real = subprocess.run
+    checks = 0
+
+    def fail_diff(cmd, *args, **kwargs):
+        nonlocal checks
+        if cmd[:1] == ["git"] and cmd[3:4] == ["diff"]:
+            checks += 1
+            if checks == fail_on:
+                return subprocess.CompletedProcess(cmd, 128)
+        return real(cmd, *args, **kwargs)
+
+    monkeypatch.setattr(P.subprocess, "run", fail_diff)
+    with pytest.raises(SystemExit, match="cannot check.*index"):
+        _run(loop, candidate, "--apply", monkeypatch=monkeypatch)
+    assert _hashes(loop) == before
+    if fail_on == 1:
+        assert not (loop / "local_data/loop_promotions").exists()
+
+
+@pytest.mark.parametrize("failure", ["add", "add_with_deletion", "commit"])
+def test_failed_git_add_or_commit_preserves_operator_index(
+    tmp_path, monkeypatch, failure
+):
+    loop, candidate = _loop(tmp_path)
+    (loop / "unrelated.txt").write_text("other work")
+    _git(loop, "add", "unrelated.txt")
+    head = _git(loop, "rev-parse", "HEAD")
     real = subprocess.run
 
     def run(cmd, *args, **kwargs):
-        if cmd[:1] == ["git"] and cmd[3:4] == ["add"]:
+        step = "commit" if failure == "commit" else "add"
+        if cmd[:1] == ["git"] and cmd[3:4] == [step]:
+            if failure == "add_with_deletion":
+                # Another Git process staged a deletion before our add failed.
+                _git(loop, "update-index", "--force-remove", "config.json")
             return subprocess.CompletedProcess(cmd, 128)
         return real(cmd, *args, **kwargs)
 
     monkeypatch.setattr(P.subprocess, "run", run)
     with pytest.raises(SystemExit, match="not committed; the old files are in"):
         _run(loop, candidate, "--apply", monkeypatch=monkeypatch)
-    monkeypatch.undo()
     assert (loop / "best_model.pt").read_bytes() == candidate.read_bytes()
-    assert _git(loop, "diff", "--cached", "--name-only") == ""
+    assert _git(loop, "rev-parse", "HEAD") == head
+    expected = ["A\tunrelated.txt"]
+    if failure == "add_with_deletion":
+        expected.insert(0, "D\tconfig.json")
+    assert _git(loop, "diff", "--cached", "--name-status").splitlines() == expected
