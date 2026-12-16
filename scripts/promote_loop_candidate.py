@@ -371,8 +371,8 @@ def _backups(loop, kept, files, missing_ok, expected):
             continue
         with ExitStack() as local:
             is_log = name not in PROMOTION_FILES
-            track_json = name in expected and name != INCUMBENT
-            (files if is_log or track_json else local).enter_context(source)
+            track_replacement = name in expected
+            (files if is_log or track_replacement else local).enter_context(source)
             validate_output_file(path, os.fstat(source.fileno()), label="promotion")
             snapshot = _rollback_snapshot(source, files, kept, expected.get(name))
             with (kept / name).open("xb") as backup:
@@ -383,7 +383,7 @@ def _backups(loop, kept, files, missing_ok, expected):
             backups[name] = snapshot
             if is_log:
                 tracked[name] = _PromotionLog(source, snapshot)
-            elif track_json:
+            elif track_replacement:
                 tracked[name] = _PromotionFile(source, snapshot)
     return backups, tracked
 
@@ -398,36 +398,44 @@ def _promotion(
     *,
     extra_writes=(),
 ):
-    _check_header(loop / "results.tsv", RESULTS_COLUMNS, missing_ok)
-    _check_header(loop / "prize_readiness.tsv", PRIZE_READINESS_COLUMNS, missing_ok)
+    logs = {
+        "results.tsv": RESULTS_COLUMNS,
+        "prize_readiness.tsv": PRIZE_READINESS_COLUMNS,
+    }
+    for name, columns in logs.items():
+        _check_header(loop / name, columns, missing_ok)
     kept = (
         loop / "local_data/loop_promotions" / stamp.replace(" ", "_").replace(":", "-")
     )
     kept.mkdir(parents=True)
     with ExitStack() as files:
-        expected = {name: raw for name, raw, _ in extra_writes}
-        expected[INCUMBENT] = incumbent_raw
+        expected = {INCUMBENT: incumbent_raw}
+        expected.update({name: raw for name, raw, _ in extra_writes})
         backups, tracked = _backups(loop, kept, files, missing_ok, expected)
         # Keep all operator backups, but restore only attempted writes. Register
         # each before writing because a failed write may already have changed it.
-        attempted = {INCUMBENT}
+        attempted = set()
 
-        def check_json(path, tmp):
+        def check_replacement(path, tmp):
             # Pin the staged file before rename. After publication, rollback
             # must compare against our output rather than the original input.
             stream = files.enter_context(tmp.open("rb"))
-            staged = _PromotionFile(stream, io.BytesIO(stream.read()))
+            raw = candidate_raw if path.name == INCUMBENT else stream.read()
+            staged = _PromotionFile(stream, io.BytesIO(raw))
+            if path.name == INCUMBENT and not staged.matches(tmp):
+                raise SystemExit(f"staged {path.name} changed during promotion")
             if not tracked[path.name].matches(path):
                 raise SystemExit(f"{path} changed during promotion")
             tracked[path.name] = staged
             attempted.add(path.name)
 
         try:
-            _replace(loop / INCUMBENT, lambda tmp: tmp.write_bytes(candidate_raw))
-            for name, columns in (
-                ("results.tsv", RESULTS_COLUMNS),
-                ("prize_readiness.tsv", PRIZE_READINESS_COLUMNS),
-            ):
+            _replace(
+                loop / INCUMBENT,
+                lambda tmp: tmp.write_bytes(candidate_raw),
+                before_replace=check_replacement,
+            )
+            for name, columns in logs.items():
                 path = loop / name
                 values = new_rows[name]
                 if name in backups:
@@ -440,9 +448,9 @@ def _promotion(
                     tracked[name] = _PromotionLog(stream)
                 _append(path, columns, values, tracked[name])
             for name, _, write in extra_writes:
-                _replace(loop / name, write, before_replace=check_json)
-            # Check the files Git will commit after the potentially long log scans.
-            for name in sorted(tracked, key=lambda key: key in PROMOTION_FILES):
+                _replace(loop / name, write, before_replace=check_replacement)
+            # Scan the logs first, then the checkpoint, then the small JSON files.
+            for name in (*logs, *expected):
                 path = loop / name
                 if not tracked[name].matches(path):
                     raise SystemExit(f"{path} changed during promotion")

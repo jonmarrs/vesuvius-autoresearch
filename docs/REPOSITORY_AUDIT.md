@@ -8831,3 +8831,21 @@ Keep writers serialized through the Git commit. Checks and renames are
 separate operations, and Git can still see changes after the final check.
 Inspect any preserved edits before retrying. This change leaves checkpoint
 replacement and the replicate rule's write set unchanged.
+
+### Preserve checkpoint edits during manual and replicate promotion
+
+On `1c0787f8`, both promotion paths could overwrite changes to
+`best_model.pt` after backup. A later edit could enter the manual commit
+or disappear on rollback.
+
+The [promotion helper](../scripts/promote_loop_candidate.py) now checks
+the staged checkpoint against the validated candidate bytes and rechecks
+the incumbent before replacement. It tracks the published file and bytes
+through the final log scans and rollback. The [tests](../tests/test_promote_loop_candidate.py)
+cover edits during staging and after publication, removal, replacement
+with identical bytes, and damaged output beyond the first MiB.
+
+These checks add full checkpoint reads in bounded chunks. Keep writers
+serialized through commit because checks, renames and Git operations
+remain separate. Inspect preserved edits and the operator backups before
+retrying a failed promotion.

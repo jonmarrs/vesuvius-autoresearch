@@ -636,10 +636,18 @@ def test_failed_first_append_preserves_untouched_destinations(
     assert (kept / config.name).read_bytes() == original_config
 
 
-@pytest.mark.parametrize("name", ["config.json", "autoresearch_history.json"])
+@pytest.mark.parametrize(
+    "name,replicate",
+    [
+        ("config.json", False),
+        ("autoresearch_history.json", False),
+        ("best_model.pt", False),
+        ("best_model.pt", True),
+    ],
+)
 @pytest.mark.parametrize("stage", ["backup", "staging", "published", "rollback"])
-def test_manual_promotion_preserves_concurrent_json_edits(
-    tmp_path, monkeypatch, name, stage
+def test_promotion_preserves_concurrent_file_edits(
+    tmp_path, monkeypatch, name, replicate, stage
 ):
     loop, candidate = _loop(tmp_path)
     target = loop / name
@@ -678,7 +686,18 @@ def test_manual_promotion_preserves_concurrent_json_edits(
     error = OSError if stage == "rollback" else SystemExit
     message = "promotion interrupted" if stage == "rollback" else name
     with pytest.raises(error, match=message):
-        _run(loop, candidate, "--apply", monkeypatch=monkeypatch)
+        if replicate:
+            rows = {"results.tsv": ["row"], "prize_readiness.tsv": ["row"]}
+            P.promote_files(
+                loop,
+                candidate.read_bytes(),
+                rows,
+                "stamp",
+                missing_ok=True,
+                incumbent_raw=target.read_bytes(),
+            )
+        else:
+            _run(loop, candidate, "--apply", monkeypatch=monkeypatch)
     assert target.read_bytes() == edit
     before[name] = hashlib.sha256(edit).hexdigest()
     assert _hashes(loop) == before
@@ -687,10 +706,11 @@ def test_manual_promotion_preserves_concurrent_json_edits(
 
 
 @pytest.mark.parametrize("change", ["remove", "replace"])
-def test_config_changed_during_final_log_check(tmp_path, monkeypatch, change):
+@pytest.mark.parametrize("name", ["config.json", "best_model.pt"])
+def test_file_changed_during_final_log_check(tmp_path, monkeypatch, change, name):
     loop, candidate = _loop(tmp_path)
-    config = loop / "config.json"
-    original = config.read_bytes()
+    target = loop / name
+    original = target.read_bytes()
     before = _hashes(loop)
     head = _git(loop, "rev-parse", "HEAD")
     matches = P._PromotionLog.matches
@@ -701,29 +721,54 @@ def test_config_changed_during_final_log_check(tmp_path, monkeypatch, change):
         result = matches(log, path)
         if (
             path.name == "prize_readiness.tsv"
+            and log.appended
             and published is None
-            and config.read_bytes() != original
+            and target.read_bytes() != original
         ):
-            published = config.read_bytes()
-            config.unlink()
+            published = target.read_bytes()
+            target.unlink()
             if change == "replace":
-                config.write_bytes(published)
+                target.write_bytes(published)
         return result
 
     monkeypatch.setattr(P._PromotionLog, "matches", check_log)
-    with pytest.raises(SystemExit, match="config.json changed"):
+    with pytest.raises(SystemExit, match=f"{name} changed"):
         _run(loop, candidate, "--apply", monkeypatch=monkeypatch)
     assert published is not None
     if change == "remove":
-        assert not config.exists()
+        assert not target.exists()
     else:
-        assert config.read_bytes() == published
+        assert target.read_bytes() == published
     for name in FILES:
-        if name != config.name:
+        if name != target.name:
             assert (
                 hashlib.sha256((loop / name).read_bytes()).hexdigest() == before[name]
             )
     assert _git(loop, "rev-parse", "HEAD") == head
+
+
+@pytest.mark.parametrize("tail", [b"", b"x"])
+def test_rejects_damaged_staged_checkpoint(tmp_path, monkeypatch, tail):
+    loop, _ = _loop(tmp_path)
+    before = _hashes(loop)
+    replace = P._replace
+    raw = b"a" * (1024 * 1024 + 1)
+
+    def damage(path, write, **kwargs):
+        def damaged_write(tmp):
+            write(tmp)
+            tmp.write_bytes(raw[:-1] + tail)
+
+        return replace(path, damaged_write, **kwargs)
+
+    monkeypatch.setattr(P, "_replace", damage)
+    rows = {"results.tsv": ["row"], "prize_readiness.tsv": ["row"]}
+    model = loop / "best_model.pt"
+    with model.open("rb") as original:
+        with pytest.raises(SystemExit, match="staged best_model.pt"):
+            P.promote_files(loop, raw, rows, "stamp")
+        assert os.path.samefile(original.fileno(), model)
+    assert _hashes(loop) == before
 
 
 def test_config_failure_preserves_untouched_history(tmp_path, monkeypatch):
