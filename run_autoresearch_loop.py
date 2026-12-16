@@ -601,23 +601,46 @@ STOP_DEFERRED: dict[str, Any] = {"active": False, "signal": None, "stopping": Fa
 PROMOTION_LOGS = ("results.tsv", "prize_readiness.tsv")
 
 
+def _hold_matches(held):
+    """Only the hard link acquired for this cycle belongs to the loop."""
+    try:
+        entry = os.lstat(INCUMBENT_HELD)
+    except FileNotFoundError:
+        return not held
+    return bool(held) and os.path.samestat(held, entry)
+
+
 def hold_incumbent():
-    """Hard-link the incumbent before a training run, at no copy cost: train.py
-    promotes by os.replace, so the link keeps the old checkpoint. True if there
-    was one to hold, False if there was none, None if it could not be held."""
-    if os.path.lexists(INCUMBENT_HELD):
-        os.remove(INCUMBENT_HELD)
-    held: bool | None = True
-    if not os.path.exists(INCUMBENT):
-        held = False
-    else:
-        try:
-            os.link(INCUMBENT, INCUMBENT_HELD)
-        except OSError as e:
-            print(f"Warning: could not hold {INCUMBENT} for this cycle ({e}).")
-            held = None
+    """Keep the incumbent inode open until settlement to prevent inode reuse.
+
+    Return its identity if linked, False for a first cycle without an
+    incumbent, or None when the filesystem refuses a hard link.
+    """
     with ExitStack() as files:
+        try:
+            source = files.enter_context(open(INCUMBENT, "rb", opener=log_opener))
+        except FileNotFoundError:
+            held = False
+        else:
+            info = os.fstat(source.fileno())
+            if not stat.S_ISREG(info.st_mode):
+                raise OSError(f"{INCUMBENT} must be a regular checkpoint")
+            try:
+                os.link(INCUMBENT, INCUMBENT_HELD)
+            except FileExistsError as exc:
+                raise FileExistsError(
+                    f"{INCUMBENT_HELD} already exists. Inspect both checkpoint paths."
+                ) from exc
+            except OSError as e:
+                print(f"Warning: could not hold {INCUMBENT} for this cycle ({e}).")
+                held = None
+            else:
+                held = info
         logs = _log_ends(files)
+        if not _hold_matches(held):
+            raise OSError(
+                f"Unexpected {INCUMBENT_HELD} before training. Inspect both checkpoint paths."
+            )
         CYCLE_HOLD.update(active=True, held=held, logs=logs, log_files=files.pop_all())
     return held
 
@@ -730,14 +753,12 @@ def settle_incumbent(held, failed, *, promotion_reported=False):
 
 
 def _settle_incumbent(held, failed, promotion_reported, logs):
-    if held and not os.path.exists(INCUMBENT_HELD):
-        print(f"Warning: {INCUMBENT_HELD} disappeared during the cycle; not settled.")
-        held = None
+    if held and not _hold_matches(held):
+        return f"{INCUMBENT_HELD} disappeared or changed during the cycle. Inspect both checkpoint paths"
     if held:
         # A symlink to the hold would dangle as soon as we release it.
         replaced = not (
-            os.path.lexists(INCUMBENT)
-            and os.path.samestat(os.lstat(INCUMBENT), os.lstat(INCUMBENT_HELD))
+            os.path.lexists(INCUMBENT) and os.path.samestat(os.lstat(INCUMBENT), held)
         )
     else:
         replaced = held is False and os.path.lexists(INCUMBENT)
@@ -754,6 +775,11 @@ def _settle_incumbent(held, failed, promotion_reported, logs):
                 aside = f"{INCUMBENT}.failed-run-{stamp}-{n}"
             os.replace(INCUMBENT, aside)
         if held and replaced:
+            if not _hold_matches(held):
+                return (
+                    f"{INCUMBENT_HELD} changed before restoration. Inspect both checkpoint paths"
+                    + (f" and {aside}" if aside else "")
+                )
             os.replace(INCUMBENT_HELD, INCUMBENT)
         undone, left = _undo_promotion_rows(logs)
         note = (
@@ -767,7 +793,7 @@ def _settle_incumbent(held, failed, promotion_reported, logs):
                 else ""
             )
         )
-    if os.path.lexists(INCUMBENT_HELD):
+    if held and not (failed and replaced) and _hold_matches(held):
         os.remove(INCUMBENT_HELD)
     return note
 
@@ -1391,6 +1417,10 @@ def main():
         # recording a trial or launching the smoke check.
         try:
             validate_training_checkpoint_writes(config, config_path=TEMP_CONFIG)
+            if not _hold_matches(None):
+                raise FileExistsError(
+                    f"{INCUMBENT_HELD} already exists. Inspect both checkpoint paths."
+                )
             Path(RUN_RESULT).unlink(missing_ok=True)
         except (OSError, ValueError) as exc:
             print(f"Stopping before cycle {i}: {exc}")
@@ -1451,7 +1481,13 @@ def main():
         training_returncode = None
         # Why the cycle produced no result, and its run's last log line.
         failure = log_line = None
-        held = hold_incumbent()
+        try:
+            held = hold_incumbent()
+        except OSError as exc:
+            print(f"Stopping before cycle {i}: {exc}")
+            with open(log_filename, "a") as log:
+                log.write(f"- **Stopped before cycle {i}**: {exc}\n\n")
+            break
         try:
             with open("run.log", "a") as f:
                 f.write(f"\n\n--- {shift_name} CYCLE {i}: {tweak_name} ---\n")

@@ -8907,3 +8907,22 @@ This check happens after the loop updates the working files. If the log
 reports a conflict, inspect the staged version and the promoted files on
 disk before committing. Keep Git writers serialized through commit
 because the index check and subsequent commands are separate operations.
+
+### Preserve checkpoint holds that appear after startup
+
+On `962dce65`, a cycle could delete a hold created after the startup
+check. If another writer created the hold during the hard link call,
+the loop ran without a hold and later deleted the other writer's file.
+A failed cycle could also restore a replacement hold as `best_model.pt`.
+
+The [loop](../run_autoresearch_loop.py) checks for a hold before clearing
+the previous result and refuses collisions before training. It keeps
+the original checkpoint open through settlement and checks the hold's
+identity before restoration or removal. The [tests](../tests/test_autoresearch_measurement.py)
+cover regular files, dangling links, first cycles, unsupported hard links
+and substitution while moving a failed checkpoint aside.
+
+Keep writers serialized. Checks and renames remain separate, and inode
+identity cannot detect edits in place. Inspect both checkpoint paths,
+any failed-run file and the promotion logs if recovery reports a changed
+hold. A filesystem without hard links still cannot restore the incumbent.

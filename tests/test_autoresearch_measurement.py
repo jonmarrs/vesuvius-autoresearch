@@ -2269,6 +2269,127 @@ def test_restart_preserves_ambiguous_hold(tmp_path, monkeypatch, kind):
         assert os.path.samestat(path.lstat(), original)
 
 
+@pytest.mark.parametrize("when", ["before_link", "at_link", "no_incumbent"])
+@pytest.mark.parametrize("dangling", [False, True])
+def test_late_hold_stops_cycle_before_launch(tmp_path, monkeypatch, when, dangling):
+    import run_autoresearch_loop as loop
+
+    ExperimentConfig().save(tmp_path / "config.json")
+    best = tmp_path / loop.INCUMBENT
+    held = tmp_path / loop.INCUMBENT_HELD
+    if when != "no_incumbent":
+        _checkpoint(best)
+    before = best.read_bytes() if best.exists() else None
+    link = os.link
+    hold = loop.hold_incumbent
+
+    def intervene():
+        if dangling:
+            held.symlink_to("missing.pt")
+        else:
+            held.write_bytes(b"operator checkpoint")
+
+    def before_link():
+        intervene()
+        return hold()
+
+    def at_link(*args, **kwargs):
+        intervene()
+        return link(*args, **kwargs)
+
+    if when == "at_link":
+        monkeypatch.setattr(loop.os, "link", at_link)
+    else:
+        monkeypatch.setattr(loop, "hold_incumbent", before_link)
+    commands = []
+    _drive_loop(tmp_path, monkeypatch, 1, commands=commands)
+    assert commands == []
+    if dangling:
+        assert held.readlink() == Path("missing.pt")
+    else:
+        assert held.read_bytes() == b"operator checkpoint"
+    assert (best.read_bytes() if best.exists() else None) == before
+    assert not loop.CYCLE_HOLD["active"]
+    log = next((tmp_path / "sprint_logs").glob("*.md")).read_text()
+    assert "Stopped before cycle" in log and held.name in log
+
+
+@pytest.mark.parametrize("mode", ["no_incumbent", "link_failed", "hold_replaced"])
+@pytest.mark.parametrize("failed", [False, True])
+def test_settlement_preserves_unowned_hold(tmp_path, monkeypatch, mode, failed):
+    import run_autoresearch_loop as loop
+
+    monkeypatch.chdir(tmp_path)
+    best = tmp_path / loop.INCUMBENT
+    held = tmp_path / loop.INCUMBENT_HELD
+    if mode != "no_incumbent":
+        best.write_bytes(b"incumbent")
+    if mode == "link_failed":
+
+        def no_link(*args):
+            raise OSError("hard links not supported")
+
+        monkeypatch.setattr(loop.os, "link", no_link)
+    token = loop.hold_incumbent()
+    if mode == "hold_replaced":
+        best.unlink()
+        best.write_bytes(b"candidate")
+        held.unlink()
+    held.write_bytes(b"unrelated")
+    note = loop.settle_incumbent(token, failed=failed)
+    assert held.read_bytes() == b"unrelated"
+    if mode == "hold_replaced":
+        assert best.read_bytes() == b"candidate"
+        assert note and held.name in note
+        assert not list(tmp_path.glob("best_model.pt.failed-run-*"))
+
+
+def test_late_hold_preserves_previous_result_before_trial(tmp_path, monkeypatch):
+    import run_autoresearch_loop as loop
+
+    ExperimentConfig().save(tmp_path / "config.json")
+    _checkpoint(tmp_path / loop.INCUMBENT)
+    result = tmp_path / loop.RUN_RESULT
+    result.write_bytes(b"previous run")
+    validate = loop.validate_training_checkpoint_writes
+
+    def intervene(*args, **kwargs):
+        validate(*args, **kwargs)
+        (tmp_path / loop.INCUMBENT_HELD).write_bytes(b"other work")
+
+    monkeypatch.setattr(loop, "validate_training_checkpoint_writes", intervene)
+    assert not _drive_loop(tmp_path, monkeypatch, 1)
+    assert result.read_bytes() == b"previous run"
+    assert not (tmp_path / "recent_configs.json").exists()
+
+
+def test_hold_replaced_while_moving_failed_checkpoint(tmp_path, monkeypatch):
+    import run_autoresearch_loop as loop
+
+    monkeypatch.chdir(tmp_path)
+    best = tmp_path / loop.INCUMBENT
+    held = tmp_path / loop.INCUMBENT_HELD
+    best.write_bytes(b"incumbent")
+    token = loop.hold_incumbent()
+    best.unlink()
+    best.write_bytes(b"candidate")
+    replace = os.replace
+
+    def intervene(src, dst):
+        replace(src, dst)
+        if src == loop.INCUMBENT:
+            held.unlink()
+            held.write_bytes(b"other work")
+
+    monkeypatch.setattr(loop.os, "replace", intervene)
+    note = loop.settle_incumbent(token, failed=True)
+    assert not best.exists()
+    assert held.read_bytes() == b"other work"
+    (aside,) = tmp_path.glob("best_model.pt.failed-run-*")
+    assert aside.read_bytes() == b"candidate"
+    assert held.name in note and aside.name in note
+
+
 def test_a_hold_of_an_unchanged_incumbent_is_released(tmp_path, monkeypatch):
     ExperimentConfig().save(tmp_path / "config.json")
     _checkpoint(tmp_path / "best_model.pt")
