@@ -2125,7 +2125,13 @@ def _training_windows(labeled, unlabeled, config):
     return crop(labeled), crop(unlabeled) if unlabeled is not None else None
 
 
-def train(config: ExperimentConfig, *, strict_warm_start=False, config_path=None):
+def train(
+    config: ExperimentConfig,
+    *,
+    strict_warm_start=False,
+    config_path=None,
+    ablation_cell_id=None,
+):
     validate_training_choices(config)
     read_policy = data_read_policy(config)
     validate_training_split(config)
@@ -3124,6 +3130,9 @@ def train(config: ExperimentConfig, *, strict_warm_start=False, config_path=None
         "warm_start": warm_started,
         "is_success": bool(is_improvement),
     }
+
+    if ablation_cell_id is not None:
+        result_data["ablation_cell_id"] = ablation_cell_id
 
     # Write run_result.json as the VERY LAST step
     _write_run_result(result_data, config, config_path)

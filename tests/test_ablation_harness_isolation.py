@@ -262,6 +262,10 @@ def test_train_writes_the_loops_logs_only_outside_an_experiment_run():
     assert promoted == "is_improvement and (not ckpt_out)"
 
 
+def _cell_result(cmd, metrics):
+    return json.dumps({"ablation_cell_id": cmd[cmd.index("--cell-id") + 1], **metrics})
+
+
 def test_a_cell_records_what_the_loop_selects_on(tmp_path, monkeypatch, capsys):
     """The harness predates selection on val_f1 (2026-07-11) and recorded only
     val_bpb and topology, which the loop reports but no longer decides on; nor
@@ -279,7 +283,7 @@ def test_a_cell_records_what_the_loop_selects_on(tmp_path, monkeypatch, capsys):
 
     class Supervisor:
         def run(self, cmd, **kwargs):
-            (tmp_path / "run_result.json").write_text(json.dumps(result))
+            (tmp_path / "run_result.json").write_text(_cell_result(cmd, result))
 
     got = ablation._run_one("cfg.json", 0, 60, str(tmp_path / "cell.log"), Supervisor())
     recorded = {
@@ -343,13 +347,13 @@ def test_a_cell_that_did_not_start_from_the_incumbent_is_flagged(record, warning
 def test_a_result_without_a_warm_start_record_is_still_read(
     tmp_path, monkeypatch, payload
 ):
-    """A run_result.json from before the record, or a malformed one."""
+    """A matching result can omit warm-start details or have a malformed record."""
     monkeypatch.setattr(ablation, "PROJECT_ROOT", tmp_path)
 
     class Supervisor:
         def run(self, cmd, **kwargs):
             (tmp_path / "run_result.json").write_text(
-                json.dumps({"val_f1": 0.27, **payload})
+                _cell_result(cmd, {"val_f1": 0.27, **payload})
             )
 
     got = ablation._run_one("c.json", 0, 60, str(tmp_path / "c.log"), Supervisor())
@@ -358,13 +362,17 @@ def test_a_result_without_a_warm_start_record_is_still_read(
     assert got["warm_start_reason"] is None
 
 
-def test_a_result_from_before_selection_on_val_f1_is_still_read(tmp_path, monkeypatch):
-    """A run_result.json written before 2026-07-11 has none of the new fields."""
+def test_a_matching_result_with_only_legacy_metrics_is_still_read(
+    tmp_path, monkeypatch
+):
+    """Accept the metric fields used before 2026-07-11 when the cell ID matches."""
     monkeypatch.setattr(ablation, "PROJECT_ROOT", tmp_path)
 
     class Supervisor:
         def run(self, cmd, **kwargs):
-            (tmp_path / "run_result.json").write_text(json.dumps({"val_bpb": 0.26}))
+            (tmp_path / "run_result.json").write_text(
+                _cell_result(cmd, {"val_bpb": 0.26})
+            )
 
     got = ablation._run_one("c.json", 0, 60, str(tmp_path / "c.log"), Supervisor())
     assert got["status"] == "OK" and got["val_bpb"] == 0.26
@@ -828,5 +836,38 @@ def test_result_link_after_path_check_cannot_supply_cell_metrics(
     assert result.samefile(previous)
     assert "val_f1=0.980000" not in captured.out
     assert "unsafe ablation result" in captured.err
+    assert summary.read_text() == "prior summary"
+    assert _lock_is_free(tmp_path)
+
+
+@pytest.mark.parametrize("source", ["untagged", "earlier", "nonobject"])
+def test_unrelated_cell_result_cannot_replace_summary(
+    tmp_path, monkeypatch, source, capsys
+):
+    _project(tmp_path, monkeypatch)
+    monkeypatch.setattr(
+        sys, "argv", [*sys.argv, "--conditions", "baseline", "baseline"]
+    )
+    summary = Path("ablation.csv")
+    summary.write_text("prior summary")
+    launches = []
+
+    def run(self, cmd, **kwargs):
+        launches.append(cmd)
+        record = {"val_f1": 0.98}
+        if len(launches) == 1 or source == "earlier":
+            first = launches[0]
+            if "--cell-id" in first:
+                record["ablation_cell_id"] = first[first.index("--cell-id") + 1]
+        elif source == "nonobject":
+            record = []
+        Path("run_result.json").write_text(json.dumps(record))
+
+    monkeypatch.setattr(ProcessSupervisor, "run", run)
+    status = ablation.main()
+    captured = capsys.readouterr()
+    assert len(launches) == 2
+    assert captured.out.count("val_f1=0.980000") == 1
+    assert status != 0 and "ablation cell" in captured.err
     assert summary.read_text() == "prior summary"
     assert _lock_is_free(tmp_path)
