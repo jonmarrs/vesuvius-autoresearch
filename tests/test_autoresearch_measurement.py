@@ -2363,7 +2363,103 @@ def test_late_hold_preserves_previous_result_before_trial(tmp_path, monkeypatch)
     assert not (tmp_path / "recent_configs.json").exists()
 
 
-def test_hold_replaced_while_moving_failed_checkpoint(tmp_path, monkeypatch):
+@pytest.mark.parametrize("failed", [False, True])
+@pytest.mark.parametrize(
+    "change", ["same_size", "truncate", "read_error", "during_hash"]
+)
+def test_changed_held_bytes_preserved(tmp_path, monkeypatch, failed, change):
+    import run_autoresearch_loop as loop
+
+    monkeypatch.chdir(tmp_path)
+    best, held = Path(loop.INCUMBENT), Path(loop.INCUMBENT_HELD)
+    best.write_bytes(b"a" * (2**20 + 1))
+    token = loop.hold_incumbent()
+    best.unlink()
+    best.write_bytes(b"candidate")
+    rows = Path("results.tsv")
+    rows.write_bytes(b"promotion")
+    if change == "same_size":
+        info = held.stat()
+        with held.open("r+b") as stream:
+            stream.seek(-1, os.SEEK_END)
+            stream.write(b"b")
+        os.utime(held, ns=(info.st_atime_ns, info.st_mtime_ns))
+    elif change == "truncate":
+        held.write_bytes(b"")
+    else:
+        read = hashlib.file_digest
+
+        def intervene(stream, digest):
+            if change == "read_error":
+                raise OSError("unreadable")
+            observed = read(stream, digest)
+            held.write_bytes(b"changed during verification")
+            return observed
+
+        monkeypatch.setattr(hashlib, "file_digest", intervene)
+
+    note = loop.settle_incumbent(token, failed=failed)
+    assert note and held.name in note
+    assert best.read_bytes() == b"candidate"
+    assert held.exists() and rows.read_bytes() == b"promotion"
+    assert not list(tmp_path.glob("best_model.pt.failed-run-*"))
+
+
+def test_incumbent_changes_during_initial_digest(tmp_path, monkeypatch):
+    import run_autoresearch_loop as loop
+
+    monkeypatch.chdir(tmp_path)
+    best = Path(loop.INCUMBENT)
+    best.write_bytes(b"original")
+    read = hashlib.file_digest
+
+    def intervene(stream, digest):
+        observed = read(stream, digest)
+        best.write_bytes(b"changed")
+        return observed
+
+    monkeypatch.setattr(hashlib, "file_digest", intervene)
+    with pytest.raises(OSError, match="changed while hashing"):
+        loop.hold_incumbent()
+    assert not Path(loop.INCUMBENT_HELD).exists()
+    assert not loop.CYCLE_HOLD["active"]
+
+
+def test_edit_through_shared_incumbent_keeps_hold(tmp_path, monkeypatch):
+    import run_autoresearch_loop as loop
+
+    monkeypatch.chdir(tmp_path)
+    best = Path(loop.INCUMBENT)
+    best.write_bytes(b"original")
+    token = loop.hold_incumbent()
+    best.write_bytes(b"edited")
+    note = loop.settle_incumbent(token, failed=True, promotion_reported=True)
+    assert loop.INCUMBENT_HELD in note
+    assert best.samefile(loop.INCUMBENT_HELD)
+
+
+def test_held_bytes_change_reported_after_failed_promotion(tmp_path, monkeypatch):
+    ExperimentConfig().save(tmp_path / "config.json")
+    best = _checkpoint(tmp_path / "best_model.pt")
+    digest = hashlib.sha256(best.read_bytes()).hexdigest()
+    held = tmp_path / ".best_model.pt.held"
+    promote = _promoting_run(tmp_path, returncode=1)
+
+    def run(command, log):
+        done = promote(command, log)
+        held.write_bytes(b"changed in place")
+        return done
+
+    _drive_loop(tmp_path, monkeypatch, 1, run=run)
+    assert torch.load(best)["val_f1"] == 0.9
+    assert held.read_bytes() == b"changed in place"
+    assert held.name in next((tmp_path / "sprint_logs").glob("*.md")).read_text()
+    record = json.loads((tmp_path / "cycles.jsonl").read_text())
+    assert record["status"] == "CRASHED" and record["incumbent_sha256"] == digest
+
+
+@pytest.mark.parametrize("in_place", [False, True])
+def test_hold_replaced_while_moving_failed_checkpoint(tmp_path, monkeypatch, in_place):
     import run_autoresearch_loop as loop
 
     monkeypatch.chdir(tmp_path)
@@ -2378,7 +2474,8 @@ def test_hold_replaced_while_moving_failed_checkpoint(tmp_path, monkeypatch):
     def intervene(src, dst):
         replace(src, dst)
         if src == loop.INCUMBENT:
-            held.unlink()
+            if not in_place:
+                held.unlink()
             held.write_bytes(b"other work")
 
     monkeypatch.setattr(loop.os, "replace", intervene)

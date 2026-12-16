@@ -30,7 +30,6 @@ from scripts.training.checkpoint_paths import (
 from scripts.training.config import ExperimentConfig, configuration_fingerprint
 from scripts.training.promotion import (
     IncumbentUnavailable,
-    _file_sha256,
     check_incumbent,
     first_use_record,
 )
@@ -601,13 +600,32 @@ STOP_DEFERRED: dict[str, Any] = {"active": False, "signal": None, "stopping": Fa
 PROMOTION_LOGS = ("results.tsv", "prize_readiness.tsv")
 
 
-def _hold_matches(held):
+def _checkpoint_version(info):
+    return info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
+def _checkpoint_digest(source):
+    """Hash the pinned file, checking for edits during this read."""
+    source.seek(0)
+    before = os.fstat(source.fileno())
+    digest = hashlib.file_digest(source, "sha256").hexdigest()
+    version = _checkpoint_version(before)
+    if version != _checkpoint_version(os.fstat(source.fileno())):
+        raise OSError("Checkpoint changed while hashing")
+    return digest, version
+
+
+def _hold_matches(held, *, version=None):
     """Only the hard link acquired for this cycle belongs to the loop."""
     try:
         entry = os.lstat(INCUMBENT_HELD)
     except FileNotFoundError:
         return not held
-    return bool(held) and os.path.samestat(held, entry)
+    return (
+        bool(held)
+        and os.path.samestat(held, entry)
+        and (version is None or version == _checkpoint_version(entry))
+    )
 
 
 def hold_incumbent():
@@ -620,11 +638,13 @@ def hold_incumbent():
         try:
             source = files.enter_context(open(INCUMBENT, "rb", opener=log_opener))
         except FileNotFoundError:
+            source = digest = None
             held = False
         else:
             info = os.fstat(source.fileno())
             if not stat.S_ISREG(info.st_mode):
                 raise OSError(f"{INCUMBENT} must be a regular checkpoint")
+            digest, _ = _checkpoint_digest(source)
             try:
                 os.link(INCUMBENT, INCUMBENT_HELD)
             except FileExistsError as exc:
@@ -641,7 +661,14 @@ def hold_incumbent():
             raise OSError(
                 f"Unexpected {INCUMBENT_HELD} before training. Inspect both checkpoint paths."
             )
-        CYCLE_HOLD.update(active=True, held=held, logs=logs, log_files=files.pop_all())
+        CYCLE_HOLD.update(
+            active=True,
+            held=held,
+            source=source,
+            incumbent_sha256=digest,
+            logs=logs,
+            log_files=files.pop_all(),
+        )
     return held
 
 
@@ -749,12 +776,23 @@ def settle_incumbent(held, failed, *, promotion_reported=False):
     logs = CYCLE_HOLD["logs"]
     CYCLE_HOLD.update(active=False, logs={})
     with CYCLE_HOLD.pop("log_files"):
-        return _settle_incumbent(held, failed, promotion_reported, logs)
+        source = CYCLE_HOLD.pop("source")
+        version = None
+        if held:
+            # Linking and replacing the incumbent change ctime. Compare bytes
+            # across training, then check this read's version up to the rename.
+            try:
+                digest, version = _checkpoint_digest(source)
+            except OSError as exc:
+                return f"Could not verify {INCUMBENT_HELD} ({exc}). Inspect both checkpoint paths"
+            if digest != CYCLE_HOLD["incumbent_sha256"] or not _hold_matches(
+                held, version=version
+            ):
+                return f"{INCUMBENT_HELD} disappeared or changed during the cycle. Inspect both checkpoint paths"
+        return _settle_incumbent(held, failed, promotion_reported, logs, version)
 
 
-def _settle_incumbent(held, failed, promotion_reported, logs):
-    if held and not _hold_matches(held):
-        return f"{INCUMBENT_HELD} disappeared or changed during the cycle. Inspect both checkpoint paths"
+def _settle_incumbent(held, failed, promotion_reported, logs, version):
     if held:
         # A symlink to the hold would dangle as soon as we release it.
         replaced = not (
@@ -775,7 +813,7 @@ def _settle_incumbent(held, failed, promotion_reported, logs):
                 aside = f"{INCUMBENT}.failed-run-{stamp}-{n}"
             os.replace(INCUMBENT, aside)
         if held and replaced:
-            if not _hold_matches(held):
+            if not _hold_matches(held, version=version):
                 return (
                     f"{INCUMBENT_HELD} changed before restoration. Inspect both checkpoint paths"
                     + (f" and {aside}" if aside else "")
@@ -793,7 +831,9 @@ def _settle_incumbent(held, failed, promotion_reported, logs):
                 else ""
             )
         )
-    if held and not (failed and replaced) and _hold_matches(held):
+    if held and not (failed and replaced):
+        if not _hold_matches(held, version=version):
+            return f"{INCUMBENT_HELD} changed before release. Inspect both checkpoint paths"
         os.remove(INCUMBENT_HELD)
     return note
 
@@ -1465,13 +1505,6 @@ def main():
             "baseline_config_sha256": configuration_fingerprint(baseline_config),
             "config": trial_config,
         }
-        try:
-            incumbent_sha256 = _file_sha256(INCUMBENT)
-        except OSError:
-            incumbent_sha256 = (
-                None  # An unidentified incumbent cannot support the replicate rule.
-            )
-
         # Rotate run.log if it grows too large (> 10MB)
         if os.path.exists("run.log") and os.path.getsize("run.log") > 10 * 1024 * 1024:
             if os.path.exists("run.log.old"):
@@ -1483,6 +1516,7 @@ def main():
         failure = log_line = None
         try:
             held = hold_incumbent()
+            incumbent_sha256 = CYCLE_HOLD["incumbent_sha256"]
         except OSError as exc:
             print(f"Stopping before cycle {i}: {exc}")
             with open(log_filename, "a") as log:

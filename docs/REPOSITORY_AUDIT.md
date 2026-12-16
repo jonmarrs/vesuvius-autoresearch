@@ -8922,7 +8922,19 @@ identity before restoration or removal. The [tests](../tests/test_autoresearch_m
 cover regular files, dangling links, first cycles, unsupported hard links
 and substitution while moving a failed checkpoint aside.
 
-Keep writers serialized. Checks and renames remain separate, and inode
-identity cannot detect edits in place. Inspect both checkpoint paths,
-any failed-run file and the promotion logs if recovery reports a changed
-hold. A filesystem without hard links still cannot restore the incumbent.
+### Verify held checkpoint contents before recovery
+
+On `30b7a5a9`, editing the hold in place preserved its inode. A failed
+cycle restored the edited bytes over the candidate, and a successful
+cycle deleted the edited hold. The loop now hashes the open incumbent
+for cycle provenance and checks it again before settlement. An unstable
+or unreadable initial digest stops launch. If verification fails after
+training, the loop leaves the checkpoints and promotion logs for inspection.
+It rechecks identity, size and timestamps after moving a failed candidate
+aside so a late edit can still stop restoration.
+
+Keep writers serialized. Checks and renames remain separate. A hard link
+cannot recover overwritten bytes, and a restart loses the in-memory digest.
+Inspect both checkpoint paths, any failed-run file and the promotion logs
+if recovery reports a changed hold. A filesystem without hard links still
+cannot restore the incumbent.
