@@ -930,6 +930,70 @@ def test_promotion_checks_entire_incumbent_before_reusing_bytes(tmp_path, suffix
     assert _hashes(loop) == before
 
 
+@pytest.mark.parametrize(
+    "replicate,change",
+    [
+        (False, "replace"),
+        (False, "edit"),
+        (False, "during_copy"),
+        (True, "replace"),
+        (True, "edit"),
+        (True, "remove"),
+        (True, "create"),
+    ],
+)
+def test_refuse_log_changed_since_preflight(tmp_path, monkeypatch, replicate, change):
+    loop, candidate = _loop(tmp_path)
+    log = loop / "prize_readiness.tsv"
+    original = log.read_bytes() + b"old\n"
+    edited = original[:-4] + b"new\n"
+    log.write_bytes(original)
+    os.utime(log, (1, 1))
+    if change == "create":
+        log.unlink()
+    model = loop / "best_model.pt"
+    head = _git(loop, "rev-parse", "HEAD")
+    others = {name: (loop / name).read_bytes() for name in FILES if name != log.name}
+    backups, snapshot = P._backups, P._rollback_snapshot
+
+    def before_backup(*args, **kwargs):
+        if change == "remove":
+            log.unlink()
+        elif change == "replace":
+            other = tmp_path / "other.tsv"
+            other.write_bytes(original)
+            other.replace(log)
+        elif change in ("edit", "create"):
+            log.write_bytes(edited)
+        return backups(*args, **kwargs)
+
+    def during_copy(source, *args, **kwargs):
+        if Path(source.name) == log:
+            log.write_bytes(edited)
+        return snapshot(source, *args, **kwargs)
+
+    if change == "during_copy":
+        monkeypatch.setattr(P, "_rollback_snapshot", during_copy)
+    else:
+        monkeypatch.setattr(P, "_backups", before_backup)
+    with model.open("rb") as incumbent:
+        with pytest.raises(SystemExit, match=log.name):
+            if replicate:
+                rows = {"results.tsv": ["row"], "prize_readiness.tsv": ["row"]}
+                P.promote_files(
+                    loop, candidate.read_bytes(), rows, "stamp", missing_ok=True
+                )
+            else:
+                _run(loop, candidate, "--apply", monkeypatch=monkeypatch)
+        assert os.path.samefile(incumbent.fileno(), model)
+    if change == "remove":
+        assert not log.exists()
+    else:
+        assert log.read_bytes() == (original if change == "replace" else edited)
+    assert {name: (loop / name).read_bytes() for name in others} == others
+    assert _git(loop, "rev-parse", "HEAD") == head
+
+
 @pytest.mark.parametrize("fail_early", [False, True])
 def test_replicate_promotion_preserves_late_live_log(tmp_path, monkeypatch, fail_early):
     loop, candidate = _loop(tmp_path)
