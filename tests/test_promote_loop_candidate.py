@@ -516,6 +516,91 @@ def test_the_row_schemas_are_train_pys():
     )
 
 
+@pytest.mark.parametrize("change", ["remove", "symlink", "replace"])
+@pytest.mark.parametrize("fail_at", ["append", "history"])
+def test_rollback_uses_original_checkpoint_after_backup_path_changes(
+    tmp_path, monkeypatch, change, fail_at
+):
+    loop, candidate = _loop(tmp_path)
+    before, head = _hashes(loop), _git(loop, "rev-parse", "HEAD")
+    unrelated = tmp_path / "other.pt"
+    unrelated.write_bytes(b"unrelated")
+    replace = P._replace
+    append = P._append
+    damaged = []
+
+    def fail():
+        kept = next((loop / "local_data/loop_promotions").iterdir())
+        backup = kept / "best_model.pt"
+        backup.unlink()
+        if change == "symlink":
+            backup.symlink_to(unrelated)
+        elif change == "replace":
+            backup.write_bytes(b"replacement")
+        damaged.append(backup)
+        raise OSError("simulated failure")
+
+    def fail_append(path, *args):
+        if path.name == "prize_readiness.tsv":
+            fail()
+        return append(path, *args)
+
+    def fail_history(path, write):
+        if path.name == "autoresearch_history.json" and not damaged:
+            fail()
+        return replace(path, write)
+
+    if fail_at == "append":
+        monkeypatch.setattr(P, "_append", fail_append)
+    else:
+        monkeypatch.setattr(P, "_replace", fail_history)
+    with pytest.raises(OSError, match="simulated failure"):
+        _run(loop, candidate, "--apply", monkeypatch=monkeypatch)
+    assert damaged and _hashes(loop) == before
+    assert unrelated.read_bytes() == b"unrelated"
+    assert _git(loop, "rev-parse", "HEAD") == head
+
+
+def test_replicate_rollback_ignores_late_backup_path(tmp_path, monkeypatch):
+    loop, candidate = _loop(tmp_path)
+    log = loop / "results.tsv"
+    log.unlink()
+    model = (loop / "best_model.pt").read_bytes()
+    kept = loop / "local_data/loop_promotions/stamp"
+    append = P._append
+
+    def fail_second_append(path, *args):
+        if path.name == "prize_readiness.tsv":
+            assert log.exists()
+            (kept / log.name).write_bytes(b"unrelated")
+            raise OSError("simulated failure")
+        append(path, *args)
+
+    monkeypatch.setattr(P, "_append", fail_second_append)
+    rows = {"results.tsv": ["row"], "prize_readiness.tsv": ["row"]}
+    with pytest.raises(OSError, match="simulated failure"):
+        P.promote_files(loop, candidate.read_bytes(), rows, "stamp", missing_ok=True)
+    assert not log.exists()
+    assert (kept / log.name).read_bytes() == b"unrelated"
+    assert (loop / "best_model.pt").read_bytes() == model
+
+
+@pytest.mark.parametrize("kind", ["symlink", "hardlink"])
+def test_backup_refuses_linked_original_before_promotion(tmp_path, monkeypatch, kind):
+    loop, candidate = _loop(tmp_path)
+    model = loop / "best_model.pt"
+    other = tmp_path / "other.pt"
+    model.rename(other)
+    if kind == "symlink":
+        model.symlink_to(other)
+    else:
+        model.hardlink_to(other)
+    before = _hashes(loop)
+    with pytest.raises((ValueError, OSError), match=model.name):
+        _run(loop, candidate, "--apply", monkeypatch=monkeypatch)
+    assert model.samefile(other) and _hashes(loop) == before
+
+
 def test_a_promotion_that_fails_partway_puts_the_old_files_back(tmp_path, monkeypatch):
     """A real append failure after checkpoint replacement restores the original bytes."""
     loop, candidate = _loop(tmp_path)

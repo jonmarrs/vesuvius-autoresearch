@@ -32,6 +32,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from contextlib import ExitStack, contextmanager
 from dataclasses import asdict
 from pathlib import Path
 
@@ -54,6 +55,9 @@ from scripts.training.promotion import (  # noqa: E402
 )
 from scripts.training.tsv_logs import log_opener, validate_log, write_row  # noqa: E402
 from vesuvius_autoresearch.core.file_modes import replacement_mode  # noqa: E402
+from vesuvius_autoresearch.core.prediction_artifacts import (
+    validate_output_file,  # noqa: E402
+)
 
 # run_autoresearch_loop.PROMOTION_FILES: what a promotion commits
 PROMOTION_FILES = ("config.json", "best_model.pt", "autoresearch_history.json")
@@ -271,39 +275,78 @@ def promote_files(loop: Path, candidate_raw: bytes, new_rows: dict, stamp: str, 
     """Install the checked bytes and append their rows, keeping backups and restoring files on write failure.
     The caller holds the checkout lock. With missing_ok, missing logs start with their schema; malformed logs are refused.
     """
+    with _promotion(loop, candidate_raw, new_rows, stamp, missing_ok) as kept:
+        return kept
+
+
+def _backups(loop, kept, files, missing_ok):
+    """Keep each new backup open so rollback never has to resolve its path again."""
+    backups = {}
+    for name in CHANGED:
+        path = loop / name
+        try:
+            source = open(path, "rb", opener=log_opener)
+        except FileNotFoundError:
+            if not missing_ok or name == INCUMBENT:
+                raise
+            # Replicate promotion can create logs, but never config or history.
+            if name not in PROMOTION_FILES:
+                backups[name] = None
+            continue
+        with source:
+            validate_output_file(path, os.fstat(source.fileno()), label="promotion")
+            backup = files.enter_context((kept / name).open("x+b"))
+            os.fchmod(backup.fileno(), 0o600)
+            shutil.copyfileobj(source, backup)
+            backup.flush()
+            shutil.copystat(source.fileno(), backup.fileno())
+            backups[name] = backup
+    return backups
+
+
+@contextmanager
+def _promotion(loop, candidate_raw, new_rows, stamp, missing_ok=False):
     _check_header(loop / "results.tsv", RESULTS_COLUMNS, missing_ok)
     _check_header(loop / "prize_readiness.tsv", PRIZE_READINESS_COLUMNS, missing_ok)
     kept = (
         loop / "local_data/loop_promotions" / stamp.replace(" ", "_").replace(":", "-")
     )
     kept.mkdir(parents=True)
-    present = [name for name in CHANGED if (loop / name).exists()]
-    for name in present:
-        shutil.copy2(loop / name, kept / name)
-    try:
-        _replace(loop / INCUMBENT, lambda tmp: tmp.write_bytes(candidate_raw))
-        _append(
-            loop / "results.tsv", RESULTS_COLUMNS, new_rows["results.tsv"], missing_ok
-        )
-        _append(
-            loop / "prize_readiness.tsv",
-            PRIZE_READINESS_COLUMNS,
-            new_rows["prize_readiness.tsv"],
-            missing_ok,
-        )
-    except BaseException:
-        _restore(loop, kept)
-        raise
-    return kept
+    with ExitStack() as files:
+        backups = _backups(loop, kept, files, missing_ok)
+        try:
+            _replace(loop / INCUMBENT, lambda tmp: tmp.write_bytes(candidate_raw))
+            _append(
+                loop / "results.tsv",
+                RESULTS_COLUMNS,
+                new_rows["results.tsv"],
+                missing_ok,
+            )
+            _append(
+                loop / "prize_readiness.tsv",
+                PRIZE_READINESS_COLUMNS,
+                new_rows["prize_readiness.tsv"],
+                missing_ok,
+            )
+            yield kept
+        except BaseException:
+            _restore(loop, backups)
+            raise
 
 
-def _restore(loop: Path, kept: Path) -> None:
-    """Put back the files promote_files kept, and remove the ones it created."""
-    for name in CHANGED:
-        if (kept / name).exists():
-            _replace(loop / name, lambda tmp, n=name: shutil.copyfile(kept / n, tmp))
-        elif (loop / name).exists():
-            (loop / name).unlink()
+def _restore(loop, backups):
+    """Restore from the original handles, removing only initially absent logs."""
+    for name, backup in backups.items():
+        if backup is None:
+            (loop / name).unlink(missing_ok=True)
+        else:
+            _replace(loop / name, lambda tmp, f=backup: _copy_backup(f, tmp))
+
+
+def _copy_backup(backup, tmp):
+    backup.seek(0)
+    with tmp.open("wb") as output:
+        shutil.copyfileobj(backup, output)
 
 
 def apply(loop: Path, candidate_raw: bytes, cfg: ExperimentConfig, family: str, new_rows: dict, stamp: str, message: str) -> Path:  # fmt: skip
@@ -315,13 +358,9 @@ def apply(loop: Path, candidate_raw: bytes, cfg: ExperimentConfig, family: str, 
         counts[family]
     ):
         raise SystemExit(f"history weight for {family!r} must be finite")
-    kept = promote_files(loop, candidate_raw, new_rows, stamp)
-    try:
+    with _promotion(loop, candidate_raw, new_rows, stamp) as kept:
         _replace(loop / "config.json", cfg.save)
         _replace(loop / "autoresearch_history.json", lambda tmp: tmp.write_text(json.dumps(counts, indent=4)))  # fmt: skip
-    except BaseException:
-        _restore(loop, kept)  # not the new checkpoint beside the old config
-        raise
     git = ["git", "-C", str(loop)]
     done = subprocess.run([*git, "add", "--", *PROMOTION_FILES])
     if done.returncode == 0:
