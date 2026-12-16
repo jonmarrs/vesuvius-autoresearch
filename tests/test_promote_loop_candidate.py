@@ -4,6 +4,7 @@ import ast
 import hashlib
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 from dataclasses import asdict
@@ -249,7 +250,8 @@ def test_promotion_preserves_swapped_existing_log(
             assert after[name] == before[name], name
 
 
-def test_existing_log_replaced_during_restore_copy(tmp_path, monkeypatch):
+@pytest.mark.parametrize("replace", [True, False])
+def test_existing_log_changed_during_restore_copy(tmp_path, monkeypatch, replace):
     loop, candidate = _loop(tmp_path)
     log = loop / "results.tsv"
     prize = loop / "prize_readiness.tsv"
@@ -261,7 +263,8 @@ def test_existing_log_replaced_during_restore_copy(tmp_path, monkeypatch):
     def replace_during_copy(backup, tmp):
         copy_backup(backup, tmp)
         if tmp.name == log.name:
-            log.unlink()
+            if replace:
+                log.unlink()
             log.write_bytes(b"other work\n")
 
     def fail_after_append(path, *args):
@@ -866,10 +869,17 @@ def test_replicate_rollback_preserves_replaced_new_log(
 
 @pytest.mark.parametrize("edit", ["append", "overwrite", "truncate"])
 @pytest.mark.parametrize("fail_append", [False, True])
-def test_replicate_preserves_edited_new_log(tmp_path, monkeypatch, edit, fail_append):
+@pytest.mark.parametrize("existing", [True, False])
+def test_replicate_preserves_edited_log(
+    tmp_path, monkeypatch, edit, fail_append, existing
+):
     loop, candidate = _loop(tmp_path)
     log = loop / "results.tsv"
-    log.unlink()
+    if existing:
+        with log.open("ab") as f:
+            f.write(b"previous row\n")
+    else:
+        log.unlink()
     model = loop / "best_model.pt"
     prize = loop / "prize_readiness.tsv"
     before = model.read_bytes(), prize.read_bytes()
@@ -900,6 +910,44 @@ def test_replicate_preserves_edited_new_log(tmp_path, monkeypatch, edit, fail_ap
     assert (model.read_bytes(), prize.read_bytes()) == before
 
 
+@pytest.mark.parametrize("replicate", [False, True])
+@pytest.mark.parametrize("before_append", [False, True])
+def test_rejects_edited_existing_log_beyond_first_chunk(
+    tmp_path, monkeypatch, replicate, before_append
+):
+    loop, candidate = _loop(tmp_path)
+    log = loop / "results.tsv"
+    with log.open("ab") as f:
+        f.write(b"row\n" * 300_000)
+    model = loop / "best_model.pt"
+    prize = loop / "prize_readiness.tsv"
+    before = model.read_bytes(), prize.read_bytes()
+    offset = log.stat().st_size - 4
+    append = P._append
+    edited = None
+
+    def edit_in_place(path, *args):
+        nonlocal edited
+        if path == (log if before_append else prize):
+            with log.open("r+b") as f:
+                f.seek(offset)
+                f.write(b"new")
+            edited = log.read_bytes()
+        append(path, *args)
+
+    monkeypatch.setattr(P, "_append", edit_in_place)
+    with pytest.raises(SystemExit, match="results.tsv changed"):
+        if replicate:
+            rows = {"results.tsv": ["row"], "prize_readiness.tsv": ["row"]}
+            P.promote_files(
+                loop, candidate.read_bytes(), rows, "stamp", missing_ok=True
+            )
+        else:
+            _run(loop, candidate, "--apply", monkeypatch=monkeypatch)
+    assert log.read_bytes() == edited
+    assert (model.read_bytes(), prize.read_bytes()) == before
+
+
 def test_replicate_refuses_new_log_populated_before_append(tmp_path, monkeypatch):
     loop, candidate = _loop(tmp_path)
     log = loop / "results.tsv"
@@ -918,29 +966,65 @@ def test_replicate_refuses_new_log_populated_before_append(tmp_path, monkeypatch
     assert log.read_bytes() == b"other work\n"
 
 
+def test_existing_log_edited_during_comparison(tmp_path, monkeypatch):
+    loop, candidate = _loop(tmp_path)
+    log = loop / "results.tsv"
+    original = log.read_bytes() + b"old\n"
+    log.write_bytes(original)
+    os.utime(log, (1, 1))
+    pread = os.pread
+    changed = original[:-4] + b"new\n"
+
+    def edit_after_read(fd, size, offset):
+        data = pread(fd, size, offset)
+        if data == original:
+            log.write_bytes(changed)
+        return data
+
+    monkeypatch.setattr(os, "pread", edit_after_read)
+    rows = {"results.tsv": ["row"], "prize_readiness.tsv": ["row"]}
+    with pytest.raises(SystemExit, match="results.tsv changed"):
+        P.promote_files(loop, candidate.read_bytes(), rows, "stamp", missing_ok=True)
+    assert log.read_bytes() == changed
+
+
+@pytest.mark.parametrize("ending", [b"\n", b"\r\n", b"\r"])
+def test_existing_log_line_endings(tmp_path, ending):
+    loop, candidate = _loop(tmp_path)
+    log = loop / "results.tsv"
+    header = log.read_bytes().rstrip(b"\n") + ending
+    log.write_bytes(header)
+    rows = {"results.tsv": ["π", 42], "prize_readiness.tsv": ["row"]}
+    P.promote_files(loop, candidate.read_bytes(), rows, "stamp", missing_ok=True)
+    assert log.read_bytes() == header + "π\t42\n".encode()
+
+
 @pytest.mark.parametrize("other_writer", [False, True])
+@pytest.mark.parametrize("existing", [False, True])
 def test_replicate_short_write_removes_only_its_own_bytes(
-    tmp_path, monkeypatch, other_writer
+    tmp_path, monkeypatch, other_writer, existing
 ):
     loop, candidate = _loop(tmp_path)
     log = loop / "results.tsv"
-    log.unlink()
+    header = log.read_bytes()
+    if not existing:
+        log.unlink()
     model = loop / "best_model.pt"
     original = model.read_bytes()
-    append = P._append
+    write_log = P._PromotionLog.write
 
-    def interrupt_write(path, columns, values, new_log):
-        write = new_log.stream.write
+    def interrupt_write(self, path, stream, data):
+        write = stream.write
 
         def short_write(data):
             if other_writer:
                 log.write_bytes(b"other work\n")
             return write(data[:3])
 
-        monkeypatch.setattr(new_log.stream, "write", short_write)
-        append(path, columns, values, new_log)
+        monkeypatch.setattr(stream, "write", short_write)
+        write_log(self, path, stream, data)
 
-    monkeypatch.setattr(P, "_append", interrupt_write)
+    monkeypatch.setattr(P._PromotionLog, "write", interrupt_write)
     with pytest.raises(OSError, match="short write"):
         P.promote_files(
             loop,
@@ -950,7 +1034,11 @@ def test_replicate_short_write_removes_only_its_own_bytes(
             missing_ok=True,
         )
     if other_writer:
-        assert log.read_bytes() == b"other work\n" + P.RESULTS_COLUMNS[0][:3].encode()
+        assert log.read_bytes() == b"other work\n" + (
+            b"row" if existing else header[:3]
+        )
+    elif existing:
+        assert log.read_bytes() == header
     else:
         assert not log.exists()
     assert model.read_bytes() == original

@@ -57,7 +57,6 @@ from scripts.training.tsv_logs import (  # noqa: E402
     format_row,
     log_opener,
     validate_log,
-    write_row,
 )
 from vesuvius_autoresearch.core.file_modes import replacement_mode  # noqa: E402
 from vesuvius_autoresearch.core.prediction_artifacts import (
@@ -246,15 +245,15 @@ def _prepare_log(path, stream, columns):
     except ValueError as exc:
         raise SystemExit(str(exc)) from exc
 
-    header = "\t".join(columns)
-    stream.seek(0)
-    if stream.readline(len(header) + 1).rstrip("\n") != header:
+    header = "\t".join(columns).encode("utf-8")
+    start = os.pread(stream.fileno(), len(header) + 1, 0)
+    if start not in (header + b"\n", header + b"\r"):
         raise SystemExit(f"{path.name}'s header is not train.py's")
 
 
 def _check_header(path: Path, columns: tuple, missing_ok: bool = False) -> None:
     try:
-        with open(path, opener=_log_opener) as f:
+        with open(path, "rb", opener=_log_opener) as f:
             _prepare_log(path, f, columns)
     except FileNotFoundError:
         if not missing_ok:
@@ -264,44 +263,60 @@ def _check_header(path: Path, columns: tuple, missing_ok: bool = False) -> None:
 class _PromotionLog:
     """Hold the original file open so its inode cannot be reused during promotion."""
 
-    def __init__(self, stream, *, created=False):
+    def __init__(self, stream, snapshot=None):
         self.stream = stream
-        # Only an exclusively created log has entirely known contents.
-        self.expected = b"" if created else None
+        self.snapshot = snapshot
+        self.appended = b""
 
     def matches(self, path):
+        # Compare against the private rollback snapshot without loading another
+        # full copy or disturbing the position of the open log.
+        fd = self.stream.fileno()
+        before = os.fstat(fd)
+        offset = 0
+        if self.snapshot is not None:
+            self.snapshot.seek(0)
+            while block := self.snapshot.read(1024 * 1024):
+                if os.pread(fd, len(block), offset) != block:
+                    return False
+                offset += len(block)
+        if os.pread(fd, len(self.appended) + 1, offset) != self.appended:
+            return False
+
         try:
             entry = path.lstat()
         except FileNotFoundError:
             return False
-        fd = self.stream.fileno()
-        if entry.st_nlink != 1 or not os.path.samestat(entry, os.fstat(fd)):
-            return False
-        return self.expected is None or (
-            entry.st_size == len(self.expected)
-            and os.pread(fd, len(self.expected) + 1, 0) == self.expected
+        return (
+            entry.st_nlink == 1
+            and entry.st_size == offset + len(self.appended)
+            and os.path.samestat(entry, before)
+            # Catch rewrites of an earlier block while we read the rest.
+            and entry.st_mtime_ns == before.st_mtime_ns
+            and entry.st_ctime_ns == before.st_ctime_ns
         )
 
-    def write_new(self, path, columns, values):
+    def write(self, path, stream, data):
         if not self.matches(path):
             raise SystemExit(f"{path} changed during promotion")
-        data = (format_row(columns) + format_row(values)).encode("utf-8")
-        written = self.stream.write(data) or 0
-        self.expected = data[:written]
+        # Both streams are unbuffered. A short write owns only the written prefix.
+        written = stream.write(data) or 0
+        self.appended = data[:written]
         if written != len(data):
             raise OSError(f"short write to {path}")
-        os.fsync(self.stream.fileno())
+        os.fsync(stream.fileno())
 
 
 def _append(path: Path, columns: tuple, values: list, log: _PromotionLog) -> None:
-    if log.expected is not None:
-        log.write_new(path, columns, values)
+    row = format_row(values).encode("utf-8")
+    if log.snapshot is None:
+        log.write(path, log.stream, format_row(columns).encode("utf-8") + row)
         return
-    with open(path, "a+", opener=_log_opener) as f:
+    with open(path, "a+b", buffering=0, opener=_log_opener) as f:
         if not os.path.sameopenfile(f.fileno(), log.stream.fileno()):
             raise SystemExit(f"{path} changed during promotion")
         _prepare_log(path, f, columns)
-        write_row(f, values)
+        log.write(path, f, row)
 
 
 def promote_files(
@@ -353,10 +368,8 @@ def _backups(loop, kept, files, missing_ok, incumbent_raw):
                 raise
             continue
         with ExitStack() as local:
-            if name in PROMOTION_FILES:
-                local.enter_context(source)
-            else:
-                logs[name] = _PromotionLog(files.enter_context(source))
+            is_log = name not in PROMOTION_FILES
+            (files if is_log else local).enter_context(source)
             validate_output_file(path, os.fstat(source.fileno()), label="promotion")
             snapshot = _rollback_snapshot(
                 source, files, kept, incumbent_raw if name == INCUMBENT else None
@@ -367,6 +380,8 @@ def _backups(loop, kept, files, missing_ok, incumbent_raw):
                 backup.flush()
                 shutil.copystat(source.fileno(), backup.fileno())
             backups[name] = snapshot
+            if is_log:
+                logs[name] = _PromotionLog(source, snapshot)
     return backups, logs
 
 
@@ -406,7 +421,7 @@ def _promotion(
                     stream = files.enter_context(
                         open(path, "x+b", buffering=0, opener=_log_opener)
                     )
-                    logs[name] = _PromotionLog(stream, created=True)
+                    logs[name] = _PromotionLog(stream)
                 _append(path, columns, values, logs[name])
             for name, write in extra_writes:
                 attempted.add(name)

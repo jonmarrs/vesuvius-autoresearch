@@ -8792,3 +8792,23 @@ or invalid header triggers refusal. Inspect any changed log before retrying.
 Keep writers serialized. This does not detect edits in place to an existing
 log or changes before backup. A path can still change between inspection
 and replacement. A moved original may retain the promotion row.
+
+### Check existing promotion logs for edits in place
+
+On `a3caa98d`, an edit to an existing log could pass the identity check
+without replacing the file. Manual and replicate promotion accepted a
+same-length edit beyond the first MiB. Rollback could erase another
+writer's changes, including edits made while staging a restore.
+
+[Promotion](../scripts/promote_loop_candidate.py) now compares the log
+with the private rollback snapshot in 1 MiB chunks and checks the exact
+bytes it appended. It checks before writing, before accepting the
+promotion and before restoring the log. The [tests](../tests/test_promote_loop_candidate.py)
+cover changes to earlier rows, edits to the appended row, short writes
+and changes during comparison and rollback.
+
+Keep writers serialized. Each comparison reads the log again. Timestamp
+checks can miss changes during a scan on coarse filesystems, and a write
+can still race the final check. Inspect a preserved log before retrying
+because it may include both writers' data. Edits before backup and changes
+to other promotion destinations remain separate concerns.
