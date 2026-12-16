@@ -32,7 +32,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from contextlib import ExitStack, contextmanager, nullcontext
+from contextlib import ExitStack, contextmanager
 from dataclasses import asdict
 from pathlib import Path
 
@@ -53,7 +53,12 @@ from scripts.training.promotion import (  # noqa: E402
     validation_inputs_fingerprint,
     validation_protocol,
 )
-from scripts.training.tsv_logs import log_opener, validate_log, write_row  # noqa: E402
+from scripts.training.tsv_logs import (  # noqa: E402
+    format_row,
+    log_opener,
+    validate_log,
+    write_row,
+)
 from vesuvius_autoresearch.core.file_modes import replacement_mode  # noqa: E402
 from vesuvius_autoresearch.core.prediction_artifacts import (
     validate_output_file,  # noqa: E402
@@ -232,19 +237,16 @@ def _log_opener(name, flags):
         raise SystemExit(f"cannot open promotion log {name}: {exc}") from exc
 
 
-def _prepare_log(path, stream, columns, *, created=False):
+def _prepare_log(path, stream, columns):
     try:
         validate_log(path, stream)
     except ValueError as exc:
         raise SystemExit(str(exc)) from exc
 
     header = "\t".join(columns)
-    if created:
-        stream.write(header + "\n")
-    else:
-        stream.seek(0)
-        if stream.readline(len(header) + 1).rstrip("\n") != header:
-            raise SystemExit(f"{path.name}'s header is not train.py's")
+    stream.seek(0)
+    if stream.readline(len(header) + 1).rstrip("\n") != header:
+        raise SystemExit(f"{path.name}'s header is not train.py's")
 
 
 def _check_header(path: Path, columns: tuple, missing_ok: bool = False) -> None:
@@ -256,15 +258,43 @@ def _check_header(path: Path, columns: tuple, missing_ok: bool = False) -> None:
             raise
 
 
+class _NewLog:
+    """Track only the bytes this promotion wrote to an exclusively created log."""
+
+    def __init__(self, stream):
+        self.stream = stream
+        self.expected = b""
+
+    def unchanged(self, path):
+        try:
+            entry = path.lstat()
+        except FileNotFoundError:
+            return False
+        fd = self.stream.fileno()
+        return (
+            entry.st_nlink == 1
+            and os.path.samestat(entry, os.fstat(fd))
+            and entry.st_size == len(self.expected)
+            and os.pread(fd, len(self.expected) + 1, 0) == self.expected
+        )
+
+    def write(self, path, columns, values):
+        if not self.unchanged(path):
+            raise SystemExit(f"{path} changed during promotion")
+        data = (format_row(columns) + format_row(values)).encode("utf-8")
+        written = self.stream.write(data) or 0
+        self.expected = data[:written]
+        if written != len(data):
+            raise OSError(f"short write to {path}")
+        os.fsync(self.stream.fileno())
+
+
 def _append(path: Path, columns: tuple, values: list, new_log=None) -> None:
-    # Keep a new log open through rollback so its inode cannot be reused.
-    stream = (
-        nullcontext(new_log)
-        if new_log is not None
-        else open(path, "a+", opener=_log_opener)
-    )
-    with stream as f:
-        _prepare_log(path, f, columns, created=new_log is not None)
+    if new_log is not None:
+        new_log.write(path, columns, values)
+        return
+    with open(path, "a+", opener=_log_opener) as f:
+        _prepare_log(path, f, columns)
         write_row(f, values)
 
 
@@ -354,12 +384,13 @@ def _promotion(
                 path = loop / name
                 if name not in backups:
                     # A file that appeared since backup belongs to another writer.
-                    created[path] = files.enter_context(
-                        open(path, "x", opener=_log_opener)
+                    stream = files.enter_context(
+                        open(path, "x+b", buffering=0, opener=_log_opener)
                     )
+                    created[path] = _NewLog(stream)
                 _append(path, columns, new_rows[name], created.get(path))
-            for path, stream in created.items():
-                if not _still_our_log(path, stream):
+            for path, log in created.items():
+                if not log.unchanged(path):
                     raise SystemExit(f"{path} changed during promotion")
             yield kept
         except BaseException:
@@ -367,20 +398,12 @@ def _promotion(
             raise
 
 
-def _still_our_log(path, stream):
-    try:
-        entry = path.lstat()
-    except FileNotFoundError:
-        return False
-    return entry.st_nlink == 1 and os.path.samestat(entry, os.fstat(stream.fileno()))
-
-
 def _restore(loop, backups, created):
-    """Restore snapshots and remove only the new logs still at their original paths."""
+    """Restore snapshots and remove only unchanged new logs."""
     for name, backup in backups.items():
         _replace(loop / name, lambda tmp, f=backup: _copy_backup(f, tmp))
-    for path, stream in created.items():
-        if _still_our_log(path, stream):
+    for path, log in created.items():
+        if log.unchanged(path):
             path.unlink(missing_ok=True)
 
 

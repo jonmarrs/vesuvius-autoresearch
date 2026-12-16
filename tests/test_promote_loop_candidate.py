@@ -682,6 +682,98 @@ def test_replicate_rollback_preserves_replaced_new_log(
     assert (model.read_bytes(), prize.read_bytes()) == before
 
 
+@pytest.mark.parametrize("edit", ["append", "overwrite", "truncate"])
+@pytest.mark.parametrize("fail_append", [False, True])
+def test_replicate_preserves_edited_new_log(tmp_path, monkeypatch, edit, fail_append):
+    loop, candidate = _loop(tmp_path)
+    log = loop / "results.tsv"
+    log.unlink()
+    model = loop / "best_model.pt"
+    prize = loop / "prize_readiness.tsv"
+    before = model.read_bytes(), prize.read_bytes()
+    append = P._append
+    changed = None
+
+    def edit_during_second_append(path, *args):
+        nonlocal changed
+        if path == prize:
+            original = log.read_bytes()
+            changed = {
+                "append": original + b"other work\n",
+                "overwrite": original[:-4] + b"new\n",
+                "truncate": original[:-4],
+            }[edit]
+            log.write_bytes(changed)
+            if fail_append:
+                raise OSError("second append failed")
+        append(path, *args)
+
+    monkeypatch.setattr(P, "_append", edit_during_second_append)
+    rows = {"results.tsv": ["row"], "prize_readiness.tsv": ["row"]}
+    error = OSError if fail_append else SystemExit
+    message = "second append failed" if fail_append else "results.tsv changed"
+    with pytest.raises(error, match=message):
+        P.promote_files(loop, candidate.read_bytes(), rows, "stamp", missing_ok=True)
+    assert log.read_bytes() == changed
+    assert (model.read_bytes(), prize.read_bytes()) == before
+
+
+def test_replicate_refuses_new_log_populated_before_append(tmp_path, monkeypatch):
+    loop, candidate = _loop(tmp_path)
+    log = loop / "results.tsv"
+    log.unlink()
+    append = P._append
+
+    def populate(path, *args):
+        if path == log:
+            log.write_bytes(b"other work\n")
+        append(path, *args)
+
+    monkeypatch.setattr(P, "_append", populate)
+    rows = {"results.tsv": ["row"], "prize_readiness.tsv": ["row"]}
+    with pytest.raises(SystemExit, match="results.tsv changed"):
+        P.promote_files(loop, candidate.read_bytes(), rows, "stamp", missing_ok=True)
+    assert log.read_bytes() == b"other work\n"
+
+
+@pytest.mark.parametrize("other_writer", [False, True])
+def test_replicate_short_write_removes_only_its_own_bytes(
+    tmp_path, monkeypatch, other_writer
+):
+    loop, candidate = _loop(tmp_path)
+    log = loop / "results.tsv"
+    log.unlink()
+    model = loop / "best_model.pt"
+    original = model.read_bytes()
+    append = P._append
+
+    def interrupt_write(path, columns, values, new_log):
+        write = new_log.stream.write
+
+        def short_write(data):
+            if other_writer:
+                log.write_bytes(b"other work\n")
+            return write(data[:3])
+
+        monkeypatch.setattr(new_log.stream, "write", short_write)
+        append(path, columns, values, new_log)
+
+    monkeypatch.setattr(P, "_append", interrupt_write)
+    with pytest.raises(OSError, match="short write"):
+        P.promote_files(
+            loop,
+            candidate.read_bytes(),
+            {"results.tsv": ["row"]},
+            "stamp",
+            missing_ok=True,
+        )
+    if other_writer:
+        assert log.read_bytes() == b"other work\n" + P.RESULTS_COLUMNS[0][:3].encode()
+    else:
+        assert not log.exists()
+    assert model.read_bytes() == original
+
+
 def test_replicate_rollback_ignores_late_backup_path(tmp_path, monkeypatch):
     loop, candidate = _loop(tmp_path)
     log = loop / "results.tsv"
