@@ -2058,6 +2058,38 @@ def test_a_hold_left_by_a_killed_loop_is_the_operators_call(
     assert os.path.lexists(tmp_path / ".best_model.pt.held")
 
 
+@pytest.mark.parametrize(
+    "kind", ["linked_best", "linked_hold", "dangling_hold", "fifo", "missing_best"]
+)
+def test_restart_preserves_ambiguous_hold(tmp_path, monkeypatch, kind):
+    """A link to the only remaining checkpoint must not trigger its removal."""
+    import run_autoresearch_loop as loop
+
+    monkeypatch.chdir(tmp_path)
+    best = tmp_path / "best_model.pt"
+    held = tmp_path / ".best_model.pt.held"
+    if kind in {"linked_best", "missing_best"}:
+        _checkpoint(held)
+        if kind == "linked_best":
+            best.symlink_to(held.name)
+    elif kind == "fifo":
+        os.mkfifo(held)
+        best.hardlink_to(held)
+    else:
+        _checkpoint(best)
+        held.symlink_to(best.name if kind == "linked_hold" else "missing.pt")
+
+    before = {path: path.lstat() for path in (best, held) if os.path.lexists(path)}
+    reason = loop.leftover_hold()
+    assert reason and ".best_model.pt.held" in reason
+    assert "rm .best_model.pt.held" not in reason
+    assert "mv .best_model.pt.held" not in reason
+    if kind == "missing_best":
+        assert not os.path.lexists(best)
+    for path, original in before.items():
+        assert os.path.samestat(path.lstat(), original)
+
+
 def test_a_hold_of_an_unchanged_incumbent_is_released(tmp_path, monkeypatch):
     ExperimentConfig().save(tmp_path / "config.json")
     _checkpoint(tmp_path / "best_model.pt")
