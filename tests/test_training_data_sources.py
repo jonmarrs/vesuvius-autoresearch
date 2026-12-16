@@ -246,6 +246,23 @@ def _cpu_trial_config(tmp_path):
     )
 
 
+@pytest.mark.parametrize("cycle_id", [None, "test-cycle"])
+def test_trainer_cli_reports_only_the_requested_cycle_id(
+    tmp_path, monkeypatch, cpu_trainer, cycle_id
+):
+    _cpu_trial_config(tmp_path).save("trial.json")
+    argv = ["train.py", "--config", "trial.json"]
+    if cycle_id is not None:
+        argv.extend(["--cycle_id", cycle_id])
+    monkeypatch.setattr(sys, "argv", argv)
+    train.main()
+    result = json.loads(Path("run_result.json").read_text())
+    if cycle_id is None:
+        assert "cycle_id" not in result
+    else:
+        assert result["cycle_id"] == cycle_id
+
+
 @pytest.mark.parametrize("cell_id", [None, "test-cell"])
 def test_augmentation_wrapper_reports_only_the_requested_cell_id(
     tmp_path, monkeypatch, cpu_trainer, cell_id

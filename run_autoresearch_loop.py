@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import uuid
 from collections import Counter, defaultdict
 from dataclasses import asdict
 from pathlib import Path
@@ -1339,7 +1340,9 @@ def main():
         sys.stdout.flush()
         started = time.strftime("%Y-%m-%dT%H:%M:%S")
         commit, code_changes = code_state()
+        cycle_id = uuid.uuid4().hex
         provenance = {
+            "cycle_id": cycle_id,
             "code_sha256": code_fingerprint(commit, code_changes),
             "baseline_config": baseline_config,
             "baseline_config_sha256": configuration_fingerprint(baseline_config),
@@ -1431,6 +1434,8 @@ def main():
                                 TRAIN_SCRIPT,
                                 "--config",
                                 TEMP_CONFIG,
+                                "--cycle_id",
+                                cycle_id,
                             ],
                             stdout=f,
                             stderr=subprocess.STDOUT,
@@ -1495,6 +1500,10 @@ def main():
         else:
             try:
                 res = read_run_result(RUN_RESULT, label="cycle")
+                # A regular result can still belong to another launch. Check
+                # before accepting metrics or settling the held incumbent.
+                if not isinstance(res, dict) or res.get("cycle_id") != cycle_id:
+                    raise ValueError("missing or mismatched cycle ID")
                 result = res
                 val_bpb = res.get("val_bpb", "N/A")  # type: ignore[attr-defined]
                 train_loss = res.get("train_loss", "N/A")  # type: ignore[attr-defined]
