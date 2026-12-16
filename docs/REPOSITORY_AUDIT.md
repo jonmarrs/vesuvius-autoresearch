@@ -8588,3 +8588,27 @@ cover existing entries, cleanup after a partial write and log restoration.
 Each rename covers one file. Keep writers serialized and inspect the final
 log paths before promotion because the append operations still follow links.
 A hard kill can leave a staging directory behind.
+
+### Check the opened log before appending promotion rows
+
+On `24bca860`, manual promotion followed symlinks and hard links at
+`results.tsv` and `prize_readiness.tsv` and appended to unrelated files.
+Replacing the second log after preflight also redirected a write or let
+the row go under the wrong header. With missing logs allowed, the
+replicate rule created a file through a dangling symlink. Review also
+found that a missing final line break joined a new row to the header
+or the preceding row.
+
+The [shared helper](../scripts/promote_loop_candidate.py) checks the
+opened file before reading its header. It refuses final symlinks,
+multiple links and special files. At append time it checks the header
+and final line break on the same descriptor used to write the row.
+Inspect and repair an unterminated log before retrying. Only the replicate rule
+can create missing logs, using exclusive creation. The
+[tests](../tests/test_promote_loop_candidate.py) cover early refusal
+and rollback of the model and first log after a late refusal.
+
+Keep writers serialized. Another ordinary file with the expected header
+can still pass. Backup and restore assume stable paths. The trainer's
+separate [TSV writer](../scripts/training/train.py) still follows links
+and rotates logs with older headers. Review that path separately.

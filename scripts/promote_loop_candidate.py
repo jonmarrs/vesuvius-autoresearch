@@ -53,6 +53,9 @@ from scripts.training.promotion import (  # noqa: E402
     validation_protocol,
 )
 from vesuvius_autoresearch.core.file_modes import replacement_mode  # noqa: E402
+from vesuvius_autoresearch.core.prediction_artifacts import (
+    validate_output_file,  # noqa: E402
+)
 
 # run_autoresearch_loop.PROMOTION_FILES: what a promotion commits
 PROMOTION_FILES = ("config.json", "best_model.pt", "autoresearch_history.json")
@@ -218,19 +221,60 @@ def _replace(path: Path, write) -> None:
         os.replace(tmp, path)
 
 
+def _log_opener(name, flags):
+    # Append must not create a missing manual log. The replicate rule
+    # creates new logs exclusively. Never follow links or wait on a FIFO.
+    if flags & os.O_APPEND:
+        flags &= ~os.O_CREAT
+    try:
+        return os.open(name, flags | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOCTTY, 0o666)
+    except FileNotFoundError:
+        raise
+    except OSError as exc:
+        raise SystemExit(f"cannot open promotion log {name}: {exc}") from exc
+
+
+def _prepare_log(path, stream, columns, *, created=False):
+    try:
+        info = os.fstat(stream.fileno())
+        validate_output_file(path, info, label="promotion log")
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
+
+    header = "\t".join(columns)
+    if created:
+        stream.write(header + "\n")
+    else:
+        stream.seek(0)
+        if stream.readline(len(header) + 1).rstrip("\n") != header:
+            raise SystemExit(f"{path.name}'s header is not train.py's")
+        # Do not splice a new row onto a header or an interrupted write.
+        if os.pread(stream.fileno(), 1, info.st_size - 1) not in (b"\n", b"\r"):
+            raise SystemExit(f"{path.name} must end with a line break before appending")
+
+
 def _check_header(path: Path, columns: tuple, missing_ok: bool = False) -> None:
-    if missing_ok and not path.exists():
-        return
-    lines = path.read_text().splitlines()
-    if not lines or tuple(lines[0].split("\t")) != columns:
-        raise SystemExit(f"{path.name}'s header is not train.py's")
+    try:
+        with open(path, opener=_log_opener) as f:
+            _prepare_log(path, f, columns)
+    except FileNotFoundError:
+        if not missing_ok:
+            raise
 
 
 def _append(path: Path, columns: tuple, values: list, missing_ok: bool = False) -> None:
-    _check_header(path, columns, missing_ok)
-    with open(path, "a") as f:
-        if f.tell() == 0:
-            f.write("\t".join(columns) + "\n")
+    # Check the header and append through the same descriptor.
+    created = False
+    try:
+        stream = open(path, "a+", opener=_log_opener)
+    except FileNotFoundError:
+        if not missing_ok:
+            raise
+        stream = open(path, "x", opener=_log_opener)
+        created = True
+    with stream as f:
+        _prepare_log(path, f, columns, created=created)
+        f.seek(0, os.SEEK_END)
         f.write("\t".join(str(v) for v in values) + "\n")
         f.flush()
         os.fsync(f.fileno())
