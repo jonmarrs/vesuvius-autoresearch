@@ -2753,6 +2753,7 @@ def test_unrelated_cycle_result_restores_incumbent(tmp_path, monkeypatch, source
         "missing",
         "changed",
         "linked",
+        "during_hash",
         "held_link",
         "hardlink",
         "no_digest",
@@ -2780,6 +2781,15 @@ def test_unverified_promotion_restores_incumbent(tmp_path, monkeypatch, change):
         elif change == "linked":
             other = best.rename(tmp_path / "other.pt")
             best.symlink_to(other)
+        elif change == "during_hash":
+            read = hashlib.file_digest
+
+            def change_after_read(stream, digest):
+                observed = read(stream, digest)
+                best.write_bytes(b"changed in place")
+                return observed
+
+            monkeypatch.setattr(hashlib, "file_digest", change_after_read)
         elif change == "held_link":
             best.unlink()
             best.symlink_to(tmp_path / ".best_model.pt.held")

@@ -74,7 +74,14 @@ def verify_promoted_checkpoint(path, expected):
         validate_output_file(path, info, label="promoted checkpoint")
         if hashlib.file_digest(stream, "sha256").hexdigest() != expected:
             raise ValueError(f"{path} differs from the promoted checkpoint")
-        if not os.path.samestat(info, os.lstat(path)):
+        # In-place changes leave the device and inode unchanged.
+        after = os.lstat(path)
+        if (
+            not os.path.samestat(info, after)
+            or info.st_size != after.st_size
+            or info.st_mtime_ns != after.st_mtime_ns
+            or info.st_ctime_ns != after.st_ctime_ns
+        ):
             raise ValueError(f"{path} changed during promotion verification")
 
 

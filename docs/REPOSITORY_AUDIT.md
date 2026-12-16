@@ -8517,7 +8517,8 @@ now hashes the [staged file](../scripts/training/promotion.py) before
 renaming it and includes `promoted_sha256` in the result. The
 [loop](../run_autoresearch_loop.py) requires a boolean decision and
 [checks the installed file](../scripts/training/checkpoint_paths.py)
-before accepting a promotion. A mismatch triggers crash recovery. The
+before accepting a promotion. It also checks file identity, size and
+change timestamps across the read. A mismatch triggers crash recovery. The
 [cycle tests](../tests/test_autoresearch_measurement.py) cover restoration
 of the held model and removal of failed promotion rows even if a first
 checkpoint disappeared. A [CPU training test](../tests/test_training_data_sources.py)
