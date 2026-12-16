@@ -197,8 +197,56 @@ def test_changed_log_at_append_rolls_back_promotion(tmp_path, monkeypatch, chang
     with pytest.raises(SystemExit, match=log.name):
         _run(loop, candidate, "--apply", monkeypatch=monkeypatch)
     assert target.read_bytes() == header
-    assert _hashes(loop) == before and not log.samefile(target)
+    if change == "wrong_header":
+        assert log.read_bytes() == b"unexpected header\n"
+    else:
+        assert log.samefile(target)
+        assert log.is_symlink() == (change == "symlink")
+    after = _hashes(loop)
+    for name in FILES:
+        if name != log.name:
+            assert after[name] == before[name], name
     assert _git(loop, "rev-parse", "HEAD") == head
+
+
+@pytest.mark.parametrize("replicate", [False, True])
+@pytest.mark.parametrize("when", ["before", "after", "rollback"])
+def test_promotion_preserves_swapped_existing_log(
+    tmp_path, monkeypatch, replicate, when
+):
+    loop, candidate = _loop(tmp_path)
+    log = loop / "results.tsv"
+    replacement = tmp_path / "replacement.tsv"
+    contents = log.read_bytes() + b"other work\n"
+    replacement.write_bytes(contents)
+    before = _hashes(loop)
+    append = P._append
+
+    def swap(path, *args):
+        if path == log and when == "before":
+            replacement.replace(log)
+        append(path, *args)
+        if path.name == "prize_readiness.tsv" and when != "before":
+            replacement.replace(log)
+            if when == "rollback":
+                raise OSError("second append failed")
+
+    monkeypatch.setattr(P, "_append", swap)
+    error = OSError if when == "rollback" else SystemExit
+    message = "second append failed" if when == "rollback" else "results.tsv"
+    with pytest.raises(error, match=message):
+        if replicate:
+            rows = {"results.tsv": ["row"], "prize_readiness.tsv": ["row"]}
+            P.promote_files(
+                loop, candidate.read_bytes(), rows, "stamp", missing_ok=True
+            )
+        else:
+            _run(loop, candidate, "--apply", monkeypatch=monkeypatch)
+    assert log.read_bytes() == contents
+    after = _hashes(loop)
+    for name in FILES:
+        if name != log.name:
+            assert after[name] == before[name], name
 
 
 @pytest.mark.parametrize("tail", [b"", b"\npartial row"])

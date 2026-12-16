@@ -258,28 +258,29 @@ def _check_header(path: Path, columns: tuple, missing_ok: bool = False) -> None:
             raise
 
 
-class _NewLog:
-    """Track only the bytes this promotion wrote to an exclusively created log."""
+class _PromotionLog:
+    """Hold the original file open so its inode cannot be reused during promotion."""
 
-    def __init__(self, stream):
+    def __init__(self, stream, *, created=False):
         self.stream = stream
-        self.expected = b""
+        # Only an exclusively created log has entirely known contents.
+        self.expected = b"" if created else None
 
-    def unchanged(self, path):
+    def matches(self, path):
         try:
             entry = path.lstat()
         except FileNotFoundError:
             return False
         fd = self.stream.fileno()
-        return (
-            entry.st_nlink == 1
-            and os.path.samestat(entry, os.fstat(fd))
-            and entry.st_size == len(self.expected)
+        if entry.st_nlink != 1 or not os.path.samestat(entry, os.fstat(fd)):
+            return False
+        return self.expected is None or (
+            entry.st_size == len(self.expected)
             and os.pread(fd, len(self.expected) + 1, 0) == self.expected
         )
 
-    def write(self, path, columns, values):
-        if not self.unchanged(path):
+    def write_new(self, path, columns, values):
+        if not self.matches(path):
             raise SystemExit(f"{path} changed during promotion")
         data = (format_row(columns) + format_row(values)).encode("utf-8")
         written = self.stream.write(data) or 0
@@ -289,11 +290,13 @@ class _NewLog:
         os.fsync(self.stream.fileno())
 
 
-def _append(path: Path, columns: tuple, values: list, new_log=None) -> None:
-    if new_log is not None:
-        new_log.write(path, columns, values)
+def _append(path: Path, columns: tuple, values: list, log: _PromotionLog) -> None:
+    if log.expected is not None:
+        log.write_new(path, columns, values)
         return
     with open(path, "a+", opener=_log_opener) as f:
+        if not os.path.sameopenfile(f.fileno(), log.stream.fileno()):
+            raise SystemExit(f"{path} changed during promotion")
         _prepare_log(path, f, columns)
         write_row(f, values)
 
@@ -337,6 +340,7 @@ def _rollback_snapshot(source, files, directory, expected):
 def _backups(loop, kept, files, missing_ok, incumbent_raw):
     """Save operator backups and return private rollback snapshots."""
     backups = {}
+    logs = {}
     for name in CHANGED:
         path = loop / name
         try:
@@ -345,7 +349,11 @@ def _backups(loop, kept, files, missing_ok, incumbent_raw):
             if not missing_ok or name == INCUMBENT:
                 raise
             continue
-        with source:
+        with ExitStack() as local:
+            if name in PROMOTION_FILES:
+                local.enter_context(source)
+            else:
+                logs[name] = _PromotionLog(files.enter_context(source))
             validate_output_file(path, os.fstat(source.fileno()), label="promotion")
             snapshot = _rollback_snapshot(
                 source, files, kept, incumbent_raw if name == INCUMBENT else None
@@ -356,7 +364,7 @@ def _backups(loop, kept, files, missing_ok, incumbent_raw):
                 backup.flush()
                 shutil.copystat(source.fileno(), backup.fileno())
             backups[name] = snapshot
-    return backups
+    return backups, logs
 
 
 def _promotion(
@@ -376,11 +384,10 @@ def _promotion(
     )
     kept.mkdir(parents=True)
     with ExitStack() as files:
-        backups = _backups(loop, kept, files, missing_ok, incumbent_raw)
+        backups, logs = _backups(loop, kept, files, missing_ok, incumbent_raw)
         # Keep all operator backups, but restore only attempted writes. Register
         # each before writing because a failed write may already have changed it.
         attempted = {INCUMBENT}
-        created = {}
         try:
             _replace(loop / INCUMBENT, lambda tmp: tmp.write_bytes(candidate_raw))
             for name, columns in (
@@ -396,28 +403,33 @@ def _promotion(
                     stream = files.enter_context(
                         open(path, "x+b", buffering=0, opener=_log_opener)
                     )
-                    created[path] = _NewLog(stream)
-                _append(path, columns, values, created.get(path))
+                    logs[name] = _PromotionLog(stream, created=True)
+                _append(path, columns, values, logs[name])
             for name, write in extra_writes:
                 attempted.add(name)
                 _replace(loop / name, write)
-            for path, log in created.items():
-                if not log.unchanged(path):
+            for name, log in logs.items():
+                path = loop / name
+                if not log.matches(path):
                     raise SystemExit(f"{path} changed during promotion")
             return kept
         except BaseException:
-            _restore(loop, backups, attempted, created)
+            _restore(loop, backups, attempted, logs)
             raise
 
 
-def _restore(loop, backups, attempted, created):
+def _restore(loop, backups, attempted, logs):
     """Restore attempted writes in backup order so model and config precede logs."""
     for name, backup in backups.items():
         if name not in attempted:
             continue
-        _replace(loop / name, lambda tmp, f=backup: _copy_backup(f, tmp))
-    for path, log in created.items():
-        if log.unchanged(path):
+        path = loop / name
+        if name in logs and not logs[name].matches(path):
+            continue
+        _replace(path, lambda tmp, f=backup: _copy_backup(f, tmp))
+    for name, log in logs.items():
+        path = loop / name
+        if name not in backups and log.matches(path):
             path.unlink(missing_ok=True)
 
 
