@@ -214,8 +214,8 @@ def stopped(loop: Path, *, check_lock: bool = True) -> None:
         )
 
 
-def _replace(path: Path, write, *, original_log=None) -> None:
-    """Stage each write privately on the destination filesystem, including rollback."""
+def _replace(path: Path, write, *, before_replace=None, original=None) -> None:
+    """Stage privately, checking the live destination just before rename."""
     with tempfile.TemporaryDirectory(
         dir=path.parent, prefix=".promote-", suffix=".tmp"
     ) as directory:
@@ -224,9 +224,10 @@ def _replace(path: Path, write, *, original_log=None) -> None:
         with tmp.open("rb") as f:
             os.fchmod(f.fileno(), replacement_mode(path))
             os.fsync(f.fileno())
-        # Staging a large rollback copy can outlast the original log at this path.
-        if original_log is not None and not original_log.matches(path):
+        if original is not None and not original.matches(path):
             return
+        if before_replace is not None:
+            before_replace(path, tmp)
         os.replace(tmp, path)
 
 
@@ -260,7 +261,7 @@ def _check_header(path: Path, columns: tuple, missing_ok: bool = False) -> None:
             raise
 
 
-class _PromotionLog:
+class _PromotionFile:
     """Hold the original file open so its inode cannot be reused during promotion."""
 
     def __init__(self, stream, snapshot=None):
@@ -270,7 +271,7 @@ class _PromotionLog:
 
     def matches(self, path):
         # Compare against the private rollback snapshot without loading another
-        # full copy or disturbing the position of the open log.
+        # full copy or disturbing the position of the open file.
         fd = self.stream.fileno()
         before = os.fstat(fd)
         offset = 0
@@ -296,6 +297,8 @@ class _PromotionLog:
             and entry.st_ctime_ns == before.st_ctime_ns
         )
 
+
+class _PromotionLog(_PromotionFile):
     def write(self, path, stream, data):
         if not self.matches(path):
             raise SystemExit(f"{path} changed during promotion")
@@ -343,22 +346,21 @@ def _rollback_snapshot(source, files, directory, expected):
         )
         shutil.copyfileobj(source, snapshot)
     else:
-        # Both promotion paths already hold the checked checkpoint bytes.
-        # Compare in chunks instead of making a second full-sized copy.
+        # Reuse validated bytes without copying a full checkpoint.
         snapshot = files.enter_context(io.BytesIO(expected))
         while block := source.read(1024 * 1024):
             if snapshot.read(len(block)) != block:
-                raise SystemExit(f"{INCUMBENT} changed after validation")
+                raise SystemExit(f"{Path(source.name).name} changed after validation")
         if snapshot.read(1):
-            raise SystemExit(f"{INCUMBENT} changed after validation")
+            raise SystemExit(f"{Path(source.name).name} changed after validation")
     snapshot.seek(0)
     return snapshot
 
 
-def _backups(loop, kept, files, missing_ok, incumbent_raw):
+def _backups(loop, kept, files, missing_ok, expected):
     """Save operator backups and return private rollback snapshots."""
     backups = {}
-    logs = {}
+    tracked = {}
     for name in CHANGED:
         path = loop / name
         try:
@@ -369,11 +371,10 @@ def _backups(loop, kept, files, missing_ok, incumbent_raw):
             continue
         with ExitStack() as local:
             is_log = name not in PROMOTION_FILES
-            (files if is_log else local).enter_context(source)
+            track_json = name in expected and name != INCUMBENT
+            (files if is_log or track_json else local).enter_context(source)
             validate_output_file(path, os.fstat(source.fileno()), label="promotion")
-            snapshot = _rollback_snapshot(
-                source, files, kept, incumbent_raw if name == INCUMBENT else None
-            )
+            snapshot = _rollback_snapshot(source, files, kept, expected.get(name))
             with (kept / name).open("xb") as backup:
                 os.fchmod(backup.fileno(), 0o600)
                 shutil.copyfileobj(snapshot, backup)
@@ -381,8 +382,10 @@ def _backups(loop, kept, files, missing_ok, incumbent_raw):
                 shutil.copystat(source.fileno(), backup.fileno())
             backups[name] = snapshot
             if is_log:
-                logs[name] = _PromotionLog(source, snapshot)
-    return backups, logs
+                tracked[name] = _PromotionLog(source, snapshot)
+            elif track_json:
+                tracked[name] = _PromotionFile(source, snapshot)
+    return backups, tracked
 
 
 def _promotion(
@@ -402,10 +405,23 @@ def _promotion(
     )
     kept.mkdir(parents=True)
     with ExitStack() as files:
-        backups, logs = _backups(loop, kept, files, missing_ok, incumbent_raw)
+        expected = {name: raw for name, raw, _ in extra_writes}
+        expected[INCUMBENT] = incumbent_raw
+        backups, tracked = _backups(loop, kept, files, missing_ok, expected)
         # Keep all operator backups, but restore only attempted writes. Register
         # each before writing because a failed write may already have changed it.
         attempted = {INCUMBENT}
+
+        def check_json(path, tmp):
+            # Pin the staged file before rename. After publication, rollback
+            # must compare against our output rather than the original input.
+            stream = files.enter_context(tmp.open("rb"))
+            staged = _PromotionFile(stream, io.BytesIO(stream.read()))
+            if not tracked[path.name].matches(path):
+                raise SystemExit(f"{path} changed during promotion")
+            tracked[path.name] = staged
+            attempted.add(path.name)
+
         try:
             _replace(loop / INCUMBENT, lambda tmp: tmp.write_bytes(candidate_raw))
             for name, columns in (
@@ -421,37 +437,37 @@ def _promotion(
                     stream = files.enter_context(
                         open(path, "x+b", buffering=0, opener=_log_opener)
                     )
-                    logs[name] = _PromotionLog(stream)
-                _append(path, columns, values, logs[name])
-            for name, write in extra_writes:
-                attempted.add(name)
-                _replace(loop / name, write)
-            for name, log in logs.items():
+                    tracked[name] = _PromotionLog(stream)
+                _append(path, columns, values, tracked[name])
+            for name, _, write in extra_writes:
+                _replace(loop / name, write, before_replace=check_json)
+            # Check the files Git will commit after the potentially long log scans.
+            for name in sorted(tracked, key=lambda key: key in PROMOTION_FILES):
                 path = loop / name
-                if not log.matches(path):
+                if not tracked[name].matches(path):
                     raise SystemExit(f"{path} changed during promotion")
             return kept
         except BaseException:
-            _restore(loop, backups, attempted, logs)
+            _restore(loop, backups, attempted, tracked)
             raise
 
 
-def _restore(loop, backups, attempted, logs):
+def _restore(loop, backups, attempted, tracked):
     """Restore attempted writes in backup order so model and config precede logs."""
     for name, backup in backups.items():
         if name not in attempted:
             continue
         path = loop / name
-        if name in logs and not logs[name].matches(path):
+        if name in tracked and not tracked[name].matches(path):
             continue
         _replace(
             path,
             lambda tmp, f=backup: _copy_backup(f, tmp),
-            original_log=logs.get(name),
+            original=tracked.get(name),
         )
-    for name, log in logs.items():
+    for name, file in tracked.items():
         path = loop / name
-        if name not in backups and log.matches(path):
+        if name not in backups and file.matches(path):
             path.unlink(missing_ok=True)
 
 
@@ -471,10 +487,14 @@ def apply(
     message: str,
     *,
     incumbent_raw: bytes | None = None,
+    config_raw: bytes | None = None,
 ) -> Path:
     _check_header(loop / "results.tsv", RESULTS_COLUMNS)
     _check_header(loop / "prize_readiness.tsv", PRIZE_READINESS_COLUMNS)
-    counts = json.loads((loop / "autoresearch_history.json").read_text())
+    if config_raw is None:
+        config_raw = (loop / "config.json").read_bytes()
+    history_raw = (loop / "autoresearch_history.json").read_bytes()
+    counts = json.loads(history_raw)
     counts[family] = counts.get(family, 1) + 1
     if not isinstance(counts[family], (int, float)) or not math.isfinite(
         counts[family]
@@ -487,9 +507,10 @@ def apply(
         stamp,
         incumbent_raw=incumbent_raw,
         extra_writes=(
-            ("config.json", cfg.save),
+            ("config.json", config_raw, cfg.save),
             (
                 "autoresearch_history.json",
+                history_raw,
                 lambda tmp: tmp.write_text(json.dumps(counts, indent=4)),
             ),
         ),
@@ -603,6 +624,7 @@ def main(argv=None):
             stamp,
             message,
             incumbent_raw=incumbent_raw,
+            config_raw=config_raw,
         )
     print(f"promoted; the old files are in {kept}")
     return 0

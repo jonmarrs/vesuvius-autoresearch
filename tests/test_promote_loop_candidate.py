@@ -636,6 +636,96 @@ def test_failed_first_append_preserves_untouched_destinations(
     assert (kept / config.name).read_bytes() == original_config
 
 
+@pytest.mark.parametrize("name", ["config.json", "autoresearch_history.json"])
+@pytest.mark.parametrize("stage", ["backup", "staging", "published", "rollback"])
+def test_manual_promotion_preserves_concurrent_json_edits(
+    tmp_path, monkeypatch, name, stage
+):
+    loop, candidate = _loop(tmp_path)
+    target = loop / name
+    before = _hashes(loop)
+    head = _git(loop, "rev-parse", "HEAD")
+    edit = b'{"other": 42}'
+    backups = P._backups
+    replace = P._replace
+    changed = False
+
+    def before_backup(*args, **kwargs):
+        target.write_bytes(edit)
+        return backups(*args, **kwargs)
+
+    def interrupt(path, write, **kwargs):
+        nonlocal changed
+        if path != target or changed:
+            return replace(path, write, **kwargs)
+        changed = True
+        if stage == "staging":
+
+            def edit_while_staging(tmp):
+                write(tmp)
+                target.write_bytes(edit)
+
+            return replace(path, edit_while_staging, **kwargs)
+        replace(path, write, **kwargs)
+        target.write_bytes(edit)
+        if stage == "rollback":
+            raise OSError("promotion interrupted")
+
+    if stage == "backup":
+        monkeypatch.setattr(P, "_backups", before_backup)
+    else:
+        monkeypatch.setattr(P, "_replace", interrupt)
+    error = OSError if stage == "rollback" else SystemExit
+    message = "promotion interrupted" if stage == "rollback" else name
+    with pytest.raises(error, match=message):
+        _run(loop, candidate, "--apply", monkeypatch=monkeypatch)
+    assert target.read_bytes() == edit
+    before[name] = hashlib.sha256(edit).hexdigest()
+    assert _hashes(loop) == before
+    assert _git(loop, "rev-parse", "HEAD") == head
+    assert _git(loop, "diff", "--cached", "--name-only") == ""
+
+
+@pytest.mark.parametrize("change", ["remove", "replace"])
+def test_config_changed_during_final_log_check(tmp_path, monkeypatch, change):
+    loop, candidate = _loop(tmp_path)
+    config = loop / "config.json"
+    original = config.read_bytes()
+    before = _hashes(loop)
+    head = _git(loop, "rev-parse", "HEAD")
+    matches = P._PromotionLog.matches
+    published = None
+
+    def check_log(log, path):
+        nonlocal published
+        result = matches(log, path)
+        if (
+            path.name == "prize_readiness.tsv"
+            and published is None
+            and config.read_bytes() != original
+        ):
+            published = config.read_bytes()
+            config.unlink()
+            if change == "replace":
+                config.write_bytes(published)
+        return result
+
+    monkeypatch.setattr(P._PromotionLog, "matches", check_log)
+    with pytest.raises(SystemExit, match="config.json changed"):
+        _run(loop, candidate, "--apply", monkeypatch=monkeypatch)
+    assert published is not None
+    if change == "remove":
+        assert not config.exists()
+    else:
+        assert config.read_bytes() == published
+    for name in FILES:
+        if name != config.name:
+            assert (
+                hashlib.sha256((loop / name).read_bytes()).hexdigest() == before[name]
+            )
+    assert _git(loop, "rev-parse", "HEAD") == head
+
+
 def test_config_failure_preserves_untouched_history(tmp_path, monkeypatch):
     loop, candidate = _loop(tmp_path)
     history = loop / "autoresearch_history.json"
