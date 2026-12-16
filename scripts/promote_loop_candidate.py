@@ -271,16 +271,47 @@ def _append(path: Path, columns: tuple, values: list, missing_ok: bool = False) 
         write_row(f, values)
 
 
-def promote_files(loop: Path, candidate_raw: bytes, new_rows: dict, stamp: str, missing_ok: bool = False) -> Path:  # fmt: skip
+def promote_files(
+    loop: Path,
+    candidate_raw: bytes,
+    new_rows: dict,
+    stamp: str,
+    missing_ok: bool = False,
+    *,
+    incumbent_raw: bytes | None = None,
+) -> Path:
     """Install the checked bytes and append their rows, keeping backups and restoring files on write failure.
     The caller holds the checkout lock. With missing_ok, missing logs start with their schema; malformed logs are refused.
+    Pass the already validated incumbent_raw to reuse those bytes for rollback after checking the current file.
     """
-    with _promotion(loop, candidate_raw, new_rows, stamp, missing_ok) as kept:
+    with _promotion(
+        loop, candidate_raw, new_rows, stamp, missing_ok, incumbent_raw
+    ) as kept:
         return kept
 
 
-def _backups(loop, kept, files, missing_ok):
-    """Keep each new backup open so rollback never has to resolve its path again."""
+def _rollback_snapshot(source, files, directory, expected):
+    """Keep rollback independent of changes to the operator's backup files."""
+    if expected is None:
+        snapshot = files.enter_context(
+            tempfile.SpooledTemporaryFile(max_size=1024 * 1024, dir=directory)
+        )
+        shutil.copyfileobj(source, snapshot)
+    else:
+        # Both promotion paths already hold the checked checkpoint bytes.
+        # Compare in chunks instead of making a second full-sized copy.
+        snapshot = files.enter_context(io.BytesIO(expected))
+        while block := source.read(1024 * 1024):
+            if snapshot.read(len(block)) != block:
+                raise SystemExit(f"{INCUMBENT} changed after validation")
+        if snapshot.read(1):
+            raise SystemExit(f"{INCUMBENT} changed after validation")
+    snapshot.seek(0)
+    return snapshot
+
+
+def _backups(loop, kept, files, missing_ok, incumbent_raw):
+    """Save operator backups and return private rollback snapshots."""
     backups = {}
     for name in CHANGED:
         path = loop / name
@@ -295,17 +326,22 @@ def _backups(loop, kept, files, missing_ok):
             continue
         with source:
             validate_output_file(path, os.fstat(source.fileno()), label="promotion")
-            backup = files.enter_context((kept / name).open("x+b"))
-            os.fchmod(backup.fileno(), 0o600)
-            shutil.copyfileobj(source, backup)
-            backup.flush()
-            shutil.copystat(source.fileno(), backup.fileno())
-            backups[name] = backup
+            snapshot = _rollback_snapshot(
+                source, files, kept, incumbent_raw if name == INCUMBENT else None
+            )
+            with (kept / name).open("xb") as backup:
+                os.fchmod(backup.fileno(), 0o600)
+                shutil.copyfileobj(snapshot, backup)
+                backup.flush()
+                shutil.copystat(source.fileno(), backup.fileno())
+            backups[name] = snapshot
     return backups
 
 
 @contextmanager
-def _promotion(loop, candidate_raw, new_rows, stamp, missing_ok=False):
+def _promotion(
+    loop, candidate_raw, new_rows, stamp, missing_ok=False, incumbent_raw=None
+):
     _check_header(loop / "results.tsv", RESULTS_COLUMNS, missing_ok)
     _check_header(loop / "prize_readiness.tsv", PRIZE_READINESS_COLUMNS, missing_ok)
     kept = (
@@ -313,7 +349,7 @@ def _promotion(loop, candidate_raw, new_rows, stamp, missing_ok=False):
     )
     kept.mkdir(parents=True)
     with ExitStack() as files:
-        backups = _backups(loop, kept, files, missing_ok)
+        backups = _backups(loop, kept, files, missing_ok, incumbent_raw)
         try:
             _replace(loop / INCUMBENT, lambda tmp: tmp.write_bytes(candidate_raw))
             _append(
@@ -335,7 +371,7 @@ def _promotion(loop, candidate_raw, new_rows, stamp, missing_ok=False):
 
 
 def _restore(loop, backups):
-    """Restore from the original handles, removing only initially absent logs."""
+    """Restore from private snapshots, removing only initially absent logs."""
     for name, backup in backups.items():
         if backup is None:
             (loop / name).unlink(missing_ok=True)
@@ -349,7 +385,17 @@ def _copy_backup(backup, tmp):
         shutil.copyfileobj(backup, output)
 
 
-def apply(loop: Path, candidate_raw: bytes, cfg: ExperimentConfig, family: str, new_rows: dict, stamp: str, message: str) -> Path:  # fmt: skip
+def apply(
+    loop: Path,
+    candidate_raw: bytes,
+    cfg: ExperimentConfig,
+    family: str,
+    new_rows: dict,
+    stamp: str,
+    message: str,
+    *,
+    incumbent_raw: bytes | None = None,
+) -> Path:
     _check_header(loop / "results.tsv", RESULTS_COLUMNS)
     _check_header(loop / "prize_readiness.tsv", PRIZE_READINESS_COLUMNS)
     counts = json.loads((loop / "autoresearch_history.json").read_text())
@@ -358,7 +404,9 @@ def apply(loop: Path, candidate_raw: bytes, cfg: ExperimentConfig, family: str, 
         counts[family]
     ):
         raise SystemExit(f"history weight for {family!r} must be finite")
-    with _promotion(loop, candidate_raw, new_rows, stamp) as kept:
+    with _promotion(
+        loop, candidate_raw, new_rows, stamp, incumbent_raw=incumbent_raw
+    ) as kept:
         _replace(loop / "config.json", cfg.save)
         _replace(loop / "autoresearch_history.json", lambda tmp: tmp.write_text(json.dumps(counts, indent=4)))  # fmt: skip
     git = ["git", "-C", str(loop)]
@@ -461,7 +509,16 @@ def main(argv=None):
             raise SystemExit(
                 "validation inputs changed after validation; retry the checks"
             )
-        kept = apply(loop, raw, cfg, args.family, new_rows, stamp, message)
+        kept = apply(
+            loop,
+            raw,
+            cfg,
+            args.family,
+            new_rows,
+            stamp,
+            message,
+            incumbent_raw=incumbent_raw,
+        )
     print(f"promoted; the old files are in {kept}")
     return 0
 

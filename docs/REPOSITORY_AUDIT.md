@@ -8694,3 +8694,23 @@ Keep writers serialized. Open handles cannot prevent in-place edits,
 identify another writer's changes at the live paths or repair a deleted
 backup after the process exits. A Git failure still leaves the promotion
 on disk for the operator to inspect.
+
+### Isolate promotion rollback from in-place backup edits
+
+On `77e23a5e`, overwriting files in the promotion backup directory
+without replacing their directory entries corrupted all five live files
+when the second log append failed. Both truncation and same-length edits
+affected manual and replicate-rule rollback.
+
+[Promotion](../scripts/promote_loop_candidate.py) now keeps private
+rollback snapshots separate from the operator's backup directory entries.
+Manual and [replicate](../scripts/training/replicate_rule.py) promotion
+reuse the validated checkpoint bytes after comparing the current file
+in chunks. Other snapshots spill to a temporary file above 1 MiB. This
+also covers callers that do not supply the original checkpoint bytes.
+The [tests](../tests/test_promote_loop_candidate.py) exercise both forms
+of corruption, a large log and changes beyond the first checkpoint chunk.
+
+Keep writers serialized. These snapshots last only through the promotion
+writes. They cannot repair damaged operator backups after exit or protect
+another writer's changes at the live destinations.
