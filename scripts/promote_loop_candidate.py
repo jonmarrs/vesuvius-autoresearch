@@ -32,7 +32,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import asdict
 from pathlib import Path
 
@@ -256,18 +256,15 @@ def _check_header(path: Path, columns: tuple, missing_ok: bool = False) -> None:
             raise
 
 
-def _append(path: Path, columns: tuple, values: list, missing_ok: bool = False) -> None:
-    # Check the header and append through the same descriptor.
-    created = False
-    try:
-        stream = open(path, "a+", opener=_log_opener)
-    except FileNotFoundError:
-        if not missing_ok:
-            raise
-        stream = open(path, "x", opener=_log_opener)
-        created = True
+def _append(path: Path, columns: tuple, values: list, new_log=None) -> None:
+    # Keep a new log open through rollback so its inode cannot be reused.
+    stream = (
+        nullcontext(new_log)
+        if new_log is not None
+        else open(path, "a+", opener=_log_opener)
+    )
     with stream as f:
-        _prepare_log(path, f, columns, created=created)
+        _prepare_log(path, f, columns, created=new_log is not None)
         write_row(f, values)
 
 
@@ -320,9 +317,6 @@ def _backups(loop, kept, files, missing_ok, incumbent_raw):
         except FileNotFoundError:
             if not missing_ok or name == INCUMBENT:
                 raise
-            # Replicate promotion can create logs, but never config or history.
-            if name not in PROMOTION_FILES:
-                backups[name] = None
             continue
         with source:
             validate_output_file(path, os.fstat(source.fileno()), label="promotion")
@@ -350,33 +344,44 @@ def _promotion(
     kept.mkdir(parents=True)
     with ExitStack() as files:
         backups = _backups(loop, kept, files, missing_ok, incumbent_raw)
+        created = {}
         try:
             _replace(loop / INCUMBENT, lambda tmp: tmp.write_bytes(candidate_raw))
-            _append(
-                loop / "results.tsv",
-                RESULTS_COLUMNS,
-                new_rows["results.tsv"],
-                missing_ok,
-            )
-            _append(
-                loop / "prize_readiness.tsv",
-                PRIZE_READINESS_COLUMNS,
-                new_rows["prize_readiness.tsv"],
-                missing_ok,
-            )
+            for name, columns in (
+                ("results.tsv", RESULTS_COLUMNS),
+                ("prize_readiness.tsv", PRIZE_READINESS_COLUMNS),
+            ):
+                path = loop / name
+                if name not in backups:
+                    # A file that appeared since backup belongs to another writer.
+                    created[path] = files.enter_context(
+                        open(path, "x", opener=_log_opener)
+                    )
+                _append(path, columns, new_rows[name], created.get(path))
+            for path, stream in created.items():
+                if not _still_our_log(path, stream):
+                    raise SystemExit(f"{path} changed during promotion")
             yield kept
         except BaseException:
-            _restore(loop, backups)
+            _restore(loop, backups, created)
             raise
 
 
-def _restore(loop, backups):
-    """Restore from private snapshots, removing only initially absent logs."""
+def _still_our_log(path, stream):
+    try:
+        entry = path.lstat()
+    except FileNotFoundError:
+        return False
+    return entry.st_nlink == 1 and os.path.samestat(entry, os.fstat(stream.fileno()))
+
+
+def _restore(loop, backups, created):
+    """Restore snapshots and remove only the new logs still at their original paths."""
     for name, backup in backups.items():
-        if backup is None:
-            (loop / name).unlink(missing_ok=True)
-        else:
-            _replace(loop / name, lambda tmp, f=backup: _copy_backup(f, tmp))
+        _replace(loop / name, lambda tmp, f=backup: _copy_backup(f, tmp))
+    for path, stream in created.items():
+        if _still_our_log(path, stream):
+            path.unlink(missing_ok=True)
 
 
 def _copy_backup(backup, tmp):

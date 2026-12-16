@@ -452,10 +452,10 @@ def test_a_failed_live_append_restores_the_model_and_removes_new_logs(
 
     original_append = P._append
 
-    def failed_append(path, columns, values, missing_ok=False):
+    def failed_append(path, columns, values, new_log=None):
         if path.name == "prize_readiness.tsv":
             raise OSError("simulated live append failure")
-        original_append(path, columns, values, missing_ok)
+        original_append(path, columns, values, new_log)
 
     monkeypatch.setattr(P, "_append", failed_append)
     record, log, commits = _cycle(tmp_path, monkeypatch, _history(0.2714, 0.2672))

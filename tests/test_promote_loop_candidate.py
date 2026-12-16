@@ -610,6 +610,78 @@ def test_promotion_checks_entire_incumbent_before_reusing_bytes(tmp_path, suffix
     assert _hashes(loop) == before
 
 
+@pytest.mark.parametrize("fail_early", [False, True])
+def test_replicate_promotion_preserves_late_live_log(tmp_path, monkeypatch, fail_early):
+    loop, candidate = _loop(tmp_path)
+    log = loop / "prize_readiness.tsv"
+    contents = log.read_bytes() + b"other work\n"
+    log.unlink()
+    model = loop / "best_model.pt"
+    results = loop / "results.tsv"
+    before = model.read_bytes(), results.read_bytes()
+    replace = P._replace
+
+    def create_after_backup(path, write):
+        replace(path, write)
+        if path == model and not log.exists():
+            log.write_bytes(contents)
+            if fail_early:
+                raise OSError("failure before append")
+
+    monkeypatch.setattr(P, "_replace", create_after_backup)
+    rows = {"results.tsv": ["row"], "prize_readiness.tsv": ["row"]}
+    with pytest.raises(
+        (OSError, SystemExit), match="failure before append|prize_readiness.tsv"
+    ):
+        P.promote_files(loop, candidate.read_bytes(), rows, "stamp", missing_ok=True)
+    assert log.read_bytes() == contents
+    assert (model.read_bytes(), results.read_bytes()) == before
+
+
+@pytest.mark.parametrize("replacement", ["regular", "symlink", "hardlink", "missing"])
+@pytest.mark.parametrize("fail_append", [False, True])
+def test_replicate_rollback_preserves_replaced_new_log(
+    tmp_path, monkeypatch, replacement, fail_append
+):
+    loop, candidate = _loop(tmp_path)
+    log = loop / "results.tsv"
+    log.unlink()
+    other = tmp_path / "unrelated.tsv"
+    other.write_bytes(b"other work\n")
+    model = loop / "best_model.pt"
+    prize = loop / "prize_readiness.tsv"
+    before = model.read_bytes(), prize.read_bytes()
+    append = P._append
+
+    def replace_during_second_append(path, *args):
+        if path == prize:
+            log.unlink()
+            if replacement == "symlink":
+                log.symlink_to(other)
+            elif replacement == "hardlink":
+                log.hardlink_to(other)
+            elif replacement == "regular":
+                log.write_bytes(other.read_bytes())
+            if fail_append:
+                raise OSError("second append failed")
+        append(path, *args)
+
+    monkeypatch.setattr(P, "_append", replace_during_second_append)
+    rows = {"results.tsv": ["row"], "prize_readiness.tsv": ["row"]}
+    error = OSError if fail_append else SystemExit
+    message = "second append failed" if fail_append else "results.tsv changed"
+    with pytest.raises(error, match=message):
+        P.promote_files(loop, candidate.read_bytes(), rows, "stamp", missing_ok=True)
+    assert other.read_bytes() == b"other work\n"
+    if replacement == "missing":
+        assert not log.exists()
+    else:
+        assert log.read_bytes() == other.read_bytes()
+        assert log.is_symlink() == (replacement == "symlink")
+        assert log.samefile(other) == (replacement != "regular")
+    assert (model.read_bytes(), prize.read_bytes()) == before
+
+
 def test_replicate_rollback_ignores_late_backup_path(tmp_path, monkeypatch):
     loop, candidate = _loop(tmp_path)
     log = loop / "results.tsv"
@@ -660,10 +732,10 @@ def test_a_promotion_that_fails_partway_puts_the_old_files_back(tmp_path, monkey
     old.symlink_to(unrelated)
     original_append = P._append
 
-    def failed_append(path, columns, values, missing_ok=False):
+    def failed_append(path, columns, values, new_log=None):
         if path.name == "prize_readiness.tsv":
             raise OSError("simulated append failure")
-        original_append(path, columns, values, missing_ok)
+        original_append(path, columns, values, new_log)
 
     monkeypatch.setattr(P, "_append", failed_append)
     before = _hashes(loop)
