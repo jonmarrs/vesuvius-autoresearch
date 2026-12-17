@@ -29,11 +29,13 @@ from scripts.training.checkpoint_paths import (
 )
 from scripts.training.config import ExperimentConfig, configuration_fingerprint
 from scripts.training.promotion import (
+    PRIZE_READINESS_COLUMNS,
+    RESULTS_COLUMNS,
     IncumbentUnavailable,
     check_incumbent,
     first_use_record,
 )
-from scripts.training.tsv_logs import log_opener
+from scripts.training.tsv_logs import format_row, log_opener
 from vesuvius_autoresearch.core.file_modes import replacement_mode
 from vesuvius_autoresearch.core.prediction_artifacts import validate_output_file
 
@@ -597,10 +599,13 @@ CYCLE_HOLD: dict[str, Any] = {"active": False, "held": None, "logs": {}}
 # "stopping": a stop is being handled, and a repeated one only kills the run.
 STOP_DEFERRED: dict[str, Any] = {"active": False, "signal": None, "stopping": False}
 # The rows train.py appends when it promotes, before it writes its result.
-PROMOTION_LOGS = ("results.tsv", "prize_readiness.tsv")
+PROMOTION_LOGS = {
+    "results.tsv": RESULTS_COLUMNS,
+    "prize_readiness.tsv": PRIZE_READINESS_COLUMNS,
+}
 
 
-def _checkpoint_version(info):
+def _file_version(info):
     return info.st_size, info.st_mtime_ns, info.st_ctime_ns
 
 
@@ -609,8 +614,8 @@ def _checkpoint_digest(source):
     source.seek(0)
     before = os.fstat(source.fileno())
     digest = hashlib.file_digest(source, "sha256").hexdigest()
-    version = _checkpoint_version(before)
-    if version != _checkpoint_version(os.fstat(source.fileno())):
+    version = _file_version(before)
+    if version != _file_version(os.fstat(source.fileno())):
         raise OSError("Checkpoint changed while hashing")
     return digest, version
 
@@ -624,7 +629,7 @@ def _hold_matches(held, *, version=None):
     return (
         bool(held)
         and os.path.samestat(held, entry)
-        and (version is None or version == _checkpoint_version(entry))
+        and (version is None or version == _file_version(entry))
     )
 
 
@@ -702,14 +707,43 @@ def _read_log(path, stream):
     return stream.read()
 
 
-def _check_log_path(path, stream):
+def _check_log_path(path, stream, *, version=None):
     entry = os.lstat(path)
     validate_output_file(path, entry, label="promotion log")
-    if not os.path.samestat(entry, os.fstat(stream.fileno())):
+    if not os.path.samestat(entry, os.fstat(stream.fileno())) or (
+        version is not None and version != _file_version(entry)
+    ):
         raise ValueError(f"{path} changed during recovery")
 
 
+def _new_log_version(path, stream):
+    """Only discard a possible prefix of the trainer's header and one row."""
+    info = os.fstat(stream.fileno())
+    validate_output_file(path, info, label="promotion log")
+    columns = PROMOTION_LOGS[path]
+    header = format_row(columns).encode()
+    if not header.startswith(stream.read(len(header))):
+        raise ValueError(f"{path} has an unexpected header")
+
+    # A stop can interrupt the header, timestamp or any later field. The
+    # config is JSON, so a literal newline can only terminate the row.
+    stamp = b"0000-00-00 00:00:00\t"
+    if not stamp.startswith(re.sub(rb"[0-9]", b"0", stream.read(len(stamp)))):
+        raise ValueError(f"{path} has an unexpected timestamp")
+    tabs = len(columns) - 2  # the timestamp separator was already read
+    while block := stream.readline(64 * 1024):
+        tabs -= block.count(b"\t")
+        if (
+            tabs < 0
+            or b"\r" in block
+            or (block.endswith(b"\n") and (tabs or stream.read(1)))
+        ):
+            raise ValueError(f"{path} does not match a single promotion row")
+    return _file_version(info)
+
+
 def _restore_rotated_log(path, current, old):
+    version = _new_log_version(path, current)
     stem, ext = os.path.splitext(path)
     pattern = f"{glob.escape(stem)}.until-*{ext}"
     for archive in sorted(glob.glob(pattern), reverse=True):
@@ -723,7 +757,7 @@ def _restore_rotated_log(path, current, old):
         except (OSError, ValueError) as e:
             print(f"Warning: skipping {archive} during recovery ({e}).")
             continue
-        _check_log_path(path, current)
+        _check_log_path(path, current, version=version)
         os.replace(archive, path)
         return True
     return False
@@ -733,7 +767,7 @@ def _undo_promotion_rows(before):
     """Put each promotion log back as it was before the run, so the reports read
     no promotion the loop undid. Trim only the original log with its prefix
     intact. Restore a rotation only from the unchanged original file.
-    Remove a log created during the run."""
+    Only discard a new log consistent with a single trainer write."""
     undone, left = [], []
     for path, old in before.items():
         try:
@@ -743,7 +777,8 @@ def _undo_promotion_rows(before):
                 continue
             with current:
                 if old is None:
-                    _check_log_path(path, current)
+                    version = _new_log_version(path, current)
+                    _check_log_path(path, current, version=version)
                     os.remove(path)
                 elif os.path.samestat(old.identity, os.fstat(current.fileno())):
                     now = _read_log(path, current)

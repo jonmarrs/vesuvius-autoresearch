@@ -8669,10 +8669,9 @@ it requires the original file and an exact match to the saved bytes.
 The [tests](../tests/test_autoresearch_measurement.py) cover replacement,
 duplicate archives and rewrites in place.
 
-Keep writers serialized. An unrelated append to the original file or
-a new file at a previously absent path still looks like trainer output.
-The identity check on a rotated archive does not establish who created
-the new log after rotation.
+Keep writers serialized. An unrelated append to the original file can
+still look like trainer output. The [new log checks](#preserve-unrelated-files-during-log-recovery)
+below also apply after rotation.
 
 ### Keep promotion backups open through rollback
 
@@ -8955,3 +8954,19 @@ survives and the backup contains the preflight bytes.
 Keep writers serialized through commit. Changes during initial capture
 or after the last comparison can still escape detection. Inspect any
 partial operator backups before retrying.
+
+### Preserve unrelated files during log recovery
+
+On `31b706bb`, a failed cycle could delete operator notes at a previously
+absent log path or overwrite them when restoring a rotated log. The
+[loop](../run_autoresearch_loop.py) now checks the expected TSV header,
+timestamp format and field count before discarding a newly created log.
+It accepts interrupted writes and rejects extra rows. It checks the
+file identity, size and timestamps again before removal or replacement.
+The [tests](../tests/test_autoresearch_measurement.py) use the trainer's
+writer and verify that unrelated files and original archives survive.
+
+A matching row or partial write cannot prove who wrote it. Keep writers
+serialized through recovery and inspect logs flagged as changed. Original
+logs with unrelated appends and changes after the final path check remain
+outside this protection.
