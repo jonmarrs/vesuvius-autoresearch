@@ -73,6 +73,7 @@ VALIDATION_TESTS = [
     "tests/test_audit_arm_coverage.py",
     "tests/test_render_provenance_reconstruction.py",
     "tests/test_analyse_gap_contrast_exploratory.py",
+    "tests/test_analyse_gap_fix_mechanism.py",
     "tests/test_analyse_gap_ink_arm.py",
     "tests/test_analyse_gap_ink_second_look.py",
     "tests/test_analyse_patch_bootstrap.py",

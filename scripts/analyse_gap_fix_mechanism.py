@@ -1,25 +1,17 @@
-"""Where does the gap-expander fix's 10% ink loss come from?
+"""Compare ink and coverage for the six baseline and six gap133 fits.
 
-`reports/gap_fix_costs_ink_established.md` established that raising
-`model_gap_expander_num_windings` 130 -> 133 -- a config CORRECTNESS fix, clearing
-a warning that the capacity was short of `shell_outer_winding_idx` -- costs
-**10.35%** of `total_fg_pixels` over w120-w129, on twelve fits.
+Run measure_winding_overlap.py with 4 first in --quant and --dump-windings
+for each fit before this comparison.
+Relative changes use the baseline mean. Welch p-values compare the raw
+measurements. An unavailable statistic is N/A in the table and null in JSON.
 
-The obvious benign explanation is that the fix removes DUPLICATED coverage.
-`reports/duplicate_coverage_inflates_the_objective.md` showed an arm gaining
-12.59% ink from a mesh that adds **zero new papyrus**, so the objective is known
-to reward duplication. If the fix removes some, the "cost" would be deflation of
-an inflated number rather than lost text -- which would reverse the finding's
-meaning entirely.
-
-This tests that, and it fails. Reported because the alternative it leaves is
-sharper than the hypothesis it kills.
-
-Run after `measure_winding_overlap.py --dump-windings` for each arm.
+For the original data and interpretation see
+reports/the_gap_fix_does_not_remove_duplicated_coverage.md.
 """
 
 import argparse
 import json
+import math
 import statistics as st
 import sys
 from pathlib import Path
@@ -32,10 +24,40 @@ GAP = ("gap133", "gap133s2", "gap133s3", "gap133s4", "gap133s5", "gap133s6")
 OUTER_FROM = 120  # the scored ROI is w120-w129
 
 
-def compare(b: list[float], g: list[float]) -> tuple[float, float]:
-    rel = (st.mean(g) - st.mean(b)) / st.mean(b)
+def compare(b: list[float], g: list[float]) -> tuple[float | None, float | None]:
+    baseline = st.mean(b)
+    rel = (st.mean(g) - baseline) / baseline if baseline else None
+    if min(b) == max(b) and min(g) == max(g):
+        return rel, None
     _, p = stats.ttest_ind(b, g, equal_var=False)
-    return rel, float(p)
+    return rel, float(p) if math.isfinite(p) else None
+
+
+def measurements(spiral: Path, overlap: Path, tag: str) -> dict[str, float]:
+    path = spiral / f"outer_{tag}" / "ink_metric" / "metrics.json"
+    ink = json.loads(path.read_text())["summary"]
+    cells = json.loads((overlap / f"ovw_{tag}.json").read_text())["quant"]["4"]
+    w = np.load(overlap / f"w_{tag}.npy")
+    if w.shape == (0,):  # measure_winding_overlap saves np.array([]) for no duplicates
+        w = w.reshape(0, 3)
+    if w.shape != (cells["far_gap2"], 3) or not np.issubdtype(w.dtype, np.integer):
+        raise ValueError(
+            f"{tag}: expected one integer winding triple per gap>=2 cell at quant 4"
+        )
+    values = {
+        "ink  total_fg_pixels": ink["total_fg_pixels"],
+        "ink density  fg_fraction": ink["overall_fg_fraction"],
+        "2D strip area": ink["total_pixels"],
+        "3D occupied cells": cells["occupied"],
+        "duplicated cells (all w)": cells["far_gap2"],
+        f"duplicated cells (w>={OUTER_FROM})": float(
+            ((w[:, 1] >= OUTER_FROM) | (w[:, 2] >= OUTER_FROM)).sum()
+        ),
+    }
+    for label, value in values.items():
+        if type(value) not in (float, int) or not math.isfinite(value):
+            raise ValueError(f"{tag}: expected a finite number for {label}")
+    return values
 
 
 def main() -> int:
@@ -50,53 +72,28 @@ def main() -> int:
     )
     ap.add_argument("--json", default=None)
     a = ap.parse_args()
-    od = Path(a.overlap_dir)
-
-    def ink(tag: str, key: str) -> float:
-        p = Path(a.spiral_out) / f"outer_{tag}" / "ink_metric" / "metrics.json"
-        return json.loads(p.read_text())["summary"][key]
-
-    def occupied(tag: str) -> float:
-        return json.loads((od / f"ovw_{tag}.json").read_text())["quant"]["4"][
-            "occupied"
-        ]
-
-    def dup_all(tag: str) -> float:
-        return json.loads((od / f"ovw_{tag}.json").read_text())["quant"]["4"][
-            "far_gap2"
-        ]
-
-    def dup_outer(tag: str) -> float:
-        w = np.load(od / f"w_{tag}.npy")
-        return float(((w[:, 1] >= OUTER_FROM) | (w[:, 2] >= OUTER_FROM)).sum())
-
-    rows = {
-        "ink  total_fg_pixels": lambda t: ink(t, "total_fg_pixels"),
-        "ink density  fg_fraction": lambda t: ink(t, "overall_fg_fraction"),
-        "2D strip area": lambda t: ink(t, "total_pixels"),
-        "3D occupied cells": occupied,
-        "duplicated cells (all w)": dup_all,
-        f"duplicated cells (w>={OUTER_FROM})": dup_outer,
+    fits = {
+        tag: measurements(Path(a.spiral_out), Path(a.overlap_dir), tag)
+        for tag in BASE + GAP
     }
 
     print("GAP-EXPANDER FIX: what moved, baseline(6) vs gap133(6)\n")
-    print(f"{'quantity':<34}{'baseline':>16}{'gap133':>16}{'rel':>9}{'p':>9}")
+    print(f"{'quantity':<34}{'baseline':>16}{'gap133':>16}{'rel':>9}{'p':>10}")
     out = {}
-    for label, fn in rows.items():
-        b = [fn(t) for t in BASE]
-        g = [fn(t) for t in GAP]
+    for label in fits[BASE[0]]:
+        b = [fits[t][label] for t in BASE]
+        g = [fits[t][label] for t in GAP]
         rel, p = compare(b, g)
-        out[label] = {"baseline": st.mean(b), "gap133": st.mean(g), "rel": rel, "p": p}
+        base_mean, gap_mean = st.mean(b), st.mean(g)
+        out[label] = {"baseline": base_mean, "gap133": gap_mean, "rel": rel, "p": p}
+        change = f"{rel:+.2%}" if rel is not None else "N/A"
+        significance = f"{p:.4g}" if p is not None else "N/A"
         print(
-            f"{label:<34}{st.mean(b):>16,.4g}{st.mean(g):>16,.4g}{rel:>+8.2%}{p:>9.4f}"
+            f"{label:<34}{base_mean:>16,.4g}{gap_mean:>16,.4g} {change:>8} {significance:>9}"
         )
 
-    print("\nThe canvas did not shrink and the duplication did not fall. A same-sized")
-    print("surface yields 10% less ink, so the fix RELOCATES or RE-SAMPLES it rather")
-    print("than removing double-counted coverage.")
-
     if a.json:
-        Path(a.json).write_text(json.dumps(out, indent=1) + "\n")
+        Path(a.json).write_text(json.dumps(out, indent=1, allow_nan=False) + "\n")
         print(f"\nwrote {a.json}")
     return 0
 

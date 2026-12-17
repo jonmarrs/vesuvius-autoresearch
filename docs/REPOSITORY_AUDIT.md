@@ -9031,3 +9031,23 @@ reports are unchanged.
 Review [the gap mechanism comparison](../scripts/analyse_gap_fix_mechanism.py)
 separately. It calls Welch's test directly and prints the historical
 interpretation regardless of the measurements supplied.
+
+## Report the measured gap-expander comparison
+
+On `7f47e12d`, twelve synthetic fits showed 80% more ink and 50% fewer
+duplicated cells. The [comparison](../scripts/analyse_gap_fix_mechanism.py)
+still printed a 10% ink loss and claimed duplication had not fallen.
+Constant groups produced `NaN` or a misleading zero p-value. A baseline
+without duplicated cells caused division by zero.
+
+The command now reports the measured table and leaves the interpretation
+in the [original study](../reports/the_gap_fix_does_not_remove_duplicated_coverage.md).
+A zero baseline leaves relative change unavailable. Two constant groups
+leave the Welch p-value unavailable. The table uses `N/A` and JSON uses
+`null`. The [tests](../tests/test_analyse_gap_fix_mechanism.py) cover
+these cases, empty winding dumps and preservation of an existing report
+on invalid input.
+
+Use quantization 4 first when dumping windings. The row count is checked
+against the overlap summary, but a dump from another fit or resolution
+with the same count still needs source verification.
