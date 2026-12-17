@@ -1,7 +1,8 @@
 """Compare ink and coverage for the six baseline and six gap133 fits.
 
 Run measure_winding_overlap.py with 4 first in --quant and --dump-windings
-and --out for each fit. The summary identifies the dump by its SHA-256 digest.
+and --out for each fit. Use wNNN_spliced_<tag> meshes for each arm.
+Older summaries must identify the fit through the fitted_<tag> directory.
 Relative changes use the baseline mean. Welch p-values compare the raw
 measurements. An unavailable statistic is N/A in the table and null in JSON.
 
@@ -35,12 +36,37 @@ def compare(b: list[float], g: list[float]) -> tuple[float | None, float | None]
     return rel, float(p) if math.isfinite(p) else None
 
 
+def check_mesh_fit(summary: dict, tag: str) -> None:
+    """Check recorded source names without requiring the original host or meshes."""
+    source = summary.get("meshes_dir")
+    if not isinstance(source, str) or not source:
+        raise ValueError(f"{tag}: missing mesh source directory")
+    directory = Path(source)
+    if "mesh_tags" in summary and summary["mesh_tags"] != [tag]:
+        raise ValueError(f"{tag}: conflicting mesh tags {summary['mesh_tags']!r}")
+
+    # Older summaries have only the path. Check standard paths in new ones too.
+    if "mesh_tags" not in summary or directory.name.startswith("fitted_"):
+        if directory.name != f"fitted_{tag}":
+            raise ValueError(
+                f"{tag}: expected mesh directory fitted_{tag}, got {source}"
+            )
+    run = directory.parent.parent.name
+    if (
+        directory.parent.name == "meshes"
+        and "-patch_" in run
+        and not run.endswith(f"-patch_{tag}")
+    ):
+        raise ValueError(f"{tag}: conflicting mesh run {source}")
+
+
 def measurements(
     spiral: Path, overlap: Path, tag: str, *, allow_legacy: bool = False
 ) -> dict[str, float]:
     path = spiral / f"outer_{tag}" / "ink_metric" / "metrics.json"
     ink = json.loads(path.read_text())["summary"]
     summary = json.loads((overlap / f"ovw_{tag}.json").read_text())
+    check_mesh_fit(summary, tag)
     if "4" not in summary["quant"]:
         raise ValueError(f"{tag}: missing overlap summary at quant 4")
     cells = summary["quant"]["4"]

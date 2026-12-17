@@ -218,8 +218,8 @@ def test_summary_identifies_the_dump_at_the_first_quantization(tmp_path):
 
     meshes = tmp_path / "meshes"
     points = np.array([[0, 0, 0], [8, 8, 8]])
-    for w in (118, 120):
-        write_mesh(meshes / f"w{w}_spliced_t", points)
+    for w, tag in ((118, "gap133s2"), (120, "gap133")):
+        write_mesh(meshes / f"w{w}_spliced_{tag}", points)
     summary = tmp_path / "ovw.json"
     subprocess.run(
         [
@@ -238,6 +238,7 @@ def test_summary_identifies_the_dump_at_the_first_quantization(tmp_path):
     )
     data = json.loads(summary.read_text())
     assert data["quant"]["4"]["far_gap2"] == data["quant"]["8"]["far_gap2"] == 2
+    assert data["mesh_tags"] == ["gap133", "gap133s2"]
     assert data["winding_dump"] == {
         "quant": 8,
         "sha256": hashlib.sha256((tmp_path / "windings.npy").read_bytes()).hexdigest(),

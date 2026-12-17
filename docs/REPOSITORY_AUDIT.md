@@ -9072,3 +9072,23 @@ For historical summaries missing the entire dump record, the explicit
 override a failed check. Verify the source meshes and ink metrics
 separately. A summary and dump moved together under a different fit name
 can still agree with each other.
+
+## Check the fit identity of each winding summary
+
+On `bdd35c35`, copying both `gap133` files over the `baseline01` summary
+and dump changed the synthetic outer-duplication decrease from 50% to
+45.45%. The digest still matched.
+
+The [overlap tool](../scripts/measure_winding_overlap.py) records the
+distinct tags in the `wNNN_spliced_<tag>` mesh names. The
+[comparison](../scripts/analyse_gap_fix_mechanism.py) checks for exactly
+the requested tag and rejects conflicting fitted-directory and run names.
+For older summaries without mesh tags, the recorded directory must be
+`fitted_<tag>`, as in the [twelve archived fit paths](../reports/spiralcheck_pinned/collected.json).
+Regenerate ambiguous summaries from tagged meshes. The legacy winding
+option only permits missing dump metadata.
+
+The [reader tests](../tests/test_analyse_gap_fix_mechanism.py) cover
+renamed pairs, mixed tags and relocated sources. Names cannot distinguish
+reruns under the same tag. Matching the mesh contents to the exact ink
+render still needs separate verification.
