@@ -2,7 +2,10 @@
 
 Run measure_winding_overlap.py with 4 first in --quant and --dump-windings
 and --out for each fit. Use wNNN_spliced_<tag> meshes for each arm.
-Older summaries must identify the fit through the fitted_<tag> directory.
+Older summaries without mesh tags must identify the fitted_<tag> directory.
+Keep the rendered arm's w120-w129 mesh copies in outer_<tag>/meshes.
+For older summaries without coordinate hashes, regenerate the summary
+or use --allow-legacy-windings to accept unverified historical inputs.
 Relative changes use the baseline mean. Welch p-values compare the raw
 measurements. An unavailable statistic is N/A in the table and null in JSON.
 
@@ -60,10 +63,42 @@ def check_mesh_fit(summary: dict, tag: str) -> None:
         raise ValueError(f"{tag}: conflicting mesh run {source}")
 
 
+def check_render_meshes(
+    summary: dict, meshes: Path, tag: str, *, allow_legacy: bool
+) -> None:
+    """Compare the scored subset of the full fit with the render work directory."""
+    if "mesh_sha256" not in summary:
+        if not allow_legacy:
+            raise ValueError(
+                f"{tag}: missing mesh hashes. Regenerate the overlap summary "
+                "or use --allow-legacy-windings for historical inputs."
+            )
+        print(f"Warning: {tag} render meshes are unverified", file=sys.stderr)
+        return
+
+    hashes = summary["mesh_sha256"]
+    if not isinstance(hashes, dict):
+        raise ValueError(f"{tag}: invalid mesh hashes")
+    expected = {f"w{w}_spliced_{tag}" for w in range(OUTER_FROM, 130)}
+    actual = {p.name for p in meshes.iterdir() if "_spliced" in p.name and p.is_dir()}
+    if actual != expected:
+        raise ValueError(
+            f"{tag}: unexpected or missing render meshes: {sorted(actual ^ expected)}"
+        )
+    for name in sorted(expected):
+        for axis in "xyz":
+            key = f"{name}/{axis}.tif"
+            with (meshes / key).open("rb") as f:
+                digest = hashlib.file_digest(f, "sha256").hexdigest()
+            if hashes.get(key) != digest:
+                raise ValueError(f"{tag}: missing or mismatched mesh hash for {key}")
+
+
 def measurements(
     spiral: Path, overlap: Path, tag: str, *, allow_legacy: bool = False
 ) -> dict[str, float]:
-    path = spiral / f"outer_{tag}" / "ink_metric" / "metrics.json"
+    arm = spiral / f"outer_{tag}"
+    path = arm / "ink_metric" / "metrics.json"
     ink = json.loads(path.read_text())["summary"]
     summary = json.loads((overlap / f"ovw_{tag}.json").read_text())
     check_mesh_fit(summary, tag)
@@ -86,6 +121,7 @@ def measurements(
             raise ValueError(
                 f"{tag}: winding dump SHA-256 does not match overlap summary"
             )
+    check_render_meshes(summary, arm / "meshes", tag, allow_legacy=allow_legacy)
     w = np.load(io.BytesIO(raw))
     if w.shape == (0,):  # measure_winding_overlap saves np.array([]) for no duplicates
         w = w.reshape(0, 3)
@@ -122,7 +158,7 @@ def main() -> int:
     ap.add_argument(
         "--allow-legacy-windings",
         action="store_true",
-        help="accept older summaries without winding dump metadata and warn for each unverified fit",
+        help="warn and accept older summaries missing winding dump metadata or mesh hashes",
     )
     ap.add_argument("--json", default=None)
     a = ap.parse_args()

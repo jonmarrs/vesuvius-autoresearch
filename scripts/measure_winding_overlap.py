@@ -37,9 +37,19 @@ import numpy as np
 import tifffile
 
 
-def load_winding(d):
+def load_winding(d, hashes=None):
     """Return the (N,3) valid surface points of one tifxyz mesh. Invalid is -1."""
-    xyz = [tifffile.imread(os.path.join(d, f"{c}.tif")) for c in "xyz"]
+    d = Path(d)
+    xyz = []
+    for c in "xyz":
+        path = d / f"{c}.tif"
+        if hashes is None:
+            xyz.append(tifffile.imread(path))
+            continue
+        # Hash and decode a single snapshot, even if the fit is being replaced.
+        raw = path.read_bytes()
+        hashes[f"{d.name}/{path.name}"] = hashlib.sha256(raw).hexdigest()
+        xyz.append(tifffile.imread(io.BytesIO(raw)))
     ok = np.ones(xyz[0].shape, bool)
     for a in xyz:
         ok &= a > -0.5
@@ -70,8 +80,9 @@ def main():
     if not names:
         raise SystemExit(f"no _spliced meshes in {args.meshes_dir}")
     widx, pts = [], []
+    mesh_hashes = {}
     for n in names:
-        p = load_winding(os.path.join(args.meshes_dir, n))
+        p = load_winding(Path(args.meshes_dir) / n, mesh_hashes if args.out else None)
         if len(p):
             widx.append(int(n[1:4]))
             pts.append(p)
@@ -82,6 +93,7 @@ def main():
 
     res = {
         "meshes_dir": args.meshes_dir,
+        "mesh_sha256": mesh_hashes,
         "mesh_tags": sorted({name.partition("_spliced_")[2] for name in names}),
         "n_windings": len(pts),
         "quant": {},

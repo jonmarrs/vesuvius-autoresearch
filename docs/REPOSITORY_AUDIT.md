@@ -9092,3 +9092,24 @@ The [reader tests](../tests/test_analyse_gap_fix_mechanism.py) cover
 renamed pairs, mixed tags and relocated sources. Names cannot distinguish
 reruns under the same tag. Matching the mesh contents to the exact ink
 render still needs separate verification.
+
+## Check scored mesh coordinates across reruns of the same fit
+
+On `7a2dbdfd`, a different x plane at w120 or z plane at w129 in the
+render work directory passed the comparison under the original fit tag.
+An extra winding passed too.
+
+The [overlap tool](../scripts/measure_winding_overlap.py) now records
+SHA-256 hashes of the same TIFF bytes it decodes. The
+[comparison](../scripts/analyse_gap_fix_mechanism.py) checks the ten
+spliced windings in `outer_<tag>/meshes` and all 30 coordinate files
+against the full fit. Other fit windings need no render copies. The
+[tests](../tests/test_analyse_gap_fix_mechanism.py) cover changed planes,
+extra windings, incomplete metadata and preservation of existing output.
+
+Regenerate older summaries with their winding dumps. For historical
+inputs, `--allow-legacy-windings` now also permits an absent mesh hash
+record with a warning. It cannot override incomplete or conflicting
+hashes. Keep the copied meshes unchanged. Their current contents do not
+establish which files produced historical ink slices. Recording that link
+at render and scoring time remains open.
