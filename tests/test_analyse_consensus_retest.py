@@ -15,6 +15,7 @@ import json
 import os
 import sys
 
+import numpy as np
 import pytest
 
 _REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -90,8 +91,8 @@ def test_the_gate_is_not_an_input_to_the_per_comparison_verdict():
     assert set(inspect.signature(mod.verdict_one).parameters) == {"r"}
 
 
-def test_a_partial_sample_is_refused(tmp_path):
-    sys.argv = ["x", "--spiral-out", str(tmp_path)]
+def test_a_partial_sample_is_refused(tmp_path, monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["x", "--spiral-out", str(tmp_path)])
     with pytest.raises(SystemExit) as e:
         mod.main()
     assert "refused" in str(e.value)
@@ -106,3 +107,82 @@ def test_the_published_verdict_never_reports_the_retired_pair():
     pairs = {c["pair"] for c in d["comparisons"]}
     assert "A-B" not in pairs and "B-A" not in pairs
     assert pairs == {"A-C", "B-C"}
+
+
+@pytest.mark.parametrize(
+    "change", ["metrics", "pending", "strip", "legacy", "sparse", "second_pair"]
+)
+def test_unverified_inputs_cannot_replace_verdict(
+    tmp_path, monkeypatch, capsys, change
+):
+    from repro.spiral_render.artifacts import validate_arm
+
+    for i in range(1, 9):
+        arm = tmp_path / f"outer_curbase_s{i}"
+        metrics = arm / "ink_metric/metrics.json"
+        metrics.parent.mkdir(parents=True)
+        metrics.write_text('{"summary":{"total_fg_pixels":3000000}}')
+
+    # Only s9 has a record. The eight historical summaries remain usable.
+    arm = tmp_path / "outer_curbase_s9"
+    metrics = arm / "ink_metric/metrics.json"
+    metrics.parent.mkdir(parents=True)
+    meshes = arm / "meshes"
+    mesh = meshes / "w120_spliced_curbase_s9"
+    mesh.mkdir(parents=True)
+    for axis in "xyz":
+        (mesh / f"{axis}.tif").write_bytes(axis.encode())
+    validate_arm(arm, 120, 120, source=meshes, record="rendering")
+    strip = meshes / "ink/strip.jpg"
+    for path in (strip, meshes / "concat/w120-129_flat/ink/00.tif"):
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b"ink")
+    validate_arm(arm, 120, 120, source=meshes, record="scoring")
+    record = arm / "outer_score.json"
+    pending = record.read_bytes()
+    data = {
+        "summary": {"total_fg_pixels": 3000000, "total_pixels": 5000000},
+        "strips": [{"fg_pixels": 3000000, "total_pixels": 5000000}],
+    }
+    metrics.write_text(json.dumps(data))
+    validate_arm(arm, 120, 120, source=meshes, record="complete")
+
+    report = tmp_path / "verdict.json"
+    monkeypatch.setattr(
+        sys, "argv", ["test", "--spiral-out", str(tmp_path), "--json", str(report)]
+    )
+    histogram = np.arange(100)
+    monkeypatch.setattr(mod, "volume_map", lambda path, axis: (histogram, axis))
+    assert mod.main() == 0
+    prior = report.read_bytes()
+    assert json.loads(prior)["verdict"] == "CONFIRMED"
+    capsys.readouterr()
+
+    error = "curbase_s9"
+    if change == "metrics":
+        data["summary"]["total_fg_pixels"] = data["strips"][0]["fg_pixels"] = 4000000
+        metrics.write_text(json.dumps(data))
+    elif change == "pending":
+        record.write_bytes(pending)
+    elif change == "strip":
+        strip.unlink()
+    elif change == "legacy":
+        error = "curbase_s1"
+        (tmp_path / "outer_curbase_s1/ink_metric/metrics.json").write_text(
+            '{"summary":{"total_fg_pixels":"3000000"}}'
+        )
+    elif change == "sparse":
+        histogram = np.arange(10)
+        error = "A-C"
+    else:
+        results = iter([0.88, float("nan")])
+        monkeypatch.setattr(mod, "corr", lambda a, b: next(results))
+        error = "B-C"
+
+    with pytest.raises(SystemExit) as exc:
+        mod.main()
+    assert exc.value.code == 2
+    output = capsys.readouterr()
+    assert error in output.err and "VERDICT" not in output.out
+    assert "A vs C" not in output.out
+    assert report.read_bytes() == prior

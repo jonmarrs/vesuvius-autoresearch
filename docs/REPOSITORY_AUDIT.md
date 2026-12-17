@@ -9189,3 +9189,27 @@ Keep one writer per arm. Standalone scores without a record still lack
 render provenance. Review launchers that copy whole work directories
 before using recorded arms as templates, and check remaining readers
 that parse metrics directly.
+
+## Verify the consensus re-test before reporting a verdict
+
+On `e0c479d4`, changing a recorded foreground count from 3,000,000 to
+4,000,000 along with its strip total changed a synthetic verdict from
+`CONFIRMED` to `VOID`. A pending record and a missing strip still allowed
+confirmation. Sparse maps produced two undefined correlations and a
+`REFUTED` verdict.
+
+The [analysis](../scripts/analyse_consensus_retest.py) now checks each
+ink count and any score record through the shared reader. It requires
+both forward correlations to be finite before reporting either comparison.
+The [launcher](../repro/spiral_render/run_consensus_analysis_when_ready.sh)
+now passes the same root it polled, requires clearance before the deadline
+and propagates control and analysis failures. Previously it could exit
+successfully and announce a report even when analysis exited 2.
+
+The [analysis tests](../tests/test_analyse_consensus_retest.py) use synthetic
+maps and the [launcher tests](../tests/test_consensus_analysis_waiter.py)
+substitute local commands. Existing records do not cover prediction masks
+or flattened coordinate maps. Review those inputs, the study-specific
+40–55% nonzero range (the shared strip check treats coverage as advisory)
+and remaining direct metrics readers separately. No historical verdict
+was recomputed.

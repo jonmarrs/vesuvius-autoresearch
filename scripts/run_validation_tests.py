@@ -51,6 +51,8 @@ VALIDATION_TESTS = [
     "tests/test_confidence_vs_reproducibility.py",
     "tests/test_confidence_analysis_contracts.py",
     "tests/test_compare_ink_in_volume.py",
+    "tests/test_analyse_consensus_retest.py",
+    "tests/test_consensus_analysis_waiter.py",
     "tests/test_check_strip_nonblank.py",
     "tests/test_measure_strip_periodicity.py",
     "tests/test_soft_count_study.py",
