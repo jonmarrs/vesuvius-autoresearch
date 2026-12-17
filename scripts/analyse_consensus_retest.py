@@ -27,9 +27,12 @@ from pathlib import Path
 
 import numpy as np
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from compare_ink_in_volume import corr, volume_map  # noqa: E402
+
+from repro.spiral_render.artifacts import read_ink_count  # noqa: E402
 
 TRIPLETS = {
     "A": ("curbase_s1", "curbase_s2", "curbase_s3"),
@@ -113,7 +116,10 @@ def main() -> int:
         if not mp.exists():
             no_metrics.append(tag)
             continue
-        fg[tag] = float(json.loads(mp.read_text())["summary"]["total_fg_pixels"])
+        try:
+            fg[tag] = read_ink_count(mp, allow_summary_only=True)
+        except (OSError, ValueError) as exc:
+            ap.error(f"{tag}: cannot verify {GATE_SOURCE}: {exc}")
     if missing:
         raise SystemExit(
             f"not scored yet: {', '.join(missing)}. A partial sample is refused, "
@@ -127,7 +133,7 @@ def main() -> int:
 
     print(f"{'arm':<16}{'total_fg_pixels':>18}{'H.sum() (diag)':>18}")
     for t in needed:
-        print(f"{t:<16}{fg[t]:>18,.0f}{ink[t]:>18,.0f}")
+        print(f"{t:<16}{fg[t]:>18,}{ink[t]:>18,.0f}")
 
     # ---- validity gate, calibrated before any comparison -----------------
     gate = [t for t, v in fg.items() if not (GATE_INK[0] <= v <= GATE_INK[1])]
@@ -140,14 +146,20 @@ def main() -> int:
     # ---- the two forward comparisons -------------------------------------
     cons = {k: np.mean([maps[t] for t in v], axis=0) for k, v in TRIPLETS.items()}
     rows, verdicts = [], []
-    print(f"\n{'comparison':<18}{'r':>8}{'predicted':>11}{'verdict':>24}")
     for a, b in COMPARISONS:
         assert frozenset({a, b}) not in RETIRED, f"{a}-vs-{b} is retired"
         r = corr(cons[a], cons[b])
+        if not np.isfinite(r):
+            ap.error(f"{a}-{b}: undefined consensus correlation")
         v = verdict_one(r)
         verdicts.append(v)
         rows.append({"pair": f"{a}-{b}", "r": r, "verdict": v})
-        print(f"{a + ' vs ' + b:<18}{r:>8.3f}{PREDICTED:>11.3f}{v:>24}")
+
+    # Only report comparisons once both registered correlations are defined.
+    print(f"\n{'comparison':<18}{'r':>8}{'predicted':>11}{'verdict':>24}")
+    for row in rows:
+        label = row["pair"].replace("-", " vs ")
+        print(f"{label:<18}{row['r']:>8.3f}{PREDICTED:>11.3f}{row['verdict']:>24}")
 
     if gate:
         tag, why = (

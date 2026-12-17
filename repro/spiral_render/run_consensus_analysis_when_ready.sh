@@ -17,7 +17,7 @@
 #
 # It also waits for the box to be clear. The analysis loads nine arms; doing that
 # beside a render drove MemAvailable to 0G on 2026-09-14.
-set -uo pipefail
+set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
 ROOT="${ROOT:-/home/jon/openclaw-workspace/Neo-VM/spiral_out}"
@@ -30,14 +30,20 @@ scored() { for t in "${ARMS[@]}"; do [ -f "$ROOT/outer_$t/ink_metric/metrics.jso
 
 log "waiting for all of ${ARMS[*]} to be scored (deadline ${DEADLINE_H}h)"
 deadline=$(( $(date +%s) + DEADLINE_H * 3600 ))
+ready=0
 while [ "$(date +%s)" -lt "$deadline" ]; do
   if scored && "$REPO/.venv/bin/python" "$REPO/scripts/guard_heavy_analysis.py" --fail-if-any >/dev/null 2>&1; then
     log "all three scored and the box is clear"
+    ready=1
     break
   fi
   sleep "$POLL_S"
 done
-if ! scored; then
+if [ "$ready" -eq 0 ]; then
+  if scored; then
+    log "DEADLINE reached without clearance for heavy analysis. Analysis NOT run."
+    exit 1
+  fi
   log "DEADLINE reached without all three arms scored. Analysis NOT run; a partial"
   log "sample is refused, not reported. Missing:"
   for t in "${ARMS[@]}"; do
@@ -52,5 +58,5 @@ dirs=(); for t in "${ARMS[@]}"; do dirs+=("$ROOT/outer_$t"); done
 
 log "running the registered analysis"
 "$REPO/.venv/bin/python" "$REPO/scripts/analyse_consensus_retest.py" \
-  --json "$REPO/reports/consensus_retest_verdict.json" 2>&1 | sed 's/^/  /'
-log "rc=$? -- verdict json at reports/consensus_retest_verdict.json"
+  --spiral-out "$ROOT" --json "$REPO/reports/consensus_retest_verdict.json" 2>&1 | sed 's/^/  /'
+log "verdict json at reports/consensus_retest_verdict.json"
