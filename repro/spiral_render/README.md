@@ -572,6 +572,22 @@ different plane fails the arm. Keep the original fit and work directory intact.
 Use a fresh output directory for a changed fit. Ambiguous fitted directories
 are rejected.
 
+For new runs, `run_outer_arms.sh` writes `outer_<tag>/outer_score.json`.
+It records SHA-256 hashes of the requested coordinate planes before
+rendering, of the TIFF slices and JPEG strips before scoring, and of
+the validated metrics after scoring. Each step rechecks the earlier
+inputs. The `preexisting` list names slices and strips already present
+when the render started, including intentional reuse under section 15.
+The record captures the observed files and cannot prove that a renderer
+created every file it left behind.
+
+Keep the record with the entire arm. The drivers and gap mechanism
+analysis check it on reuse. An incomplete or conflicting record stops
+reuse even with valid metrics. Inspect failed runs and use a fresh work
+directory for a new score. Historical arms without a record retain their
+previous checks. Deleting a record makes an arm indistinguishable from
+one of those historical arms.
+
 The end-to-end sequence returns nonzero if any arm fails setup, fit, mesh readiness,
 render, or scoring. A failed fit exits that arm immediately. After a successful
 fit, mesh readiness is bounded by `FIT_MESH_WAIT_SECONDS` (default 3600), allowing

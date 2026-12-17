@@ -85,7 +85,13 @@ def outer_fixture(tmp_path, render_rc=0, score_rc=0):
     scripts.mkdir()
     shutil.copy(SCRIPTS / "run_outer_arms.sh", scripts)
     shutil.copy(SCRIPTS / "artifacts.py", scripts)
-    executable(scripts / "run_render.sh", f"exit {render_rc}\n")
+    executable(
+        scripts / "run_render.sh",
+        f"if [ {render_rc} -ne 0 ]; then exit {render_rc}; fi\n"
+        'mkdir -p "$1/meshes/concat/w120_flat/ink"\n'
+        'echo slice > "$1/meshes/concat/w120_flat/ink/00.tif"\n'
+        'echo strip > "$1/meshes/ink/strip.jpg"\n',
+    )
     executable(
         scripts / "score_arms.sh", f'touch "$1/scorer_called"\nexit {score_rc}\n'
     )
@@ -96,8 +102,100 @@ def outer_fixture(tmp_path, render_rc=0, score_rc=0):
     for axis in "xyz":
         (mesh / f"{axis}.tif").write_text(axis)
     (arm / "meshes/ink").mkdir()
-    (arm / "meshes/ink/old.jpg").touch()
+    if render_rc:
+        (arm / "meshes/ink/old.jpg").touch()
     return scripts / "run_outer_arms.sh", root, arm
+
+
+def scored_fixture(tmp_path, score_change=""):
+    driver, root, arm = outer_fixture(tmp_path)
+    source = root / "some_patch_test/meshes/fitted_test"
+    shutil.copytree(arm / "meshes/w120_spliced_test", source / "w120_spliced_test")
+    executable(
+        driver.parent / "score_arms.sh",
+        'mkdir -p "$1/ink_metric"\ncat > "$1/ink_metric/metrics.json" <<\'JSON\'\n'
+        + json.dumps(VALID_METRICS)
+        + "\nJSON\n"
+        + score_change,
+    )
+    return driver, root, arm, source
+
+
+@pytest.mark.parametrize("change", ["both_meshes", "slice", "strip", "metrics"])
+def test_outer_score_rejects_changed_evidence(tmp_path, change):
+    driver, root, arm, source = scored_fixture(tmp_path)
+    args = (driver, root, "120", "120", f"test={source}")
+    result = run(*args)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "already scored" in run(*args).stdout
+    if change == "both_meshes":
+        for directory in (source, arm / "meshes"):
+            (directory / "w120_spliced_test/z.tif").write_text("Z")
+    elif change == "slice":
+        (arm / "meshes/concat/w120_flat/ink/00.tif").write_text("other")
+    elif change == "strip":
+        (arm / "meshes/ink/strip.jpg").unlink()
+    else:
+        # Still valid as a standalone score.
+        (arm / "ink_metric/metrics.json").write_text(
+            json.dumps(VALID_METRICS, indent=2)
+        )
+    result = run(*args)
+    assert result.returncode != 0, result.stdout
+    assert "[skip]" not in result.stdout and "[render]" not in result.stdout
+
+
+def test_outer_score_detects_strip_change_during_scoring(tmp_path):
+    driver, root, arm, source = scored_fixture(
+        tmp_path, 'echo changed > "$1/meshes/ink/strip.jpg"\n'
+    )
+    args = (driver, root, "120", "120", f"test={source}")
+    assert run(*args).returncode != 0
+    assert (arm / "ink_metric/metrics.json").exists()
+    assert run(*args).returncode != 0
+
+
+def test_outer_score_checked_by_retry_and_sequence(tmp_path):
+    driver, root, arm, source = scored_fixture(tmp_path)
+    assert run(driver, root, 120, 120, f"test={source}").returncode == 0
+    for name in ("run_with_retry.sh", "run_arm_sequence.sh"):
+        shutil.copy(SCRIPTS / name, driver.parent)
+    executable(driver.parent / "run_snapshot.sh", "exit 1\n")
+    (tmp_path / "villa/.git").mkdir(parents=True)
+    for rc in (0, 1):
+        retry = run(
+            driver.parent / "run_with_retry.sh",
+            1,
+            root,
+            120,
+            120,
+            f"test={source}",
+            RETRY_WAIT_FIRST="0",
+        )
+        sequence = run(
+            driver.parent / "run_arm_sequence.sh",
+            root,
+            120,
+            120,
+            "test",
+            VILLA=str(tmp_path / "villa"),
+        )
+        assert retry.returncode == sequence.returncode == rc
+        if rc == 0:
+            (arm / "meshes/ink/extra.jpg").write_bytes(b"extra")
+
+
+def test_outer_score_detects_both_meshes_changing_during_render(tmp_path):
+    driver, root, arm, source = scored_fixture(tmp_path)
+    renderer = driver.parent / "run_render.sh"
+    executable(
+        renderer,
+        renderer.read_text()
+        + 'echo new | tee "$1/meshes/w120_spliced_test/x.tif" > "$FIT/w120_spliced_test/x.tif"\n',
+    )
+    result = run(driver, root, 120, 120, f"test={source}", FIT=str(source))
+    assert result.returncode != 0 and "changed during rendering" in result.stderr
+    assert not (arm / "ink_metric").exists()
 
 
 def test_failed_render_never_scores_leftover_strips(tmp_path):
@@ -222,6 +320,7 @@ def test_outer_driver_rechecks_fit_before_scoring(tmp_path):
     shutil.copytree(arm / "meshes/w120_spliced_test", source / "w120_spliced_test")
     executable(
         driver.parent / "run_render.sh",
+        'echo strip > "$1/meshes/ink/strip.jpg"\n'
         'echo changed > "$1/meshes/w120_spliced_test/y.tif"\n',
     )
     result = run(driver, root, "120", "120", f"test={source}")

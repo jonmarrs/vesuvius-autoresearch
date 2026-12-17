@@ -5,6 +5,7 @@ completed. Keep these checks beside the drivers so frozen snapshots include them
 """
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -76,6 +77,10 @@ def read_ink_count(path, *, allow_summary_only=False):
     """Read the foreground count, checking all supplied totals and scored strips."""
     with Path(path).open() as f:
         metrics = json.load(f, parse_constant=_reject_constant)
+    return _ink_count(metrics, allow_summary_only=allow_summary_only)
+
+
+def _ink_count(metrics, *, allow_summary_only):
     if not isinstance(metrics, dict):
         raise ValueError("metrics must be a JSON object")
     summary = metrics.get("summary")
@@ -118,32 +123,35 @@ def _mesh_paths(directory, first, last, *, exact):
     return {w: found[w][0] for w in sorted(expected)}
 
 
-def _compare_plane(staged, source):
-    for path in (staged, source):
-        if not path.is_file() or not path.stat().st_size:
-            raise ValueError(f"missing or empty coordinate plane: {path}")
-    # Compare bounded chunks even when both files have the same size and mtime.
-    with staged.open("rb") as left, source.open("rb") as right:
-        while True:
-            block = left.read(1024 * 1024)
-            if block != right.read(1024 * 1024):
-                raise ValueError(f"coordinate mismatch: {staged} differs from {source}")
-            if not block:
-                return
+def _sha256(path):
+    if not path.is_file() or not path.stat().st_size:
+        raise ValueError(f"missing or empty file: {path}")
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
 
 
 def validate_meshes(directory, first, last, *, exact=False, source=None):
-    """Check the range and optionally compare staged meshes to the requested fit."""
+    """When comparing against a fit, return the hashes of the verified copies."""
     staged = _mesh_paths(directory, first, last, exact=exact)
     if source is None:
         return
     requested = _mesh_paths(source, first, last, exact=False)
+    hashes = {}
     for winding, mesh in staged.items():
         original = requested[winding]
         if mesh.name != original.name:
             raise ValueError(f"expected {original.name}, found {mesh.name}")
         for plane in ("x.tif", "y.tif", "z.tif"):
-            _compare_plane(mesh / plane, original / plane)
+            digest = _sha256(mesh / plane)
+            if mesh != original and digest != _sha256(original / plane):
+                raise ValueError(
+                    f"coordinate mismatch: {mesh / plane} differs from {original / plane}"
+                )
+            hashes[f"{mesh.name}/{plane}"] = digest
+    return hashes
 
 
 def fit_meshes(root, tag, first, last):
@@ -169,11 +177,133 @@ def fit_meshes(root, tag, first, last):
     return meshes
 
 
-def validate_arm(directory, first, last, *, source=None):
-    """A resumable arm must have scores for the requested mesh range."""
+def _render_files(root):
+    return (
+        sorted(root.glob("meshes/concat/*_flat/ink/*.tif")),
+        sorted(root.glob("meshes/ink/*.jpg")),
+    )
+
+
+def _write_record(path, record):
+    # A crash must leave the previous (incomplete) stage visible to retries.
+    with tempfile.TemporaryDirectory(dir=path.parent) as staging:
+        staged = Path(staging) / path.name
+        staged.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
+        if path.exists():
+            staged.chmod(path.stat().st_mode & 0o777)
+        staged.replace(path)
+
+
+def _read_record(path):
+    if path.is_symlink():
+        raise ValueError(f"unexpected symlink: {path}")
+    try:
+        data = json.loads(path.read_bytes())
+    except FileNotFoundError:
+        return None
+    if (
+        not isinstance(data, dict)
+        or not isinstance(data.get("preexisting"), list)
+        or not all(isinstance(p, str) for p in data["preexisting"])
+    ):
+        raise ValueError(f"invalid score record: {path}")
+    return data
+
+
+def _render_hashes(root):
+    slices, strips = _render_files(root)
+    if not slices or not strips:
+        raise ValueError(f"missing rendered TIFF slices or JPEG strips in {root}")
+    return {str(p.relative_to(root)): _sha256(p) for p in slices + strips}
+
+
+def _metrics_hash(raw):
+    _ink_count(
+        json.loads(raw, parse_constant=_reject_constant), allow_summary_only=False
+    )
+    return hashlib.sha256(raw).hexdigest()
+
+
+def verify_score_record(root, mesh_hashes, raw_metrics, *, validate_legacy=False):
+    """Check the exact mesh and metrics bytes used by a reader, if recorded."""
+    path = root / "outer_score.json"
+    previous = _read_record(path)
+    if previous is None:
+        # Historical reports can have summary-only metrics. Drivers still
+        # require complete scored strips before skipping an existing arm.
+        if validate_legacy:
+            _ink_count(
+                json.loads(raw_metrics, parse_constant=_reject_constant),
+                allow_summary_only=False,
+            )
+        return
+    if not mesh_hashes or previous.get("stage") != "complete":
+        raise ValueError(f"incomplete score record or missing mesh hashes: {path}")
+    expected = {
+        "stage": "complete",
+        "preexisting": previous["preexisting"],
+        "mesh_sha256": mesh_hashes,
+        "render_sha256": _render_hashes(root),
+        "metrics_sha256": _metrics_hash(raw_metrics),
+    }
+    if previous != expected:
+        raise ValueError(f"mismatched score record: {path}")
+
+
+def validate_arm(directory, first, last, *, source=None, record=None):
+    """Verify a scored arm or advance its record at a driver stage boundary."""
     root = Path(directory)
-    validate_metrics(root / "ink_metric/metrics.json")
-    validate_meshes(root / "meshes", first, last, exact=True, source=source)
+    path = root / "outer_score.json"
+    metrics = root / "ink_metric/metrics.json"
+    meshes = root / "meshes"
+    if record not in (None, "rendering", "scoring", "complete"):
+        raise ValueError(f"unknown score stage: {record}")
+    if record is None:
+        raw = metrics.read_bytes()
+        if source is None and path.exists():
+            source = meshes
+        hashes = validate_meshes(meshes, first, last, exact=True, source=source)
+        verify_score_record(root, hashes, raw, validate_legacy=True)
+        return
+
+    if not source:
+        raise ValueError("recording an outer arm requires the source fit")
+    previous = _read_record(path)
+    hashes = validate_meshes(meshes, first, last, exact=True, source=source)
+    if record == "rendering":
+        if previous is not None and previous.get("stage") not in (
+            "rendering",
+            "scoring",
+        ):
+            raise ValueError(f"refusing to replace score record: {path}")
+        slices, strips = _render_files(root)
+        _write_record(
+            path,
+            {
+                "stage": "rendering",
+                "mesh_sha256": hashes,
+                "preexisting": [str(p.relative_to(root)) for p in slices + strips],
+            },
+        )
+        return
+
+    if previous is None:
+        raise ValueError(f"missing score record: {path}")
+    expected = {
+        "stage": "rendering",
+        "mesh_sha256": hashes,
+        "preexisting": previous["preexisting"],
+    }
+    if record == "scoring" and previous != expected:
+        raise ValueError(f"meshes changed during rendering: {path}")
+    expected.update(stage="scoring", render_sha256=_render_hashes(root))
+    if record == "complete":
+        if previous != expected:
+            raise ValueError(f"inputs changed during scoring: {path}")
+        expected.update(
+            stage="complete", metrics_sha256=_metrics_hash(metrics.read_bytes())
+        )
+    _write_record(path, expected)
 
 
 def main(argv=None):
@@ -198,6 +328,7 @@ def main(argv=None):
     arm.add_argument("directory")
     arm.add_argument("first", type=int)
     arm.add_argument("last", type=int)
+    arm.add_argument("--record", choices=("rendering", "scoring", "complete"))
     for command in (meshes, arm):
         command.add_argument(
             "--source", help="compare against this fitted mesh directory"
@@ -211,7 +342,13 @@ def main(argv=None):
         elif args.command == "fit-meshes":
             print(fit_meshes(args.root, args.tag, args.first, args.last))
         elif args.command == "arm":
-            validate_arm(args.directory, args.first, args.last, source=args.source)
+            validate_arm(
+                args.directory,
+                args.first,
+                args.last,
+                source=args.source,
+                record=args.record,
+            )
         else:
             validate_meshes(
                 args.directory,

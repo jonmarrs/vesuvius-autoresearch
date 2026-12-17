@@ -73,7 +73,7 @@ for TAG in "$@"; do
   MESHES=$(meshes_for "$TAG") || { FAILED=1; continue; }
   if python3 "$HERE/artifacts.py" metrics "$ROOT/outer_$TAG/ink_metric/metrics.json" 2>/dev/null; then
     # Never launch a replacement fit to validate an existing score.
-    python3 "$HERE/artifacts.py" meshes "$ROOT/outer_$TAG/meshes" "$FIRST" "$LAST" --exact --source="$MESHES" \
+    python3 "$HERE/artifacts.py" arm "$ROOT/outer_$TAG" "$FIRST" "$LAST" --source="$MESHES" \
       || { echo "[fail] cannot verify scored meshes for $TAG"; FAILED=1; continue; }
     echo "[skip] $TAG already scored"; continue
   fi
