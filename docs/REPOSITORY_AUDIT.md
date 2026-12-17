@@ -8999,3 +8999,18 @@ recovery of the other log.
 Keep writers serialized. A writer using the same configuration or an
 identical prefix can still be mistaken for the trainer. Changes after the
 last check can still race recovery. Inspect preserved logs before retrying.
+
+## Keep cycle-length comparisons when an interval is unavailable
+
+The constant-score issue from the anchor analysis also affected the
+[cycle-length report](../scripts/cycle_length_gain.py), which computes
+its own Welch intervals. On `788e10ab`, two constant arms caused division
+by zero. Removing all scored cycles from one arm in the steps-held
+comparison raised `StatisticsError` and lost the full comparison too.
+
+The report now keeps the counts and gives the mean difference whenever
+both arms have scores. Missing statistics and readings are JSON `null`.
+The [tests](../tests/test_cycle_length_gain.py) cover empty and constant
+arms, a valid interval with variation in just one arm, and preservation
+of adjacent comparisons. Historical reports are unchanged. Check other
+Welch implementations separately before using them on constant scores.

@@ -109,6 +109,50 @@ def test_each_long_arm_is_compared_with_the_short_arm_beside_it(logs):
     assert (first["lo"], first["hi"]) == pytest.approx((diff - half, diff + half))
 
 
+@pytest.mark.parametrize(
+    "long, short, diff",
+    [
+        ([], [0.25, 0.26], None),
+        ([0.25], [], None),
+        ([], [], None),
+        ([0.25, 0.25], [0.25, 0.25], 0.0),
+        ([0.5, 0.5], [0.25, 0.25], 0.25),
+    ],
+)
+def test_unavailable_intervals_keep_counts_and_any_observed_difference(
+    long, short, diff
+):
+    assert clg.welch(long, short) == {
+        "n_long": len(long),
+        "n_short": len(short),
+        "diff": diff,
+        "df": None,
+        "lo": None,
+        "hi": None,
+        "reading": None,
+    }
+
+
+def test_variation_in_one_arm_is_enough_for_an_interval():
+    result = clg.welch([0.5, 0.5], [0.2, 0.25, 0.3])
+    assert result["df"] == pytest.approx(2)
+    assert result["lo"] < 0.25 < result["hi"]
+    assert result["reading"] == "higher"
+
+
+def test_empty_filtered_arm_preserves_the_full_comparison(logs, tmp_path):
+    night = tmp_path / "sprint_log_2026-10-17_19-10-03_night_shift.md"
+    night.write_text(
+        night.read_text().replace(": c (REVERTED)", ": batch_size_8 (REVERTED)")
+    )
+    comparisons = clg.analyse(logs, since="2026-10-17T21:17:25")["comparisons"]
+    assert comparisons["all"][0]["lo"] is not None
+    filtered = comparisons["steps_held"][0]
+    assert (filtered["n_long"], filtered["n_short"]) == (0, 3)
+    assert filtered["diff"] is filtered["reading"] is None
+    assert comparisons["steps_held"][1]["lo"] is not None
+
+
 def test_the_secondary_leaves_out_tweaks_that_change_the_steps_a_budget_buys(logs):
     r = clg.analyse(logs, since="2026-10-17T21:17:25")
     (first, _) = r["comparisons"]["steps_held"]

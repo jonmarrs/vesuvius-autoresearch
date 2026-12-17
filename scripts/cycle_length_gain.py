@@ -48,15 +48,30 @@ def reading(lo: float | None, hi: float | None) -> str | None:
 
 
 def welch(long: list[float], short: list[float]) -> dict:
+    """Keep descriptive results when the samples cannot support an interval."""
+    out = {
+        "n_long": len(long),
+        "n_short": len(short),
+        "diff": None,
+        "df": None,
+        "lo": None,
+        "hi": None,
+        "reading": None,
+    }
+    if not long or not short:
+        return out
     diff = statistics.mean(long) - statistics.mean(short)
-    out = {"n_long": len(long), "n_short": len(short), "diff": diff}
+    out["diff"] = diff
     if len(long) < 2 or len(short) < 2:
-        return dict(out, df=None, lo=None, hi=None, reading=None)
+        return out
     v1, v2 = (
         statistics.variance(long) / len(long),
         statistics.variance(short) / len(short),
     )
-    df = (v1 + v2) ** 2 / (v1**2 / (len(long) - 1) + v2**2 / (len(short) - 1))
+    denominator = v1**2 / (len(long) - 1) + v2**2 / (len(short) - 1)
+    if denominator == 0:
+        return out
+    df = (v1 + v2) ** 2 / denominator
     half = stats.t.ppf(0.975, df) * math.sqrt(v1 + v2)
     lo, hi = diff - half, diff + half
     return dict(out, df=df, lo=lo, hi=hi, reading=reading(lo, hi))
