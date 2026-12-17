@@ -591,6 +591,17 @@ score. Historical arms without a record retain their previous checks.
 Deleting a record makes an arm indistinguishable from one of those
 historical arms.
 
+Standalone `score_arms.sh` clears both metrics directories before
+scoring an unrecorded arm. It refuses any arm containing
+`outer_score.json`, including an incomplete record or a dangling link.
+Other arms in the batch still run. Use a separate, fresh scoring directory
+for an independent measurement and keep the original arm intact.
+
+For an outer run, `run_outer_arms.sh` passes the SHA-256 digest of its
+pending scoring record to the scorer. The scorer checks the stage and
+digest immediately before clearing old metrics. This check does not lock
+the work directory. Run only one writer per arm.
+
 The end-to-end sequence returns nonzero if any arm fails setup, fit, mesh readiness,
 render, or scoring. A failed fit exits that arm immediately. After a successful
 fit, mesh readiness is bounded by `FIT_MESH_WAIT_SECONDS` (default 3600), allowing

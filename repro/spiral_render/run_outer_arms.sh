@@ -144,14 +144,14 @@ for SPEC in "$@"; do
   ls "$W"/meshes/ink/*.jpg >/dev/null 2>&1 \
     || { echo "[fail] no strips for $TAG"; FAILED=1; continue; }
 
-  "${check_arm[@]}" --record scoring \
+  score_digest=$("${check_arm[@]}" --record scoring) \
     || { echo "[fail] cannot verify render for $TAG"; FAILED=1; continue; }
   echo "[score] $TAG $(date -Is)"
-  "$HERE/score_arms.sh" "$W" >> "$ROOT/outer_${TAG}_render.log" 2>&1
+  "$HERE/score_arms.sh" --outer-score "$score_digest" "$W" >> "$ROOT/outer_${TAG}_render.log" 2>&1
   rc=$?
   echo "[score] $TAG rc=$rc $(date -Is)"
   [ "$rc" -eq 0 ] && "${check_arm[@]}" --record complete \
-    || { echo "[fail] $TAG scoring did not complete; re-score it before analysing"; FAILED=1; }
+    || { echo "[fail] $TAG scoring did not complete; inspect the arm before retrying"; FAILED=1; }
 done
 echo "=================== ARMS DONE $(date -Is) rc=$FAILED ==================="
 exit "$FAILED"

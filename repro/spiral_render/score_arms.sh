@@ -27,6 +27,14 @@ VENV="${SCORE_VENV:-${VENV:-/home/jon/openclaw-workspace/Neo-VM/data/ink_scorer_
 [[ "$VENV" = /* ]] || VENV="$PWD/$VENV"
 export INK_METRIC_SERIAL_FOLDS="${INK_METRIC_SERIAL_FOLDS:-1}"
 [ "$#" -gt 0 ] || { echo "usage: score_arms.sh <arm_dir> [arm_dir...]" >&2; exit 2; }
+# run_outer_arms.sh passes the digest it just wrote for one arm. Standalone
+# calls must leave recorded arms alone, even if the record is incomplete.
+target_args=()
+if [ "$1" = "--outer-score" ]; then
+  [ "$#" -eq 3 ] || { echo "expected one record digest and one arm" >&2; exit 2; }
+  target_args=("--expected=$2")
+  shift 2
+fi
 MEMPID=""
 cleanup() {
   if [ -n "$MEMPID" ]; then
@@ -45,6 +53,8 @@ for ARM in "$@"; do
   ls "$ARM/meshes/ink"/*.jpg >/dev/null 2>&1 || { echo "[fail] no ink strips in $ARM"; FAILED=1; continue; }
   [ -d "$ARM/spiral-fitting" ] && [ -x "$VENV" ] \
     || { echo "[fail] missing spiral-fitting directory or scorer interpreter: $VENV"; FAILED=1; continue; }
+  python3 "$HERE/artifacts.py" score-target "$ARM" "${target_args[@]}" \
+    || { echo "[fail] unsafe scoring target: $ARM" >&2; FAILED=1; continue; }
   rm -rf "$ARM/ink_metric" "$ARM/meshes/ink_metric" \
     || { echo "[fail] could not clear old metrics for $ARM"; FAILED=1; continue; }
   # an OOM here is silent in the fold logs, so trace memory alongside
