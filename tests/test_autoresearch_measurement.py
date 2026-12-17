@@ -1082,8 +1082,8 @@ def test_an_unreadable_history_is_moved_aside_not_overwritten(
     assert not list(tmp_path.glob(".autoresearch_history.json.*"))  # no temporary
 
 
-def _append_promotion(path, columns):
-    values = ["2026-12-10 12:00:00", *(["0.9"] * (len(columns) - 2)), "{}"]
+def _append_promotion(path, columns, config_json="{}"):
+    values = ["2026-12-10 12:00:00", *(["0.9"] * (len(columns) - 2)), config_json]
     train.append_tsv_row(str(path), columns, values)
 
 
@@ -1094,9 +1094,11 @@ def _promoting_run(tmp_path, returncode=0, result=True, timeout=False):
     def run(command, log):
         _checkpoint(tmp_path / "candidate.pt", val_f1=0.9)
         os.replace(tmp_path / "candidate.pt", tmp_path / "best_model.pt")
-        _append_promotion(tmp_path / "results.tsv", train.RESULTS_COLUMNS)
+        trial = train.load_run_config(command[command.index("--config") + 1])
+        config_json = json.dumps(asdict(trial))
+        _append_promotion(tmp_path / "results.tsv", train.RESULTS_COLUMNS, config_json)
         _append_promotion(
-            tmp_path / "prize_readiness.tsv", train.PRIZE_READINESS_COLUMNS
+            tmp_path / "prize_readiness.tsv", train.PRIZE_READINESS_COLUMNS, config_json
         )
         if result:
             (tmp_path / "run_result.json").write_text(
@@ -1117,6 +1119,44 @@ def _promoting_run(tmp_path, returncode=0, result=True, timeout=False):
         return subprocess.CompletedProcess(command, returncode)
 
     return run
+
+
+@pytest.mark.parametrize("previous", ["missing", "existing", "rotated"])
+@pytest.mark.parametrize("partial", [False, True])
+def test_recovery_config_preserves_another_trial(
+    tmp_path, monkeypatch, previous, partial
+):
+    """A row from another trial has the right timestamp format and field count."""
+    ExperimentConfig().save(tmp_path / "config.json")
+    _checkpoint(tmp_path / "best_model.pt")
+    results = tmp_path / "results.tsv"
+    if previous == "existing":
+        _append_promotion(results, train.RESULTS_COLUMNS)
+    elif previous == "rotated":
+        results.write_bytes(b"previous schema\n")
+    promote = _promoting_run(tmp_path, returncode=1)
+    saved = None
+
+    def run(command, log):
+        nonlocal saved
+        done = promote(command, log)
+        trial = train.load_run_config(command[command.index("--config") + 1])
+        trial.lr *= 2
+        prefix, _ = results.read_bytes().rsplit(b"\t", 1)
+        config = json.dumps(asdict(trial)).encode()
+        saved = prefix + b"\t" + (config[:-3] if partial else config + b"\n")
+        results.write_bytes(saved)
+        return done
+
+    _drive_loop(tmp_path, monkeypatch, 1, run=run)
+    assert results.read_bytes() == saved
+    assert not (tmp_path / "prize_readiness.tsv").exists()
+    assert torch.load(tmp_path / "best_model.pt")["val_f1"] == 0.47
+    if previous == "rotated":
+        (archive,) = tmp_path.glob("results.until-*.tsv")
+        assert archive.read_bytes() == b"previous schema\n"
+    sprint = next((tmp_path / "sprint_logs").glob("*.md")).read_text()
+    assert "results.tsv changed otherwise" in sprint
 
 
 @pytest.mark.parametrize(
@@ -1801,7 +1841,9 @@ def test_loop_log_snapshot_omits_unsafe_entries(
     else:
         log.symlink_to(other)
 
-    assert loop._log_ends(log_files) == {"prize_readiness.tsv": None}
+    logs = loop._log_ends(log_files, {})
+    assert list(logs) == ["prize_readiness.tsv"]
+    assert logs["prize_readiness.tsv"].identity is None
     assert "could not read results.tsv" in capsys.readouterr().out
 
 
@@ -1816,7 +1858,7 @@ def test_loop_log_rollback_leaves_linked_replacements(
     log = Path("results.tsv")
     if old is not None:
         log.write_bytes(old)
-    before = loop._log_ends(log_files)
+    before = loop._log_ends(log_files, {})
     log.unlink(missing_ok=True)
     other = Path("other")
     original = b"header\nunrelated\n"
@@ -1843,7 +1885,7 @@ def test_loop_log_rollback_rejects_linked_archive(
     monkeypatch.chdir(tmp_path)
     log = Path("results.tsv")
     log.write_bytes(b"old\n")
-    before = loop._log_ends(log_files)
+    before = loop._log_ends(log_files, {})
     log.rename("other")
     archive = Path("results.until-x.tsv")
     if hardlink:
@@ -1875,7 +1917,7 @@ def test_preserve_unrelated_existing_log_append(
         log.write_bytes(b"other header\n")
     elif change == "incomplete_log":
         log.write_bytes(original[:-1])
-    before = loop._log_ends(log_files)
+    before = loop._log_ends(log_files, {})
     with log.open("ab") as f:
         if change == "notes":
             f.write(b"operator notes\n")
@@ -1893,6 +1935,27 @@ def test_preserve_unrelated_existing_log_append(
     assert not other.exists()
 
 
+@pytest.mark.parametrize("change", ["partial", "short_complete", "late_edit"])
+def test_recovery_config_across_blocks(tmp_path, monkeypatch, log_files, change):
+    import run_autoresearch_loop as loop
+
+    monkeypatch.chdir(tmp_path)
+    log = Path("prize_readiness.tsv")
+    trial = {"key": "a" * 70000}
+    before = loop._log_ends(log_files, trial)
+    _append_promotion(log, train.PRIZE_READINESS_COLUMNS, json.dumps(trial))
+    prefix = log.read_bytes()[:-5]
+    if change == "partial":
+        log.write_bytes(prefix)
+        assert loop._undo_promotion_rows(before) == ([log.name], [])
+        assert not log.exists()
+    else:
+        saved = prefix + (b"\n" if change == "short_complete" else b"b")
+        log.write_bytes(saved)
+        assert loop._undo_promotion_rows(before) == ([], [log.name])
+        assert log.read_bytes() == saved
+
+
 @pytest.mark.parametrize("ending", [b"\n", b"\r\n", b"\r"])
 @pytest.mark.parametrize("cut", [5, -6, None])
 def test_undo_existing_log_append(tmp_path, monkeypatch, log_files, ending, cut):
@@ -1903,7 +1966,7 @@ def test_undo_existing_log_append(tmp_path, monkeypatch, log_files, ending, cut)
     _append_promotion(log, train.PRIZE_READINESS_COLUMNS)
     original = log.read_bytes().replace(b"\n", ending)
     log.write_bytes(original)
-    before = loop._log_ends(log_files)
+    before = loop._log_ends(log_files, {})
     _append_promotion(log, train.PRIZE_READINESS_COLUMNS)
     row = log.read_bytes()[len(original) :]
     log.write_bytes(original + row[:cut])
@@ -1926,7 +1989,7 @@ def test_existing_log_append_across_chunks(
     ]
     train.append_tsv_row(log.name, train.RESULTS_COLUMNS, values)
     original = log.read_bytes()
-    before = loop._log_ends(log_files)
+    before = loop._log_ends(log_files, json.loads(values[-1]))
     train.append_tsv_row(log.name, train.RESULTS_COLUMNS, values)
     if edit_prefix:
         with log.open("r+b") as f:
@@ -1949,13 +2012,13 @@ def test_loop_log_rechecks_path_after_reading(
     monkeypatch.chdir(tmp_path)
     log = Path("results.tsv")
     _append_promotion(log, train.RESULTS_COLUMNS)
-    before = loop._log_ends(log_files)
+    before = loop._log_ends(log_files, {})
     _append_promotion(log, train.RESULTS_COLUMNS)
     saved = log.read_bytes()
     check = loop._check_promotion_row
 
-    def intervene(path, stream):
-        check(path, stream)
+    def intervene(path, stream, config_tail):
+        check(path, stream, config_tail)
         if replace:
             log.rename("moved")
         with log.open("ab") as f:
@@ -1981,7 +2044,7 @@ def test_loop_log_recovers_partial_row_and_skips_unsafe_archive(
     log.write_bytes(b"old\n")
     _append_promotion(other, train.PRIZE_READINESS_COLUMNS)
     original = other.read_bytes()
-    before = loop._log_ends(log_files)
+    before = loop._log_ends(log_files, {})
     log.rename("results.until-a.tsv")
     link = Path("results.until-z.tsv")
     link.symlink_to("results.until-a.tsv")
@@ -2008,7 +2071,7 @@ def test_preserve_unrelated_new_recovery_log(
     archive = Path("results.until-x.tsv")
     if rotated:
         log.write_bytes(b"original\n")
-    before = loop._log_ends(log_files)
+    before = loop._log_ends(log_files, {})
     if rotated:
         log.rename(archive)
     if content == "foreign":
@@ -2039,7 +2102,7 @@ def test_new_recovery_log_changes_while_checking_archive(
     monkeypatch.chdir(tmp_path)
     log = Path("results.tsv")
     log.write_bytes(b"original\n")
-    before = loop._log_ends(log_files)
+    before = loop._log_ends(log_files, {})
     archive = log.rename("results.until-x.tsv")
     _append_promotion(log, train.RESULTS_COLUMNS)
     read = loop._read_log
@@ -2061,7 +2124,7 @@ def test_undo_interrupted_new_recovery_log(tmp_path, monkeypatch, log_files, cut
     import run_autoresearch_loop as loop
 
     monkeypatch.chdir(tmp_path)
-    before = loop._log_ends(log_files)
+    before = loop._log_ends(log_files, {})
     log = Path("prize_readiness.tsv")
     _append_promotion(log, train.PRIZE_READINESS_COLUMNS)
     log.write_bytes(log.read_bytes()[:cut])
@@ -2078,7 +2141,7 @@ def test_loop_log_preserves_replacement_with_same_prefix(
     monkeypatch.chdir(tmp_path)
     log = Path("results.tsv")
     log.write_bytes(original)
-    before = loop._log_ends(log_files)
+    before = loop._log_ends(log_files, {})
     log.unlink()
     replacement = original + b"other work\n"
     log.write_bytes(replacement)
@@ -2099,7 +2162,7 @@ def test_loop_log_identifies_original_among_equal_archives(
     log.write_bytes(b"old\n")
     copy = Path("results.until-z.tsv")
     copy.write_bytes(log.read_bytes())
-    before = loop._log_ends(log_files)
+    before = loop._log_ends(log_files, {})
     if rotated:
         log.rename("results.until-a.tsv")
     else:
@@ -2127,7 +2190,7 @@ def test_a_promotion_log_rotated_during_the_run_is_moved_back(
 
     monkeypatch.chdir(tmp_path)
     (tmp_path / "results.tsv").write_text("old header\nrow\n")
-    before = loop._log_ends(log_files)
+    before = loop._log_ends(log_files, {})
     os.replace(tmp_path / "results.tsv", tmp_path / "results.until-x.tsv")
     _append_promotion(tmp_path / "results.tsv", train.RESULTS_COLUMNS)
     assert loop._undo_promotion_rows(before) == (["results.tsv"], [])
@@ -2144,7 +2207,7 @@ def test_a_promotion_log_rewritten_during_the_run_is_left(
 
     monkeypatch.chdir(tmp_path)
     (tmp_path / "prize_readiness.tsv").write_text("ts\tsubmittable\n")
-    before = loop._log_ends(log_files)
+    before = loop._log_ends(log_files, {})
     if recreate:
         (tmp_path / "prize_readiness.tsv").unlink()
     (tmp_path / "prize_readiness.tsv").write_text(
@@ -2462,9 +2525,9 @@ def test_late_hold_stops_cycle_before_launch(tmp_path, monkeypatch, when, dangli
         else:
             held.write_bytes(b"operator checkpoint")
 
-    def before_link():
+    def before_link(trial_config):
         intervene()
-        return hold()
+        return hold(trial_config)
 
     def at_link(*args, **kwargs):
         intervene()
@@ -2503,7 +2566,7 @@ def test_settlement_preserves_unowned_hold(tmp_path, monkeypatch, mode, failed):
             raise OSError("hard links not supported")
 
         monkeypatch.setattr(loop.os, "link", no_link)
-    token = loop.hold_incumbent()
+    token = loop.hold_incumbent({})
     if mode == "hold_replaced":
         best.unlink()
         best.write_bytes(b"candidate")
@@ -2546,7 +2609,7 @@ def test_changed_held_bytes_preserved(tmp_path, monkeypatch, failed, change):
     monkeypatch.chdir(tmp_path)
     best, held = Path(loop.INCUMBENT), Path(loop.INCUMBENT_HELD)
     best.write_bytes(b"a" * (2**20 + 1))
-    token = loop.hold_incumbent()
+    token = loop.hold_incumbent({})
     best.unlink()
     best.write_bytes(b"candidate")
     rows = Path("results.tsv")
@@ -2593,7 +2656,7 @@ def test_incumbent_changes_during_initial_digest(tmp_path, monkeypatch):
 
     monkeypatch.setattr(hashlib, "file_digest", intervene)
     with pytest.raises(OSError, match="changed while hashing"):
-        loop.hold_incumbent()
+        loop.hold_incumbent({})
     assert not Path(loop.INCUMBENT_HELD).exists()
     assert not loop.CYCLE_HOLD["active"]
 
@@ -2604,7 +2667,7 @@ def test_edit_through_shared_incumbent_keeps_hold(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     best = Path(loop.INCUMBENT)
     best.write_bytes(b"original")
-    token = loop.hold_incumbent()
+    token = loop.hold_incumbent({})
     best.write_bytes(b"edited")
     note = loop.settle_incumbent(token, failed=True, promotion_reported=True)
     assert loop.INCUMBENT_HELD in note
@@ -2639,7 +2702,7 @@ def test_hold_replaced_while_moving_failed_checkpoint(tmp_path, monkeypatch, in_
     best = tmp_path / loop.INCUMBENT
     held = tmp_path / loop.INCUMBENT_HELD
     best.write_bytes(b"incumbent")
-    token = loop.hold_incumbent()
+    token = loop.hold_incumbent({})
     best.unlink()
     best.write_bytes(b"candidate")
     replace = os.replace
