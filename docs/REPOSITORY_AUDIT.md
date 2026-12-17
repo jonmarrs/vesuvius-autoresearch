@@ -9131,3 +9131,22 @@ a larger fit.
 These checks compare files at the time of each check. They cannot detect
 replacement of both copies together or establish the origin of historical
 slices. Recording the mesh, slice and metrics hashes together remains open.
+
+## Link outer scores to the files observed during rendering and scoring
+
+On `38c0d62b`, replacing both copies of a mesh, changing a TIFF slice,
+removing a JPEG or rewriting valid metrics still allowed the driver to
+resume the old score. A strip change during scoring also went unnoticed.
+
+The [outer driver](../repro/spiral_render/run_outer_arms.sh) now records
+SHA-256 hashes in `outer_score.json` before rendering, before scoring and
+after successful scoring. The [driver tests](../tests/test_spiral_driver_failures.py)
+cover changes between stages and all three resume paths. The
+[gap analysis](../scripts/analyse_gap_fix_mechanism.py) checks the same
+record against the measured mesh subset, rendered files and metrics
+before writing a report, including in legacy winding mode.
+
+Keep the record and all files together. Historical arms without a record
+still lack this evidence. Check preexisting slices and strips separately
+before attributing them to a new render. Extending verification to other
+score readers and standalone scoring remains open.

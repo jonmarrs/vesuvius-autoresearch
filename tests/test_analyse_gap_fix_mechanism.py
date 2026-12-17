@@ -265,3 +265,30 @@ def test_only_absent_mesh_hashes_can_use_legacy_option(inputs, monkeypatch, caps
         path.write_text(json.dumps(data))
         with pytest.raises(ValueError, match="baseline01.*mesh"):
             mod.main()
+
+
+def test_score_record_checked_before_gap_output(inputs, monkeypatch):
+    from repro.spiral_render.artifacts import validate_arm
+
+    arm = inputs.parent / "outer_baseline01"
+    path = arm / "ink_metric/metrics.json"
+    metrics = json.loads(path.read_bytes())
+    metrics["strips"] = [{"total_pixels": 100, "fg_pixels": 10}]
+    path.write_text(json.dumps(metrics))
+    meshes = arm / "meshes"
+    validate_arm(arm, 120, 129, source=meshes, record="rendering")
+    for file in (meshes / "concat/w120-129_flat/ink/00.tif", meshes / "ink/strip.jpg"):
+        file.parent.mkdir(parents=True)
+        file.write_bytes(b"ink")
+    validate_arm(arm, 120, 129, source=meshes, record="scoring")
+    validate_arm(arm, 120, 129, source=meshes, record="complete")
+    assert mod.main() == 0
+    original = inputs.read_bytes()
+
+    metrics["summary"].update(total_fg_pixels=11, overall_fg_fraction=0.11)
+    metrics["strips"][0]["fg_pixels"] = 11
+    path.write_text(json.dumps(metrics))
+    monkeypatch.setattr(sys, "argv", [*sys.argv, "--allow-legacy-windings"])
+    with pytest.raises(ValueError, match="score record"):
+        mod.main()
+    assert inputs.read_bytes() == original

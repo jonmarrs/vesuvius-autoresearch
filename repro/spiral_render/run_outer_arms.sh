@@ -117,10 +117,12 @@ for SPEC in "$@"; do
   W="$ROOT/outer_$TAG"
   echo "=================== ARM $TAG $(date -Is) ==================="
 
-  scored=0
+  check_arm=(python3 "$HERE/artifacts.py" arm "$W" "$FIRST" "$LAST" --source="$MESHES")
   if python3 "$HERE/artifacts.py" metrics "$W/ink_metric/metrics.json" 2>/dev/null; then
     # Never reconstruct missing evidence for an old score from the current fit.
-    scored=1
+    "${check_arm[@]}" || { echo "[fail] cannot verify score for $TAG"; FAILED=1; continue; }
+    echo "[skip] $TAG already scored"
+    continue
   elif [ ! -d "$MESHES" ]; then
     echo "[fail] $TAG: no such meshes dir: $MESHES"
     FAILED=1
@@ -130,13 +132,8 @@ for SPEC in "$@"; do
       || { echo "[fail] setup $TAG"; FAILED=1; continue; }
   fi
 
-  # A rerun can replace the fitted coordinates without changing the tag.
-  check_meshes=(python3 "$HERE/artifacts.py" meshes "$W/meshes" "$FIRST" "$LAST" --exact --source="$MESHES")
-  "${check_meshes[@]}" || { echo "[fail] wrong mesh set for $TAG"; FAILED=1; continue; }
-  if [ "$scored" -eq 1 ]; then
-    echo "[skip] $TAG already scored"
-    continue
-  fi
+  "${check_arm[@]}" --record rendering \
+    || { echo "[fail] cannot record meshes for $TAG"; FAILED=1; continue; }
   echo "[check] $TAG has all $EXPECT requested winding meshes"
 
   echo "[render] $TAG $(date -Is)"
@@ -147,13 +144,13 @@ for SPEC in "$@"; do
   ls "$W"/meshes/ink/*.jpg >/dev/null 2>&1 \
     || { echo "[fail] no strips for $TAG"; FAILED=1; continue; }
 
-  "${check_meshes[@]}" \
-    || { echo "[fail] mesh mismatch after render for $TAG"; FAILED=1; continue; }
+  "${check_arm[@]}" --record scoring \
+    || { echo "[fail] cannot verify render for $TAG"; FAILED=1; continue; }
   echo "[score] $TAG $(date -Is)"
   "$HERE/score_arms.sh" "$W" >> "$ROOT/outer_${TAG}_render.log" 2>&1
   rc=$?
   echo "[score] $TAG rc=$rc $(date -Is)"
-  [ "$rc" -eq 0 ] && python3 "$HERE/artifacts.py" metrics "$W/ink_metric/metrics.json" \
+  [ "$rc" -eq 0 ] && "${check_arm[@]}" --record complete \
     || { echo "[fail] $TAG scoring did not complete; re-score it before analysing"; FAILED=1; }
 done
 echo "=================== ARMS DONE $(date -Is) rc=$FAILED ==================="
