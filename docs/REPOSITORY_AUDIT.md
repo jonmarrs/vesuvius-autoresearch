@@ -9150,3 +9150,23 @@ Keep the record and all files together. Historical arms without a record
 still lack this evidence. Check preexisting slices and strips separately
 before attributing them to a new render. Extending verification to other
 score readers and standalone scoring remains open.
+
+## Verify recorded scores before using shared ink counts
+
+On `6581f928`, replacing a recorded foreground count of 120 with 190
+and updating the strip total to agree changed the synthetic two-fit
+[noise floor](../scripts/measure_noise_floor.py) from 0.1286 to 0.4389.
+The command also rewrote the report with a missing strip or a pending
+score record.
+
+The [shared reader](../repro/spiral_render/artifacts.py) now checks
+`outer_score.json` when reading an arm's `ink_metric/metrics.json`.
+It verifies the copied winding meshes, TIFF slices, JPEG strips and
+the same metrics bytes it counts. Historical summaries without a
+record retain their previous checks. The scorer can still validate
+new metrics before the driver completes the record.
+
+The [regressions](../tests/test_measure_noise_floor.py) check that bad
+inputs stop the command before it prints estimates or replaces a report.
+Standalone scoring and readers that parse metrics directly still need
+separate review. Original fit data was unavailable.
