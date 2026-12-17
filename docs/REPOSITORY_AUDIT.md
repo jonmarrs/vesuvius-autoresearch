@@ -9113,3 +9113,21 @@ record with a warning. It cannot override incomplete or conflicting
 hashes. Keep the copied meshes unchanged. Their current contents do not
 establish which files produced historical ink slices. Recording that link
 at render and scoring time remains open.
+
+## Check copied outer meshes against the requested fit before reuse
+
+On `2ab4dc5a`, changing one byte of the fitted w120 z plane under the same
+tag left the old copy eligible for rendering. With valid metrics the
+direct, retry and sequence drivers all accepted the old score.
+
+The [outer driver](../repro/spiral_render/run_outer_arms.sh) now checks
+the requested mesh names and all three coordinate files against the
+source fit before rendering and again before scoring. All three drivers
+require this comparison to resume a completed arm. The
+[regressions](../tests/test_spiral_driver_failures.py) cover stale copies,
+unverifiable inputs, changes during rendering and a matching subset of
+a larger fit.
+
+These checks compare files at the time of each check. They cannot detect
+replacement of both copies together or establish the origin of historical
+slices. Recording the mesh, slice and metrics hashes together remains open.

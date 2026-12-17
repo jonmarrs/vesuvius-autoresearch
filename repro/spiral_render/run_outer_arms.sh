@@ -9,7 +9,7 @@
 # ten-winding OUTER strip; two at once swaps a 32GB box into uselessness, and the
 # scorer needs ~19GB of its own on top (see README section 7).
 #
-# Resumable: a fit whose ink_metric/metrics.json already exists is skipped, so an
+# Resumable: a fit with valid scores and matching meshes is skipped, so an
 # interrupted run picks up where it stopped rather than re-rendering two hours.
 #
 # If you chain this behind something else, WAIT ON A FILE, not on a process name.
@@ -117,24 +117,26 @@ for SPEC in "$@"; do
   W="$ROOT/outer_$TAG"
   echo "=================== ARM $TAG $(date -Is) ==================="
 
-  if python3 "$HERE/artifacts.py" arm "$W" "$FIRST" "$LAST" 2>/dev/null; then
-    echo "[skip] $TAG already scored"
-    continue
-  fi
-  if [ ! -d "$MESHES" ]; then
+  scored=0
+  if python3 "$HERE/artifacts.py" metrics "$W/ink_metric/metrics.json" 2>/dev/null; then
+    # Never reconstruct missing evidence for an old score from the current fit.
+    scored=1
+  elif [ ! -d "$MESHES" ]; then
     echo "[fail] $TAG: no such meshes dir: $MESHES"
     FAILED=1
     continue
-  fi
-  if [ ! -d "$W/meshes" ]; then
+  elif [ ! -d "$W/meshes" ]; then
     "$HERE/setup_workdir.sh" "$W" "$MESHES" "${WINDINGS[@]}" \
       || { echo "[fail] setup $TAG"; FAILED=1; continue; }
   fi
 
-  # Check winding identities as well as the count: a different range can have
-  # exactly the expected number of meshes and still render the wrong experiment.
-  python3 "$HERE/artifacts.py" meshes "$W/meshes" "$FIRST" "$LAST" --exact \
-    || { echo "[fail] wrong mesh set for $TAG"; FAILED=1; continue; }
+  # A rerun can replace the fitted coordinates without changing the tag.
+  check_meshes=(python3 "$HERE/artifacts.py" meshes "$W/meshes" "$FIRST" "$LAST" --exact --source="$MESHES")
+  "${check_meshes[@]}" || { echo "[fail] wrong mesh set for $TAG"; FAILED=1; continue; }
+  if [ "$scored" -eq 1 ]; then
+    echo "[skip] $TAG already scored"
+    continue
+  fi
   echo "[check] $TAG has all $EXPECT requested winding meshes"
 
   echo "[render] $TAG $(date -Is)"
@@ -145,6 +147,8 @@ for SPEC in "$@"; do
   ls "$W"/meshes/ink/*.jpg >/dev/null 2>&1 \
     || { echo "[fail] no strips for $TAG"; FAILED=1; continue; }
 
+  "${check_meshes[@]}" \
+    || { echo "[fail] mesh mismatch after render for $TAG"; FAILED=1; continue; }
   echo "[score] $TAG $(date -Is)"
   "$HERE/score_arms.sh" "$W" >> "$ROOT/outer_${TAG}_render.log" 2>&1
   rc=$?

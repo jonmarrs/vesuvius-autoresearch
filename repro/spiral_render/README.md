@@ -564,8 +564,13 @@ the validator and need only the host's `python3` standard library for these chec
 
 Mesh checks require exactly one directory for each requested winding. The source
 fit can contain additional windings; the render work directory must contain only
-the requested set. Ambiguous fitted directories are rejected rather than taking
-the first filesystem match.
+the requested set. The outer-arm drivers require access to the source fit even
+when resuming a scored arm. Before skipping or rendering, and again before
+scoring a render, they compare the copied mesh names and the bytes of every
+requested `x.tif`, `y.tif` and `z.tif` against the fit. A missing, empty or
+different plane fails the arm. Keep the original fit and work directory intact.
+Use a fresh output directory for a changed fit. Ambiguous fitted directories
+are rejected.
 
 The end-to-end sequence returns nonzero if any arm fails setup, fit, mesh readiness,
 render, or scoring. A failed fit exits that arm immediately. After a successful
