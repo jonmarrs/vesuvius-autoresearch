@@ -8866,9 +8866,8 @@ cover identical replacements, same-length edits, changes during copying,
 removal and creation. They verify that refusal leaves the original
 checkpoint in place.
 
-Keep writers serialized through commit. A same-size edit may escape
-detection during backup on filesystems with coarse timestamps. Inspect
-any partial operator backups before retrying.
+The [backup content check](#compare-promotion-log-bytes-after-backup)
+below covers same-size edits on filesystems with coarse timestamps.
 
 ### Preserve staged edits on manual promotion paths
 
@@ -8938,3 +8937,21 @@ cannot recover overwritten bytes, and a restart loses the in-memory digest.
 Inspect both checkpoint paths, any failed-run file and the promotion logs
 if recovery reports a changed hold. A filesystem without hard links still
 cannot restore the incumbent.
+
+### Compare promotion log bytes after backup
+
+On `9e42d326`, a same-size edit within one timestamp tick could become
+the backup that manual and replicate promotion trusted. An edit just
+after copying could trigger rollback only after checkpoint replacement.
+
+[Promotion](../scripts/promote_loop_candidate.py) now takes its private
+rollback snapshot when it checks each log, uses those bytes for the
+operator backup and compares the live log with that snapshot before
+publishing the checkpoint. The [regression tests](../tests/test_promote_loop_candidate.py)
+simulate unchanged timestamps and edit a row beyond the first MiB.
+They check that the original checkpoint stays in place, the live edit
+survives and the backup contains the preflight bytes.
+
+Keep writers serialized through commit. Changes during initial capture
+or after the last comparison can still escape detection. Inspect any
+partial operator backups before retrying.

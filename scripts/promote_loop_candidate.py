@@ -255,14 +255,16 @@ def _prepare_log(path, stream, columns):
 
 
 def _open_log(files, path, columns, missing_ok):
-    """Pin the file checked at preflight, including its state before header reads."""
+    """Pin the validated log and capture its rollback bytes at preflight."""
     try:
         stream = files.enter_context(open(path, "rb", opener=_log_opener))
     except FileNotFoundError:
         if not missing_ok:
             raise
         return None, None
-    return stream, _prepare_log(path, stream, columns)
+    before = _prepare_log(path, stream, columns)
+    snapshot = _rollback_snapshot(stream, files, path.parent, None)
+    return _PromotionLog(stream, snapshot), before
 
 
 def _unchanged(path, before):
@@ -376,11 +378,13 @@ def _backups(loop, kept, files, missing_ok, expected, logs):
         path = loop / name
         with ExitStack() as local:
             if name in logs:
-                source, before = logs[name]
+                log, before = logs[name]
                 if not _unchanged(path, before):
                     raise SystemExit(f"{path} changed after log preflight")
-                if source is None:
+                if log is None:
                     continue
+                source, snapshot = log.stream, log.snapshot
+                tracked[name] = log
             else:
                 try:
                     source = open(path, "rb", opener=log_opener)
@@ -390,17 +394,15 @@ def _backups(loop, kept, files, missing_ok, expected, logs):
                     continue
                 (files if name in expected else local).enter_context(source)
                 validate_output_file(path, os.fstat(source.fileno()), label="promotion")
-            snapshot = _rollback_snapshot(source, files, kept, expected.get(name))
+                snapshot = _rollback_snapshot(source, files, kept, expected.get(name))
+                if name in expected:
+                    tracked[name] = _PromotionFile(source, snapshot)
             with (kept / name).open("xb") as backup:
                 os.fchmod(backup.fileno(), 0o600)
                 shutil.copyfileobj(snapshot, backup)
                 backup.flush()
                 shutil.copystat(source.fileno(), backup.fileno())
             backups[name] = snapshot
-            if name in logs:
-                tracked[name] = _PromotionLog(source, snapshot)
-            elif name in expected:
-                tracked[name] = _PromotionFile(source, snapshot)
     return backups, tracked
 
 
@@ -431,9 +433,14 @@ def _promotion(
         expected = {INCUMBENT: incumbent_raw}
         expected.update({name: raw for name, raw, _ in extra_writes})
         backups, tracked = _backups(loop, kept, files, missing_ok, expected, sources)
-        for name, (_, before) in sources.items():
-            if not _unchanged(loop / name, before):
-                raise SystemExit(f"{loop / name} changed during backup")
+        # A same-size rewrite can leave both timestamps unchanged. Compare
+        # live bytes with the preflight snapshot before publishing the model.
+        for name, (log, before) in sources.items():
+            path = loop / name
+            if not _unchanged(path, before) or (
+                log is not None and not log.matches(path)
+            ):
+                raise SystemExit(f"{path} changed during backup")
         # Keep all operator backups, but restore only attempted writes. Register
         # each before writing because a failed write may already have changed it.
         attempted = set()
