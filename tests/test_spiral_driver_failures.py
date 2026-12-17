@@ -1,5 +1,6 @@
 """Exercise shell entry points with tiny local stand-ins, without GPU/data access."""
 
+import hashlib
 import json
 import os
 import shutil
@@ -93,7 +94,7 @@ def outer_fixture(tmp_path, render_rc=0, score_rc=0):
         'echo strip > "$1/meshes/ink/strip.jpg"\n',
     )
     executable(
-        scripts / "score_arms.sh", f'touch "$1/scorer_called"\nexit {score_rc}\n'
+        scripts / "score_arms.sh", f'touch "$3/scorer_called"\nexit {score_rc}\n'
     )
     root = tmp_path / "output"
     arm = root / "outer_test"
@@ -113,12 +114,101 @@ def scored_fixture(tmp_path, score_change=""):
     shutil.copytree(arm / "meshes/w120_spliced_test", source / "w120_spliced_test")
     executable(
         driver.parent / "score_arms.sh",
-        'mkdir -p "$1/ink_metric"\ncat > "$1/ink_metric/metrics.json" <<\'JSON\'\n'
+        'shift 2\nmkdir -p "$1/ink_metric"\ncat > "$1/ink_metric/metrics.json" <<\'JSON\'\n'
         + json.dumps(VALID_METRICS)
         + "\nJSON\n"
         + score_change,
     )
     return driver, root, arm, source
+
+
+@pytest.mark.parametrize(
+    "state", ["complete", "scoring", "rendering", "malformed", "dangling"]
+)
+def test_standalone_score_preserves_recorded_arm(tmp_path, state):
+    driver, root, arm, source = scored_fixture(tmp_path)
+    assert run(driver, root, 120, 120, f"test={source}").returncode == 0
+    record = arm / "outer_score.json"
+    if state == "dangling":
+        record.unlink()
+        record.symlink_to("missing")
+    elif state == "malformed":
+        record.write_text("{")
+    elif state != "complete":
+        data = json.loads(record.read_bytes())
+        data["stage"] = state
+        del data["metrics_sha256"]
+        if state == "rendering":
+            del data["render_sha256"]
+        record.write_text(json.dumps(data))
+
+    (arm / "spiral-fitting").mkdir()
+    (arm / "meshes/ink_metric").mkdir()
+    marker = arm / "meshes/ink_metric/keep"
+    marker.write_text("preserve")
+    metrics = arm / "ink_metric/metrics.json"
+    prior = metrics.read_bytes()
+    scorer = executable(tmp_path / "scorer", 'touch "$PWD/called"\nexit 1\n')
+    result = run(SCRIPTS / "score_arms.sh", arm, SCORE_VENV=str(scorer))
+    assert result.returncode != 0
+    assert metrics.read_bytes() == prior
+    assert marker.read_text() == "preserve"
+    assert not (arm / "spiral-fitting/called").exists()
+    assert "outer_score.json" in result.stderr
+
+    if state == "complete":
+        # Even a matching digest must never authorize a completed record.
+        digest = hashlib.sha256(record.read_bytes()).hexdigest()
+        result = run(
+            SCRIPTS / "score_arms.sh",
+            "--outer-score",
+            digest,
+            arm,
+            SCORE_VENV=str(scorer),
+        )
+        assert result.returncode != 0
+        assert metrics.read_bytes() == prior
+        assert not (arm / "spiral-fitting/called").exists()
+
+
+@pytest.mark.parametrize("change", ["none", "changed", "missing"])
+def test_outer_driver_hands_pending_record_to_real_score_wrapper(tmp_path, change):
+    driver, root, arm = outer_fixture(tmp_path)
+    (arm / "spiral-fitting").mkdir()
+    (arm / "ink_metric").mkdir()
+    prior = arm / "ink_metric/previous"
+    prior.write_text("keep until checked")
+    wrapper = driver.parent / "score_arms.sh"
+    shutil.copy(SCRIPTS / "score_arms.sh", wrapper)
+    if change != "none":
+        # Interpose between publication and cleanup without racing the driver.
+        wrapper.rename(driver.parent / "real_score.sh")
+        mutation = (
+            'echo >> "$3/outer_score.json"'
+            if change == "changed"
+            else 'mv "$3/outer_score.json" "$3/held"'
+        )
+        executable(wrapper, mutation + '\nexec "$(dirname "$0")/real_score.sh" "$@"\n')
+    scorer = executable(
+        tmp_path / "scorer",
+        'touch "$PWD/called"\nmkdir -p "$5"\ncat > "$5/metrics.json" <<\'JSON\'\n'
+        + json.dumps(VALID_METRICS)
+        + "\nJSON\n",
+    )
+    result = run(
+        driver, root, 120, 120, f"test={arm / 'meshes'}", SCORE_VENV=str(scorer)
+    )
+    if change == "none":
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert (arm / "spiral-fitting/called").exists()
+        assert (
+            json.loads((arm / "outer_score.json").read_bytes())["stage"] == "complete"
+        )
+    else:
+        assert result.returncode != 0
+        assert "outer_score.json" in (root / "outer_test_render.log").read_text()
+        assert prior.read_text() == "keep until checked"
+        assert not (arm / "spiral-fitting/called").exists()
 
 
 @pytest.mark.parametrize("change", ["both_meshes", "slice", "strip", "metrics"])

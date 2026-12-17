@@ -9170,3 +9170,22 @@ The [regressions](../tests/test_measure_noise_floor.py) check that bad
 inputs stop the command before it prints estimates or replaces a report.
 Standalone scoring and readers that parse metrics directly still need
 separate review. Original fit data was unavailable.
+
+## Protect recorded outer scores from standalone cleanup
+
+On `0d523682`, running the [standalone scorer](../repro/spiral_render/score_arms.sh)
+with a failing interpreter deleted a completed arm's metrics and left
+`outer_score.json` pointing to a missing file. Pending, malformed and
+dangling records also allowed cleanup.
+
+The scorer now checks each arm before clearing either metrics directory.
+Standalone calls refuse recorded arms. The [outer driver](../repro/spiral_render/run_outer_arms.sh)
+passes the digest of the pending scoring record it wrote. A missing,
+changed or completed record stops that handoff. The
+[tests](../tests/test_spiral_driver_failures.py) use temporary directories
+and a local scorer substitute.
+
+Keep one writer per arm. Standalone scores without a record still lack
+render provenance. Review launchers that copy whole work directories
+before using recorded arms as templates, and check remaining readers
+that parse metrics directly.

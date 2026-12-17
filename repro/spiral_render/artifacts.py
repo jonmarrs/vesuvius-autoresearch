@@ -206,19 +206,42 @@ def _write_record(path, record):
     # A crash must leave the previous (incomplete) stage visible to retries.
     with tempfile.TemporaryDirectory(dir=path.parent) as staging:
         staged = Path(staging) / path.name
-        staged.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
+        raw = (json.dumps(record, indent=2, sort_keys=True) + "\n").encode()
+        staged.write_bytes(raw)
         if path.exists():
             staged.chmod(path.stat().st_mode & 0o777)
         staged.replace(path)
+    return hashlib.sha256(raw).hexdigest()
 
 
-def _read_record(path):
+def check_score_target(root, expected):
+    """Only the driver's just-published scoring record permits in-place scoring."""
+    path = root / "outer_score.json"
+    if expected is None:
+        # lstat also detects dangling links. Only an absent record is safe.
+        try:
+            path.lstat()
+        except FileNotFoundError:
+            return
+        raise ValueError(f"refusing to overwrite a recorded arm: {path}")
+    data = _read_record(path, expected_sha256=expected)
+    if data is None or data.get("stage") != "scoring":
+        raise ValueError(f"expected a pending scoring record: {path}")
+
+
+def _read_record(path, *, expected_sha256=None):
     if path.is_symlink():
         raise ValueError(f"unexpected symlink: {path}")
     try:
-        data = json.loads(path.read_bytes())
+        raw = path.read_bytes()
     except FileNotFoundError:
         return None
+    if (
+        expected_sha256 is not None
+        and hashlib.sha256(raw).hexdigest() != expected_sha256
+    ):
+        raise ValueError(f"score record changed before scoring: {path}")
+    data = json.loads(raw)
     if (
         not isinstance(data, dict)
         or not isinstance(data.get("preexisting"), list)
@@ -322,7 +345,7 @@ def validate_arm(directory, first, last, *, source=None, record=None):
             raise ValueError(f"inputs changed during scoring: {path}")
         _, digest = _scored_metrics(metrics.read_bytes())
         expected.update(stage="complete", metrics_sha256=digest)
-    _write_record(path, expected)
+    return _write_record(path, expected)
 
 
 def main(argv=None):
@@ -331,6 +354,9 @@ def main(argv=None):
     tree = sub.add_parser("record-fit-tree")
     tree.add_argument("source", type=Path)
     tree.add_argument("destination", type=Path)
+    target = sub.add_parser("score-target")
+    target.add_argument("directory", type=Path)
+    target.add_argument("--expected")
     metrics = sub.add_parser("metrics")
     metrics.add_argument("path")
     meshes = sub.add_parser("meshes")
@@ -356,18 +382,22 @@ def main(argv=None):
     try:
         if args.command == "record-fit-tree":
             record_fit_tree(args.source, args.destination)
+        elif args.command == "score-target":
+            check_score_target(args.directory, args.expected)
         elif args.command == "metrics":
             validate_metrics(args.path)
         elif args.command == "fit-meshes":
             print(fit_meshes(args.root, args.tag, args.first, args.last))
         elif args.command == "arm":
-            validate_arm(
+            digest = validate_arm(
                 args.directory,
                 args.first,
                 args.last,
                 source=args.source,
                 record=args.record,
             )
+            if args.record == "scoring":
+                print(digest)
         else:
             validate_meshes(
                 args.directory,
