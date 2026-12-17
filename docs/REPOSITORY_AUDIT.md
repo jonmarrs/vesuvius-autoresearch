@@ -9014,3 +9014,20 @@ The [tests](../tests/test_cycle_length_gain.py) cover empty and constant
 arms, a valid interval with variation in just one arm, and preservation
 of adjacent comparisons. Historical reports are unchanged. Check other
 Welch implementations separately before using them on constant scores.
+
+## Keep undefined tests out of the unchanged-control audit
+
+On `c0cee172`, the [control audit](../scripts/loop_unchanged_control_audit.py)
+wrote `NaN` for equal constant time-matched scores. With a fixed gap of
+−0.004 it reported an infinite t statistic and a p-value of zero.
+
+The audit now uses the registered analysis's Welch helper. It retains the
+matched difference and writes JSON `null` for undefined t statistics and
+p-values. A flat series of other tweaks has zero drift and no drift
+p-value. Drift still requires distinct times. The [tests](../tests/test_loop_unchanged_control_audit.py)
+also cover variation in one arm. The registered reading and historical
+reports are unchanged.
+
+Review [the gap mechanism comparison](../scripts/analyse_gap_fix_mechanism.py)
+separately. It calls Welch's test directly and prints the historical
+interpretation regardless of the measurements supplied.

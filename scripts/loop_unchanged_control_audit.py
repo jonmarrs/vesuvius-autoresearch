@@ -41,6 +41,9 @@ def audit(
     if min(len(control), len(reverse)) < reg["min_each"] or len(others) < nearest:
         raise SystemExit("too few cycles to audit")
     t0 = _hours(rows[0])
+    times = [_hours(r) - t0 for r in others]
+    if len(set(times)) < 2:
+        raise ValueError("drift requires distinct start times among other tweaks")
 
     def near(record):
         return sorted(others, key=lambda o: abs(_hours(o) - _hours(record)))[:nearest]
@@ -49,7 +52,9 @@ def audit(
     for name, key in U.MEASURES.items():
         xs = [r["result"][key] for r in reverse]
         ys = [r["result"][key] for r in control]
-        drift = stats.linregress([_hours(r) - t0 for r in others], [r["result"][key] for r in others])  # fmt: skip
+        scores = [r["result"][key] for r in others]
+        # A flat series has zero drift but no estimable correlation test.
+        drift = stats.linregress(times, scores) if min(scores) != max(scores) else None
         rr, rc = (
             [
                 r["result"][key] - statistics.mean(o["result"][key] for o in near(r))
@@ -57,7 +62,7 @@ def audit(
             ]
             for arm in (reverse, control)
         )
-        matched = stats.ttest_ind(rr, rc, equal_var=False)
+        matched = U._welch(rr, rc)
         loo = [statistics.mean(xs[:i] + xs[i + 1 :]) - statistics.mean(ys) for i in range(len(xs))] + [
             statistics.mean(xs) - statistics.mean(ys[:i] + ys[i + 1 :]) for i in range(len(ys))
         ]  # fmt: skip
@@ -66,11 +71,11 @@ def audit(
             "reverse": xs,
             "control": ys,
             "raw_diff": statistics.mean(xs) - statistics.mean(ys),
-            "others_drift_per_day": float(drift.slope) * 24,
-            "others_drift_p": float(drift.pvalue),
-            "time_matched_diff": statistics.mean(rr) - statistics.mean(rc),
-            "time_matched_t": float(matched.statistic),
-            "time_matched_p": float(matched.pvalue),
+            "others_drift_per_day": float(drift.slope) * 24 if drift else 0.0,
+            "others_drift_p": float(drift.pvalue) if drift else None,
+            "time_matched_diff": matched["diff"],
+            "time_matched_t": matched["t"],
+            "time_matched_p": matched["p"],
             "mann_whitney_p": float(
                 stats.mannwhitneyu(xs, ys, alternative="two-sided").pvalue
             ),
@@ -102,7 +107,7 @@ def main(argv=None):
     records = [json.loads(line) for line in raw.decode().splitlines() if line.strip()]
     out = audit(records)
     out["sources"] = {"cycles": {"path": str(args.cycles), "sha256": hashlib.sha256(raw).hexdigest(), "records": len(records)}}  # fmt: skip
-    args.out.write_text(json.dumps(out, indent=1) + "\n")
+    args.out.write_text(json.dumps(out, indent=1, allow_nan=False) + "\n")
     print(json.dumps({k: {m: round(v["time_matched_diff"], 5) for m, v in out["measures"].items()} for k in ("measures",)}))  # fmt: skip
     return 0
 

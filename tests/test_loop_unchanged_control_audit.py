@@ -1,6 +1,7 @@
 """scripts/loop_unchanged_control_audit.py: checks beside the unchanged-control reading that change no reading."""
 
 import importlib.util
+import json
 from pathlib import Path
 
 import pytest
@@ -64,6 +65,42 @@ def test_a_real_effect_survives_matching_and_leaving_one_out():
     assert len(got["reverse"]) == 8 and len(got["control"]) == 7
 
 
+@pytest.mark.parametrize("effect", [0.0, -0.004])
+def test_constant_matched_scores_keep_the_difference_without_a_test(tmp_path, effect):
+    records = _trend_window(effect, slope_per_cycle=0.0, early_reverse=False)
+    cycles = tmp_path / "cycles.jsonl"
+    cycles.write_text("".join(json.dumps(r) + "\n" for r in records))
+    output = tmp_path / "audit.json"
+    assert A.main(["--cycles", str(cycles), "--out", str(output)]) == 0
+    measures = json.loads(output.read_text())["measures"]
+    for name in ("roc_auc", "ap_lift"):
+        row = measures[name]
+        assert row["time_matched_diff"] == pytest.approx(effect)
+        assert row["time_matched_t"] is row["time_matched_p"] is None
+        assert row["others_drift_per_day"] == 0
+        assert row["others_drift_p"] is None
+    assert measures["val_f1"]["time_matched_t"] is not None
+    json.dumps(measures, allow_nan=False)
+
+
+def test_one_varying_arm_still_has_a_matched_test():
+    records = _trend_window(effect=0, slope_per_cycle=0, early_reverse=False)
+    control = next(r for r in records if r["tweak"] == REG["control"])
+    control["result"]["roc_auc"] += 0.01
+    row = A.audit(records)["measures"]["roc_auc"]
+    assert row["time_matched_t"] == pytest.approx(-1)
+    assert 0 < row["time_matched_p"] < 1
+
+
+def test_flat_scores_still_require_distinct_times_for_drift():
+    records = _trend_window(effect=0, slope_per_cycle=0, early_reverse=False)
+    for record in records:
+        record["started"] = REG["since"]
+        record["result"]["val_f1"] = 0.27
+    with pytest.raises(ValueError, match="distinct"):
+        A.audit(records)
+
+
 def test_too_few_cycles_are_not_audited():
     records = T._window(3, 3)
     with pytest.raises(SystemExit, match="too few"):
@@ -80,8 +117,6 @@ def _num(x, places):
 
 
 def test_the_report_quotes_the_registered_readout():
-    import json
-
     r = json.loads(READOUT.read_text())
     text = " ".join(REPORT.read_text().split())
     assert r["verdict"] == {"status": "OK", "predictions": {"Q1": True, "Q2": True, "Q3": True}, "reading": "BEATS_UNCHANGED"}  # fmt: skip
@@ -99,8 +134,6 @@ def test_the_report_quotes_the_registered_readout():
 
 
 def test_the_report_quotes_the_audit():
-    import json
-
     a = json.loads(AUDIT.read_text())
     text = " ".join(REPORT.read_text().split())
     assert (
