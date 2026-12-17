@@ -1858,29 +1858,116 @@ def test_loop_log_rollback_rejects_linked_archive(
     assert archive.samefile("other")
 
 
-def test_loop_log_rechecks_path_after_reading(tmp_path, monkeypatch, log_files):
+@pytest.mark.parametrize(
+    "change", ["notes", "extra_row", "short_row", "wrong_header", "incomplete_log"]
+)
+def test_preserve_unrelated_existing_log_append(
+    tmp_path, monkeypatch, log_files, change
+):
     import run_autoresearch_loop as loop
 
     monkeypatch.chdir(tmp_path)
     log = Path("results.tsv")
-    log.write_bytes(b"header\n")
+    _append_promotion(log, train.RESULTS_COLUMNS)
+    original = log.read_bytes()
+    row = original.split(b"\n", 1)[1]
+    if change == "wrong_header":
+        log.write_bytes(b"other header\n")
+    elif change == "incomplete_log":
+        log.write_bytes(original[:-1])
     before = loop._log_ends(log_files)
-    log.write_bytes(b"header\npartial")
-    read = loop._read_log
+    with log.open("ab") as f:
+        if change == "notes":
+            f.write(b"operator notes\n")
+        elif change == "extra_row":
+            f.write(row + row)
+        elif change == "short_row":
+            f.write(b"2026-12-10 12:00:00\tother\n")
+        else:
+            f.write(row)
+    saved = log.read_bytes()
+    other = Path("prize_readiness.tsv")
+    _append_promotion(other, train.PRIZE_READINESS_COLUMNS)
+    assert loop._undo_promotion_rows(before) == ([other.name], [log.name])
+    assert log.read_bytes() == saved
+    assert not other.exists()
 
-    def swap(path, stream):
-        data = read(path, stream)
-        log.rename("moved")
-        log.write_bytes(b"unrelated\n")
-        return data
 
-    monkeypatch.setattr(loop, "_read_log", swap)
-    assert loop._undo_promotion_rows(before) == (
-        [],
-        ["results.tsv"],
-    )
-    assert log.read_bytes() == b"unrelated\n"
-    assert Path("moved").read_bytes() == b"header\npartial"
+@pytest.mark.parametrize("ending", [b"\n", b"\r\n", b"\r"])
+@pytest.mark.parametrize("cut", [5, -6, None])
+def test_undo_existing_log_append(tmp_path, monkeypatch, log_files, ending, cut):
+    import run_autoresearch_loop as loop
+
+    monkeypatch.chdir(tmp_path)
+    log = Path("prize_readiness.tsv")
+    _append_promotion(log, train.PRIZE_READINESS_COLUMNS)
+    original = log.read_bytes().replace(b"\n", ending)
+    log.write_bytes(original)
+    before = loop._log_ends(log_files)
+    _append_promotion(log, train.PRIZE_READINESS_COLUMNS)
+    row = log.read_bytes()[len(original) :]
+    log.write_bytes(original + row[:cut])
+    assert loop._undo_promotion_rows(before) == ([log.name], [])
+    assert log.read_bytes() == original
+
+
+@pytest.mark.parametrize("edit_prefix", [False, True])
+def test_existing_log_append_across_chunks(
+    tmp_path, monkeypatch, log_files, edit_prefix
+):
+    import run_autoresearch_loop as loop
+
+    monkeypatch.chdir(tmp_path)
+    log = Path("results.tsv")
+    values = [
+        "2026-12-10 12:00:00",
+        *(["0.9"] * (len(train.RESULTS_COLUMNS) - 2)),
+        json.dumps({"key": "a" * 70000}),
+    ]
+    train.append_tsv_row(log.name, train.RESULTS_COLUMNS, values)
+    original = log.read_bytes()
+    before = loop._log_ends(log_files)
+    train.append_tsv_row(log.name, train.RESULTS_COLUMNS, values)
+    if edit_prefix:
+        with log.open("r+b") as f:
+            f.seek(68000)
+            f.write(b"b")
+        saved = log.read_bytes()
+        assert loop._undo_promotion_rows(before) == ([], [log.name])
+        assert log.read_bytes() == saved
+    else:
+        assert loop._undo_promotion_rows(before) == ([log.name], [])
+        assert log.read_bytes() == original
+
+
+@pytest.mark.parametrize("replace", [False, True])
+def test_loop_log_rechecks_path_after_reading(
+    tmp_path, monkeypatch, log_files, replace
+):
+    import run_autoresearch_loop as loop
+
+    monkeypatch.chdir(tmp_path)
+    log = Path("results.tsv")
+    _append_promotion(log, train.RESULTS_COLUMNS)
+    before = loop._log_ends(log_files)
+    _append_promotion(log, train.RESULTS_COLUMNS)
+    saved = log.read_bytes()
+    check = loop._check_promotion_row
+
+    def intervene(path, stream):
+        check(path, stream)
+        if replace:
+            log.rename("moved")
+        with log.open("ab") as f:
+            f.write(b"unrelated\n")
+
+    monkeypatch.setattr(loop, "_check_promotion_row", intervene)
+    assert loop._undo_promotion_rows(before) == ([], [log.name])
+    if replace:
+        assert log.read_bytes() == b"unrelated\n"
+        assert Path("moved").read_bytes() == saved
+    else:
+        assert log.read_bytes() == saved + b"unrelated\n"
 
 
 def test_loop_log_recovers_partial_row_and_skips_unsafe_archive(
@@ -1892,18 +1979,19 @@ def test_loop_log_recovers_partial_row_and_skips_unsafe_archive(
     log = Path("results.tsv")
     other = Path("prize_readiness.tsv")
     log.write_bytes(b"old\n")
-    other.write_bytes(b"header\n")
+    _append_promotion(other, train.PRIZE_READINESS_COLUMNS)
+    original = other.read_bytes()
     before = loop._log_ends(log_files)
     log.rename("results.until-a.tsv")
     link = Path("results.until-z.tsv")
     link.symlink_to("results.until-a.tsv")
     _append_promotion(log, train.RESULTS_COLUMNS)
-    other.write_bytes(b"header\npartial")
+    other.write_bytes(original + b"2026-12-10 12:00:00\t")
 
     assert loop._undo_promotion_rows(before) == (list(loop.PROMOTION_LOGS), [])
     assert log.read_bytes() == b"old\n"
     assert link.is_symlink()
-    assert other.read_bytes() == b"header\n"
+    assert other.read_bytes() == original
 
 
 @pytest.mark.parametrize("rotated", [False, True])

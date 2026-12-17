@@ -725,12 +725,17 @@ def _new_log_version(path, stream):
     if not header.startswith(stream.read(len(header))):
         raise ValueError(f"{path} has an unexpected header")
 
+    _check_promotion_row(path, stream)
+    return _file_version(info)
+
+
+def _check_promotion_row(path, stream):
     # A stop can interrupt the header, timestamp or any later field. The
     # config is JSON, so a literal newline can only terminate the row.
     stamp = b"0000-00-00 00:00:00\t"
     if not stamp.startswith(re.sub(rb"[0-9]", b"0", stream.read(len(stamp)))):
         raise ValueError(f"{path} has an unexpected timestamp")
-    tabs = len(columns) - 2  # the timestamp separator was already read
+    tabs = len(PROMOTION_LOGS[path]) - 2  # the timestamp separator was already read
     while block := stream.readline(64 * 1024):
         tabs -= block.count(b"\t")
         if (
@@ -739,7 +744,32 @@ def _new_log_version(path, stream):
             or (block.endswith(b"\n") and (tabs or stream.read(1)))
         ):
             raise ValueError(f"{path} does not match a single promotion row")
-    return _file_version(info)
+
+
+def _trim_promotion_row(path, stream, original):
+    """Trim only one possible trainer append, leaving ambiguous changes intact."""
+    info = os.fstat(stream.fileno())
+    validate_output_file(path, info, label="promotion log")
+    # Compare the prefix in chunks and leave the stream at the appended row.
+    data = memoryview(original)
+    for offset in range(0, len(data), 64 * 1024):
+        block = data[offset : offset + 64 * 1024]
+        if stream.read(len(block)) != block:
+            raise ValueError(f"{path} changed before the appended row")
+    if info.st_size == len(original):
+        return False
+
+    # train.append_tsv_row rejects incomplete logs and rotates old schemas.
+    # Its text-mode header read accepts LF, CRLF and CR.
+    header = format_row(PROMOTION_LOGS[path]).encode().removesuffix(b"\n")
+    if not original.startswith(
+        (header + b"\n", header + b"\r")
+    ) or not original.endswith((b"\n", b"\r")):
+        raise ValueError(f"{path} could not have received a trainer append")
+    _check_promotion_row(path, stream)
+    _check_log_path(path, stream, version=_file_version(info))
+    stream.truncate(len(original))
+    return True
 
 
 def _restore_rotated_log(path, current, old):
@@ -781,14 +811,8 @@ def _undo_promotion_rows(before):
                     _check_log_path(path, current, version=version)
                     os.remove(path)
                 elif os.path.samestat(old.identity, os.fstat(current.fileno())):
-                    now = _read_log(path, current)
-                    if now == old.data:
+                    if not _trim_promotion_row(path, current, old.data):
                         continue
-                    if not now.startswith(old.data):
-                        left.append(path)
-                        continue
-                    _check_log_path(path, current)
-                    current.truncate(len(old.data))
                 elif not _restore_rotated_log(path, current, old):
                     left.append(path)
                     continue

@@ -8669,9 +8669,9 @@ it requires the original file and an exact match to the saved bytes.
 The [tests](../tests/test_autoresearch_measurement.py) cover replacement,
 duplicate archives and rewrites in place.
 
-Keep writers serialized. An unrelated append to the original file can
-still look like trainer output. The [new log checks](#preserve-unrelated-files-during-log-recovery)
-below also apply after rotation.
+The [new log checks](#preserve-unrelated-files-during-log-recovery)
+below also apply after rotation. [Existing log checks](#preserve-unrelated-appends-to-existing-promotion-logs)
+cover appends to the original file.
 
 ### Keep promotion backups open through rollback
 
@@ -8967,6 +8967,21 @@ The [tests](../tests/test_autoresearch_measurement.py) use the trainer's
 writer and verify that unrelated files and original archives survive.
 
 A matching row or partial write cannot prove who wrote it. Keep writers
-serialized through recovery and inspect logs flagged as changed. Original
-logs with unrelated appends and changes after the final path check remain
-outside this protection.
+serialized through recovery and inspect logs flagged as changed.
+
+### Preserve unrelated appends to existing promotion logs
+
+On `f8dc9f3c`, rollback truncated any append to an original log with an
+intact prefix. This erased operator notes and multiple rows even though
+the trainer appends at most one row per promotion.
+
+The [loop](../run_autoresearch_loop.py) compares the saved prefix in
+chunks, checks that the trainer could append to the original header and
+line ending, then checks the added bytes as one complete or interrupted
+row. It rechecks the file identity, size and timestamps before trimming.
+The [tests](../tests/test_autoresearch_measurement.py) cover late changes,
+large rows and the trainer's three accepted line endings.
+
+Keep writers serialized. A single matching append can still come from
+another writer. Changes after the final check can still race truncation.
+Inspect any log left in place before retrying.
