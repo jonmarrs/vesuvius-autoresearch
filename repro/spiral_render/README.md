@@ -581,12 +581,15 @@ when the render started, including intentional reuse under section 15.
 The record captures the observed files and cannot prove that a renderer
 created every file it left behind.
 
-Keep the record with the entire arm. The drivers and gap mechanism
-analysis check it on reuse. An incomplete or conflicting record stops
-reuse even with valid metrics. Inspect failed runs and use a fresh work
-directory for a new score. Historical arms without a record retain their
-previous checks. Deleting a record makes an arm indistinguishable from
-one of those historical arms.
+Keep the record with the entire arm. The drivers, gap mechanism analysis
+and shared `read_ink_count` reader check it on reuse. Analyses such as
+`measure_noise_floor.py` need the copied meshes, slices and strips beside
+recorded scores. They can verify those files without the original fit
+directory. An incomplete or conflicting record stops reuse even with valid
+metrics. Inspect failed runs and use a fresh work directory for a new
+score. Historical arms without a record retain their previous checks.
+Deleting a record makes an arm indistinguishable from one of those
+historical arms.
 
 The end-to-end sequence returns nonzero if any arm fails setup, fit, mesh readiness,
 render, or scoring. A failed fit exits that arm immediately. After a successful

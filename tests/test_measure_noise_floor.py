@@ -319,3 +319,81 @@ def test_one_replicated_group_is_enough_for_its_tier(tmp_path, monkeypatch, caps
     assert data["current"]["n_fits"] == 2
     assert data["current"]["df"] == 1
     assert "pinned: no group with two or more fits" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "metrics",
+        "summary_only",
+        "mesh",
+        "extra_winding",
+        "slice",
+        "strip",
+        "pending",
+        "malformed",
+    ],
+)
+def test_noise_floor_checks_score_record_before_output(
+    tmp_path, monkeypatch, capsys, change
+):
+    from repro.spiral_render.artifacts import validate_arm, validate_metrics
+
+    _write_metrics(tmp_path, "baseline01", 100)  # Historical summary without a record.
+    arm = tmp_path / "outer_seed02"
+    meshes = arm / "meshes"
+    for winding in ("009", "010"):
+        mesh = meshes / f"w{winding}_spliced_seed02"
+        mesh.mkdir(parents=True)
+        for axis in "xyz":
+            (mesh / f"{axis}.tif").write_bytes(axis.encode())
+    validate_arm(arm, 9, 10, source=meshes, record="rendering")
+    slice_path = meshes / "concat/w009-010_flat/ink/00.tif"
+    strip = meshes / "ink/strip.jpg"
+    for path in (slice_path, strip):
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b"ink")
+    validate_arm(arm, 9, 10, source=meshes, record="scoring")
+    metrics = _write_metrics(tmp_path, "seed02", 120)
+    data = {
+        "summary": {mod.INK: 120, "total_pixels": 200},
+        "strips": [{"fg_pixels": 120, "total_pixels": 200}],
+    }
+    metrics.write_text(json.dumps(data))
+    # The scorer checks the file before finalizing the record.
+    validate_metrics(metrics)
+    record = arm / "outer_score.json"
+    pending = record.read_bytes()
+    validate_arm(arm, 9, 10, source=meshes, record="complete")
+
+    report = tmp_path / "floor.json"
+    monkeypatch.setattr(
+        sys, "argv", ["noise", "--spiral-out", str(tmp_path), "--json", str(report)]
+    )
+    assert mod.main() == 0
+    prior = report.read_bytes()
+    capsys.readouterr()
+    if change == "metrics":
+        data["summary"][mod.INK] = data["strips"][0]["fg_pixels"] = 190
+        metrics.write_text(json.dumps(data))
+    elif change == "summary_only":
+        metrics.write_text(json.dumps({"summary": data["summary"]}))
+    elif change == "mesh":
+        (meshes / "w010_spliced_seed02/z.tif").write_bytes(b"Z")
+    elif change == "extra_winding":
+        (meshes / "w011_spliced_seed02").mkdir()
+    elif change == "slice":
+        slice_path.write_bytes(b"new")
+    elif change == "strip":
+        strip.unlink()
+    elif change == "pending":
+        record.write_bytes(pending)
+    else:
+        record.write_text("{")
+
+    with pytest.raises(SystemExit) as exc:
+        mod.main()
+    assert exc.value.code == 2
+    output = capsys.readouterr()
+    assert "seed02" in output.err and not output.out
+    assert report.read_bytes() == prior

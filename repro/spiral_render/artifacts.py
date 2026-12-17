@@ -59,8 +59,8 @@ def _counts(row, foreground_key):
 
 
 def validate_metrics(path):
-    """Reject incomplete/invalid scorer output; a genuine zero-ink result is valid."""
-    read_ink_count(path)
+    """Check scorer output before the driver can finalize its score record."""
+    _ink_count(Path(path).read_bytes(), allow_summary_only=False)
 
 
 def read_ink_summary(summary):
@@ -74,13 +74,20 @@ def read_ink_summary(summary):
 
 
 def read_ink_count(path, *, allow_summary_only=False):
-    """Read the foreground count, checking all supplied totals and scored strips."""
-    with Path(path).open() as f:
-        metrics = json.load(f, parse_constant=_reject_constant)
-    return _ink_count(metrics, allow_summary_only=allow_summary_only)
+    """Read an analysis input, verifying the arm's score record when present."""
+    path = Path(path)
+    raw = path.read_bytes()
+    if path.parts[-2:] == ("ink_metric", "metrics.json"):
+        root = path.parent.parent
+        record = _read_record(root / "outer_score.json")
+        if record is not None:
+            meshes = _mesh_paths(root / "meshes", exact=True)
+            return _verified_ink_count(root, record, _mesh_hashes(meshes), raw)
+    return _ink_count(raw, allow_summary_only=allow_summary_only)
 
 
-def _ink_count(metrics, *, allow_summary_only):
+def _ink_count(raw, *, allow_summary_only):
+    metrics = json.loads(raw, parse_constant=_reject_constant)
     if not isinstance(metrics, dict):
         raise ValueError("metrics must be a JSON object")
     summary = metrics.get("summary")
@@ -97,20 +104,27 @@ def _ink_count(metrics, *, allow_summary_only):
     return foreground
 
 
-def _mesh_paths(directory, first, last, *, exact):
+def _mesh_paths(directory, first=None, last=None, *, exact):
     """Require one mesh directory per requested winding, optionally no extras."""
-    if first < 0 or last < first:
-        raise ValueError("windings must be ordered non-negative integers")
     root = Path(directory)
     if not directory or not root.is_dir():
         raise ValueError(f"no such mesh directory: {directory}")
-    expected = {f"{w:03d}" for w in range(first, last + 1)}
     found = {}
     for path in root.iterdir():
         match = re.fullmatch(r"w([0-9]+)_spliced_.+", path.name)
         if match and path.is_dir():
             winding = match[1]
             found.setdefault(winding, []).append(path)
+    if first is None and last is None:
+        # Analysis readers have no requested range. Check the entire local
+        # set without following paths or allocating ranges from the record.
+        if not found:
+            raise ValueError(f"no winding meshes in {root}")
+        first = min(map(int, found))
+        last = first + len(found) - 1
+    if first is None or last is None or first < 0 or last < first:
+        raise ValueError("windings must be ordered non-negative integers")
+    expected = {f"{w:03d}" for w in range(first, last + 1)}
     invalid = sorted(w for w in expected if len(found.get(w, [])) != 1)
     if invalid:
         raise ValueError(
@@ -139,9 +153,13 @@ def validate_meshes(directory, first, last, *, exact=False, source=None):
     if source is None:
         return
     requested = _mesh_paths(source, first, last, exact=False)
+    return _mesh_hashes(staged, requested)
+
+
+def _mesh_hashes(staged, requested=None):
     hashes = {}
     for winding, mesh in staged.items():
-        original = requested[winding]
+        original = mesh if requested is None else requested[winding]
         if mesh.name != original.name:
             raise ValueError(f"expected {original.name}, found {mesh.name}")
         for plane in ("x.tif", "y.tif", "z.tif"):
@@ -217,11 +235,9 @@ def _render_hashes(root):
     return {str(p.relative_to(root)): _sha256(p) for p in slices + strips}
 
 
-def _metrics_hash(raw):
-    _ink_count(
-        json.loads(raw, parse_constant=_reject_constant), allow_summary_only=False
-    )
-    return hashlib.sha256(raw).hexdigest()
+def _scored_metrics(raw):
+    count = _ink_count(raw, allow_summary_only=False)
+    return count, hashlib.sha256(raw).hexdigest()
 
 
 def verify_score_record(root, mesh_hashes, raw_metrics, *, validate_legacy=False):
@@ -232,22 +248,26 @@ def verify_score_record(root, mesh_hashes, raw_metrics, *, validate_legacy=False
         # Historical reports can have summary-only metrics. Drivers still
         # require complete scored strips before skipping an existing arm.
         if validate_legacy:
-            _ink_count(
-                json.loads(raw_metrics, parse_constant=_reject_constant),
-                allow_summary_only=False,
-            )
+            _ink_count(raw_metrics, allow_summary_only=False)
         return
+    _verified_ink_count(root, previous, mesh_hashes, raw_metrics)
+
+
+def _verified_ink_count(root, previous, mesh_hashes, raw_metrics):
+    path = root / "outer_score.json"
     if not mesh_hashes or previous.get("stage") != "complete":
         raise ValueError(f"incomplete score record or missing mesh hashes: {path}")
+    count, digest = _scored_metrics(raw_metrics)
     expected = {
         "stage": "complete",
         "preexisting": previous["preexisting"],
         "mesh_sha256": mesh_hashes,
         "render_sha256": _render_hashes(root),
-        "metrics_sha256": _metrics_hash(raw_metrics),
+        "metrics_sha256": digest,
     }
     if previous != expected:
         raise ValueError(f"mismatched score record: {path}")
+    return count
 
 
 def validate_arm(directory, first, last, *, source=None, record=None):
@@ -300,9 +320,8 @@ def validate_arm(directory, first, last, *, source=None, record=None):
     if record == "complete":
         if previous != expected:
             raise ValueError(f"inputs changed during scoring: {path}")
-        expected.update(
-            stage="complete", metrics_sha256=_metrics_hash(metrics.read_bytes())
-        )
+        _, digest = _scored_metrics(metrics.read_bytes())
+        expected.update(stage="complete", metrics_sha256=digest)
     _write_record(path, expected)
 
 
