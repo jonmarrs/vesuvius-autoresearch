@@ -994,6 +994,56 @@ def test_refuse_log_changed_since_preflight(tmp_path, monkeypatch, replicate, ch
     assert _git(loop, "rev-parse", "HEAD") == head
 
 
+@pytest.mark.parametrize("replicate", [False, True])
+@pytest.mark.parametrize("after_copy", [False, True])
+def test_refuse_log_edit_with_coarse_timestamps(
+    tmp_path, monkeypatch, replicate, after_copy
+):
+    loop, candidate = _loop(tmp_path)
+    log = loop / "results.tsv"
+    with log.open("ab") as f:
+        f.write(b"row\n" * 300_000)
+    original = log.read_bytes()
+    edited = original[:-4] + b"new\n"
+    before = log.stat()
+    lstat, fstat = Path.lstat, os.fstat
+
+    # Simulate both timestamps staying in the same tick on this inode.
+    def coarse(info):
+        if os.path.samestat(info, before) and info.st_size == before.st_size:
+            return before
+        return info
+
+    monkeypatch.setattr(Path, "lstat", lambda path: coarse(lstat(path)))
+    monkeypatch.setattr(os, "fstat", lambda fd: coarse(fstat(fd)))
+    backups = P._backups
+
+    def intervene(*args, **kwargs):
+        if not after_copy:
+            log.write_bytes(edited)
+        result = backups(*args, **kwargs)
+        if after_copy:
+            log.write_bytes(edited)
+        return result
+
+    monkeypatch.setattr(P, "_backups", intervene)
+    model = loop / "best_model.pt"
+    with model.open("rb") as incumbent:
+        with pytest.raises(SystemExit, match="results.tsv changed"):
+            if replicate:
+                rows = {"results.tsv": ["row"], "prize_readiness.tsv": ["row"]}
+                P.promote_files(
+                    loop, candidate.read_bytes(), rows, "stamp", missing_ok=True
+                )
+            else:
+                _run(loop, candidate, "--apply", monkeypatch=monkeypatch)
+        # A rollback after publishing the candidate would replace the inode.
+        assert os.path.samefile(incumbent.fileno(), model)
+    assert log.read_bytes() == edited
+    (backup,) = (loop / "local_data/loop_promotions").glob("*/results.tsv")
+    assert backup.read_bytes() == original
+
+
 @pytest.mark.parametrize("fail_early", [False, True])
 def test_replicate_promotion_preserves_late_live_log(tmp_path, monkeypatch, fail_early):
     loop, candidate = _loop(tmp_path)
