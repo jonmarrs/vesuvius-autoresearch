@@ -1,7 +1,7 @@
 """Compare ink and coverage for the six baseline and six gap133 fits.
 
 Run measure_winding_overlap.py with 4 first in --quant and --dump-windings
-for each fit before this comparison.
+and --out for each fit. The summary identifies the dump by its SHA-256 digest.
 Relative changes use the baseline mean. Welch p-values compare the raw
 measurements. An unavailable statistic is N/A in the table and null in JSON.
 
@@ -10,6 +10,8 @@ reports/the_gap_fix_does_not_remove_duplicated_coverage.md.
 """
 
 import argparse
+import hashlib
+import io
 import json
 import math
 import statistics as st
@@ -33,11 +35,32 @@ def compare(b: list[float], g: list[float]) -> tuple[float | None, float | None]
     return rel, float(p) if math.isfinite(p) else None
 
 
-def measurements(spiral: Path, overlap: Path, tag: str) -> dict[str, float]:
+def measurements(
+    spiral: Path, overlap: Path, tag: str, *, allow_legacy: bool = False
+) -> dict[str, float]:
     path = spiral / f"outer_{tag}" / "ink_metric" / "metrics.json"
     ink = json.loads(path.read_text())["summary"]
-    cells = json.loads((overlap / f"ovw_{tag}.json").read_text())["quant"]["4"]
-    w = np.load(overlap / f"w_{tag}.npy")
+    summary = json.loads((overlap / f"ovw_{tag}.json").read_text())
+    if "4" not in summary["quant"]:
+        raise ValueError(f"{tag}: missing overlap summary at quant 4")
+    cells = summary["quant"]["4"]
+    raw = (overlap / f"w_{tag}.npy").read_bytes()
+    if "winding_dump" not in summary:
+        if not allow_legacy:
+            raise ValueError(
+                f"{tag}: missing winding dump metadata. Regenerate the overlap summary "
+                "and dump together or use --allow-legacy-windings for historical inputs."
+            )
+        print(f"Warning: {tag} winding dump is unverified", file=sys.stderr)
+    else:
+        dump = summary["winding_dump"]
+        if not isinstance(dump, dict) or dump.get("quant") != 4:
+            raise ValueError(f"{tag}: expected winding dump at quant 4")
+        if dump.get("sha256") != hashlib.sha256(raw).hexdigest():
+            raise ValueError(
+                f"{tag}: winding dump SHA-256 does not match overlap summary"
+            )
+    w = np.load(io.BytesIO(raw))
     if w.shape == (0,):  # measure_winding_overlap saves np.array([]) for no duplicates
         w = w.reshape(0, 3)
     if w.shape != (cells["far_gap2"], 3) or not np.issubdtype(w.dtype, np.integer):
@@ -70,10 +93,20 @@ def main() -> int:
         required=True,
         help="dir holding ovw_<arm>.json and w_<arm>.npy from measure_winding_overlap.py",
     )
+    ap.add_argument(
+        "--allow-legacy-windings",
+        action="store_true",
+        help="accept older summaries without winding dump metadata and warn for each unverified fit",
+    )
     ap.add_argument("--json", default=None)
     a = ap.parse_args()
     fits = {
-        tag: measurements(Path(a.spiral_out), Path(a.overlap_dir), tag)
+        tag: measurements(
+            Path(a.spiral_out),
+            Path(a.overlap_dir),
+            tag,
+            allow_legacy=a.allow_legacy_windings,
+        )
         for tag in BASE + GAP
     }
 

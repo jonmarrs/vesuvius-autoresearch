@@ -26,9 +26,12 @@ explained by sheet spacing or by quantisation.
 """
 
 import argparse
+import hashlib
+import io
 import json
 import os
 from collections import Counter
+from pathlib import Path
 
 import numpy as np
 import tifffile
@@ -111,10 +114,18 @@ def main():
                 for s, c in zip(starts[multi], counts[multi], strict=False)
                 if (owner[s : s + c].max() - owner[s : s + c].min()) >= 2
             ]
-            np.save(args.dump_windings, np.array(rows, np.int64))
-            print(
-                f"      dumped {len(rows):,} [cell, wmin, wmax] rows -> {args.dump_windings}"
-            )
+            # Bind the summary to the exact bytes we write, even if the path is reused.
+            path = args.dump_windings
+            if not path.endswith(".npy"):  # Preserve np.save's implicit extension.
+                path += ".npy"
+            with io.BytesIO() as dump:
+                np.save(dump, np.array(rows, np.int64))
+                Path(path).write_bytes(dump.getbuffer())
+                res["winding_dump"] = {
+                    "quant": Q,
+                    "sha256": hashlib.sha256(dump.getbuffer()).hexdigest(),
+                }
+            print(f"      dumped {len(rows):,} [cell, wmin, wmax] rows -> {path}")
         if args.dump_cells and args.quant[0] == Q:
             far_ids = [
                 int(cells[s])

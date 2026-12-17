@@ -211,3 +211,34 @@ def test_dump_windings_row_count_matches_the_reported_gap2_total(tmp_path):
     rows = run_dump(m, tmp_path)
     stats = run(m, tmp_path / "o.json")
     assert len(rows) == stats["far_gap2"]
+
+
+def test_summary_identifies_the_dump_at_the_first_quantization(tmp_path):
+    import hashlib
+
+    meshes = tmp_path / "meshes"
+    points = np.array([[0, 0, 0], [8, 8, 8]])
+    for w in (118, 120):
+        write_mesh(meshes / f"w{w}_spliced_t", points)
+    summary = tmp_path / "ovw.json"
+    subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT),
+            str(meshes),
+            "--quant",
+            "8",
+            "4",
+            "--dump-windings",
+            str(tmp_path / "windings"),
+            "--out",
+            str(summary),
+        ],
+        check=True,
+    )
+    data = json.loads(summary.read_text())
+    assert data["quant"]["4"]["far_gap2"] == data["quant"]["8"]["far_gap2"] == 2
+    assert data["winding_dump"] == {
+        "quant": 8,
+        "sha256": hashlib.sha256((tmp_path / "windings.npy").read_bytes()).hexdigest(),
+    }
