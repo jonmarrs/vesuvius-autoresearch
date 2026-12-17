@@ -119,7 +119,7 @@ def main() -> None:
         sys.exit(
             f"{a.run / 'work/quality_full.json'} has no windings table; nothing to split"
         )
-    scored = sorted((name, q) for name, q in windings.items() if q is not None)
+    scored = sorted((name, q) for name, q in windings.items() if isinstance(q, dict))
     if not scored:
         sys.exit(
             f"{a.run / 'work/quality_full.json'} scored no windings; nothing to split"
@@ -145,6 +145,7 @@ def main() -> None:
         "measure": MEASURE,
         **split(rows, a.threshold, a.within),
         "windings": rows,
+        "skipped_unscored": skipped_unscored,
     }
     a.out.write_text(json.dumps(record, indent=1) + "\n")
     print(
