@@ -47,6 +47,7 @@ def write_overlap(root, tag, count):
     dump = root / f"w_{tag}.npy"
     np.save(dump, np.array(rows, np.int64))
     summary = {
+        "meshes_dir": f"run-patch_{tag}/meshes/fitted_{tag}",
         "quant": quant,
         "winding_dump": {
             "quant": 4,
@@ -159,4 +160,60 @@ def test_only_missing_legacy_metadata_can_be_explicitly_accepted(
     data["winding_dump"] = dump
     path.write_text(json.dumps(data))
     with pytest.raises(ValueError, match="baseline01.*SHA-256"):
+        mod.main()
+
+
+def test_renamed_summary_and_matching_dump_cannot_cross_fits(inputs, monkeypatch):
+    inputs.write_text("previous")
+    root = inputs.parent
+    for name in ("ovw_{}.json", "w_{}.npy"):
+        (root / name.format("baseline01")).write_bytes(
+            (root / name.format("gap133")).read_bytes()
+        )
+    monkeypatch.setattr(sys, "argv", [*sys.argv, "--allow-legacy-windings"])
+    with pytest.raises(ValueError, match="baseline01.*gap133"):
+        mod.main()
+    assert inputs.read_text() == "previous"
+
+
+@pytest.mark.parametrize(
+    "tags", [["gap133s2"], ["gap133", "gap133s2"], [], None, "gap133"]
+)
+def test_mesh_tags_must_identify_only_the_requested_fit(inputs, tags):
+    path = inputs.parent / "ovw_gap133.json"
+    data = json.loads(path.read_text())
+    data["mesh_tags"] = tags
+    path.write_text(json.dumps(data))
+    with pytest.raises(ValueError, match="gap133.*mesh"):
+        mod.main()
+    assert not inputs.exists()
+
+
+def test_mesh_tags_support_a_relocated_directory(inputs):
+    path = inputs.parent / "ovw_gap133.json"
+    data = json.loads(path.read_text())
+    data.update(meshes_dir="archive/meshes", mesh_tags=["gap133"])
+    path.write_text(json.dumps(data))
+    assert mod.main() == 0
+    data["meshes_dir"] = "archive/meshes/fitted_gap133s2"
+    path.write_text(json.dumps(data))
+    with pytest.raises(ValueError, match="gap133.*mesh"):
+        mod.main()
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "run-patch_gap133s2/meshes/fitted_gap133",
+        "fitted_gap133s2",
+        "archive/unidentified",
+        None,
+    ],
+)
+def test_old_summaries_need_an_unambiguous_fit_path(inputs, source):
+    path = inputs.parent / "ovw_gap133.json"
+    data = json.loads(path.read_text())
+    data["meshes_dir"] = source
+    path.write_text(json.dumps(data))
+    with pytest.raises(ValueError, match="gap133.*mesh"):
         mod.main()

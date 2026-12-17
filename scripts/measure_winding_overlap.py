@@ -80,7 +80,12 @@ def main():
         f"{sum(len(p) for p in pts):,} valid surface points"
     )
 
-    res = {"meshes_dir": args.meshes_dir, "n_windings": len(pts), "quant": {}}
+    res = {
+        "meshes_dir": args.meshes_dir,
+        "mesh_tags": sorted({name.partition("_spliced_")[2] for name in names}),
+        "n_windings": len(pts),
+        "quant": {},
+    }
     for Q in args.quant:
         cells, owner = [], []
         for w, p in zip(widx, pts, strict=False):
