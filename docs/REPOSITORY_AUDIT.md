@@ -9051,3 +9051,24 @@ on invalid input.
 Use quantization 4 first when dumping windings. The row count is checked
 against the overlap summary, but a dump from another fit or resolution
 with the same count still needs source verification.
+
+## Verify winding dumps against their overlap summaries
+
+On `1f283357`, substituting four different winding triples for the four
+baseline rows changed the reported outer-duplication decrease from 50%
+to 40%. Quantizations 8 and 4 could also have identical row counts.
+
+Run the [overlap tool](../scripts/measure_winding_overlap.py) with
+`--quant 4 --dump-windings w_<tag>.npy --out ovw_<tag>.json` for each
+fit. The summary records the first quantization and the SHA-256 digest
+of the saved file. The [comparison](../scripts/analyse_gap_fix_mechanism.py)
+checks both before using the same bytes. It preserves existing reports
+on a mismatch. The [producer tests](../tests/test_measure_winding_overlap.py)
+and [reader tests](../tests/test_analyse_gap_fix_mechanism.py) run in the
+curated suite.
+
+For historical summaries missing the entire dump record, the explicit
+`--allow-legacy-windings` option warns for each unverified fit. It cannot
+override a failed check. Verify the source meshes and ink metrics
+separately. A summary and dump moved together under a different fit name
+can still agree with each other.

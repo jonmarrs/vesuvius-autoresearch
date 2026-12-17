@@ -1,5 +1,6 @@
 """The gap mechanism table describes the supplied twelve fits."""
 
+import hashlib
 import json
 import sys
 
@@ -42,9 +43,17 @@ def inputs(tmp_path, monkeypatch):
 
 def write_overlap(root, tag, count):
     quant = {"4": {"occupied": 50, "far_gap2": count}}
-    (root / f"ovw_{tag}.json").write_text(json.dumps({"quant": quant}))
     rows = [(i, 118, 120) for i in range(count)]
-    np.save(root / f"w_{tag}.npy", np.array(rows, np.int64))
+    dump = root / f"w_{tag}.npy"
+    np.save(dump, np.array(rows, np.int64))
+    summary = {
+        "quant": quant,
+        "winding_dump": {
+            "quant": 4,
+            "sha256": hashlib.sha256(dump.read_bytes()).hexdigest(),
+        },
+    }
+    (root / f"ovw_{tag}.json").write_text(json.dumps(summary))
 
 
 def test_table_follows_measured_ink_gain(inputs, capsys):
@@ -97,7 +106,57 @@ def test_nonfinite_measurement_preserves_existing_output(inputs):
 
 
 def test_empty_dump_must_agree_with_overlap_count(inputs):
-    np.save(inputs.parent / "w_baseline01.npy", np.array([], np.int64))
+    write_overlap(inputs.parent, "baseline01", 0)
+    path = inputs.parent / "ovw_baseline01.json"
+    data = json.loads(path.read_text())
+    data["quant"]["4"]["far_gap2"] = 4
+    path.write_text(json.dumps(data))
     with pytest.raises(ValueError, match="baseline01.*quant 4"):
         mod.main()
     assert not inputs.exists()
+
+
+def test_same_count_replacement_cannot_change_the_outer_winding_result(inputs):
+    inputs.write_text("previous")
+    other = np.array([(i, 110, 112) for i in range(4)], np.int64)
+    np.save(inputs.parent / "w_baseline01.npy", other)
+    with pytest.raises(ValueError, match="baseline01.*SHA-256"):
+        mod.main()
+    assert inputs.read_text() == "previous"
+
+
+@pytest.mark.parametrize("include_four", [True, False])
+def test_matching_digest_at_wrong_resolution_is_rejected(inputs, include_four):
+    path = inputs.parent / "ovw_baseline01.json"
+    data = json.loads(path.read_text())
+    data["quant"]["8"] = data["quant"]["4"]
+    if not include_four:
+        del data["quant"]["4"]
+    data["winding_dump"]["quant"] = 8
+    path.write_text(json.dumps(data))
+    with pytest.raises(ValueError, match="baseline01.*quant 4"):
+        mod.main()
+    assert not inputs.exists()
+
+
+def test_only_missing_legacy_metadata_can_be_explicitly_accepted(
+    inputs, monkeypatch, capsys
+):
+    path = inputs.parent / "ovw_baseline01.json"
+    data = json.loads(path.read_text())
+    dump = data.pop("winding_dump")
+    path.write_text(json.dumps(data))
+    with pytest.raises(ValueError, match="baseline01.*missing"):
+        mod.main()
+    monkeypatch.setattr(sys, "argv", [*sys.argv, "--allow-legacy-windings"])
+    assert mod.main() == 0
+    assert "baseline01" in capsys.readouterr().err
+    data["winding_dump"] = None
+    path.write_text(json.dumps(data))
+    with pytest.raises(ValueError, match="baseline01"):
+        mod.main()
+    dump["sha256"] = "0" * 64
+    data["winding_dump"] = dump
+    path.write_text(json.dumps(data))
+    with pytest.raises(ValueError, match="baseline01.*SHA-256"):
+        mod.main()
