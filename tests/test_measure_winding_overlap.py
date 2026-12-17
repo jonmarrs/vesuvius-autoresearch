@@ -239,6 +239,12 @@ def test_summary_identifies_the_dump_at_the_first_quantization(tmp_path):
     data = json.loads(summary.read_text())
     assert data["quant"]["4"]["far_gap2"] == data["quant"]["8"]["far_gap2"] == 2
     assert data["mesh_tags"] == ["gap133", "gap133s2"]
+    assert data["mesh_sha256"] == {
+        path.relative_to(meshes).as_posix(): hashlib.sha256(
+            path.read_bytes()
+        ).hexdigest()
+        for path in meshes.glob("*/*.tif")
+    }
     assert data["winding_dump"] == {
         "quant": 8,
         "sha256": hashlib.sha256((tmp_path / "windings.npy").read_bytes()).hexdigest(),

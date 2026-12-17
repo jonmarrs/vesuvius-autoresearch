@@ -42,12 +42,22 @@ def inputs(tmp_path, monkeypatch):
 
 
 def write_overlap(root, tag, count):
+    hashes = {}
+    for w in range(120, 130):
+        name = f"w{w}_spliced_{tag}"
+        mesh = root / f"outer_{tag}" / "meshes" / name
+        mesh.mkdir(parents=True, exist_ok=True)
+        for axis in "xyz":
+            key = f"{name}/{axis}.tif"
+            (mesh / f"{axis}.tif").write_bytes(key.encode())
+            hashes[key] = hashlib.sha256(key.encode()).hexdigest()
     quant = {"4": {"occupied": 50, "far_gap2": count}}
     rows = [(i, 118, 120) for i in range(count)]
     dump = root / f"w_{tag}.npy"
     np.save(dump, np.array(rows, np.int64))
     summary = {
         "meshes_dir": f"run-patch_{tag}/meshes/fitted_{tag}",
+        "mesh_sha256": hashes,
         "quant": quant,
         "winding_dump": {
             "quant": 4,
@@ -217,3 +227,41 @@ def test_old_summaries_need_an_unambiguous_fit_path(inputs, source):
     path.write_text(json.dumps(data))
     with pytest.raises(ValueError, match="gap133.*mesh"):
         mod.main()
+
+
+@pytest.mark.parametrize(
+    "plane", ["w120_spliced_seed02/x.tif", "w129_spliced_seed02/z.tif"]
+)
+def test_same_tag_rerun_cannot_replace_a_render_plane(inputs, monkeypatch, plane):
+    inputs.write_text("previous")
+    path = inputs.parent / "outer_seed02" / "meshes" / plane
+    path.write_bytes(b"another run")
+    monkeypatch.setattr(sys, "argv", [*sys.argv, "--allow-legacy-windings"])
+    with pytest.raises(ValueError, match=f"seed02.*{plane}"):
+        mod.main()
+    assert inputs.read_text() == "previous"
+
+
+def test_unexpected_render_winding_stops_comparison(inputs):
+    (inputs.parent / "outer_gap133/meshes/w119_spliced_gap133").mkdir()
+    with pytest.raises(ValueError, match="gap133.*w119"):
+        mod.main()
+    assert not inputs.exists()
+
+
+def test_only_absent_mesh_hashes_can_use_legacy_option(inputs, monkeypatch, capsys):
+    path = inputs.parent / "ovw_baseline01.json"
+    data = json.loads(path.read_text())
+    hashes = data.pop("mesh_sha256")
+    path.write_text(json.dumps(data))
+    with pytest.raises(ValueError, match="baseline01.*missing mesh"):
+        mod.main()
+    monkeypatch.setattr(sys, "argv", [*sys.argv, "--allow-legacy-windings"])
+    assert mod.main() == 0
+    assert "baseline01" in capsys.readouterr().err
+    del hashes["w125_spliced_baseline01/y.tif"]
+    for broken in (None, hashes):
+        data["mesh_sha256"] = broken
+        path.write_text(json.dumps(data))
+        with pytest.raises(ValueError, match="baseline01.*mesh"):
+            mod.main()
