@@ -70,11 +70,14 @@ for TAG in "$@"; do
     || { echo "[fail] invalid arm tag: $TAG" >&2; FAILED=1; continue; }
   echo "################ $TAG $(date -Is) ################"
 
-  if python3 "$HERE/artifacts.py" arm "$ROOT/outer_$TAG" "$FIRST" "$LAST" 2>/dev/null; then
+  MESHES=$(meshes_for "$TAG") || { FAILED=1; continue; }
+  if python3 "$HERE/artifacts.py" metrics "$ROOT/outer_$TAG/ink_metric/metrics.json" 2>/dev/null; then
+    # Never launch a replacement fit to validate an existing score.
+    python3 "$HERE/artifacts.py" meshes "$ROOT/outer_$TAG/meshes" "$FIRST" "$LAST" --exact --source="$MESHES" \
+      || { echo "[fail] cannot verify scored meshes for $TAG"; FAILED=1; continue; }
     echo "[skip] $TAG already scored"; continue
   fi
 
-  MESHES=$(meshes_for "$TAG") || { FAILED=1; continue; }
   if ! meshes_ready "$MESHES"; then
     [ -x "$ROOT/fit_$TAG.sh" ] || { echo "[fail] no $ROOT/fit_$TAG.sh"; FAILED=1; continue; }
     echo "[fit] $TAG $(date -Is)"
@@ -103,7 +106,7 @@ for TAG in "$@"; do
   rc=$?
   echo "[render+score] $TAG rc=$rc $(date -Is)"
 
-  [ "$rc" -eq 0 ] && python3 "$HERE/artifacts.py" arm "$ROOT/outer_$TAG" "$FIRST" "$LAST" \
+  [ "$rc" -eq 0 ] && python3 "$HERE/artifacts.py" arm "$ROOT/outer_$TAG" "$FIRST" "$LAST" --source="$MESHES" \
     && echo "[ok] $TAG scored" \
     || { echo "[fail] $TAG NOT scored after retries"; FAILED=1; }
 done

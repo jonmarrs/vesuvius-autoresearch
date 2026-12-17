@@ -8,7 +8,7 @@
 # notice.
 #
 # Safe to retry because run_outer_arms.sh is idempotent per arm: it SKIPS any arm
-# that already has valid ink_metric/metrics.json, and it refuses to render an arm whose
+# with valid metrics and matching source meshes, and refuses to render an arm whose
 # mesh set is wrong. A retry therefore either redoes exactly the failed work or
 # does nothing.
 # Existing per-slice TIFFs still trigger run_render.sh's guard; if a failed attempt
@@ -45,9 +45,11 @@ for spec in "$@"; do
   TAGS+=("$tag")
 done
 
-scored() {   # every requested arm already has metrics
-  for t in "${TAGS[@]}"; do
-    python3 "$HERE/artifacts.py" arm "$ROOT/outer_$t" "$FIRST" "$LAST" 2>/dev/null || return 1
+scored() {
+  local spec
+  for spec in "$@"; do
+    python3 "$HERE/artifacts.py" arm "$ROOT/outer_${spec%%=*}" "$FIRST" "$LAST" \
+      --source="${spec#*=}" 2>/dev/null || return 1
   done
   return 0
 }
@@ -65,7 +67,7 @@ if [ "${RETRY_WAIT_FIRST:-1}" = "1" ] && running; then
   echo "[retry] it finished $(date -Is)"
 fi
 
-if scored; then
+if scored "$@"; then
   echo "[retry] all arms scored, nothing to do $(date -Is)"
   exit 0
 fi
@@ -75,7 +77,7 @@ for ((i = 1; i <= 10#$ATTEMPTS; i++)); do
   "$HERE/run_snapshot.sh" "$ROOT" run_outer_arms.sh "$ROOT" "$FIRST" "$LAST" "$@"
   rc=$?
   echo "[retry] attempt $i finished rc=$rc $(date -Is)"
-  if [ "$rc" -eq 0 ] && scored; then
+  if [ "$rc" -eq 0 ] && scored "$@"; then
     echo "[retry] SUCCESS after $i attempt(s) $(date -Is)"
     exit 0
   fi

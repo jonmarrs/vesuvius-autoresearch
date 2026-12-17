@@ -92,7 +92,7 @@ def read_ink_count(path, *, allow_summary_only=False):
     return foreground
 
 
-def validate_meshes(directory, first, last, *, exact=False):
+def _mesh_paths(directory, first, last, *, exact):
     """Require one mesh directory per requested winding, optionally no extras."""
     if first < 0 or last < first:
         raise ValueError("windings must be ordered non-negative integers")
@@ -105,8 +105,8 @@ def validate_meshes(directory, first, last, *, exact=False):
         match = re.fullmatch(r"w([0-9]+)_spliced_.+", path.name)
         if match and path.is_dir():
             winding = match[1]
-            found[winding] = found.get(winding, 0) + 1
-    invalid = sorted(w for w in expected if found.get(w, 0) != 1)
+            found.setdefault(winding, []).append(path)
+    invalid = sorted(w for w in expected if len(found.get(w, [])) != 1)
     if invalid:
         raise ValueError(
             f"expected exactly one mesh for winding(s): {', '.join(invalid)}"
@@ -115,6 +115,35 @@ def validate_meshes(directory, first, last, *, exact=False):
         raise ValueError(
             f"unexpected winding(s): {', '.join(sorted(set(found) - expected))}"
         )
+    return {w: found[w][0] for w in sorted(expected)}
+
+
+def _compare_plane(staged, source):
+    for path in (staged, source):
+        if not path.is_file() or not path.stat().st_size:
+            raise ValueError(f"missing or empty coordinate plane: {path}")
+    # Compare bounded chunks even when both files have the same size and mtime.
+    with staged.open("rb") as left, source.open("rb") as right:
+        while True:
+            block = left.read(1024 * 1024)
+            if block != right.read(1024 * 1024):
+                raise ValueError(f"coordinate mismatch: {staged} differs from {source}")
+            if not block:
+                return
+
+
+def validate_meshes(directory, first, last, *, exact=False, source=None):
+    """Check the range and optionally compare staged meshes to the requested fit."""
+    staged = _mesh_paths(directory, first, last, exact=exact)
+    if source is None:
+        return
+    requested = _mesh_paths(source, first, last, exact=False)
+    for winding, mesh in staged.items():
+        original = requested[winding]
+        if mesh.name != original.name:
+            raise ValueError(f"expected {original.name}, found {mesh.name}")
+        for plane in ("x.tif", "y.tif", "z.tif"):
+            _compare_plane(mesh / plane, original / plane)
 
 
 def fit_meshes(root, tag, first, last):
@@ -140,11 +169,11 @@ def fit_meshes(root, tag, first, last):
     return meshes
 
 
-def validate_arm(directory, first, last):
+def validate_arm(directory, first, last, *, source=None):
     """A resumable arm must have scores for the requested mesh range."""
     root = Path(directory)
-    validate_meshes(root / "meshes", first, last, exact=True)
     validate_metrics(root / "ink_metric/metrics.json")
+    validate_meshes(root / "meshes", first, last, exact=True, source=source)
 
 
 def main(argv=None):
@@ -169,6 +198,10 @@ def main(argv=None):
     arm.add_argument("directory")
     arm.add_argument("first", type=int)
     arm.add_argument("last", type=int)
+    for command in (meshes, arm):
+        command.add_argument(
+            "--source", help="compare against this fitted mesh directory"
+        )
     args = parser.parse_args(argv)
     try:
         if args.command == "record-fit-tree":
@@ -178,9 +211,15 @@ def main(argv=None):
         elif args.command == "fit-meshes":
             print(fit_meshes(args.root, args.tag, args.first, args.last))
         elif args.command == "arm":
-            validate_arm(args.directory, args.first, args.last)
+            validate_arm(args.directory, args.first, args.last, source=args.source)
         else:
-            validate_meshes(args.directory, args.first, args.last, exact=args.exact)
+            validate_meshes(
+                args.directory,
+                args.first,
+                args.last,
+                exact=args.exact,
+                source=args.source,
+            )
     except (OSError, ValueError) as exc:
         print(f"[artifact] {exc}", file=sys.stderr)
         return 1

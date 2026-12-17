@@ -91,7 +91,10 @@ def outer_fixture(tmp_path, render_rc=0, score_rc=0):
     )
     root = tmp_path / "output"
     arm = root / "outer_test"
-    (arm / "meshes/w120_spliced_test").mkdir(parents=True)
+    mesh = arm / "meshes/w120_spliced_test"
+    mesh.mkdir(parents=True)
+    for axis in "xyz":
+        (mesh / f"{axis}.tif").write_text(axis)
     (arm / "meshes/ink").mkdir()
     (arm / "meshes/ink/old.jpg").touch()
     return scripts / "run_outer_arms.sh", root, arm
@@ -145,11 +148,96 @@ def test_outer_driver_does_not_resume_scores_from_another_winding_range(tmp_path
     assert "already scored" not in result.stdout
 
 
+@pytest.mark.parametrize("stage", ["render", "resume", "retry", "sequence"])
+def test_stale_outer_mesh_never_reused(tmp_path, stage):
+    driver, root, arm = outer_fixture(tmp_path)
+    source = root / "some_patch_test/meshes/fitted_test"
+    shutil.copytree(arm / "meshes/w120_spliced_test", source / "w120_spliced_test")
+    (source / "w120_spliced_test/z.tif").write_text("Z")
+    if stage != "render":
+        (arm / "ink_metric").mkdir()
+        (arm / "ink_metric/metrics.json").write_text(json.dumps(VALID_METRICS))
+
+    if stage == "retry":
+        shutil.copy(SCRIPTS / "run_with_retry.sh", driver.parent)
+        executable(driver.parent / "run_snapshot.sh", "exit 1\n")
+        result = run(
+            driver.parent / "run_with_retry.sh",
+            "1",
+            root,
+            "120",
+            "120",
+            f"test={source}",
+            RETRY_WAIT_FIRST="0",
+        )
+    elif stage == "sequence":
+        shutil.copy(SCRIPTS / "run_arm_sequence.sh", driver.parent)
+        (tmp_path / "villa/.git").mkdir(parents=True)
+        result = run(
+            driver.parent / "run_arm_sequence.sh",
+            root,
+            "120",
+            "120",
+            "test",
+            VILLA=str(tmp_path / "villa"),
+        )
+    else:
+        result = run(driver, root, "120", "120", f"test={source}")
+        assert "z.tif" in result.stderr, result.stdout + result.stderr
+    assert result.returncode != 0, result.stdout
+    assert "already scored" not in result.stdout
+    assert not (root / "outer_test_render.log").exists()
+    assert not (arm / "scorer_called").exists()
+    assert (arm / "meshes/w120_spliced_test/z.tif").read_text() == "z"
+
+
+@pytest.mark.parametrize("problem", ["missing", "empty", "renamed", "duplicate"])
+def test_outer_driver_requires_verifiable_source_for_existing_score(tmp_path, problem):
+    driver, root, arm = outer_fixture(tmp_path)
+    (arm / "ink_metric").mkdir()
+    metrics = arm / "ink_metric/metrics.json"
+    metrics.write_text(json.dumps(VALID_METRICS))
+    source = tmp_path / "fit"
+    mesh = source / "w120_spliced_test"
+    shutil.copytree(arm / "meshes/w120_spliced_test", mesh)
+    if problem == "missing":
+        (mesh / "x.tif").unlink()
+    elif problem == "empty":
+        (mesh / "x.tif").write_bytes(b"")
+        (arm / "meshes/w120_spliced_test/x.tif").write_bytes(b"")
+    elif problem == "renamed":
+        mesh.rename(source / "w120_spliced_other")
+    else:
+        (source / "w120_spliced_other").mkdir()
+
+    result = run(driver, root, "120", "120", f"test={source}")
+    assert result.returncode != 0, result.stdout
+    assert not (root / "outer_test_render.log").exists()
+    assert metrics.read_text() == json.dumps(VALID_METRICS)
+
+
+def test_outer_driver_rechecks_fit_before_scoring(tmp_path):
+    driver, root, arm = outer_fixture(tmp_path)
+    source = tmp_path / "fit"
+    shutil.copytree(arm / "meshes/w120_spliced_test", source / "w120_spliced_test")
+    executable(
+        driver.parent / "run_render.sh",
+        'echo changed > "$1/meshes/w120_spliced_test/y.tif"\n',
+    )
+    result = run(driver, root, "120", "120", f"test={source}")
+    assert result.returncode != 0
+    assert "y.tif" in result.stderr
+    assert not (arm / "scorer_called").exists()
+
+
 def test_outer_driver_skips_coherent_completed_arm(tmp_path):
     driver, root, arm = outer_fixture(tmp_path, render_rc=1)
     (arm / "ink_metric").mkdir()
     (arm / "ink_metric/metrics.json").write_text(json.dumps(VALID_METRICS))
-    result = run(driver, root, "120", "120", f"test={arm / 'meshes'}")
+    source = tmp_path / "other fit"
+    shutil.copytree(arm / "meshes/w120_spliced_test", source / "w120_spliced_test")
+    (source / "w119_spliced_test").mkdir()
+    result = run(driver, root, "120", "120", f"test={source}")
     assert result.returncode == 0, result.stdout
     assert "already scored" in result.stdout
 
@@ -203,8 +291,10 @@ def test_sequence_requires_requested_windings_not_just_count(tmp_path):
 def test_sequence_success_after_fitting_and_scoring(tmp_path):
     driver, root, villa = sequence_fixture(
         tmp_path,
-        fit_body='mkdir -p "$(dirname "$0")/some_patch_test/meshes/fitted_test/w120_spliced_test"\n',
-        retry_body='mkdir -p "$2/outer_test/ink_metric" "$2/outer_test/meshes/w120_spliced_test"\ncat > "$2/outer_test/ink_metric/metrics.json" <<\'JSON\'\n'
+        fit_body='mesh="$(dirname "$0")/some_patch_test/meshes/fitted_test/w120_spliced_test"\n'
+        'mkdir -p "$mesh"\nfor axis in x y z; do echo "$axis" > "$mesh/$axis.tif"; done\n',
+        retry_body='mkdir -p "$2/outer_test/ink_metric"\n'
+        'cp -r "$2/some_patch_test/meshes/fitted_test" "$2/outer_test/meshes"\ncat > "$2/outer_test/ink_metric/metrics.json" <<\'JSON\'\n'
         + json.dumps(VALID_METRICS)
         + "\nJSON\n",
     )
@@ -240,10 +330,14 @@ def test_retry_requires_successful_exit_and_valid_metrics(tmp_path, snapshot_rc)
     for name in ("run_with_retry.sh", "artifacts.py"):
         shutil.copy(SCRIPTS / name, scripts)
     root = tmp_path / "output"
-    root.mkdir()
+    mesh = root / "fit/w120_spliced_test"
+    mesh.mkdir(parents=True)
+    for axis in "xyz":
+        (mesh / f"{axis}.tif").write_text(axis)
     executable(
         scripts / "run_snapshot.sh",
-        'mkdir -p "$1/outer_test/ink_metric" "$1/outer_test/meshes/w120_spliced_test"\ncat > "$1/outer_test/ink_metric/metrics.json" <<\'JSON\'\n'
+        'mkdir -p "$1/outer_test/ink_metric"\n'
+        'cp -r "$1/fit" "$1/outer_test/meshes"\ncat > "$1/outer_test/ink_metric/metrics.json" <<\'JSON\'\n'
         + json.dumps(VALID_METRICS)
         + f"\nJSON\nexit {snapshot_rc}\n",
     )
@@ -253,7 +347,7 @@ def test_retry_requires_successful_exit_and_valid_metrics(tmp_path, snapshot_rc)
         root,
         "120",
         "120",
-        "test=unused",
+        f"test={root / 'fit'}",
         RETRY_WAIT_FIRST="0",
     )
     assert result.returncode == (0 if snapshot_rc == 0 else 1), result.stdout
