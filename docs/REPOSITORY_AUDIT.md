@@ -8982,6 +8982,20 @@ row. It rechecks the file identity, size and timestamps before trimming.
 The [tests](../tests/test_autoresearch_measurement.py) cover late changes,
 large rows and the trainer's three accepted line endings.
 
-Keep writers serialized. A single matching append can still come from
-another writer. Changes after the final check can still race truncation.
-Inspect any log left in place before retrying.
+### Check the trial configuration before undoing a promotion row
+
+On `7d4a19c4`, rollback could discard a row from a different trial
+because its timestamp and column count matched the trainer's format.
+This affected new, existing and rotated logs.
+
+The [loop](../run_autoresearch_loop.py) now captures the expected JSON
+configuration before launch. Recovery checks the row's final field in
+chunks. A complete row must match through the newline. An interrupted
+write must match every configuration byte present. The
+[tests](../tests/test_autoresearch_measurement.py) cover different
+learning rates, changes beyond 64 KiB, partial writes and continued
+recovery of the other log.
+
+Keep writers serialized. A writer using the same configuration or an
+identical prefix can still be mistaken for the trainer. Changes after the
+last check can still race recovery. Inspect preserved logs before retrying.

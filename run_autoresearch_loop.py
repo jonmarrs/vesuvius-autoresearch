@@ -633,7 +633,7 @@ def _hold_matches(held, *, version=None):
     )
 
 
-def hold_incumbent():
+def hold_incumbent(trial_config):
     """Keep the incumbent inode open until settlement to prevent inode reuse.
 
     Return its identity if linked, False for a first cycle without an
@@ -661,7 +661,7 @@ def hold_incumbent():
                 held = None
             else:
                 held = info
-        logs = _log_ends(files)
+        logs = _log_ends(files, trial_config)
         if not _hold_matches(held):
             raise OSError(
                 f"Unexpected {INCUMBENT_HELD} before training. Inspect both checkpoint paths."
@@ -679,12 +679,15 @@ def hold_incumbent():
 
 @dataclass(frozen=True)
 class _LogSnapshot:
-    identity: os.stat_result
+    identity: os.stat_result | None
     data: bytes
+    config_tail: bytes
 
 
-def _log_ends(files: ExitStack):
-    """Snapshot the original files and bytes, or None for a missing log."""
+def _log_ends(files: ExitStack, trial_config):
+    """Pin original logs and the exact final field train.py will write."""
+    # Capture this before launch. The temporary config can change during a run.
+    config_tail = (json.dumps(trial_config) + "\n").encode()
     ends = {}
     for path in PROMOTION_LOGS:
         try:
@@ -693,9 +696,9 @@ def _log_ends(files: ExitStack):
                 # Pin the inode until settlement. Unlinking and recreating a
                 # log could otherwise reuse its number even with a new file.
                 files.callback(os.close, os.dup(f.fileno()))
-                ends[path] = _LogSnapshot(os.fstat(f.fileno()), data)
+                ends[path] = _LogSnapshot(os.fstat(f.fileno()), data, config_tail)
         except FileNotFoundError:
-            ends[path] = None
+            ends[path] = _LogSnapshot(None, b"", config_tail)
         except (OSError, ValueError) as e:
             print(f"Warning: could not read {path} before the run ({e}).")
     return ends
@@ -716,7 +719,7 @@ def _check_log_path(path, stream, *, version=None):
         raise ValueError(f"{path} changed during recovery")
 
 
-def _new_log_version(path, stream):
+def _new_log_version(path, stream, old):
     """Only discard a possible prefix of the trainer's header and one row."""
     info = os.fstat(stream.fileno())
     validate_output_file(path, info, label="promotion log")
@@ -725,17 +728,18 @@ def _new_log_version(path, stream):
     if not header.startswith(stream.read(len(header))):
         raise ValueError(f"{path} has an unexpected header")
 
-    _check_promotion_row(path, stream)
+    _check_promotion_row(path, stream, old.config_tail)
     return _file_version(info)
 
 
-def _check_promotion_row(path, stream):
+def _check_promotion_row(path, stream, config_tail):
     # A stop can interrupt the header, timestamp or any later field. The
     # config is JSON, so a literal newline can only terminate the row.
     stamp = b"0000-00-00 00:00:00\t"
     if not stamp.startswith(re.sub(rb"[0-9]", b"0", stream.read(len(stamp)))):
         raise ValueError(f"{path} has an unexpected timestamp")
     tabs = len(PROMOTION_LOGS[path]) - 2  # the timestamp separator was already read
+    config_offset = 0
     while block := stream.readline(64 * 1024):
         tabs -= block.count(b"\t")
         if (
@@ -744,13 +748,21 @@ def _check_promotion_row(path, stream):
             or (block.endswith(b"\n") and (tabs or stream.read(1)))
         ):
             raise ValueError(f"{path} does not match a single promotion row")
+        if tabs == 0:
+            # The final field can span blocks. Including the newline in the
+            # expected bytes distinguishes a partial write from a shorter row.
+            part = block.rpartition(b"\t")[2]
+            if not config_tail.startswith(part, config_offset):
+                raise ValueError(f"{path} does not match the trial configuration")
+            config_offset += len(part)
 
 
-def _trim_promotion_row(path, stream, original):
+def _trim_promotion_row(path, stream, old):
     """Trim only one possible trainer append, leaving ambiguous changes intact."""
     info = os.fstat(stream.fileno())
     validate_output_file(path, info, label="promotion log")
     # Compare the prefix in chunks and leave the stream at the appended row.
+    original = old.data
     data = memoryview(original)
     for offset in range(0, len(data), 64 * 1024):
         block = data[offset : offset + 64 * 1024]
@@ -766,14 +778,14 @@ def _trim_promotion_row(path, stream, original):
         (header + b"\n", header + b"\r")
     ) or not original.endswith((b"\n", b"\r")):
         raise ValueError(f"{path} could not have received a trainer append")
-    _check_promotion_row(path, stream)
+    _check_promotion_row(path, stream, old.config_tail)
     _check_log_path(path, stream, version=_file_version(info))
     stream.truncate(len(original))
     return True
 
 
 def _restore_rotated_log(path, current, old):
-    version = _new_log_version(path, current)
+    version = _new_log_version(path, current, old)
     stem, ext = os.path.splitext(path)
     pattern = f"{glob.escape(stem)}.until-*{ext}"
     for archive in sorted(glob.glob(pattern), reverse=True):
@@ -806,12 +818,12 @@ def _undo_promotion_rows(before):
             except FileNotFoundError:
                 continue
             with current:
-                if old is None:
-                    version = _new_log_version(path, current)
+                if old.identity is None:
+                    version = _new_log_version(path, current, old)
                     _check_log_path(path, current, version=version)
                     os.remove(path)
                 elif os.path.samestat(old.identity, os.fstat(current.fileno())):
-                    if not _trim_promotion_row(path, current, old.data):
+                    if not _trim_promotion_row(path, current, old):
                         continue
                 elif not _restore_rotated_log(path, current, old):
                     left.append(path)
@@ -1574,7 +1586,7 @@ def main():
         # Why the cycle produced no result, and its run's last log line.
         failure = log_line = None
         try:
-            held = hold_incumbent()
+            held = hold_incumbent(trial_config)
             incumbent_sha256 = CYCLE_HOLD["incumbent_sha256"]
         except OSError as exc:
             print(f"Stopping before cycle {i}: {exc}")
