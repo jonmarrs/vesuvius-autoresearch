@@ -2,6 +2,7 @@
 records of the work it names."""
 
 import datetime as dt
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -126,7 +127,52 @@ def test_2880_is_listed_as_merged_with_the_record_s_merge_and_review():
             f"Pacific by {pr['mergedBy']}, merge `{pr['mergeCommit'][:9]}`)") in merged  # fmt: skip
     assert (f"recommended merging on {_pacific_day(review['at'])} Pacific at head `{review['reviewed_head']}`"
             in merged)  # fmt: skip
-    assert "no real-data run" in merged and "until measured" in merged
+    assert "The PR made no real-data run." in merged and "until measured" not in merged
+
+
+def test_2880_s_real_data_before_and_after_are_the_run_record_s():
+    """Before: stops at load. After: init and opt run, snap stops on the missing pred_dt; no surface written."""
+    run = json.loads(
+        (
+            ROOT / "reports/evidence/villa_2880_init_snap_real_data_2026-12-18.json"
+        ).read_text()
+    )
+    merged = " ".join(_section("Merged in December").split())
+    before, after = run["steps"]["before"], run["steps"]["after"]
+    assert run["villa_after"] == PRS[2880]["mergeCommit"]
+    assert before["exit"] == after["exit"] == 1
+    assert before["last_error"].endswith(
+        "cylinder_seed missing required stage role(s): ['cyl_init']"
+    )
+    assert before["stages_completed"] == []
+    assert (
+        f"before #2880 the config stops at load in {before['seconds']} s with that error"
+        in merged
+    )
+    stages = after["stages_completed"]
+    assert [s["name"] for s in stages] == ["init", "opt"]
+    assert "active loss 'pred_dt' missing forward artifact(s)" in after["last_error"]
+    assert after["last_error"].startswith("RuntimeError: stage2.")
+    assert not run["after_tifxyz_written"]
+    seconds = sum(s["seconds"] for s in stages)
+    assert (
+        f"`init` and `opt` (1,500 steps in {seconds:.0f} s), then stops at the third, `snap`"
+        in merged
+    )
+    assert "(`active loss 'pred_dt' missing forward artifact(s)`)" in merged
+    assert "it still writes no surface" in merged
+    manifests = run["published_lasagna_manifests"]
+    assert manifests and all("pred_dt" not in m["channels"] for m in manifests.values())
+    assert not any(
+        any(s in key for s in ELIGIBLE) for key in manifests
+    )  # no eligible scroll is cited
+    assert "PHerc. 211, no longer eligible" in merged and "0211" not in ELIGIBLE
+    assert (
+        "Post hoc" not in merged
+    )  # the post-hoc distances stay in the repro README, not the filing
+    repro = ROOT / run["repro_dir"]
+    for name, digest in run["repro_sha256"].items():
+        assert hashlib.sha256((repro / name).read_bytes()).hexdigest() == digest, name
 
 
 def test_2880_s_how_often_is_the_window_record_s():

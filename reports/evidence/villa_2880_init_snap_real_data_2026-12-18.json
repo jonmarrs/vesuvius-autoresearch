@@ -1,0 +1,154 @@
+{
+  "recorded": "2026-12-18, from spiral_out/init_snap_2880 (run/, posthoc/) by record_result.py; copied here",
+  "repro_dir": "repro/villa_2880_init_snap",
+  "repro_sha256": {
+    "PROTOCOL.md": "713900c611aaa964ec6841830da02b780deca1f8b5df160c589fd3781ef178fd",
+    "build_env.log": "aca3fa10327cd91080868c61dc6b7325b948350c5b56fa3eb2cc50f7a45d2628",
+    "build_env.sh": "127bc1edc23a6b2cdb5655346ba4cbcd6b2883cc533becf20539457ab5c6cbbe",
+    "compare_winner.py": "4c3f0b88af39f8af99e6234a71ff66dde9fc994b3ed95dec9cefa3275bacbebf",
+    "record_result.py": "dc979d357f2dcf82be69af0205f363345a545bd6ab9b785c9448db41860186d7",
+    "run.sh": "e3eb7cc2f3d96be344a96724a89be45a336d867d30be38db4007fccd45f89f1a"
+  },
+  "times_pacific": {
+    "protocol_written": "12:34:12 (session transcript; attempt 1 started 12:38:47)",
+    "amendment_1": "12:47:29 (file time; attempt 2 ended 12:46:23)",
+    "attempt_3": "13:10:53-13:13:30 (shells 13:10:53, before 13:12:34, after 13:12:36-13:13:30)",
+    "compare_winner_written": "13:11:16 (session transcript; before the after step began)"
+  },
+  "protocol": "PROTOCOL.md (written before any fit; amendment 1 before any fit)",
+  "attempt": 3,
+  "villa_before": "578541278d2c9c50145eac49f2dcd7dce21536f8",
+  "villa_after": "801e4cc82219847d8b44e7860317e9594b74e9c9",
+  "data": "PHerc0211 lasagna 20250821151803-lasagna-20260419180421 (nx, ny, grad_mag; z 7650-9150 + margin), umbilicus 20260808112626",
+  "seed": [
+    3139,
+    4020,
+    8499
+  ],
+  "steps": {
+    "shells": {
+      "step": "shells",
+      "exit": 1,
+      "seconds": 101,
+      "gpu_peak_mib_all_processes": 15008,
+      "last_error": "RuntimeError: failed to build cyl_outside libigl extension. Ensure libigl and Eigen headers are installed and visible via LIBIGL_INCLUDE_DIR and EIGEN_INCLUDE_DIR; the extension includes igl/signed_distance.h and Eigen/Dense.",
+      "stages_completed": [],
+      "command": "/home/jon/openclaw-workspace/Neo-VM/spiral_out/init_snap_2880/venv/bin/python cyl_init_tool.py configs/init_cyl.json --input /home/jon/openclaw-workspace/Neo-VM/spiral_out/init_snap_2880/run/data/PHerc0211.lasagna.json --out-dir /home/jon/openclaw-workspace/Neo-VM/spiral_out/init_snap_2880/run/shells --z-range 7700 9100 --device cuda --inwards --shell-count 15"
+    },
+    "before": {
+      "step": "before",
+      "exit": 1,
+      "seconds": 2,
+      "gpu_peak_mib_all_processes": 13482,
+      "last_error": "ValueError: stages_json: cylinder_seed missing required stage role(s): ['cyl_init']",
+      "stages_completed": [],
+      "command": "/home/jon/openclaw-workspace/Neo-VM/spiral_out/init_snap_2880/venv/bin/python fit.py configs/init_snap.json --input /home/jon/openclaw-workspace/Neo-VM/spiral_out/init_snap_2880/run/data/PHerc0211.lasagna.json --seed 3139 4020 8499 --model-w 2048 --model-h 1024 --init-shell-dir /home/jon/openclaw-workspace/Neo-VM/spiral_out/init_snap_2880/run/shells --device cuda --out-dir /home/jon/openclaw-workspace/Neo-VM/spiral_out/init_snap_2880/run/before"
+    },
+    "after": {
+      "step": "after",
+      "exit": 1,
+      "seconds": 54,
+      "gpu_peak_mib_all_processes": 13688,
+      "last_error": "RuntimeError: stage2.initial_eval.loss: active loss 'pred_dt' missing forward artifact(s): pred_dt: data_s.pred_dt",
+      "stages_completed": [
+        {
+          "stage": "stage0",
+          "name": "init",
+          "seconds": 23.44
+        },
+        {
+          "stage": "stage1",
+          "name": "opt",
+          "seconds": 26.04
+        }
+      ],
+      "command": "/home/jon/openclaw-workspace/Neo-VM/spiral_out/init_snap_2880/venv/bin/python fit.py configs/init_snap.json --input /home/jon/openclaw-workspace/Neo-VM/spiral_out/init_snap_2880/run/data/PHerc0211.lasagna.json --seed 3139 4020 8499 --model-w 2048 --model-h 1024 --init-shell-dir /home/jon/openclaw-workspace/Neo-VM/spiral_out/init_snap_2880/run/shells --device cuda --out-dir /home/jon/openclaw-workspace/Neo-VM/spiral_out/init_snap_2880/run/after"
+    }
+  },
+  "shells_written": [
+    "shell_0001.tifxyz"
+  ],
+  "after_crop": {
+    "shell": "shell_0001.tifxyz",
+    "seed_distance_vx": 753.956
+  },
+  "after_snapshots": [
+    "model_stage0_000000.pt",
+    "model_stage0_000500.pt",
+    "model_stage1_000000.pt",
+    "model_stage1_001000.pt"
+  ],
+  "after_tifxyz_written": false,
+  "published_lasagna_manifests": {
+    "PHerc0211/representations/predictions/lasagna/20250821151803-lasagna-20260419180421/PHerc0211.lasagna.json": {
+      "version": 2,
+      "channels": [
+        "cos",
+        "grad_mag",
+        "nx",
+        "ny"
+      ],
+      "has_init_shell_dir": false
+    },
+    "PHerc0343/representations/predictions/lasagna/20250521140437-lasagna-20260419180421/PHerc0343.lasagna.json": {
+      "version": 2,
+      "channels": [
+        "cos",
+        "grad_mag",
+        "nx",
+        "ny"
+      ],
+      "has_init_shell_dir": false
+    },
+    "PHercParis4/representations/predictions/lasagna/20260411134726-lasagna-20260419180421-L2/PHercParis4-20260411134726-las-sd2-5b17ff6c.lasagna.json": {
+      "version": 2,
+      "channels": [
+        "cos",
+        "grad_mag",
+        "nx",
+        "ny"
+      ],
+      "has_init_shell_dir": false
+    }
+  },
+  "post_hoc_outside_protocol": {
+    "stage0_000000": {
+      "ours": "/home/jon/openclaw-workspace/Neo-VM/spiral_out/init_snap_2880/posthoc/stage0_000000/winding_0000.tifxyz",
+      "ours_grid": [
+        22,
+        42
+      ],
+      "ours_valid_vertices": 924,
+      "winner": "/home/jon/openclaw-workspace/Neo-VM/spiral_out/first_letters/pherc0211_control/inputs/winner/v9/normalized-tifxyz",
+      "winner_samples": 2243400,
+      "compared_vertices": 924,
+      "median_distance_vx": 728.7453474197802,
+      "share_within": {
+        "5": 0.0,
+        "10": 0.0,
+        "20": 0.0
+      },
+      "all_valid_vertices_median_distance_vx": 728.7453474197802,
+      "sampling_overstatement_bound_vx": 1.4
+    },
+    "stage1_001000": {
+      "ours": "/home/jon/openclaw-workspace/Neo-VM/spiral_out/init_snap_2880/posthoc/stage1_001000/winding_0000.tifxyz",
+      "ours_grid": [
+        22,
+        42
+      ],
+      "ours_valid_vertices": 924,
+      "winner": "/home/jon/openclaw-workspace/Neo-VM/spiral_out/first_letters/pherc0211_control/inputs/winner/v9/normalized-tifxyz",
+      "winner_samples": 2243400,
+      "compared_vertices": 924,
+      "median_distance_vx": 13.276977364701484,
+      "share_within": {
+        "5": 0.17857142857142858,
+        "10": 0.3852813852813853,
+        "20": 0.6374458874458875
+      },
+      "all_valid_vertices_median_distance_vx": 13.276977364701484,
+      "sampling_overstatement_bound_vx": 1.4
+    }
+  }
+}

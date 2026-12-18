@@ -123,6 +123,7 @@ extend-exclude = [
     "villa", # Submodules have their own configs
     "scripts/archive/legacy_figures", # Byte-preserved historical source
     "scripts/archive/legacy_launchers",
+    "repro/villa_2880_init_snap", # Byte-preserved: run as is on 2026-12-18; its record pins the hashes
 ]
 
 [tool.ruff.lint]
