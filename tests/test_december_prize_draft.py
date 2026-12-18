@@ -14,7 +14,7 @@ ROLLOVER = json.loads(
     (ROOT / "reports/evidence/december_form_rollover_2026-12-07.json").read_text()
 )
 VILLA = json.loads(
-    (ROOT / "reports/evidence/villa_open_prs_2026-12-09.json").read_text()
+    (ROOT / "reports/evidence/villa_open_prs_2026-12-18.json").read_text()
 )
 PRS = {pr["number"]: pr for pr in VILLA["prs"]}
 PACIFIC = ZoneInfo("America/Los_Angeles")
@@ -90,7 +90,7 @@ def test_the_open_prs_and_their_time_limits_are_the_record_s():
     section = " ".join(
         _section("Open, recommended for merging by villa's review").split()
     )
-    for number in (2711, 2880):
+    for number in (2711,):
         pr = PRS[number]
         assert pr["state"] == "OPEN" and pr["mergedAt"] is None and "keep-open" not in pr["labels"]  # fmt: skip
         latest = pr["villa_review_comments"][-1]
@@ -107,14 +107,26 @@ def test_the_open_prs_and_their_time_limits_are_the_record_s():
         in section
     )
     assert "a3ada154c".startswith(review["reviewed_head"])
-    assert _pacific_day(PRS[2880]["createdAt"]) == _pacific_day(PRS[2880]["villa_review_comments"][-1]["at"])  # fmt: skip
-    assert f"opened and recommended {_pacific_day(PRS[2880]['createdAt'])} Pacific" in section  # fmt: skip
     idle = _utc(PRS[2711]["updatedAt"]) + dt.timedelta(days=14)
     old = _utc(PRS[2711]["createdAt"]) + dt.timedelta(days=28)
     assert idle < old
     assert (f"first daily run after {idle:%Y-%m-%d %H:%M} UTC (14 days idle), and in any case after "
             f"{old:%Y-%m-%d %H:%M} UTC (28 days)") in section  # fmt: skip
-    assert "villa #2501" not in section
+    assert "villa #2501" not in section and "villa #2880" not in section
+
+
+def test_2880_is_listed_as_merged_with_the_record_s_merge_and_review():
+    pr = PRS[2880]
+    assert pr["state"] == "MERGED" and pr["mergedAt"]
+    merged = " ".join(_section("Merged in December").split())
+    review = pr["villa_review_comments"][-1]
+    assert review["recommendation"] == ["I recommend merging."]
+    assert pr["headRefOid"].startswith(review["reviewed_head"])
+    assert (f"[villa #2880](https://github.com/ScrollPrize/villa/pull/2880) (merged {_pacific_day(pr['mergedAt'])} "
+            f"Pacific by {pr['mergedBy']}, merge `{pr['mergeCommit'][:9]}`)") in merged  # fmt: skip
+    assert (f"recommended merging on {_pacific_day(review['at'])} Pacific at head `{review['reviewed_head']}`"
+            in merged)  # fmt: skip
+    assert "no real-data run" in merged and "until measured" in merged
 
 
 def test_the_prs_the_time_limits_closed_are_the_record_s():
@@ -186,8 +198,10 @@ def test_nothing_made_from_an_eligible_scroll_is_claimed_or_linked():
     """The contribution and the URL field name no still-eligible scroll; finding 143 waits for the owner."""
     claimed = _section('"What is your contribution?"') + "\n".join(_url_field())
     assert not [s for s in ELIGIBLE if s in claimed]
-    assert "**For the owner to decide: villa's 3D Ink Detection prize pilot**" in DRAFT
+    assert "**Not filed: villa's 3D Ink Detection prize pilot**" in DRAFT
+    assert "on 2026-12-09 the owner closed it" in TEXT
     assert "Not for this filing: anything made from a still-eligible scroll." in TEXT
     # The band reads merged since the November filing, each named with its scroll.
-    assert "(finding 142, PHerc. 0257; finding 144, PHerc. 0191)" in TEXT
-    assert {"0257", "0191"} <= set(ELIGIBLE)
+    assert ("(finding 142, PHerc. 0257; finding 144, PHerc. 0191), the fits of finding 145 (PHerc. 0813 and 0826)"
+            in TEXT)  # fmt: skip
+    assert {"0257", "0191", "0813", "0826"} <= set(ELIGIBLE)

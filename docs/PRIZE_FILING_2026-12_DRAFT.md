@@ -28,7 +28,13 @@ It is not part of this round.
 
 ## Merged in December
 
-None as of 2026-12-09. villa's PR time limits closed two of ours unmerged:
+* [villa #2880](https://github.com/ScrollPrize/villa/pull/2880) (merged 2026-12-16 Pacific by hendrikschilling, merge
+  `801e4cc82`): lasagna, `init_snap.json` sets `model-init` and `init-mode`. Without them `fit.py` and VC3D's Lasagna
+  panel stop at load with `stages_json: cylinder_seed missing required stage role(s): ['cyl_init']`. villa's review
+  reproduced the error on main and recommended merging on 2026-12-13 Pacific at head `a2c170e`. The PR says there was
+  no real-data run, and this repository holds no record of one: its before → after is the load error, until measured.
+
+villa's PR time limits closed two of ours unmerged:
 * villa #2465 (the instance-label dtype note) on 2026-12-05, after 14 days without activity;
 * villa #2501 (ink detection: refuse a coarse pyramid level whose depth contradicts its declared Z scale, fixes villa
   #2107) on 2026-12-09, once it was 28 days old. villa's review had recommended merging it on 2026-11-21 Pacific, and
@@ -53,10 +59,6 @@ for 00:00 UTC. No nudges: each goes above only once it merges, with its date.
     are held in memory.
   * Without further activity it closes at the first daily run after 2026-12-20 20:26 UTC (14 days idle), and in any
     case after 2026-12-23 17:36 UTC (28 days), unless it merges.
-* [villa #2880](https://github.com/ScrollPrize/villa/pull/2880), opened and recommended 2026-12-05 Pacific: lasagna,
-  `init_snap.json` sets `model-init` and `init-mode`. Without them `fit.py` and VC3D's Lasagna panel stop at load
-  with `stages_json: cylinder_seed missing required stage role(s): ['cyl_init']`. The review reproduced the error on
-  main; the PR says there was no real-data run. This repository holds no record of it.
 
 ## Done here since the November filing, not in villa
 
@@ -68,16 +70,17 @@ for 00:00 UTC. No nudges: each goes above only once it merges, with its date.
   (`TOLERATES_15_SHEETS_PARTLY`). It is what lets a band of a scroll with no published axis be fitted on villa's
   estimated axis, with the windings near it marked unreliable in advance.
 
-**For the owner to decide: villa's 3D Ink Detection prize pilot** (finding 143, 2026-12-07;
+**Not filed: villa's 3D Ink Detection prize pilot** (finding 143, 2026-12-07;
 [report](../reports/ink3d_v3_student.md)). villa's `stos` 3D U-Net, fine-tuned at 9 µm on Reader V3's reading of
 PHerc. 0125's band, scores 0.588 mean AUC on villa #2877's public PHerc0841 benchmark at 9.366 µm, against 0.550 for
-`stos`. That is below the 0.65 line we registered, so the route stopped. Two reasons it is not filed by default:
+`stos`. That is below the 0.65 line we registered, so the route stopped, and on 2026-12-09 the owner closed it.
+It would not be filed in any case:
 * it was trained on a still-eligible scroll's read, which the line below excludes;
 * its checkpoint is not released, and the criteria favour released weights.
 
 Not for this filing: anything made from a still-eligible scroll. That includes the band reads of eligible scrolls,
-their costs and geometry among them (finding 142, PHerc. 0257; finding 144, PHerc. 0191), and any ranking of their
-windows.
+their costs and geometry among them (finding 142, PHerc. 0257; finding 144, PHerc. 0191), the fits of finding 145
+(PHerc. 0813 and 0826), and any ranking of their windows.
 
 ## "What is your contribution?"
 
@@ -102,4 +105,5 @@ before → after on real data and how often the problem occurs.
 ## URL field
 
 ```text
+https://github.com/ScrollPrize/villa/pull/2880
 ```
