@@ -33,6 +33,11 @@ It is not part of this round.
   panel stop at load with `stages_json: cylinder_seed missing required stage role(s): ['cyl_init']`. villa's review
   reproduced the error on main and recommended merging on 2026-12-13 Pacific at head `a2c170e`. The PR says there was
   no real-data run, and this repository holds no record of one: its before → after is the load error, until measured.
+  * **How often:** the config went without an init mode for 215 days, from villa #900 (merged 2026-05-15), which made
+    `cylinder_seed` the default and added the check that raises the error, to #2880
+    ([record](../reports/evidence/villa_init_snap_window_2026-12-18.json)). VC3D's panel lists every `.json` in the
+    chosen config's folder by name (35 in `lasagna/configs`) and preselects none. No villa issue or PR quotes the
+    error except #2880 and #2673, which fixed another config, so how many runs it stopped is not known.
 
 villa's PR time limits closed two of ours unmerged:
 * villa #2465 (the instance-label dtype note) on 2026-12-05, after 14 days without activity;

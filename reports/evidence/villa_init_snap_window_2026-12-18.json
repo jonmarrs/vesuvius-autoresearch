@@ -1,0 +1,81 @@
+{
+  "checked_at_utc": "2026-12-18T20:50:09Z",
+  "how": "scripts/record_villa_config_window.py: gh pr view, gh api search/issues, git show/log (read-only)",
+  "repo": "ScrollPrize/villa",
+  "config": "lasagna/configs/init_snap.json",
+  "broke": {
+    "number": 900,
+    "title": "L3d shells3d",
+    "state": "MERGED",
+    "mergedAt": "2026-05-15T14:03:04Z",
+    "mergeCommit": "7ff27a54e7ab634cf6e299a2d0d6b659d228574f",
+    "init_mode_default_before": "arc",
+    "init_mode_default_after": "cylinder_seed",
+    "config_args_after": {
+      "mesh-step": 50.0
+    }
+  },
+  "fixed": {
+    "number": 2880,
+    "title": "lasagna: init_snap.json sets model-init seed and init-mode shell-dir-crop, so it loads",
+    "state": "MERGED",
+    "mergedAt": "2026-12-16T17:59:43Z",
+    "mergeCommit": "801e4cc82219847d8b44e7860317e9594b74e9c9",
+    "config_args_before": {
+      "mesh-step": 50.0
+    },
+    "config_args_after": {
+      "model-init": "seed",
+      "init-mode": "shell-dir-crop",
+      "mesh-step": 50.0
+    }
+  },
+  "error_text": "missing required stage role",
+  "first_commit_with_error_text": "7ff27a54e7ab634cf6e299a2d0d6b659d228574f",
+  "days_between_merges": 215,
+  "configs_in_folder_at_fix": [
+    "atlas_line.json",
+    "atlas_reopt.json",
+    "atlas_reopt_snap_flow_speculative.json",
+    "atlas_reopt_snap_only.json",
+    "corr.json",
+    "corr_snap.json",
+    "flatten.json",
+    "flatten_fast.json",
+    "flatten_fast_nofilter.json",
+    "flatten_forward.json",
+    "flatten_long.json",
+    "flatten_slim.json",
+    "init.json",
+    "init_corr.json",
+    "init_corr_approval_inpaint.json",
+    "init_corr_approval_inpaint_flow.json",
+    "init_corr_snap.json",
+    "init_corr_snap_approval_inpaint.json",
+    "init_cyl.json",
+    "init_cyl_fine.json",
+    "init_cyl_only.json",
+    "init_shell_only.json",
+    "init_snap.json",
+    "init_snap_surf.json",
+    "init_snap_surf_off.json",
+    "init_snap_surf_self_d_grow.json",
+    "init_snap_surf_self_full.json",
+    "map_global_fixture.json",
+    "map_global_fixture_l3.json",
+    "new_point_strip.json",
+    "offset.json",
+    "offset_snap.json",
+    "only_flowsnap.json",
+    "only_flowsnap_speculative.json",
+    "reopt_snap_surf_self_d.json"
+  ],
+  "issues_and_prs_mentioning_error": {
+    "query": "repo:ScrollPrize/villa \"missing required stage role\"",
+    "total_count": 2,
+    "numbers": [
+      2673,
+      2880
+    ]
+  }
+}

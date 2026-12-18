@@ -129,6 +129,42 @@ def test_2880_is_listed_as_merged_with_the_record_s_merge_and_review():
     assert "no real-data run" in merged and "until measured" in merged
 
 
+def test_2880_s_how_often_is_the_window_record_s():
+    """The config had no init mode from #900's merge to #2880's; only #2673 and #2880 quote the error."""
+    w = json.loads(
+        (ROOT / "reports/evidence/villa_init_snap_window_2026-12-18.json").read_text()
+    )
+    merged = " ".join(_section("Merged in December").split())
+    broke, fixed = w["broke"], w["fixed"]
+    assert (broke["number"], fixed["number"]) == (900, 2880) and broke[
+        "state"
+    ] == fixed["state"] == "MERGED"
+    assert fixed["mergeCommit"] == PRS[2880]["mergeCommit"]
+    assert (broke["init_mode_default_before"], broke["init_mode_default_after"]) == (
+        "arc",
+        "cylinder_seed",
+    )
+    assert (
+        "init-mode" not in broke["config_args_after"]
+        and "init-mode" not in fixed["config_args_before"]
+    )
+    assert fixed["config_args_after"]["init-mode"] == "shell-dir-crop"
+    assert w["first_commit_with_error_text"] == broke["mergeCommit"]
+    assert (
+        w["days_between_merges"]
+        == (_utc(fixed["mergedAt"]).date() - _utc(broke["mergedAt"]).date()).days
+    )
+    assert (f"the config went without an init mode for {w['days_between_merges']} days, from villa #900 (merged "
+            f"{broke['mergedAt'][:10]})") in merged  # fmt: skip
+    assert "init_snap.json" in w["configs_in_folder_at_fix"]
+    assert f"({len(w['configs_in_folder_at_fix'])} in `lasagna/configs`)" in merged
+    assert w["issues_and_prs_mentioning_error"]["numbers"] == [2673, 2880]
+    assert (
+        "except #2880 and #2673" in merged
+        and "how many runs it stopped is not known" in merged
+    )
+
+
 def test_the_prs_the_time_limits_closed_are_the_record_s():
     """#2465 (14 days idle) and #2501 (28 days old) closed unmerged; the draft dates each and claims neither."""
     merged = " ".join(_section("Merged in December").split())
