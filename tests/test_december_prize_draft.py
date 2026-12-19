@@ -2,6 +2,7 @@
 records of the work it names."""
 
 import datetime as dt
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -14,7 +15,7 @@ ROLLOVER = json.loads(
     (ROOT / "reports/evidence/december_form_rollover_2026-12-07.json").read_text()
 )
 VILLA = json.loads(
-    (ROOT / "reports/evidence/villa_open_prs_2026-12-09.json").read_text()
+    (ROOT / "reports/evidence/villa_open_prs_2026-12-18.json").read_text()
 )
 PRS = {pr["number"]: pr for pr in VILLA["prs"]}
 PACIFIC = ZoneInfo("America/Los_Angeles")
@@ -90,7 +91,7 @@ def test_the_open_prs_and_their_time_limits_are_the_record_s():
     section = " ".join(
         _section("Open, recommended for merging by villa's review").split()
     )
-    for number in (2711, 2880):
+    for number in (2711,):
         pr = PRS[number]
         assert pr["state"] == "OPEN" and pr["mergedAt"] is None and "keep-open" not in pr["labels"]  # fmt: skip
         latest = pr["villa_review_comments"][-1]
@@ -107,14 +108,172 @@ def test_the_open_prs_and_their_time_limits_are_the_record_s():
         in section
     )
     assert "a3ada154c".startswith(review["reviewed_head"])
-    assert _pacific_day(PRS[2880]["createdAt"]) == _pacific_day(PRS[2880]["villa_review_comments"][-1]["at"])  # fmt: skip
-    assert f"opened and recommended {_pacific_day(PRS[2880]['createdAt'])} Pacific" in section  # fmt: skip
     idle = _utc(PRS[2711]["updatedAt"]) + dt.timedelta(days=14)
     old = _utc(PRS[2711]["createdAt"]) + dt.timedelta(days=28)
     assert idle < old
     assert (f"first daily run after {idle:%Y-%m-%d %H:%M} UTC (14 days idle), and in any case after "
             f"{old:%Y-%m-%d %H:%M} UTC (28 days)") in section  # fmt: skip
-    assert "villa #2501" not in section
+    assert "villa #2501" not in section and "villa #2880" not in section
+
+
+def test_2880_is_listed_as_merged_with_the_record_s_merge_and_review():
+    pr = PRS[2880]
+    assert pr["state"] == "MERGED" and pr["mergedAt"]
+    merged = " ".join(_section("Merged in December").split())
+    review = pr["villa_review_comments"][-1]
+    assert review["recommendation"] == ["I recommend merging."]
+    assert pr["headRefOid"].startswith(review["reviewed_head"])
+    assert (f"[villa #2880](https://github.com/ScrollPrize/villa/pull/2880) (merged {_pacific_day(pr['mergedAt'])} "
+            f"Pacific by {pr['mergedBy']}, merge `{pr['mergeCommit'][:9]}`)") in merged  # fmt: skip
+    assert (f"recommended merging on {_pacific_day(review['at'])} Pacific at head `{review['reviewed_head']}`"
+            in merged)  # fmt: skip
+    assert "The PR made no real-data run." in merged and "until measured" not in merged
+
+
+def test_2880_s_real_data_before_and_after_are_the_run_record_s():
+    """Before: stops at load. After: init and opt run, snap stops on the missing pred_dt; no surface written."""
+    run = json.loads(
+        (
+            ROOT / "reports/evidence/villa_2880_init_snap_real_data_2026-12-18.json"
+        ).read_text()
+    )
+    merged = " ".join(_section("Merged in December").split())
+    before, after = run["steps"]["before"], run["steps"]["after"]
+    assert run["villa_after"] == PRS[2880]["mergeCommit"]
+    assert before["exit"] == after["exit"] == 1
+    assert before["last_error"].endswith(
+        "cylinder_seed missing required stage role(s): ['cyl_init']"
+    )
+    assert before["stages_completed"] == []
+    assert (
+        f"before #2880 the config stops at load in {before['seconds']} s with that error"
+        in merged
+    )
+    stages = after["stages_completed"]
+    assert [s["name"] for s in stages] == ["init", "opt"]
+    assert "active loss 'pred_dt' missing forward artifact(s)" in after["last_error"]
+    assert after["last_error"].startswith("RuntimeError: stage2.")
+    assert not run["after_tifxyz_written"]
+    seconds = sum(s["seconds"] for s in stages)
+    assert (
+        f"`init` and `opt` (1,500 steps in {seconds:.0f} s), then stops at the third, `snap`"
+        in merged
+    )
+    assert "(`active loss 'pred_dt' missing forward artifact(s)`)" in merged
+    assert "it still writes no surface" in merged
+    manifests = run["published_lasagna_manifests"]
+    assert manifests and all("pred_dt" not in m["channels"] for m in manifests.values())
+    assert not any(
+        any(s in key for s in ELIGIBLE) for key in manifests
+    )  # no eligible scroll is cited
+    assert "PHerc. 211, no longer eligible" in merged and "0211" not in ELIGIBLE
+    assert (
+        "Post hoc" not in merged
+    )  # the post-hoc distances stay in the repro README, not the filing
+    repro = ROOT / run["repro_dir"]
+    for name, digest in run["repro_sha256"].items():
+        assert hashlib.sha256((repro / name).read_bytes()).hexdigest() == digest, name
+
+
+def test_2880_s_pred_dt_run_is_the_protocol_2_record_s():
+    """With a pred_dt channel built by villa's builder: all three stages, a surface, its distance to the winner's."""
+    run = json.loads(
+        (
+            ROOT / "reports/evidence/villa_2880_init_snap_pred_dt_2026-12-18.json"
+        ).read_text()
+    )
+    merged = " ".join(_section("Merged in December").split())
+    before, after = run["run2"]["before"], run["run2"]["after"]
+    assert run["villa_fit"] == PRS[2880]["mergeCommit"]
+    assert before["exit"] == 1 and before["stages_completed"] == []
+    assert before["last_error"].endswith("missing required stage role(s): ['cyl_init']")
+    assert (
+        after["exit"] == 0 and after["tifxyz_written"] and after["last_error"] is None
+    )
+    assert [s["name"] for s in after["stages_completed"]] == ["init", "opt", "snap"]
+    near = run["run2"]["after_vs_winner"]
+    assert (
+        near["compared_vertices"] == near["ours_valid_vertices"] < 1000
+    )  # "on the winner's sheet" cannot apply
+    assert (
+        f"it runs all three and writes a surface in {after['seconds']} s, a median "
+        f"{near['median_distance_vx']:.0f} voxels from the winner's surface, with "
+        f"{100 * near['share_within']['10']:.1f}% of its {near['ours_valid_vertices']} vertices within 10"
+    ) in merged
+    # PROTOCOL_2.md's wording rule: the channel is ours, built with villa's builder from villa's published prediction
+    assert (
+        "Given a `pred_dt` channel we built with villa's own builder from villa's published surface prediction"
+        in merged
+    )
+    assert "is not on the winner's sheet" in merged
+    repro = ROOT / run["repro_dir"]
+    for name, digest in run["repro_sha256"].items():
+        assert hashlib.sha256((repro / name).read_bytes()).hexdigest() == digest, name
+
+
+def test_2880_s_snap_stage_note_is_the_listing_record_s():
+    """No published lasagna prediction set carries pred_dt; villa keeps the snap weight on purpose."""
+    listing = json.loads(
+        (
+            ROOT / "reports/evidence/villa_published_lasagna_channels_2026-12-18.json"
+        ).read_text()
+    )
+    run = json.loads(
+        (
+            ROOT / "reports/evidence/villa_2880_init_snap_real_data_2026-12-18.json"
+        ).read_text()
+    )
+    merged = " ".join(_section("Merged in December").split())
+    manifests = listing["manifests"]
+    assert manifests and listing["manifests_with_pred_dt"] == []
+    assert all("pred_dt" not in channels for channels in manifests.values())
+    assert set(run["published_lasagna_manifests"]) <= set(manifests)
+    assert (
+        f"none of the {len(manifests)} lasagna prediction sets villa publishes carries one"
+        in merged
+    )
+    assert f"{_pacific_day(listing['listed_at_utc'])})." in merged
+    intent = listing["snap_stage_intent"]
+    assert (
+        f"{intent['author']} wrote on villa #{intent['pr']} "
+        f'({_pacific_day(intent["at"])} Pacific) "{intent["sentence"][:-1]}."'
+    ) in merged
+
+
+def test_2880_s_how_often_is_the_window_record_s():
+    """The config had no init mode from #900's merge to #2880's; only #2673 and #2880 quote the error."""
+    w = json.loads(
+        (ROOT / "reports/evidence/villa_init_snap_window_2026-12-18.json").read_text()
+    )
+    merged = " ".join(_section("Merged in December").split())
+    broke, fixed = w["broke"], w["fixed"]
+    assert (broke["number"], fixed["number"]) == (900, 2880) and broke[
+        "state"
+    ] == fixed["state"] == "MERGED"
+    assert fixed["mergeCommit"] == PRS[2880]["mergeCommit"]
+    assert (broke["init_mode_default_before"], broke["init_mode_default_after"]) == (
+        "arc",
+        "cylinder_seed",
+    )
+    assert (
+        "init-mode" not in broke["config_args_after"]
+        and "init-mode" not in fixed["config_args_before"]
+    )
+    assert fixed["config_args_after"]["init-mode"] == "shell-dir-crop"
+    assert w["first_commit_with_error_text"] == broke["mergeCommit"]
+    assert (
+        w["days_between_merges"]
+        == (_utc(fixed["mergedAt"]).date() - _utc(broke["mergedAt"]).date()).days
+    )
+    assert (f"the config went without an init mode for {w['days_between_merges']} days, from villa #900 (merged "
+            f"{broke['mergedAt'][:10]})") in merged  # fmt: skip
+    assert "init_snap.json" in w["configs_in_folder_at_fix"]
+    assert f"({len(w['configs_in_folder_at_fix'])} in `lasagna/configs`)" in merged
+    assert w["issues_and_prs_mentioning_error"]["numbers"] == [2673, 2880]
+    assert (
+        "except #2880 and #2673" in merged
+        and "how many runs it stopped is not known" in merged
+    )
 
 
 def test_the_prs_the_time_limits_closed_are_the_record_s():
@@ -186,8 +345,10 @@ def test_nothing_made_from_an_eligible_scroll_is_claimed_or_linked():
     """The contribution and the URL field name no still-eligible scroll; finding 143 waits for the owner."""
     claimed = _section('"What is your contribution?"') + "\n".join(_url_field())
     assert not [s for s in ELIGIBLE if s in claimed]
-    assert "**For the owner to decide: villa's 3D Ink Detection prize pilot**" in DRAFT
+    assert "**Not filed: villa's 3D Ink Detection prize pilot**" in DRAFT
+    assert "on 2026-12-09 the owner closed it" in TEXT
     assert "Not for this filing: anything made from a still-eligible scroll." in TEXT
     # The band reads merged since the November filing, each named with its scroll.
-    assert "(finding 142, PHerc. 0257; finding 144, PHerc. 0191)" in TEXT
-    assert {"0257", "0191"} <= set(ELIGIBLE)
+    assert ("(finding 142, PHerc. 0257; finding 144, PHerc. 0191), the fits of finding 145 (PHerc. 0813 and 0826)"
+            in TEXT)  # fmt: skip
+    assert {"0257", "0191", "0813", "0826"} <= set(ELIGIBLE)

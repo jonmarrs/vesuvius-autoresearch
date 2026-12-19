@@ -1,0 +1,152 @@
+{
+ "listed_at_utc": "2026-12-19T04:39:57+00:00",
+ "bucket": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com",
+ "top_level_prefixes": 56,
+ "manifests": {
+  "PHerc0125/representations/predictions/lasagna/20250821151825-lasagna-20260419180421/PHerc0125.lasagna.json": [
+   "cos",
+   "grad_mag",
+   "nx",
+   "ny"
+  ],
+  "PHerc0139/representations/predictions/lasagna/20260102150214-lasagna-20260419180421-L2/PHerc0139-20260102150214-lasagna-20260724.lasagna.json": [
+   "cos",
+   "grad_mag",
+   "nx",
+   "ny"
+  ],
+  "PHerc0191/representations/predictions/lasagna/20250821151635-lasagna-20260419180421/PHerc0191.lasagna.json": [
+   "cos",
+   "grad_mag",
+   "nx",
+   "ny"
+  ],
+  "PHerc0211/representations/predictions/lasagna/20250821151803-lasagna-20260419180421/PHerc0211.lasagna.json": [
+   "cos",
+   "grad_mag",
+   "nx",
+   "ny"
+  ],
+  "PHerc0257/representations/predictions/lasagna/20250821151750-lasagna-20260419180421/PHerc0257.lasagna.json": [
+   "cos",
+   "grad_mag",
+   "nx",
+   "ny"
+  ],
+  "PHerc0268/representations/predictions/lasagna/20251110183117-lasagna-20260419180421/PHerc0268.lasagna.json": [
+   "cos",
+   "grad_mag",
+   "nx",
+   "ny"
+  ],
+  "PHerc0332/representations/predictions/lasagna/20251211183505-lasagna-20260419180421-L2/PHerc0332-20251211183505-lasagna-20260724.lasagna.json": [
+   "cos",
+   "grad_mag",
+   "nx",
+   "ny"
+  ],
+  "PHerc0343/representations/predictions/lasagna/20250521140437-lasagna-20260419180421/PHerc0343.lasagna.json": [
+   "cos",
+   "grad_mag",
+   "nx",
+   "ny"
+  ],
+  "PHerc0358/representations/predictions/lasagna/20250821151737-lasagna-20260419180421/PHerc0358.lasagna.json": [
+   "cos",
+   "grad_mag",
+   "nx",
+   "ny"
+  ],
+  "PHerc0800/representations/predictions/lasagna/20250521135224-lasagna-20260419180421/PHerc0800.lasagna.json": [
+   "cos",
+   "grad_mag",
+   "nx",
+   "ny"
+  ],
+  "PHerc0813/representations/predictions/lasagna/20250821151723-lasagna-20260419180421/PHerc0813.lasagna.json": [
+   "cos",
+   "grad_mag",
+   "nx",
+   "ny"
+  ],
+  "PHerc0814/representations/predictions/lasagna/20260309142202-lasagna-20260419180421-L2/PHerc0814-20260309142202-lasagna-20260724.lasagna.json": [
+   "cos",
+   "grad_mag",
+   "nx",
+   "ny"
+  ],
+  "PHerc0826/representations/predictions/lasagna/20250821151701-lasagna-20260419180421/PHerc0826.lasagna.json": [
+   "cos",
+   "grad_mag",
+   "nx",
+   "ny"
+  ],
+  "PHerc1203/representations/predictions/lasagna/20250820131727-lasagna-20260419180421/PHerc1203.lasagna.json": [
+   "cos",
+   "grad_mag",
+   "nx",
+   "ny"
+  ],
+  "PHerc1218/representations/predictions/lasagna/20250521120456-lasagna-20260419180421/PHerc1218.lasagna.json": [
+   "cos",
+   "grad_mag",
+   "nx",
+   "ny"
+  ],
+  "PHerc1299/representations/predictions/lasagna/20260309130042-lasagna-20260419180421-L2/PHerc1299-20260309130042-lasagna-20260724.lasagna.json": [
+   "cos",
+   "grad_mag",
+   "nx",
+   "ny"
+  ],
+  "PHerc1447/representations/predictions/lasagna/20250521151220-lasagna-20260419180421/PHerc1447.lasagna.json": [
+   "cos",
+   "grad_mag",
+   "nx",
+   "ny"
+  ],
+  "PHerc1451/representations/predictions/lasagna/20260319101107-lasagna-20260419180421-L2/PHerc1451-20260319101107-lasagna-20260724.lasagna.json": [
+   "cos",
+   "grad_mag",
+   "nx",
+   "ny"
+  ],
+  "PHerc1545/representations/predictions/lasagna/20250821151648-lasagna-20260419180421/PHerc1545.lasagna.json": [
+   "cos",
+   "grad_mag",
+   "nx",
+   "ny"
+  ],
+  "PHerc1667/representations/predictions/lasagna/20251217075048-lasagna-20260419180421-L2/PHerc1667-20251217075048-lasagna-20260724.lasagna.json": [
+   "cos",
+   "grad_mag",
+   "nx",
+   "ny"
+  ],
+  "PHercMANB/representations/predictions/lasagna/20260323091048-lasagna-20260419180421-L2/PHercMANB-20260323091048-las-sd2-cd59c370.lasagna.json": [
+   "cos",
+   "grad_mag",
+   "nx",
+   "ny"
+  ],
+  "PHercParis3/representations/predictions/lasagna/20260427095331-lasagna-20260419180421-L2/PHercParis3-20260427095331-lasagna-20260724.lasagna.json": [
+   "cos",
+   "grad_mag",
+   "nx",
+   "ny"
+  ],
+  "PHercParis4/representations/predictions/lasagna/20260411134726-lasagna-20260419180421-L2/PHercParis4-20260411134726-las-sd2-5b17ff6c.lasagna.json": [
+   "cos",
+   "grad_mag",
+   "nx",
+   "ny"
+  ]
+ },
+ "manifests_with_pred_dt": [],
+ "snap_stage_intent": {
+  "pr": 2418,
+  "author": "hendrikschilling",
+  "at": "2026-11-24T12:37:13Z",
+  "sentence": "We are intentionally keeping `pred_dt` active in the final `snap` stage."
+ }
+}

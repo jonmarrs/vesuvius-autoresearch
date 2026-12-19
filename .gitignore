@@ -22,6 +22,8 @@ AGENTS.md
 # Results file
 results.tsv
 *.log
+# Build logs kept byte for byte: reports/evidence/villa_2880_init_snap_*.json pin their sha256.
+!repro/villa_2880_init_snap/*.log
 local_data/
 # A worktree's symlinks to the main checkout's data (scripts/dev_worktree.sh).
 /local_data
