@@ -22,7 +22,9 @@ repos:
         # is exactly the failure repro/spiral_render/serial_folds.patch exists to
         # avoid. GNU patch and git apply both tolerated the trimmed form when this
         # first happened, which is worse, not better: it would have rotted quietly.
-        exclude: '\.patch$'
+        # repro/villa_2880_init_snap/ logs are the runs' own output, sha256-pinned by
+        # their evidence records (run4_orchestrate.log has lines ending in a space).
+        exclude: '(\.patch|^repro/villa_2880_init_snap/.*\.log)$'
       - id: end-of-file-fixer
       - id: check-yaml
       - id: check-added-large-files

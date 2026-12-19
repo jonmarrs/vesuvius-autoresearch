@@ -47,6 +47,14 @@ It is not part of this round.
     from the winner's surface, with 6.9% of its 924 vertices within 10
     ([record](../reports/evidence/villa_2880_init_snap_pred_dt_2026-12-18.json)): it runs end to end, and at this
     seed its surface is not on the winner's sheet.
+  * **A defect in that builder, found doing this:** villa's `_compute_pred_dt_slab` gives every voxel outside the
+    predicted surfaces the same value, 80, the farthest distance the channel encodes, because it measures the outside
+    distance on the bitwise inverse of a `uint8` mask, in which no voxel is background (since villa #836, 2026-04-27).
+    One line fixes it. With it fixed, the same run writes its surface in 144 s, a median 107 voxels from the winner's
+    surface (same record): at this seed the corrected channel pulls the surface further from the winner's sheet. From
+    four more seeds about 200 voxels away it did so at all four
+    ([record](../reports/evidence/villa_2880_init_snap_pred_dt_seeds_2026-12-19.json), protocol 4), so by the rule
+    fixed before those fits, the defect goes to villa as an issue, not as a fix; nothing is posted yet.
   * **How often:** the config went without an init mode for 215 days, from villa #900 (merged 2026-05-15), which made
     `cylinder_seed` the default and added the check that raises the error, to #2880
     ([record](../reports/evidence/villa_init_snap_window_2026-12-18.json)). VC3D's panel lists every `.json` in the
@@ -58,7 +66,7 @@ villa's PR time limits closed two of ours unmerged:
 * villa #2501 (ink detection: refuse a coarse pyramid level whose depth contradicts its declared Z scale, fixes villa
   #2107) on 2026-12-09, once it was 28 days old. villa's review had recommended merging it on 2026-11-21 Pacific, and
   a community member's test against the real bucket on 2026-12-06 found no false positives. Neither counts for this
-  round unless it is reopened and merged.
+  round; #2501's change is open again as villa #2933 (below).
 
 ## Open, recommended for merging by villa's review
 
@@ -78,6 +86,17 @@ for 00:00 UTC. No nudges: each goes above only once it merges, with its date.
     are held in memory.
   * Without further activity it closes at the first daily run after 2026-12-20 20:26 UTC (14 days idle), and in any
     case after 2026-12-23 17:36 UTC (28 days), unless it merges.
+* [villa #2933](https://github.com/ScrollPrize/villa/pull/2933), recommended 2026-12-09 Pacific at head `56a19c6`:
+  ink detection refuses a coarse pyramid level whose stored depth contradicts its declared Z scale, instead of reading
+  a prefix of the depth stack as the whole sheet (fixes villa #2107, reported by EhimenNathan). It resubmits #2501
+  (above) with the same five files and lines, after the 28-day limit closed it. The rule is Bryant Le's, from the
+  closed villa #2256.
+  * **Its case in practice:** flat ink inference and the ink dataset, on villa's published ink surface volumes. A
+    community member's test of the same change against the real bucket (on #2501, 2026-12-06) opened all 32 published
+    `ink/` surface volumes: the 17 that still have #2107's defect are refused at levels 1 to 5 and open at level 0,
+    and the other 15 open at every level. Those figures are the community member's.
+  * Without further activity it closes at the first daily run after 2026-12-24 07:52 UTC (14 days idle), and in any
+    case after 2027-01-07 07:40 UTC (28 days), unless it merges.
 
 ## Done here since the November filing, not in villa
 
@@ -103,8 +122,65 @@ their costs and geometry among them (finding 142, PHerc. 0257; finding 144, PHer
 
 ## "What is your contribution?"
 
-Not drafted yet. Write it once the month's merges are known, from the sections above, with each item's measured
-before → after on real data and how often the problem occurs.
+A draft for the owner's review; paste from this file, from **(1)** to the end of **(4)**. It claims only what merged
+in December, so far villa #2880. An open PR above moves in here only once it merges, with its date and the figures
+under its "Its case in practice". Every number below is one the sections above state from a record, and a test
+holds them to the same values.
+
+**For the owner, not for pasting.** As of 2026-12-19 December's case is thin. The criteria say fixes for issues that
+rarely cause problems are unlikely to be awarded, and how often #2880's error stopped anyone is not known. On villa's
+published data alone the config still writes no surface. Whether to file this month is the owner's decision; villa
+#2711 or #2933 merging before 2026-12-31 would change the case. The `pred_dt` builder defect goes in here only once
+it is reported to villa, with its number.
+
+**(1) Which scroll data.**
+* PHerc. 211, whose First Letters prize has been awarded, at the place it was won: villa's published lasagna
+  prediction set, surface prediction and scroll axis for it, and the winner's published surface (CC BY-NC 4.0) as the
+  reference.
+* villa's lasagna config `init_snap.json`, before and after #2880.
+* For finding 141: our band fit of PHerc. 211's public CT, surface prediction, lasagna and spiral tracks, read by
+  Studio.
+
+All of it on one RTX 4090, on a 4-core, 31 GB host.
+
+**(2) How it increases the probability of reading.**
+* **Merged into villa this month:** [villa #2880](https://github.com/ScrollPrize/villa/pull/2880), merged on
+  2026-12-16. `init_snap.json` is one of the lasagna configs that `fit.py` runs and VC3D's Lasagna panel offers. For
+  215 days it stopped at load. On real data at PHerc. 211, before #2880 it stops in 2 s; after it, it runs its first
+  two stages on villa's published data, and, given a `pred_dt` channel built with villa's builder from villa's
+  published surface prediction, all three, writing a surface in 209 s.
+* **Supporting, done here:** at the place PHerc. 211's prize was won, a band fit on the published axis moved 15 sheets
+  still reads the winner's map, at r 0.8161 along the crush and r 0.8362 across it, against r 0.8247 with the
+  published axis (finding 141). So a band of a scroll with no published axis can be fitted on villa's estimated
+  axis, with the windings near the axis marked unreliable in advance.
+
+**(3) What it enables that was not possible before.**
+* Running villa's `init_snap.json` from VC3D's Lasagna panel or `fit.py`: before #2880 it never got past load. On
+  villa's published data it now runs two of its three stages; given a `pred_dt` channel, it writes a surface.
+* Fitting a band of a scroll with no published axis on villa's estimated axis.
+
+**(4) Evidence.**
+* villa #2880: villa's review reproduced the error on main and recommended merging on 2026-12-13 Pacific. Our runs
+  before and after it on real data, each with its protocol written before it ran: `repro/villa_2880_init_snap/` and
+  the records in `reports/evidence/` (`villa_2880_init_snap_real_data_2026-12-18.json`,
+  `villa_2880_init_snap_pred_dt_2026-12-18.json`, `villa_published_lasagna_channels_2026-12-18.json`,
+  `villa_init_snap_window_2026-12-18.json`).
+* Finding 141, registered before either fit ran: `reports/first_letters_0211_axis_tolerance.md` and its record.
+* Every figure is bound by a test to the record that produced it:
+  https://github.com/jonmarrs/vesuvius-autoresearch
+
+## Required disclosure — include it
+
+* **Predictions that failed this month**, as each protocol or report records them:
+  * #2880 with a `pred_dt` channel (protocol 2): a median within the opt stage's 13.28 voxels of the winner's
+    surface, predicted at about 50%, not held (67.56). Its other prediction, that a surface is written (about 65%),
+    held;
+  * the fixed builder (protocol 3): a surface nearer the winner's than 67.56 voxels, predicted at about 75%, and a
+    median within 13.28, about 50%, neither held (106.92);
+  * finding 141: arm long `AXIS_READS_PARTLY` predicted, `AXIS_READS_ALIKE` found.
+* **Licences:** the winner's surface, and Studio's weights and outputs, are CC BY-NC 4.0, used with the owner's
+  approval.
+* **ScrollGT, inkdelta and inkagree** are evaluation tools and are not claimed here.
 
 ## Filing-day checklist
 
@@ -116,7 +192,9 @@ before → after on real data and how often the problem occurs.
      --form https://docs.google.com/forms/d/e/1FAIpQLSf79zOCx905RYLP0LnlKZpOrlQfCu1oI7hApFwiQAPDJSwiew/viewform \
      --expected-title 'December 2026 Progress Prizes'
    ```
-3. List every villa PR of ours merged in December in the URL field and in "Merged in December", each with its
+3. Re-record the PRs (`python3 -I scripts/record_villa_pr_facts.py reports/evidence/villa_open_prs_YYYY-MM-DD.json
+   --since 2026-12-01 2880 2711 2933 2501 2465`, then point `tests/test_december_prize_draft.py` at it). List every
+   villa PR of ours merged in December in the URL field, in "Merged in December" and in the contribution, each with its
    "(merged YYYY-MM-DD Pacific)" date, then run
    `scripts/check_filing_upstream_claims.py --month 2026-12 --filing docs/PRIZE_FILING_2026-12_DRAFT.md`; it must pass.
 4. For each item, state the measured before → after on real data and how often the problem occurs.

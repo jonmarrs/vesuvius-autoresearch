@@ -15,7 +15,7 @@ ROLLOVER = json.loads(
     (ROOT / "reports/evidence/december_form_rollover_2026-12-07.json").read_text()
 )
 VILLA = json.loads(
-    (ROOT / "reports/evidence/villa_open_prs_2026-12-18.json").read_text()
+    (ROOT / "reports/evidence/villa_open_prs_2026-12-19.json").read_text()
 )
 PRS = {pr["number"]: pr for pr in VILLA["prs"]}
 PACIFIC = ZoneInfo("America/Los_Angeles")
@@ -91,29 +91,30 @@ def test_the_open_prs_and_their_time_limits_are_the_record_s():
     section = " ".join(
         _section("Open, recommended for merging by villa's review").split()
     )
-    for number in (2711,):
+    heads = {2711: "a3ada154c", 2933: "56a19c6"}
+    for number, head in heads.items():
         pr = PRS[number]
         assert pr["state"] == "OPEN" and pr["mergedAt"] is None and "keep-open" not in pr["labels"]  # fmt: skip
         latest = pr["villa_review_comments"][-1]
         assert any(
             s.startswith("I recommend merging") for s in latest["recommendation"]
         )
+        assert pr["headRefOid"].startswith(latest["reviewed_head"]) and head.startswith(latest["reviewed_head"])  # fmt: skip
         assert (
-            f"[villa #{number}](https://github.com/ScrollPrize/villa/pull/{number})"
-            in section
+            f"[villa #{number}](https://github.com/ScrollPrize/villa/pull/{number}), recommended "
+            f"{_pacific_day(latest['at'])} Pacific at head `{head}`" in section
         )
-    review = PRS[2711]["villa_review_comments"][-1]
-    assert (
-        f"recommended {_pacific_day(review['at'])} Pacific at head `a3ada154c`"
-        in section
-    )
-    assert "a3ada154c".startswith(review["reviewed_head"])
-    idle = _utc(PRS[2711]["updatedAt"]) + dt.timedelta(days=14)
-    old = _utc(PRS[2711]["createdAt"]) + dt.timedelta(days=28)
-    assert idle < old
-    assert (f"first daily run after {idle:%Y-%m-%d %H:%M} UTC (14 days idle), and in any case after "
-            f"{old:%Y-%m-%d %H:%M} UTC (28 days)") in section  # fmt: skip
+        idle = _utc(pr["updatedAt"]) + dt.timedelta(days=14)
+        old = _utc(pr["createdAt"]) + dt.timedelta(days=28)
+        assert idle < old
+        assert (f"first daily run after {idle:%Y-%m-%d %H:%M} UTC (14 days idle), and in any case after "
+                f"{old:%Y-%m-%d %H:%M} UTC (28 days)") in section  # fmt: skip
+    # #2501 is named there only as what #2933 resubmits; #2880 has merged.
     assert "villa #2501" not in section and "villa #2880" not in section
+    assert (
+        section.count("#2501") == 2
+    )  # what #2933 resubmits, and where the community test was posted
+    assert "It resubmits #2501 (above) with the same five files and lines" in section
 
 
 def test_2880_is_listed_as_merged_with_the_record_s_merge_and_review():
@@ -302,7 +303,10 @@ def test_the_prs_the_time_limits_closed_are_the_record_s():
         and "against the real bucket" in test["body"]
     )
     assert f"a community member's test against the real bucket on {_pacific_day(test['at'])} found no false positives" in merged  # fmt: skip
-    assert "Neither counts for this round unless it is reopened and merged." in merged
+    assert (
+        "Neither counts for this round; #2501's change is open again as villa #2933 (below)."
+        in merged
+    )
 
 
 def test_the_2711_figures_are_finding_140_s():
@@ -352,3 +356,170 @@ def test_nothing_made_from_an_eligible_scroll_is_claimed_or_linked():
     assert ("(finding 142, PHerc. 0257; finding 144, PHerc. 0191), the fits of finding 145 (PHerc. 0813 and 0826)"
             in TEXT)  # fmt: skip
     assert {"0257", "0191", "0813", "0826"} <= set(ELIGIBLE)
+
+
+def test_2933_s_case_is_the_community_test_the_record_holds():
+    """#2933's figures are the community member's test of the same change on #2501, as recorded."""
+    section = " ".join(
+        _section("Open, recommended for merging by villa's review").split()
+    )
+    test = PRS[2501]["community_test"]
+    body = test["body"]
+    assert "opened all 32 current ink/ surface volumes" in body
+    assert (
+        "The 17 folders that still have the #2107 defect" in body
+        and "are refused at levels 1-5" in body
+    )
+    assert (
+        "The 7 folders that declare z-scale 2^k" in body
+        and "the 8 phercparis4 folders" in body
+    )
+    assert "open at every level" in body and 32 == 17 + 7 + 8
+    assert (f"(on #2501, {_pacific_day(test['at'])}) opened all 32 published `ink/` surface volumes: the 17 that still "
+            "have #2107's defect are refused at levels 1 to 5 and open at level 0, and the other 15 open at every "
+            "level. Those figures are the community member's.") in section  # fmt: skip
+    assert "(fixes villa #2107, reported by EhimenNathan)" in section
+    assert "The rule is Bryant Le's, from the closed villa #2256." in section
+
+
+def test_the_builder_defect_note_is_the_pred_dt_record_s():
+    record = _record("evidence/villa_2880_init_snap_pred_dt_2026-12-18")
+    line = record["pred_dt_builder_line"]
+    assert line["function"] == "_compute_pred_dt_slab" and "~m_gpu" in line["villa"] and "m_gpu == 0" in line["fixed"]  # fmt: skip
+    since = re.fullmatch(
+        r"(villa #\d+) \([0-9a-f]+, (\d{4}-\d\d-\d\d)\)", line["since"]
+    )
+    assert since
+    run3 = record["run3"]
+    assert run3["after"]["exit"] == 0 and run3["after"]["tifxyz_written"]
+    median = run3["after_vs_winner"]["median_distance_vx"]
+    assert median > record["run2"]["after_vs_winner"]["median_distance_vx"]
+    assert ("villa's `_compute_pred_dt_slab` gives every voxel outside the predicted surfaces the same value, 80, "
+            "the farthest distance the channel encodes") in TEXT  # fmt: skip
+    assert f"(since {since.group(1)}, {since.group(2)}). One line fixes it." in TEXT
+    assert (f"With it fixed, the same run writes its surface in {run3['after']['seconds']} s, a median "
+            f"{median:.0f} voxels from the winner's surface") in TEXT  # fmt: skip
+    assert "nothing is posted yet" in TEXT
+
+
+def _contribution_part(n: int) -> str:
+    section = _section('"What is your contribution?"')
+    # The part headings, "**(1) Which scroll data.**" and on; not the intro's "from **(1)** to the end of **(4)**".
+    assert section.count(f"\n**({n}) ") == 1
+    return " ".join(section.split(f"\n**({n}) ")[1].split(f"\n**({n + 1}) ")[0].split())
+
+
+def test_the_contribution_claims_only_december_s_merges():
+    """(2) names #2880 with its merge day and no open PR; open PRs move in only once merged."""
+    claim = _contribution_part(2)
+    merged = {
+        row["number"]: row["mergedAt"] for row in VILLA["merged_since_2026_12_01"]
+    }
+    for number, at in merged.items():
+        assert (f"[villa #{number}](https://github.com/ScrollPrize/villa/pull/{number}), merged on "
+                f"{_pacific_day(at)}.") in claim  # fmt: skip
+    for number, pr in PRS.items():
+        if number not in merged:
+            assert pr["mergedAt"] is None and f"#{number}" not in claim
+    window = _record("evidence/villa_init_snap_window_2026-12-18")
+    days = re.search(r"went without an init mode for (\d+) days", TEXT).group(1)
+    assert f"For {days} days it stopped at load." in claim and days in json.dumps(
+        window
+    )
+    run = _record("evidence/villa_2880_init_snap_real_data_2026-12-18")
+    assert (
+        "before #2880 the config stops at load in 2 s" in TEXT
+        and "before #2880 it stops in 2 s" in claim
+    )
+    assert run is not None
+    pred = _record("evidence/villa_2880_init_snap_pred_dt_2026-12-18")
+    assert (
+        f"all three, writing a surface in {pred['run2']['after']['seconds']} s."
+        in claim
+    )
+    f141 = _record("first_letters_0211_axis_tolerance")["summary"]["arms"]
+    along, across = (
+        f141["long"]["registered"]["wrong"],
+        f141["cross"]["registered"]["wrong"],
+    )
+    right = f141["long"]["registered"]["right"]
+    assert (f"at r {along['r']:.4f} along the crush and r {across['r']:.4f} across it, against r {right['r']:.4f} "
+            "with the published axis (finding 141)") in claim  # fmt: skip
+    assert "#2711" not in _contribution_part(3) + _contribution_part(1)
+    assert "#2933" not in _contribution_part(3) + _contribution_part(1)
+
+
+def test_the_disclosed_predictions_are_the_protocols_and_report_s():
+    p2 = " ".join(
+        (ROOT / "repro/villa_2880_init_snap/PROTOCOL_2.md").read_text().split()
+    )
+    p3 = " ".join(
+        (ROOT / "repro/villa_2880_init_snap/PROTOCOL_3.md").read_text().split()
+    )
+    assert "The after-run writes a surface: moderate confidence (about 65%)." in p2
+    assert "at most the opt stage's 13.28 voxels: low confidence (about 50%)" in p2
+    assert (
+        "nearer the winner's sheet than the buggy builder's 67.56 voxels: moderate confidence (about 75%)"
+        in p3
+    )
+    assert "Its median is at most the opt stage's 13.28: about 50%" in p3
+    pred = _record("evidence/villa_2880_init_snap_pred_dt_2026-12-18")
+    run2, run3 = pred["run2"], pred["run3"]
+    assert run2["after"]["tifxyz_written"]
+    m2, m3 = (
+        run2["after_vs_winner"]["median_distance_vx"],
+        run3["after_vs_winner"]["median_distance_vx"],
+    )
+    assert m2 > 13.28 and m3 > m2 and m3 > 13.28
+    assert (f"predicted at about 50%, not held ({m2:.2f}). Its other prediction, that a surface is written (about "
+            "65%), held") in TEXT  # fmt: skip
+    assert (f"a surface nearer the winner's than {m2:.2f} voxels, predicted at about 75%, and a median within 13.28, "
+            f"about 50%, neither held ({m3:.2f})") in TEXT  # fmt: skip
+    report = " ".join(
+        (ROOT / "reports/first_letters_0211_axis_tolerance.md").read_text().split()
+    )
+    assert "Long `AXIS_READS_PARTLY`, cross `AXIS_READS_PARTLY`" in report and "not held for long, which read alike" in report  # fmt: skip
+    assert (
+        "finding 141: arm long `AXIS_READS_PARTLY` predicted, `AXIS_READS_ALIKE` found."
+        in TEXT
+    )
+
+
+def test_the_builder_defect_s_four_seeds_are_the_protocol_4_record_s():
+    """Protocol 4: the fixed channel's surface further from the winner's at every seed, so an issue, as written."""
+    run = _record("evidence/villa_2880_init_snap_pred_dt_seeds_2026-12-19")
+    seeds = run["seeds"]
+    assert len(seeds) == 4 and run["protocol"] == "PROTOCOL_4.md"
+    worse = [
+        s
+        for s, r in seeds.items()
+        if r["fixed"]["median_distance_vx"] > r["villa"]["median_distance_vx"]
+    ]
+    counted = sum(r["counts_for_fixed"] for r in seeds.values())
+    assert counted == run["seeds_counting_for_fixed"] == 4 - len(worse)
+    assert run["decision_by_rule"] == ("PR" if counted >= 3 else "ISSUE") == "ISSUE"
+    for r in seeds.values():
+        for arm in ("villa", "fixed"):
+            assert r[arm]["exit"] == 0 and r[arm]["tifxyz_written"]
+    # Saved before the first fit; the fits ran with the loop stopped and ended with it unpaused.
+    first_fit = run["times_pacific"]["fits"][0]
+    assert run["protocol_last_modified_pacific"] < first_fit.replace("T", " ")
+    assert run["loop"]["stopped"] <= run["times_pacific"]["fits"][0] <= run["times_pacific"]["fits"][1] <= run["loop"]["unpaused"]  # fmt: skip
+    words = {
+        4: "all four",
+        3: "three of the four",
+        2: "two of the four",
+        1: "one of the four",
+    }
+    assert (f"From four more seeds about 200 voxels away it did so at {words[len(worse)]} "
+            "([record](../reports/evidence/villa_2880_init_snap_pred_dt_seeds_2026-12-19.json), protocol 4), so by "
+            "the rule fixed before those fits, the defect goes to villa as an issue, not as a fix; nothing is posted "
+            "yet.") in TEXT  # fmt: skip
+    # villa's channel off the surface: 80, and 2x2 surface-edge blocks averaged by the writer to 80 + 12k
+    values = run["channel_values"]["run2_outside_values"]
+    assert sorted(int(v) for v in values) == [80 + 12 * k for k in range(4)]
+    assert f"outside range {sum(values.values())}" in run["channel_values"]["output"][0]
+    assert run["writer_downsample_check"]["output"][-1].endswith("True")
+    repro = ROOT / run["repro_dir"]
+    for name, digest in run["repro_sha256"].items():
+        assert hashlib.sha256((repro / name).read_bytes()).hexdigest() == digest, name
