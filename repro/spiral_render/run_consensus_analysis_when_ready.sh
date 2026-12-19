@@ -52,10 +52,7 @@ if [ "$ready" -eq 0 ]; then
   exit 1
 fi
 
-log "registered control: strip non-blank fraction per arm (expect 0.40-0.55)"
-dirs=(); for t in "${ARMS[@]}"; do dirs+=("$ROOT/outer_$t"); done
-"$REPO/.venv/bin/python" "$REPO/scripts/check_strip_nonblank.py" "${dirs[@]}" 2>&1 | sed 's/^/  /'
-
+# The analysis checks each new strip before loading any volume maps.
 log "running the registered analysis"
 "$REPO/.venv/bin/python" "$REPO/scripts/analyse_consensus_retest.py" \
   --spiral-out "$ROOT" --json "$REPO/reports/consensus_retest_verdict.json" 2>&1 | sed 's/^/  /'

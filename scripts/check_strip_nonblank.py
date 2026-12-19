@@ -80,7 +80,8 @@ def ink_dir(path: str) -> str:
     return path
 
 
-def check(path: str) -> tuple[bool, list[str]]:
+def measure_strip(path: str) -> tuple[bool, list[str], float | None]:
+    """Return the p95 check, diagnostics and pixel-weighted nonzero fraction."""
     d = ink_dir(path)
     tiles = sorted(glob.glob("*_flat*.jpg", root_dir=d))
     notes: list[str] = []
@@ -90,13 +91,14 @@ def check(path: str) -> tuple[bool, list[str]]:
         # opposite responses -- re-point vs discard the arm -- and this script used
         # to call both VOID, which is a confident destructive verdict on what is
         # usually a mistyped path.
-        return False, [
+        notes = [
             f"{_NO_TILES}: no *_flat*.jpg tiles under {d}",
             f"  looked for {' and '.join('/'.join(x) for x in _TILE_SUBDIRS)} under the "
             "given path, then the path itself",
             "  this is NOT a blank-strip verdict; check the path before voiding "
             "anything",
         ]
+        return False, notes, None
 
     total = nonzero = 0
     ok = True
@@ -130,6 +132,12 @@ def check(path: str) -> tuple[bool, list[str]]:
             f"  WARNING nonzero {100 * frac:.1f}% outside the {100 * NONZERO_LO:.0f}-"
             f"{100 * NONZERO_HI:.0f}% seen in every measured arm"
         )
+    return ok, notes, frac
+
+
+def check(path: str) -> tuple[bool, list[str]]:
+    """The general control keeps the coverage band advisory."""
+    ok, notes, _ = measure_strip(path)
     return ok, notes
 
 

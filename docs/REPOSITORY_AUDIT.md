@@ -9213,3 +9213,22 @@ or flattened coordinate maps. Review those inputs, the study-specific
 40–55% nonzero range (the shared strip check treats coverage as advisory)
 and remaining direct metrics readers separately. No historical verdict
 was recomputed.
+
+## Enforce the registered strip coverage in the consensus re-test
+
+On `b004dd83`, the [consensus analysis](../scripts/analyse_consensus_retest.py)
+reported `CONFIRMED` on synthetic data with 39.975%, 55.025% or 75% nonzero
+pixels in one new arm. The first two values round to the limits in the
+strip log. The [registration](preregistration/2026-09-14_consensus_retest_calibrated.md)
+requires 40–55% in each of s7, s8 and s9.
+
+The analysis now checks the unrounded fraction across all tiles of each
+new arm before loading volume maps. It records the limits and fractions
+in the verdict JSON. The [launcher](../repro/spiral_render/run_consensus_analysis_when_ready.sh)
+uses that same check. The [general strip check](../scripts/check_strip_nonblank.py)
+keeps its advisory coverage range and its full-tile p95 rule.
+
+The [regressions](../tests/test_analyse_consensus_retest.py) use generated
+JPEGs and synthetic maps. No historical verdict was recomputed. The score
+record still does not bind the prediction overlays, masks or flattened
+coordinates. Those inputs and other direct metrics readers need review.
