@@ -1,0 +1,3 @@
+
+2026-12-18T20:44:05-08:00 (for pred_dt, uv pip install): cupy-cuda13x==14.3.0 cuda-bindings==13.3.1 cuda-core==1.2.2 cuda-pathfinder==1.10.1 nvmath-python==1.1.0
+2026-12-18T20:44:42-08:00: linked libnvrtc.so.13, libnvrtc-builtins.so.13.0 and their .alt variants from the base venv nvidia/cu13/lib (venv_spiral) into the venv nvidia/cu13/lib (CuPy pathfinder searches only there)

@@ -1,0 +1,50 @@
+BUILD_START 2026-12-18T12:30:39-08:00
+base packages: 2.12.1+cu130 2.5.0 3.2.1
+DEBUG -- Installing: /tmp/tmpwijzhufo/wheel/platlib/include/vc_reader/pathfinding.hpp
+DEBUG -- Installing: /tmp/tmpwijzhufo/wheel/platlib/include/vc_reader/zarr_array_meta.hpp
+DEBUG -- Installing: /tmp/tmpwijzhufo/wheel/platlib/include/vc_reader/cuda_reader.hpp
+DEBUG -- Installing: /tmp/tmpwijzhufo/wheel/platlib/include/vc_reader/interpolation.hpp
+DEBUG -- Installing: /tmp/tmpwijzhufo/wheel/platlib/include/vc_reader/activity.hpp
+DEBUG -- Installing: /tmp/tmpwijzhufo/wheel/platlib/include/vc_reader/display.hpp
+DEBUG -- Installing: /tmp/tmpwijzhufo/wheel/platlib/include/vc_reader/vc_reader_c.h
+DEBUG -- Installing: /tmp/tmpwijzhufo/wheel/platlib/include/vc_reader/sampling.hpp
+DEBUG -- Installing: /tmp/tmpwijzhufo/wheel/platlib/include/vc_reader/zarr_metadata.hpp
+DEBUG -- Installing: /tmp/tmpwijzhufo/wheel/platlib/include/vc_reader/views.hpp
+DEBUG -- Installing: /tmp/tmpwijzhufo/wheel/platlib/include/vc_reader/catalog.hpp
+DEBUG -- Installing: /tmp/tmpwijzhufo/wheel/platlib/include/vc_reader/compact_normal.hpp
+DEBUG -- Installing: /tmp/tmpwijzhufo/wheel/platlib/include/vc_reader/zarr_write.hpp
+DEBUG -- Installing: /tmp/tmpwijzhufo/wheel/platlib/include/vc_reader/s3_listing.hpp
+DEBUG -- Installing: /tmp/tmpwijzhufo/wheel/platlib/include/vc_reader/resident_sampling.hpp
+DEBUG -- Installing: /tmp/tmpwijzhufo/wheel/platlib/include/vc_reader/cache.hpp
+DEBUG -- Installing: /tmp/tmpwijzhufo/wheel/platlib/include/vc_reader/publication.hpp
+DEBUG -- Installing: /tmp/tmpwijzhufo/wheel/platlib/include/vc_reader/components.hpp
+DEBUG -- Installing: /tmp/tmpwijzhufo/wheel/platlib/include/vc_reader/transforms.hpp
+DEBUG -- Installing: /tmp/tmpwijzhufo/wheel/platlib/include/vc_reader/file_ownership.hpp
+DEBUG -- Installing: /tmp/tmpwijzhufo/wheel/platlib/include/vc_reader/sources.hpp
+DEBUG -- Installing: /tmp/tmpwijzhufo/wheel/platlib/lib/cmake/vc_reader/vc_readerTargets.cmake
+DEBUG -- Installing: /tmp/tmpwijzhufo/wheel/platlib/lib/cmake/vc_reader/vc_readerTargets-release.cmake
+DEBUG -- Installing: /tmp/tmpwijzhufo/wheel/platlib/lib/cmake/vc_reader/vc_readerConfig.cmake
+DEBUG -- Installing: /tmp/tmpwijzhufo/wheel/platlib/vc_reader/_thinning.cpython-314-x86_64-linux-gnu.so
+DEBUG -- Installing: /tmp/tmpwijzhufo/wheel/platlib/vc_reader/_views.cpython-314-x86_64-linux-gnu.so
+DEBUG -- Installing: /tmp/tmpwijzhufo/wheel/platlib/vc_reader/_catalog.cpython-314-x86_64-linux-gnu.so
+DEBUG -- Installing: /tmp/tmpwijzhufo/wheel/platlib/vc_reader/_transforms.cpython-314-x86_64-linux-gnu.so
+DEBUG -- Installing: /tmp/tmpwijzhufo/wheel/platlib/vc_reader/_reader.cpython-314-x86_64-linux-gnu.so
+DEBUG -- Set non-toolchain portion of runtime path of "/tmp/tmpwijzhufo/wheel/platlib/vc_reader/_reader.cpython-314-x86_64-linux-gnu.so" to "$ORIGIN/../lib"
+DEBUG *** Making wheel...
+DEBUG *** Created vc_reader-0.1.0-cp314-cp314-linux_x86_64.whl
+DEBUG Built `vc-reader @ file:///home/jon/openclaw-workspace/Neo-VM/projects/villa-wt-init-snap/vc_reader` into `vc_reader-0.1.0-cp314-cp314-linux_x86_64.whl`
+      Built vc-reader @ file:///home/jon/openclaw-workspace/Neo-VM/projects/villa-wt-init-snap/vc_reader
+Prepared 2 packages in 7m 36s
+DEBUG Failed to reflink `/home/jon/.cache/uv/archive-v0/LxSx9HC0TE29SmWS/numpy.libs/libscipy_openblas64_-4b78795a.so` to `/home/jon/openclaw-workspace/Neo-VM/spiral_out/init_snap_2880/venv/lib/python3.14/site-packages/numpy.libs/libscipy_openblas64_-4b78795a.so`: Operation not supported (os error 95), falling back
+DEBUG Failed to reflink `/home/jon/.cache/uv/archive-v0/MCHQd9J6mUUREBbV/include/vc_reader/exception_type.hpp` to `/home/jon/openclaw-workspace/Neo-VM/spiral_out/init_snap_2880/venv/lib/python3.14/site-packages/include/vc_reader/exception_type.hpp`: Operation not supported (os error 95), falling back
+Installed 2 packages in 15ms
+ + numpy==2.5.5
+ + vc-reader==0.1.0 (from file:///home/jon/openclaw-workspace/Neo-VM/projects/villa-wt-init-snap/vc_reader)
+vc_reader OK /home/jon/openclaw-workspace/Neo-VM/spiral_out/init_snap_2880/venv/lib/python3.14/site-packages/vc_reader/reader/__init__.py
+BUILD_EXIT 0 2026-12-18T12:38:17-08:00
+EXIT 0
+# added by hand 2026-12-18 ~12:50 PST after attempt 1 failed (ninja missing at lasagna's first CUDA kernel load):
+# uv pip install nvidia-cuda-nvcc==13.0.88 nvidia-cuda-cccl==13.0.85 nvidia-cuda-runtime==13.0.96
+#   nvidia-cuda-crt==13.0.88 nvidia-nvvm==13.0.88 ninja==1.13.2 (into venv only)
+# 75 headers of venv_spiral's nvidia/cu13/include absent from venv's linked in (cusparse.h, cublas*.h, ...);
+# nvidia/cu13/lib/libcudart.so -> libcudart.so.13 added for the linker.
