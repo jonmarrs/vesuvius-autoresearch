@@ -17,6 +17,7 @@ import sys
 
 import numpy as np
 import pytest
+from PIL import Image
 
 _REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(_REPO, "scripts"))
@@ -91,7 +92,22 @@ def test_the_gate_is_not_an_input_to_the_per_comparison_verdict():
     assert set(inspect.signature(mod.verdict_one).parameters) == {"r"}
 
 
-def test_a_partial_sample_is_refused(tmp_path, monkeypatch):
+def _strip(root, tag, width, lit, tile=0):
+    folder = root / f"outer_{tag}/ink_metric/predictions"
+    folder.mkdir(parents=True, exist_ok=True)
+    # JPEG blocks are eight pixels wide. Align the edge to avoid ringing.
+    pixels = np.zeros((8, width), dtype=np.uint8)
+    pixels[:, :lit] = 255
+    Image.fromarray(pixels).save(folder / f"w120-129_flat_overlay.{tile:03d}.jpg")
+
+
+@pytest.fixture
+def new_strips(tmp_path):
+    for tag in mod.TRIPLETS["C"]:
+        _strip(tmp_path, tag, 8000, 4000)
+
+
+def test_a_partial_sample_is_refused(tmp_path, monkeypatch, new_strips):
     monkeypatch.setattr(sys, "argv", ["x", "--spiral-out", str(tmp_path)])
     with pytest.raises(SystemExit) as e:
         mod.main()
@@ -113,20 +129,20 @@ def test_the_published_verdict_never_reports_the_retired_pair():
     "change", ["metrics", "pending", "strip", "legacy", "sparse", "second_pair"]
 )
 def test_unverified_inputs_cannot_replace_verdict(
-    tmp_path, monkeypatch, capsys, change
+    tmp_path, monkeypatch, capsys, change, new_strips
 ):
     from repro.spiral_render.artifacts import validate_arm
 
     for i in range(1, 9):
         arm = tmp_path / f"outer_curbase_s{i}"
         metrics = arm / "ink_metric/metrics.json"
-        metrics.parent.mkdir(parents=True)
+        metrics.parent.mkdir(parents=True, exist_ok=True)
         metrics.write_text('{"summary":{"total_fg_pixels":3000000}}')
 
     # Only s9 has a record. The eight historical summaries remain usable.
     arm = tmp_path / "outer_curbase_s9"
     metrics = arm / "ink_metric/metrics.json"
-    metrics.parent.mkdir(parents=True)
+    metrics.parent.mkdir(parents=True, exist_ok=True)
     meshes = arm / "meshes"
     mesh = meshes / "w120_spliced_curbase_s9"
     mesh.mkdir(parents=True)
@@ -186,3 +202,81 @@ def test_unverified_inputs_cannot_replace_verdict(
     assert error in output.err and "VERDICT" not in output.out
     assert "A vs C" not in output.out
     assert report.read_bytes() == prior
+
+
+@pytest.fixture
+def sample(tmp_path, new_strips, monkeypatch):
+    for i in range(1, 10):
+        metrics = tmp_path / f"outer_curbase_s{i}/ink_metric/metrics.json"
+        metrics.parent.mkdir(parents=True, exist_ok=True)
+        metrics.write_text('{"summary":{"total_fg_pixels":3000000}}')
+    report = tmp_path / "verdict.json"
+    monkeypatch.setattr(
+        sys, "argv", ["test", "--spiral-out", str(tmp_path), "--json", str(report)]
+    )
+    monkeypatch.setattr(mod, "volume_map", lambda path, axis: (np.arange(100), axis))
+    return report
+
+
+@pytest.mark.parametrize(
+    "tag,lit",
+    [
+        ("curbase_s7", 12792),  # 39.975% rounds to 40.0% in the strip log.
+        ("curbase_s8", 17608),  # 55.025% rounds to 55.0%.
+        ("curbase_s9", 24000),
+    ],
+)
+def test_strip_control_blocks_unregistered_coverage(tmp_path, sample, capsys, tag, lit):
+    _strip(tmp_path, tag, 32000, lit)
+    report = sample
+    report.write_text("previous")
+    with pytest.raises(SystemExit) as exc:
+        mod.main()
+    assert exc.value.code == 2
+    output = capsys.readouterr()
+    assert tag in output.err and "40%" in output.err and "55%" in output.err
+    assert "A vs C" not in output.out and "VERDICT" not in output.out
+    assert report.read_text() == "previous"
+
+
+def test_strip_control_includes_endpoints_and_weights_tiles_by_size(tmp_path, sample):
+    _strip(tmp_path, "curbase_s7", 8000, 3200)
+    # 5,544 lit columns across a full tile and a black padding sliver.
+    _strip(tmp_path, "curbase_s8", 8000, 5544)
+    _strip(tmp_path, "curbase_s8", 2080, 0, tile=1)
+    report = sample
+    assert mod.main() == 0
+    data = json.loads(report.read_text())
+    assert data["gate_nonblank"] == [0.40, 0.55]
+    assert data["strip_nonzero_fraction"] == {
+        "curbase_s7": 0.40,
+        "curbase_s8": 0.55,
+        "curbase_s9": 0.50,
+    }
+    assert data["verdict"] == "CONFIRMED"
+
+
+@pytest.mark.parametrize(
+    "change,reason",
+    [
+        ("missing", "no strip tiles"),
+        ("blank", "blank full tile"),
+        ("corrupt", "cannot read strip"),
+    ],
+)
+def test_strip_control_refuses_invalid_tiles(tmp_path, sample, capsys, change, reason):
+    tag = "curbase_s8"
+    tile = next((tmp_path / f"outer_{tag}/ink_metric/predictions").glob("*.jpg"))
+    if change == "missing":
+        tile.unlink()
+    elif change == "blank":
+        # Overall coverage is 50%, but one of the two full tiles is blank.
+        _strip(tmp_path, tag, 8000, 0)
+        _strip(tmp_path, tag, 8000, 8000, tile=1)
+    else:
+        tile.write_bytes(b"invalid")
+    with pytest.raises(SystemExit) as exc:
+        mod.main()
+    assert exc.value.code == 2
+    assert f"{tag}: {reason}" in capsys.readouterr().err
+    assert not sample.exists()

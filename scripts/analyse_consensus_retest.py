@@ -30,6 +30,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from check_strip_nonblank import measure_strip  # noqa: E402
 from compare_ink_in_volume import corr, volume_map  # noqa: E402
 
 from repro.spiral_render.artifacts import read_ink_count  # noqa: E402
@@ -103,6 +104,29 @@ def main() -> int:
     )
     ap.add_argument("--json", default=None)
     args = ap.parse_args()
+
+    # The registration requires this control only for the three new arms.
+    # Check before loading any volume maps, including on direct CLI runs.
+    coverage = {}
+    lo, hi = GATE_NONBLANK
+    for tag in TRIPLETS["C"]:
+        try:
+            ok, notes, fraction = measure_strip(f"{args.spiral_out}/outer_{tag}")
+        except (OSError, ValueError) as exc:
+            ap.error(f"{tag}: cannot read strip: {exc}")
+        print(f"{tag} strip control")
+        for note in notes:
+            print(note)
+        if fraction is None:
+            ap.error(f"{tag}: no strip tiles found")
+        if not ok:
+            ap.error(f"{tag}: blank full tile failed the strip control")
+        if not lo <= fraction <= hi:
+            ap.error(
+                f"{tag}: nonzero fraction {fraction!r} outside the registered "
+                f"{lo:.0%} to {hi:.0%} range"
+            )
+        coverage[tag] = fraction
 
     needed = [a for t in TRIPLETS.values() for a in t]
     maps, ink, fg, axis, missing, no_metrics = {}, {}, {}, None, [], []
@@ -185,6 +209,8 @@ def main() -> int:
                     "predicted": PREDICTED,
                     "confirm": CONFIRM,
                     "gate_ink": GATE_INK,
+                    "gate_nonblank": GATE_NONBLANK,
+                    "strip_nonzero_fraction": coverage,
                     "comparisons": rows,
                     "total_fg_pixels": fg,
                     "h_sum_diagnostic": ink,
