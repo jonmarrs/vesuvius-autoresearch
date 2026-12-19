@@ -37,9 +37,12 @@ It is not part of this round.
     the winner's sheet; [record](../reports/evidence/villa_2880_init_snap_real_data_2026-12-18.json),
     [protocol and scripts](../repro/villa_2880_init_snap/README.md)): before #2880 the config stops at load in 2 s with
     that error. After it, the config loads and runs its first two stages, `init` and `opt` (1,500 steps in 49 s), then
-    stops at the third, `snap`: it weights a `pred_dt` channel that villa's published lasagna predictions do not carry
-    (`active loss 'pred_dt' missing forward artifact(s)`). With villa's own data it now runs two of its three stages,
-    and it still writes no surface.
+    stops at the third, `snap` (`active loss 'pred_dt' missing forward artifact(s)`). That stage weights a `pred_dt`
+    channel, and none of the 23 lasagna prediction sets villa publishes carries one
+    ([listing](../reports/evidence/villa_published_lasagna_channels_2026-12-18.json), 2026-12-18). The weight is
+    intended: of the same stage in `offset_snap.json`, hendrikschilling wrote on villa #2418 (2026-11-24 Pacific) "We
+    are intentionally keeping `pred_dt` active in the final `snap` stage." With villa's own data the config now runs two
+    of its three stages, and it still writes no surface.
   * **How often:** the config went without an init mode for 215 days, from villa #900 (merged 2026-05-15), which made
     `cylinder_seed` the default and added the check that raises the error, to #2880
     ([record](../reports/evidence/villa_init_snap_window_2026-12-18.json)). VC3D's panel lists every `.json` in the

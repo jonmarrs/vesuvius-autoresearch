@@ -175,6 +175,35 @@ def test_2880_s_real_data_before_and_after_are_the_run_record_s():
         assert hashlib.sha256((repro / name).read_bytes()).hexdigest() == digest, name
 
 
+def test_2880_s_snap_stage_note_is_the_listing_record_s():
+    """No published lasagna prediction set carries pred_dt; villa keeps the snap weight on purpose."""
+    listing = json.loads(
+        (
+            ROOT / "reports/evidence/villa_published_lasagna_channels_2026-12-18.json"
+        ).read_text()
+    )
+    run = json.loads(
+        (
+            ROOT / "reports/evidence/villa_2880_init_snap_real_data_2026-12-18.json"
+        ).read_text()
+    )
+    merged = " ".join(_section("Merged in December").split())
+    manifests = listing["manifests"]
+    assert manifests and listing["manifests_with_pred_dt"] == []
+    assert all("pred_dt" not in channels for channels in manifests.values())
+    assert set(run["published_lasagna_manifests"]) <= set(manifests)
+    assert (
+        f"none of the {len(manifests)} lasagna prediction sets villa publishes carries one"
+        in merged
+    )
+    assert f"{_pacific_day(listing['listed_at_utc'])})." in merged
+    intent = listing["snap_stage_intent"]
+    assert (
+        f"{intent['author']} wrote on villa #{intent['pr']} "
+        f'({_pacific_day(intent["at"])} Pacific) "{intent["sentence"][:-1]}."'
+    ) in merged
+
+
 def test_2880_s_how_often_is_the_window_record_s():
     """The config had no init mode from #900's merge to #2880's; only #2673 and #2880 quote the error."""
     w = json.loads(
