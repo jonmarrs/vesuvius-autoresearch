@@ -541,7 +541,10 @@ V3's reading of five boxes of PHerc. 0125's band, then scored on #2877's PHerc08
 at the mesh point is 0.588, against stos's 0.550 and the registered line of 0.65: `STUDENT_BELOW`
 ([report](../reports/ink3d_v3_student.md), finding 143). On a held-out sixth box of PHerc. 0125 it agrees with its
 teacher at AUC 0.837, so it learned the teacher's reading of that scroll, but it gains little on another. As
-registered, nothing further on this route without a new decision. The loop was paused for 2 h 17 min.
+registered, nothing further on this route without a new decision. The loop was paused for 2 h 17 min. **On December
+9 the owner closed the route.** The prize asks for legible text in at least five reserved regions, read from CT
+crops alone, and the model here stopped below its own 0.65 kill line. No further 3D-ink compute; its re-downloadable
+data was deleted with manifests.
 
 **PHerc. 0191's band, fitted on the estimated axis, fits partly on the sheets, and the images wait for the owner
 (December 8).** The second eligible scroll with no published axis, z 10250 to 11750 on `vc_gen_umbilicus`'s estimate,
