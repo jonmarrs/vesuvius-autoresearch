@@ -175,6 +175,42 @@ def test_2880_s_real_data_before_and_after_are_the_run_record_s():
         assert hashlib.sha256((repro / name).read_bytes()).hexdigest() == digest, name
 
 
+def test_2880_s_pred_dt_run_is_the_protocol_2_record_s():
+    """With a pred_dt channel built by villa's builder: all three stages, a surface, its distance to the winner's."""
+    run = json.loads(
+        (
+            ROOT / "reports/evidence/villa_2880_init_snap_pred_dt_2026-12-18.json"
+        ).read_text()
+    )
+    merged = " ".join(_section("Merged in December").split())
+    before, after = run["run2"]["before"], run["run2"]["after"]
+    assert run["villa_fit"] == PRS[2880]["mergeCommit"]
+    assert before["exit"] == 1 and before["stages_completed"] == []
+    assert before["last_error"].endswith("missing required stage role(s): ['cyl_init']")
+    assert (
+        after["exit"] == 0 and after["tifxyz_written"] and after["last_error"] is None
+    )
+    assert [s["name"] for s in after["stages_completed"]] == ["init", "opt", "snap"]
+    near = run["run2"]["after_vs_winner"]
+    assert (
+        near["compared_vertices"] == near["ours_valid_vertices"] < 1000
+    )  # "on the winner's sheet" cannot apply
+    assert (
+        f"it runs all three and writes a surface in {after['seconds']} s, a median "
+        f"{near['median_distance_vx']:.0f} voxels from the winner's surface, with "
+        f"{100 * near['share_within']['10']:.1f}% of its {near['ours_valid_vertices']} vertices within 10"
+    ) in merged
+    # PROTOCOL_2.md's wording rule: the channel is ours, built with villa's builder from villa's published prediction
+    assert (
+        "Given a `pred_dt` channel we built with villa's own builder from villa's published surface prediction"
+        in merged
+    )
+    assert "is not on the winner's sheet" in merged
+    repro = ROOT / run["repro_dir"]
+    for name, digest in run["repro_sha256"].items():
+        assert hashlib.sha256((repro / name).read_bytes()).hexdigest() == digest, name
+
+
 def test_2880_s_snap_stage_note_is_the_listing_record_s():
     """No published lasagna prediction set carries pred_dt; villa keeps the snap weight on purpose."""
     listing = json.loads(

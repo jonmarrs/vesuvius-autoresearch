@@ -24,6 +24,46 @@ median 13.3 voxels from the PHerc. 211 winner's v9 surface (38.5% of 924 vertice
 the crop it started from lay 729 voxels away, because only shell 1 was written and it passes 754 voxels from the seed.
 The seed term pulled the surface across.
 
+## With a `pred_dt` channel (protocols 2 and 3)
+
+None of the 23 lasagna prediction sets villa publishes carries `pred_dt`. [PROTOCOL_2.md](PROTOCOL_2.md) built one
+for the fit's region from villa's published PHerc. 211 surface prediction with villa's own builder
+(`_compute_pred_dt_slab`, the function `predict3d --pred-dt` runs), then reran the before and after fits. After its
+post hoc found the builder at fault, [PROTOCOL_3.md](PROTOCOL_3.md) fixed one line of the builder, checked the new
+channel, and reran the after fit. Record:
+[villa_2880_init_snap_pred_dt_2026-12-18.json](../../reports/evidence/villa_2880_init_snap_pred_dt_2026-12-18.json).
+
+| run | `pred_dt` builder | villa (fit) | exit | time | median distance to the winner's v9 surface | within 10 voxels |
+|---|---|---|---|---|---|---|
+| protocol 2, before | villa's | 578541278 | 1 | 2 s | stops at load, as without `pred_dt` | |
+| protocol 2, after | villa's | 801e4cc82 | 0 | 209 s | 67.6 voxels (924 vertices) | 6.9% |
+| protocol 3, after | one line fixed | 801e4cc82 | 0 | 144 s | 106.9 voxels (896 within the winner's footprint) | 4.6% |
+
+With a `pred_dt` channel the config runs all three stages and writes a surface. The surface does not stay on the
+winner's sheet: by the protocols' rule it "writes a surface", and nothing here says it fits the right one. The rule's
+"on the winner's sheet" needs at least 1,000 vertices, which this 924-vertex mesh cannot meet in any case.
+
+**The builder's bug.** The builder reads the prediction into a `uint8` 0/1 mask and computes the outside distance as
+`cnd.distance_transform_edt(~m_gpu)`. On `uint8`, `~` gives 254 and 255, so no voxel is background, and CuPy returns
+the distance to the block's corner: 82.6 voxels at a true distance of 1, 67.9 at 48 ([check_builder.py](check_builder.py)).
+Clipped at 48, every outside voxel encodes 80, as far as the encoding goes. End to end on a synthetic sheet, villa's
+builder writes 80 at 20, 10 and 2 voxels from it where 108, 118 and 126 are due; with
+`cnd.distance_transform_edt(m_gpu == 0)` ([the diff](pred_dt_outer_edt_fix.diff)) it writes exactly those. At 12
+winner vertices near the seed, villa's channel agrees within 3 with a local recomputation at 4 and the fixed one at
+12 ([check_b.py](check_b.py)). The line dates from the builder's first version (villa #836, 2026-04-27) and is the
+same at villa main 728f25be9; villa's 2D builder (`_compute_pred_dt_channel`) uses a boolean mask and is correct.
+
+**The fix does not rescue this fit.** My recorded expectation was that it would keep the surface nearer the winner's
+sheet (about 75%); it ended further away.
+
+**Post hoc, outside the protocols** ([diag_posthoc.py](diag_posthoc.py)): each run's `opt`-stage surface lies near the
+winner's sheet (median 11.7 and 13.4 voxels), so `snap` starts from an equivalent place. With villa's channel, `snap`
+moves the vertices a median 64 voxels into whatever predicted voxels they touch. With the fixed one, they stay on the
+prediction (median signed distance −1 voxel before and after) but slide a median 512 voxels. The stage's losses rise
+(total 0.13 to 0.17, peaking at 0.36), its seed terms grow from about 0 to 14 and 22, and the nearest vertex ends 430
+voxels from the seed. At this seed `init_snap.json`'s `snap` stage does not keep the surface where `opt` left it.
+No vertex left the region the channel was built for.
+
 ## Deviations
 
 * Attempts 1 and 2 stopped on build dependencies this machine lacked (ninja for lasagna's CUDA kernels; libigl and
@@ -34,6 +74,13 @@ The seed term pulled the surface across.
   extension's libigl calls (`igl::WindingNumberAABB`) do not compile against 2.5.0; VC3D fetches libigl at commit
   `ae8f959e` (`volume-cartographer/cmake/FetchLibigl.cmake`), not tried here. None of this bears on the two errors
   above: one is a check of the configuration, the other of the data's channels.
+* Protocols 2 and 3: the builder needs CuPy, added with pinned versions and NVRTC linked in
+  ([build_env_pred_dt.log](build_env_pred_dt.log)). `compare_winner.py` first ran under the fit's venv, which cannot
+  read the winner's LZW-compressed TIFFs; it was rerun unchanged under the repository's venv, as for attempt 3.
+  `check_builder.py` failed twice before it ran, on `python -I` (which ignores `PYTHONPATH`) and on a missing
+  `__main__` guard (the builder's worker processes re-import the script); its empty output folders were moved to the
+  trash. A log line I wrote with a guessed time was corrected to the file's own timestamp, and a line recording an
+  NVRTC link that had not happened was removed before the link was made.
 
 ## Files
 
@@ -42,3 +89,11 @@ The seed term pulled the surface across.
 * [run.sh](run.sh): the three steps, each run once.
 * [compare_winner.py](compare_winner.py): the registered distance measure (written before any fit output).
 * [record_result.py](record_result.py): collects the logs into the record.
+* [PROTOCOL_2.md](PROTOCOL_2.md), [prep_pred_dt.py](prep_pred_dt.py), [run2.sh](run2.sh): the `pred_dt` channel
+  from villa's builder, and the before and after fits.
+* [PROTOCOL_3.md](PROTOCOL_3.md), [pred_dt_outer_edt_fix.diff](pred_dt_outer_edt_fix.diff),
+  [check_builder.py](check_builder.py), [check_b.py](check_b.py), [prep_pred_dt_run3.py](prep_pred_dt_run3.py),
+  [run3.sh](run3.sh): the fixed builder, its checks, its channel and the after fit.
+* [record_result_2.py](record_result_2.py): collects protocols 2 and 3 into their record;
+  [diag_posthoc.py](diag_posthoc.py): the post-hoc diagnostics.
+* [build_env_pred_dt.log](build_env_pred_dt.log): what protocols 2 and 3 added to the environment.

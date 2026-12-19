@@ -42,7 +42,11 @@ It is not part of this round.
     ([listing](../reports/evidence/villa_published_lasagna_channels_2026-12-18.json), 2026-12-18). The weight is
     intended: of the same stage in `offset_snap.json`, hendrikschilling wrote on villa #2418 (2026-11-24 Pacific) "We
     are intentionally keeping `pred_dt` active in the final `snap` stage." With villa's own data the config now runs two
-    of its three stages, and it still writes no surface.
+    of its three stages, and it still writes no surface. Given a `pred_dt` channel we built with villa's own builder
+    from villa's published surface prediction, it runs all three and writes a surface in 209 s, a median 68 voxels
+    from the winner's surface, with 6.9% of its 924 vertices within 10
+    ([record](../reports/evidence/villa_2880_init_snap_pred_dt_2026-12-18.json)): it runs end to end, and at this
+    seed its surface is not on the winner's sheet.
   * **How often:** the config went without an init mode for 215 days, from villa #900 (merged 2026-05-15), which made
     `cylinder_seed` the default and added the check that raises the error, to #2880
     ([record](../reports/evidence/villa_init_snap_window_2026-12-18.json)). VC3D's panel lists every `.json` in the
