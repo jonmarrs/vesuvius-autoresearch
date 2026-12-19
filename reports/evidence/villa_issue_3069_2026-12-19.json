@@ -1,0 +1,16 @@
+{
+ "recorded": "2026-12-19T14:12:40-08:00",
+ "how": "gh issue view 3069 -R ScrollPrize/villa --json number,title,url,author,createdAt,state,body,comments",
+ "number": 3069,
+ "url": "https://github.com/ScrollPrize/villa/issues/3069",
+ "title": "lasagna: `predict3d --pred-dt` gives every voxel off the predicted surface the same `pred_dt` value (80)",
+ "author": "jonmarrs",
+ "created_utc": "2026-12-19T22:11:48Z",
+ "created_pacific": "2026-12-19T14:11:48-08:00",
+ "state_when_recorded": "OPEN",
+ "comments_when_recorded": 0,
+ "body_sha256": "b3b9d6ab2c0a2803761536708b1585c8fd636efbe87601048946706c3db2c53f",
+ "approved": "owner, 2026-12-19, on the drafted text",
+ "decided_by": "PROTOCOL_4.md's rule (villa_2880_init_snap_pred_dt_seeds_2026-12-19.json: ISSUE)",
+ "links_commit": "6f68c0b836c9428d9e2ebbb7e44b3c38978ad13c"
+}

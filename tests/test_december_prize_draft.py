@@ -399,7 +399,15 @@ def test_the_builder_defect_note_is_the_pred_dt_record_s():
     assert f"(since {since.group(1)}, {since.group(2)}). One line fixes it." in TEXT
     assert (f"With it fixed, the same run writes its surface in {run3['after']['seconds']} s, a median "
             f"{median:.0f} voxels from the winner's surface") in TEXT  # fmt: skip
-    assert "nothing is posted yet" in TEXT
+    issue = _record("evidence/villa_issue_3069_2026-12-19")
+    assert (
+        issue["url"] == f"https://github.com/ScrollPrize/villa/issues/{issue['number']}"
+    )
+    assert "`pred_dt`" in issue["title"] and "PROTOCOL_4.md" in issue["decided_by"]
+    assert (
+        f"[villa #{issue['number']}]({issue['url']}), opened {issue['created_pacific'][:10]}."
+        in TEXT
+    )
 
 
 def _contribution_part(n: int) -> str:
@@ -513,8 +521,7 @@ def test_the_builder_defect_s_four_seeds_are_the_protocol_4_record_s():
     }
     assert (f"From four more seeds about 200 voxels away it did so at {words[len(worse)]} "
             "([record](../reports/evidence/villa_2880_init_snap_pred_dt_seeds_2026-12-19.json), protocol 4), so by "
-            "the rule fixed before those fits, the defect goes to villa as an issue, not as a fix; nothing is posted "
-            "yet.") in TEXT  # fmt: skip
+            "the rule fixed before those fits, the defect went to villa as an issue, not as a fix: [villa #") in TEXT  # fmt: skip
     # villa's channel off the surface: 80, and 2x2 surface-edge blocks averaged by the writer to 80 + 12k
     values = run["channel_values"]["run2_outside_values"]
     assert sorted(int(v) for v in values) == [80 + 12 * k for k in range(4)]

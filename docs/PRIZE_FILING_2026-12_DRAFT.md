@@ -54,7 +54,8 @@ It is not part of this round.
     surface (same record): at this seed the corrected channel pulls the surface further from the winner's sheet. From
     four more seeds about 200 voxels away it did so at all four
     ([record](../reports/evidence/villa_2880_init_snap_pred_dt_seeds_2026-12-19.json), protocol 4), so by the rule
-    fixed before those fits, the defect goes to villa as an issue, not as a fix; nothing is posted yet.
+    fixed before those fits, the defect went to villa as an issue, not as a fix:
+    [villa #3069](https://github.com/ScrollPrize/villa/issues/3069), opened 2026-12-19.
   * **How often:** the config went without an init mode for 215 days, from villa #900 (merged 2026-05-15), which made
     `cylinder_seed` the default and added the check that raises the error, to #2880
     ([record](../reports/evidence/villa_init_snap_window_2026-12-18.json)). VC3D's panel lists every `.json` in the
