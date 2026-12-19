@@ -483,3 +483,43 @@ def test_the_disclosed_predictions_are_the_protocols_and_report_s():
         "finding 141: arm long `AXIS_READS_PARTLY` predicted, `AXIS_READS_ALIKE` found."
         in TEXT
     )
+
+
+def test_the_builder_defect_s_four_seeds_are_the_protocol_4_record_s():
+    """Protocol 4: the fixed channel's surface further from the winner's at every seed, so an issue, as written."""
+    run = _record("evidence/villa_2880_init_snap_pred_dt_seeds_2026-12-19")
+    seeds = run["seeds"]
+    assert len(seeds) == 4 and run["protocol"] == "PROTOCOL_4.md"
+    worse = [
+        s
+        for s, r in seeds.items()
+        if r["fixed"]["median_distance_vx"] > r["villa"]["median_distance_vx"]
+    ]
+    counted = sum(r["counts_for_fixed"] for r in seeds.values())
+    assert counted == run["seeds_counting_for_fixed"] == 4 - len(worse)
+    assert run["decision_by_rule"] == ("PR" if counted >= 3 else "ISSUE") == "ISSUE"
+    for r in seeds.values():
+        for arm in ("villa", "fixed"):
+            assert r[arm]["exit"] == 0 and r[arm]["tifxyz_written"]
+    # Saved before the first fit; the fits ran with the loop stopped and ended with it unpaused.
+    first_fit = run["times_pacific"]["fits"][0]
+    assert run["protocol_last_modified_pacific"] < first_fit.replace("T", " ")
+    assert run["loop"]["stopped"] <= run["times_pacific"]["fits"][0] <= run["times_pacific"]["fits"][1] <= run["loop"]["unpaused"]  # fmt: skip
+    words = {
+        4: "all four",
+        3: "three of the four",
+        2: "two of the four",
+        1: "one of the four",
+    }
+    assert (f"From four more seeds about 200 voxels away it did so at {words[len(worse)]} "
+            "([record](../reports/evidence/villa_2880_init_snap_pred_dt_seeds_2026-12-19.json), protocol 4), so by "
+            "the rule fixed before those fits, the defect goes to villa as an issue, not as a fix; nothing is posted "
+            "yet.") in TEXT  # fmt: skip
+    # villa's channel off the surface: 80, and 2x2 surface-edge blocks averaged by the writer to 80 + 12k
+    values = run["channel_values"]["run2_outside_values"]
+    assert sorted(int(v) for v in values) == [80 + 12 * k for k in range(4)]
+    assert f"outside range {sum(values.values())}" in run["channel_values"]["output"][0]
+    assert run["writer_downsample_check"]["output"][-1].endswith("True")
+    repro = ROOT / run["repro_dir"]
+    for name, digest in run["repro_sha256"].items():
+        assert hashlib.sha256((repro / name).read_bytes()).hexdigest() == digest, name

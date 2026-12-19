@@ -51,8 +51,10 @@ It is not part of this round.
     predicted surfaces the same value, 80, the farthest distance the channel encodes, because it measures the outside
     distance on the bitwise inverse of a `uint8` mask, in which no voxel is background (since villa #836, 2026-04-27).
     One line fixes it. With it fixed, the same run writes its surface in 144 s, a median 107 voxels from the winner's
-    surface (same record): at this seed the corrected channel pulls the surface further from the winner's sheet. How
-    to report it to villa waits on four more seeds and the owner's decision; nothing is posted yet.
+    surface (same record): at this seed the corrected channel pulls the surface further from the winner's sheet. From
+    four more seeds about 200 voxels away it did so at all four
+    ([record](../reports/evidence/villa_2880_init_snap_pred_dt_seeds_2026-12-19.json), protocol 4), so by the rule
+    fixed before those fits, the defect goes to villa as an issue, not as a fix; nothing is posted yet.
   * **How often:** the config went without an init mode for 215 days, from villa #900 (merged 2026-05-15), which made
     `cylinder_seed` the default and added the check that raises the error, to #2880
     ([record](../reports/evidence/villa_init_snap_window_2026-12-18.json)). VC3D's panel lists every `.json` in the
