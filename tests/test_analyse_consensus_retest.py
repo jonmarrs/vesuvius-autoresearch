@@ -126,7 +126,18 @@ def test_the_published_verdict_never_reports_the_retired_pair():
 
 
 @pytest.mark.parametrize(
-    "change", ["metrics", "pending", "strip", "legacy", "sparse", "second_pair"]
+    "change",
+    [
+        "metrics",
+        "pending",
+        "strip",
+        "legacy",
+        "sparse",
+        "second_pair",
+        "mask",
+        "overlay",
+        "flat",
+    ],
 )
 def test_unverified_inputs_cannot_replace_verdict(
     tmp_path, monkeypatch, capsys, change, new_strips
@@ -153,7 +164,11 @@ def test_unverified_inputs_cannot_replace_verdict(
     for path in (strip, meshes / "concat/w120-129_flat/ink/00.tif"):
         path.parent.mkdir(parents=True)
         path.write_bytes(b"ink")
+    flat = meshes / "concat/w120-129_flat/z.tif"
+    flat.write_bytes(b"flat")
     validate_arm(arm, 120, 120, source=meshes, record="scoring")
+    mask = metrics.parent / "predictions/mask.000.png"
+    Image.new("L", (8, 8), 255).save(mask)
     record = arm / "outer_score.json"
     pending = record.read_bytes()
     data = {
@@ -182,6 +197,13 @@ def test_unverified_inputs_cannot_replace_verdict(
         record.write_bytes(pending)
     elif change == "strip":
         strip.unlink()
+    elif change == "flat":
+        flat.write_bytes(b"other")
+    elif change == "mask":
+        Image.new("L", (8, 8), 0).save(mask)
+    elif change == "overlay":
+        # Both the old and replacement overlays pass the 40–55% control.
+        _strip(tmp_path, "curbase_s9", 8000, 3600)
     elif change == "legacy":
         error = "curbase_s1"
         (tmp_path / "outer_curbase_s1/ink_metric/metrics.json").write_text(

@@ -574,9 +574,11 @@ are rejected.
 
 For new runs, `run_outer_arms.sh` writes `outer_<tag>/outer_score.json`.
 It records SHA-256 hashes of the requested coordinate planes before
-rendering, of the TIFF slices and JPEG strips before scoring, and of
-the validated metrics after scoring. Each step rechecks the earlier
-inputs. The `preexisting` list names slices and strips already present
+rendering. Version 2 includes the flattened x/y/z TIFFs alongside the
+TIFF slices and JPEG strips before scoring. After scoring it records
+the validated metrics and any `*mask*.png` and `*_flat*.jpg` files in
+`ink_metric/predictions`. Each step rechecks the earlier inputs.
+The `preexisting` list names flattened planes, slices and strips present
 when the render started, including intentional reuse under section 15.
 The record captures the observed files and cannot prove that a renderer
 created every file it left behind.
@@ -584,7 +586,12 @@ created every file it left behind.
 Keep the record with the entire arm. The drivers, gap mechanism analysis
 and shared `read_ink_count` reader check it on reuse. Analyses such as
 `measure_noise_floor.py` need the copied meshes, slices and strips beside
-recorded scores. They can verify those files without the original fit
+recorded scores. Keep the flattened planes and prediction files too.
+Adding, removing or changing any of these files after a version 2 score
+invalidates the record. An empty prediction list records absence at scoring
+time. It does not certify that a volume map can be computed.
+Unversioned records retain their original checks and cannot verify the
+flattened planes or predictions. The shared reader needs no original fit
 directory. An incomplete or conflicting record stops reuse even with valid
 metrics. Inspect failed runs and use a fresh work directory for a new
 score. Historical arms without a record retain their previous checks.
