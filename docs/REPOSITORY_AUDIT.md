@@ -9342,3 +9342,21 @@ and refusal before label output. The check cannot detect an entirely
 absent block and its index entry, or prove that a fiber belongs to a sheet.
 Keep the full native readback as the comparison control. No original file
 has been shown to have this defect.
+
+## Separate #2711 stitching cost from inference
+
+The [December draft](PRIZE_FILING_2026-12_DRAFT.md) described the 1.61×
+ratio as zone runtime. The [comparison](../scripts/afv_generator_join_line.py)
+loads saved probability blocks. The [trim timer](../scripts/afv_generator_seam_repair.py)
+includes repeated stitching and cleanup. Neither arm times inference or
+final AFV export. The recorded 468.7 seconds for trimming are already
+included in the 1,087.6 seconds for the candidate.
+
+On `d8371fbc`, a scratch copy with a negative fitting time still produced
+`LINE_KEEPS_THE_GAIN`. A missing timing breakdown raised a key error.
+The recorder now checks finite, nonnegative stage times and agreement with
+the total to within one tenth of a second for independent rounding.
+[Tests](../tests/test_afv_generator_join_line.py) preserve the original
+record and withhold summaries when the timing evidence is inconsistent.
+This cannot detect coordinated edits to all timers. A matched full-workflow
+timing on the default zone remains open.
