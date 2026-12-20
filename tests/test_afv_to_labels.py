@@ -153,3 +153,87 @@ def test_damaged_blocks_cannot_create_a_false_path(tmp_path, subset, damage, rea
     bbox = (np.zeros(3), np.ones(3)) if subset else None
     with pytest.raises(ValueError, match=f"fiber 3.*{reason}"):
         a.read_afv(path, bbox)
+
+
+@pytest.mark.parametrize("subset", [False, True])
+@pytest.mark.parametrize(
+    "section,field,value",
+    [
+        ("frame", "vc_open_data_source_coordinate_level", 1),
+        ("frame", "vc_open_data_source_coordinate_scale_factor", 2),
+        ("root", "vc_open_data_source_coordinate_level", 0.5),
+        ("root", "vc_open_data_source_coordinate_scale_factor", True),
+        ("root", "scale", 0.5),
+        ("root", "coordinate_order", "ZYX"),
+        ("root", "coordinate_units", "mm"),
+    ],
+)
+def test_native_frame_checks_precede_spatial_selection(
+    tmp_path, subset, section, field, value
+):
+    path = tmp_path / "generator.afv"
+    points = np.array([[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]])
+    write_afv(path, {1: points})
+    bbox = (np.full(3, 20.0), np.full(3, 30.0)) if subset else None
+    meta = {
+        "frame": {"vc_open_data_coordinate_space": "test"},
+        "root": {"coordinate_order": "XYZ", "coordinate_units": "voxel"},
+    }
+    with sqlite3.connect(path) as db:
+        db.executemany(
+            "INSERT INTO metadata VALUES (?,?)",
+            [(k, json.dumps(v)) for k, v in meta.items()],
+        )
+    assert len(a.read_afv(path, bbox, require_native_frame=True)) == int(not subset)
+    meta[section][field] = value
+    with db:
+        db.execute(
+            "UPDATE metadata SET value=? WHERE key=?",
+            (json.dumps(meta[section]), section),
+        )
+    db.close()
+    with pytest.raises(ValueError, match=field):
+        a.read_afv(path, bbox, require_native_frame=True)
+
+
+def test_native_frame_cli_refuses_empty_root_before_writing(tmp_path, monkeypatch):
+    path = tmp_path / "pilot.afv"
+    out = tmp_path / "labels.npy"
+    write_afv(path, {1: np.array([[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]])})
+    with sqlite3.connect(path) as db:
+        db.executemany(
+            "INSERT INTO metadata VALUES (?,?)",
+            [("frame", '{"vc_open_data_coordinate_space":"test"}'), ("root", "{}")],
+        )
+    db.close()
+    args = [
+        "afv_to_labels.py",
+        str(path),
+        "--origin-zyx",
+        "0",
+        "0",
+        "0",
+        "--size",
+        "4",
+        "--out",
+        str(out),
+    ]
+    monkeypatch.setattr(sys, "argv", [*args, "--require-native-frame"])
+    with pytest.raises(ValueError, match="coordinate_order"):
+        a.main()
+    assert not out.exists()
+    monkeypatch.setattr(sys, "argv", args)
+    assert a.main() == 0
+    assert np.load(out).any()
+
+
+@pytest.mark.parametrize("field", ["frame", "root"])
+def test_native_frame_requires_both_objects(tmp_path, field):
+    path = tmp_path / "missing.afv"
+    write_afv(path, {})
+    with sqlite3.connect(path) as db:
+        if field == "root":
+            db.execute("INSERT INTO metadata VALUES ('frame', '{}')")
+    db.close()
+    with pytest.raises(ValueError, match=field):
+        a.read_afv(path, require_native_frame=True)
