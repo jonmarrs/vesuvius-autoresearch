@@ -11,6 +11,10 @@ The header check reads a local Zarr v2 group (``.zattrs`` and each level's
 ``.zarray``). It does not fetch the public ink bucket. ``--compare`` reads
 one XY window through the full depth of level 0 and of one coarser level and
 reports whether those pixels are slice-indexed copies or a depth pool.
+This index-based comparison requires the same origin on both levels.
+Each dataset may specify a scale followed by an optional translation.
+A missing translation means zero. The header check alone tests dimensions
+and scales without checking pixel alignment.
 
 Header check::
 
@@ -417,7 +421,30 @@ def _axes_zyx(frame: Mapping[str, object]) -> None:
         )
 
 
-def load_levels(root: Path) -> list[dict[str, object]]:
+def _comparison_origin(dataset: Mapping[str, object], path: str) -> tuple[float, ...]:
+    """Origin in shared physical coordinates after the per-level scale."""
+    transforms = dataset["coordinateTransformations"]
+    assert isinstance(transforms, list)  # Validated by _dataset_scale.
+    if len(transforms) == 1:
+        return (0, 0, 0)
+    if len(transforms) != 2 or transforms[1].get("type") != "translation":
+        raise ValueError(f"{path} comparison needs scale then optional translation")
+    offset = transforms[1].get("translation")
+    if (
+        not isinstance(offset, list)
+        or len(offset) != 3
+        or any(
+            type(v) is not int and not (isinstance(v, float) and math.isfinite(v))
+            for v in offset
+        )
+    ):
+        raise ValueError(f"{path} translation must have three finite numbers")
+    return tuple(offset)
+
+
+def load_levels(
+    root: Path, *, compare_level: str | None = None
+) -> list[dict[str, object]]:
     """Read level path, shape and scale from a local Zarr v2 group."""
     if not root.is_dir():
         raise ValueError(f"pyramid path is not a directory: {root}")
@@ -440,6 +467,7 @@ def load_levels(root: Path) -> list[dict[str, object]]:
     if not isinstance(datasets, list) or not datasets:
         raise ValueError("multiscales entry has no datasets")
     levels: list[dict[str, object]] = []
+    origin = None
     for dataset in datasets:
         if not isinstance(dataset, Mapping):
             raise ValueError("each dataset must be a JSON object")
@@ -458,6 +486,13 @@ def load_levels(root: Path) -> list[dict[str, object]]:
                 "scale": _dataset_scale(dataset, path),
             }
         )
+        if compare_level is not None and path in ("0", compare_level):
+            offset = _comparison_origin(dataset, path)
+            if origin is not None and offset != origin:
+                raise ValueError(
+                    f"level {compare_level} translation differs from level 0"
+                )
+            origin = offset
     return levels
 
 
@@ -663,7 +698,9 @@ def assess(
         or int(max_voxels) < 1
     ):
         raise ValueError("max voxels must be a positive integer")
-    records = assess_levels(load_levels(root))
+    records = assess_levels(
+        load_levels(root, compare_level=compare[0] if compare is not None else None)
+    )
     content = None
     if compare is not None:
         level, origin_y, origin_x, height, width = compare

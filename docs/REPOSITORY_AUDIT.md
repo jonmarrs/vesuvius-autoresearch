@@ -9374,3 +9374,18 @@ original verdict and cover fallback before and after the four-round limit.
 These checks can detect an inconsistent history. Verifying the actual
 paths and measuring the cost of retries on a full zone still require a
 matched replay with the original inputs.
+
+## Check the origin before comparing ink pyramid pixels
+
+The level-0 fallback for Villa #2933 needs matched physical windows. On
+`a9d42a18` the [pixel check](../repro/sota_data/pyramid_depth.py) accepted
+an XY pool even after shifting only the coarse level's declared origin.
+The index-based windows and their correlation stayed identical.
+
+`--compare` now requires matching Z, Y and X translations for the two
+levels before reading pixels. Missing translations mean zero. The
+[tests](../tests/test_ink_pyramid_depth.py) cover shifts, malformed
+transforms and a shared nonzero origin. Header-only checks still assess
+shape and scale. For shifted grids, establish registration separately.
+Matching metadata cannot prove the actual alignment of pixels or the
+accuracy of an ink map. Independent labeled validation remains open.

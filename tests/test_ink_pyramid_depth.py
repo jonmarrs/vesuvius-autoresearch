@@ -701,6 +701,81 @@ def test_cli_compares_a_window_away_from_the_origin(tmp_path, capsys):
     assert report["content"]["median_r_slice_indexed"] > 0.99
 
 
+def _compare_first_window(root):
+    return main(
+        [str(root), "--compare", "1", "--origin", "0", "0", "--size", "16", "16"]
+    )
+
+
+def _translate(root, index, offset):
+    def edit(attrs):
+        dataset = attrs["multiscales"][0]["datasets"][index]
+        dataset["coordinateTransformations"].append(
+            {"type": "translation", "translation": offset}
+        )
+
+    _edit_json(root / ".zattrs", edit)
+
+
+@pytest.mark.parametrize(
+    "index,offset", [(0, [1, 0, 0]), (1, [0, 8, 0]), (1, [0, 0, -4])]
+)
+def test_compare_refuses_different_origins(tmp_path, capsys, index, offset):
+    root = tmp_path / "shifted.zarr"
+    _full_depth_pyramid(root, _pattern(8, 32, 32))
+    _translate(root, index, offset)
+    assert main([str(root)]) == 0  # Depth and shape alone still agree.
+    capsys.readouterr()
+    assert _compare_first_window(root) == 2
+    assert "translation" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "offset", [[1, 2], [0, None, 0], [True, 0, 0], [0, 0, float("nan")]]
+)
+def test_compare_requires_a_finite_translation(tmp_path, capsys, offset):
+    root = tmp_path / "invalid.zarr"
+    _full_depth_pyramid(root, _pattern(8, 16, 16))
+    _translate(root, 1, offset)
+    assert _compare_first_window(root) == 2
+    assert "translation" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("change", ["reverse", "repeat", "unknown"])
+def test_compare_requires_supported_transform_order(tmp_path, capsys, change):
+    root = tmp_path / "transforms.zarr"
+    _full_depth_pyramid(root, _pattern(8, 16, 16))
+    _translate(root, 1, [0, 0, 0])
+
+    def edit(attrs):
+        transforms = attrs["multiscales"][0]["datasets"][1]["coordinateTransformations"]
+        if change == "reverse":
+            transforms.reverse()
+        elif change == "repeat":
+            transforms.append(transforms[-1])
+        else:
+            transforms[-1]["type"] = "unknown"
+
+    _edit_json(root / ".zattrs", edit)
+    assert _compare_first_window(root) == 2
+    assert "translation" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("shared", [False, True])
+def test_compare_accepts_common_origin(tmp_path, shared):
+    root = tmp_path / "aligned.zarr"
+    _full_depth_pyramid(root, _pattern(8, 32, 32))
+    if shared:
+        for i in (0, 1):
+            _translate(root, i, [-1.5, 8, 0])
+    else:
+        _translate(root, 1, [0, 0, 0])
+    assert (
+        main([str(root), "--compare", "1", "--origin", "8", "16", "--size", "16", "16"])
+        == 0
+    )
+
+
 def test_cli_compares_levels_whose_scales_are_physical_units(tmp_path, capsys):
     level0 = _pattern(8, 16, 16).astype(np.float32)
     root = tmp_path / "micrometres.zarr"
