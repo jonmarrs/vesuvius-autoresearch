@@ -181,3 +181,45 @@ def test_the_statistics_tell_a_parallel_pair_from_a_crossing():
             len(side_a) <= ji.SIDE / ji.STEP + 1
             and len(side_b) <= ji.SIDE / ji.STEP + 1
         )
+
+
+@pytest.mark.parametrize(
+    "second_y, indices, ids, label",
+    [
+        (20, [0, 2], [91, 0], "different"),
+        (10, [0, 0], [91, 91], "same"),
+        (40, [0, None], [91, None], "unassigned"),
+    ],
+)
+def test_join_records_source_ids_alongside_filtered_indices(
+    monkeypatch, second_y, indices, ids, label
+):
+    from types import SimpleNamespace
+
+    fibers = []
+    for fid, y in [(91, 10), (64, 15), (0, 20)]:
+        coords, edges = _fiber_zyx(0, 100, y, 10)
+        fibers.append(SimpleNamespace(id=fid, coords=coords, edges=edges))
+    # A trace without edges must not shift the remaining indices.
+    fibers[1].edges = []
+    monkeypatch.setattr(ji.sc, "scrollgt_on_path", lambda: None)
+    monkeypatch.setattr(
+        ji.sc, "ground_truth", lambda cube: SimpleNamespace(fibers=fibers)
+    )
+    annotation = ji.annotation_of("confirm", "test")
+    sides = tuple(np.tile([50, y, 10], (10, 1)) for y in (10, second_y))
+    monkeypatch.setattr(ji, "sides", lambda *args: sides)
+    monkeypatch.setattr(ji, "apart", lambda *args: {})
+    metrics = dict.fromkeys(
+        ("medianDistance", "p90Distance", "endpointTangentAngle"), 0.0
+    )
+    link = {"pa": None, "pb": None, "info": {"metrics": metrics, "overlapLength": 30}}
+    row = ji.describe(None, link, annotation)
+    assert row["fibers"] == indices
+    assert row["label"] == label
+    assert row["source_fiber_ids"] == ids
+
+
+def test_source_ids_must_match_the_annotation_count():
+    with pytest.raises(ValueError, match="one source ID"):
+        ji.Annotation([_fiber_zyx(0, 100, 10, 10)], source_ids=[])

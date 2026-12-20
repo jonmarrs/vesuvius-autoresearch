@@ -105,10 +105,18 @@ class Annotation:
     """A cube's hand-traced fibers as samples at most 0.5 voxels apart along their edges, in the run's XYZ frame."""
 
     def __init__(
-        self, fibers: list[tuple[np.ndarray, np.ndarray]], offset_xyz=(0.0, 0.0, 0.0)
+        self,
+        fibers: list[tuple[np.ndarray, np.ndarray]],
+        offset_xyz=(0.0, 0.0, 0.0),
+        *,
+        source_ids: list[int] | None = None,
     ):
         from scipy.spatial import cKDTree
 
+        # Keep the filtered order used by assign(), including rows without edges.
+        if source_ids is not None and len(source_ids) != len(fibers):
+            raise ValueError("expected one source ID per annotated fiber")
+        self.source_ids = tuple(source_ids) if source_ids is not None else None
         pts, owner = [], []
         for k, (coords_zyx, edges) in enumerate(fibers):
             if len(edges) == 0:
@@ -240,6 +248,10 @@ def trim_overlaps(main: dict, rounds: list[dict]) -> list[tuple[dict, list[int],
 
 
 def describe(ov, link: dict, annotation: Annotation) -> dict:
+    """Report filtered indices in fibers and original trace IDs in source_fiber_ids.
+
+    A missing assignment or unavailable source ID is represented by None.
+    """
     m = link["info"]["metrics"]
     stats = apart(ov, link["pa"], link["pb"], link["info"])
     side_a, side_b = sides(ov, link["pa"], link["pb"], link["info"])
@@ -247,8 +259,20 @@ def describe(ov, link: dict, annotation: Annotation) -> dict:
         side_fiber(annotation.assign(side_a)),
         side_fiber(annotation.assign(side_b)),
     )
-    return {"median": m["medianDistance"], "p90": m["p90Distance"], "angle": m["endpointTangentAngle"],
-            "overlap": link["info"]["overlapLength"], **stats, "label": label(fa, fb), "fibers": [fa, fb]}  # fmt: skip
+    ids = annotation.source_ids
+    source_ids = [
+        ids[k] if ids is not None and k is not None else None for k in (fa, fb)
+    ]
+    return {
+        "source_fiber_ids": source_ids,
+        "median": m["medianDistance"],
+        "p90": m["p90Distance"],
+        "angle": m["endpointTangentAngle"],
+        "overlap": link["info"]["overlapLength"],
+        **stats,
+        "label": label(fa, fb),
+        "fibers": [fa, fb],
+    }
 
 
 def measure(blocks, joins, reach_low, reach_high, annotation: Annotation) -> dict:
@@ -285,8 +309,14 @@ def annotation_of(set_name: str, cube: str, offset_xyz=(0.0, 0.0, 0.0)) -> Annot
         skel, _, _ = load_fiber_target(bs.SG / "data" / f"fibers_{cube}")
     else:
         skel = sc.ground_truth(cube)
-    return Annotation([(np.asarray(f.coords, float), np.asarray(f.edges, int).reshape(-1, 2)) for f in skel.fibers],
-                      offset_xyz)  # fmt: skip
+    return Annotation(
+        [
+            (np.asarray(f.coords, float), np.asarray(f.edges, int).reshape(-1, 2))
+            for f in skel.fibers
+        ],
+        offset_xyz,
+        source_ids=[int(f.id) for f in skel.fibers],
+    )
 
 
 def write(path: Path, out: dict) -> None:

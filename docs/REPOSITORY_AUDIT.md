@@ -9440,3 +9440,19 @@ summarizing. [Regression tests](../tests/test_afv_generator_join_line.py)
 reproduce the published record unchanged and withhold summaries on a
 mismatch. Equal counts and lengths cannot establish identical annotations.
 The prior controls, path-switch counts and cached timing limits still apply.
+
+## Identify the hand traces behind a #2711 overlap
+
+Following up the [extra switching paths](../reports/afv_generator_seam_repair.md)
+requires mapping each reported pair back to its hand traces. On `becedeb4`
+the overlap recorder wrote only positions in the filtered annotation list.
+The [pair sweep](../scripts/afv_generator_join_line_pairs.py) uses original
+fiber IDs. Looking up a list position as an ID can select another trace.
+
+New [overlap records](../scripts/afv_generator_join_identity.py) include
+`source_fiber_ids` in the same side order as the original `fibers` indices.
+An unassigned side has a null ID. Classification and historical records
+are unchanged. [Tests](../tests/test_afv_generator_join_identity.py) cover
+nonconsecutive IDs, zero, empty edges and an unassigned side. For old
+records, reconstruct the exact filtered order from the original input.
+Matching switch counts alone cannot identify a path across revisions.
