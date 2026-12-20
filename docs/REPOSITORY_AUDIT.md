@@ -9251,3 +9251,23 @@ recomputed. Keep one writer per arm. The record checks file contents at
 stage boundaries and cannot establish which process produced them.
 Standalone runs and readers that bypass the shared verifier still need
 review.
+
+## Recheck the saved fiber comparisons behind Villa #2711
+
+On `19c152c1`, the [finding 140 recorder](../scripts/afv_generator_join_line.py)
+accepted a saved zone runtime of 1 second while the stitch check still
+reported 1,087.6 seconds. It also returned `LINE_KEEPS_THE_GAIN` after
+a confirmation cube's own baseline match was changed to false. The
+resume script skips existing rows, so the final recorder must check them.
+
+For [addendum 10](preregistration/2026-11-27_afv_generator_seam_repair.md),
+the recorder rechecks the main row against addendum 9, the stitcher's
+baseline match, saved reproduction status, input identifiers and hashes,
+runtime consistency and fiber loss counts. It withholds summaries and
+returns `DOES_NOT_RUN` for failed controls or an incomplete comparison.
+The [regressions](../tests/test_afv_generator_join_line.py) reconstruct
+the original report from its published rows and change scratch copies only.
+
+These checks compare recorded evidence. They cannot detect coordinated
+changes to both timing fields or verify which predictions generated a row.
+The original reports, stitching algorithm and measured costs are unchanged.

@@ -251,3 +251,86 @@ print(json.dumps({{k: r[k] for k in ("placements", "main_joins", "spliced")}}))
         and r["main_joins"] == 0
         and r["spliced"] == {"0.8": 0, "1.0": 0}
     )
+
+
+@pytest.fixture
+def saved_run(tmp_path):
+    """Reconstruct the input directories in scratch space from the published rows."""
+    from argparse import Namespace
+
+    reports = ROOT / "reports"
+    saved = json.loads((reports / "afv_generator_join_line.json").read_text())
+    zone = json.loads((reports / "afv_generator_default_zone.json").read_text())[
+        "result"
+    ]
+    for group, cubes in saved["cubes"].items():
+        for name, row in cubes.items():
+            folder = tmp_path / group / name
+            folder.mkdir(parents=True)
+            (folder / "result.json").write_text(json.dumps(row))
+    (tmp_path / "zone").mkdir()
+    row = {key: saved["zone"][key] for key in ("rows", "kept", "checks", "seconds")}
+    row.update(
+        finding=140,
+        addendum=10,
+        cube=zone["cube"],
+        reproduced=True,
+        problems=[],
+        sha256={**saved["sha256"], "context": zone["context_sha256"]},
+    )
+    (tmp_path / "zone/result.json").write_text(json.dumps(row))
+    return Namespace(
+        out=tmp_path,
+        record=tmp_path / "record.json",
+        a9=reports / "afv_generator_join_identity_gate.json",
+    )
+
+
+def test_record_preserves_published_join_line_results(saved_run):
+    line.record(saved_run)
+    assert json.loads(saved_run.record.read_text()) == json.loads(
+        (ROOT / "reports/afv_generator_join_line.json").read_text()
+    )
+
+
+@pytest.mark.parametrize(
+    ("group", "keys", "value"),
+    [
+        ("scroll3", ("rows", "main", "switches"), -1),
+        ("confirm", ("checks", "line", "main_identical"), False),
+        ("zone", ("rows", "main", "zone", "duplicated_share"), 0.5),
+        ("zone", ("seconds", "line"), 1.0),
+        ("scroll3", ("sha256", "line_stitch"), "wrong"),
+        ("confirm", ("cube",), "wrong"),
+        ("zone", ("sha256", "context"), "wrong"),
+        ("confirm", ("reproduced",), False),
+        ("scroll3", ("seconds", "main"), 0.0),
+        ("confirm", ("seconds", "line"), float("nan")),
+        ("zone", ("kept", "line", "absorbed"), 1),
+        ("confirm", ("kept", "line", "lost"), -1),
+    ],
+)
+def test_record_rechecks_saved_inputs(saved_run, group, keys, value):
+    path = next((saved_run.out / group).rglob("result.json"))
+    row = json.loads(path.read_text())
+    target = row
+    for key in keys[:-1]:
+        target = target[key]
+    target[keys[-1]] = value
+    path.write_text(json.dumps(row))
+    line.record(saved_run)
+    record = json.loads(saved_run.record.read_text())
+    assert record["verdict"] == "DOES_NOT_RUN"
+    assert any(group in error for error in record["problems"])
+    assert all(record[key] is None for key in ("scroll3", "confirm", "zone"))
+
+
+def test_record_rejects_an_extra_cube(saved_run):
+    from shutil import copytree
+
+    group = saved_run.out / "confirm"
+    copytree(next(group.iterdir()), group / "extra")
+    line.record(saved_run)
+    record = json.loads(saved_run.record.read_text())
+    assert record["verdict"] == "DOES_NOT_RUN"
+    assert "confirm/extra: unregistered cube" in record["problems"]
