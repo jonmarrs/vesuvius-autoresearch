@@ -9491,3 +9491,20 @@ partial bin, empty windows and one-sided signal. These numbers require
 matched intensity scales. They do not change the correlation verdict,
 make a truncated level safe or measure ink accuracy. Other volumes and
 the effect on labeled ink at sparse boundaries remain open.
+
+## Bind #2711 fiber comparisons to the surface coordinate space
+
+On `81436472`, changing both coordinate-space IDs on a copy of a
+collection left all paths selectable even with native frame and
+block index checks. The same voxel coordinates can belong to another
+scan. An empty selection can also conceal a mismatch.
+
+For a scan-bound surface comparison, pass the independently verified
+target ID to [the reader](../scripts/afv_to_labels.py) via
+`read_afv(path, bbox, expected_coordinate_space=target, verify_block_index=True)`
+or `--expected-coordinate-space ID --verify-block-index`. This requires
+native coordinates, an exact frame ID and agreement from root when
+present. The [tests](../tests/test_afv_to_labels.py) cover full reads,
+empty windows and rejection before label output. Existing unbound
+scoring remains available. Matching declarations alone cannot verify a
+translation, establish sheet membership or demonstrate a better fit.

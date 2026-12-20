@@ -24,8 +24,16 @@ from pathlib import Path
 import numpy as np
 
 
-def _check_native_frame(con: sqlite3.Connection, path: Path) -> None:
+def _check_native_frame(
+    con: sqlite3.Connection, path: Path, expected_coordinate_space: str | None
+) -> None:
     """Check the coordinate declarations needed for native AFV import."""
+    space = "vc_open_data_coordinate_space"
+    if expected_coordinate_space is not None and (
+        not isinstance(expected_coordinate_space, str)
+        or not expected_coordinate_space.strip()
+    ):
+        raise ValueError("expected_coordinate_space must be a nonblank string")
     values = dict(
         con.execute("SELECT key, value FROM metadata WHERE key IN ('frame', 'root')")
     )
@@ -33,6 +41,13 @@ def _check_native_frame(con: sqlite3.Connection, path: Path) -> None:
         fields = json.loads(values.get(section, "null"))
         if not isinstance(fields, dict):
             raise ValueError(f"{path}: expected a JSON object for {section}")
+        if expected_coordinate_space is not None and (
+            section == "frame" or space in fields
+        ):
+            if fields.get(space) != expected_coordinate_space:
+                raise ValueError(
+                    f"{path}: expected {section}.{space} = {expected_coordinate_space!r}"
+                )
         for key, expected in (
             ("vc_open_data_source_coordinate_level", 0),
             ("vc_open_data_source_coordinate_scale_factor", 1),
@@ -118,9 +133,12 @@ def read_afv(
     *,
     require_native_frame: bool = False,
     verify_block_index: bool = False,
+    expected_coordinate_space: str | None = None,
 ) -> dict[int, np.ndarray]:
     """fiber id -> (N, 3) float64 XYZ polyline. With bbox_xyz=(lo, hi), only fibers with a block intersecting it.
 
+    expected_coordinate_space implies native frame checks and requires an exact frame ID
+    match. If root also declares a coordinate space it must agree.
     verify_block_index checks every declared path and its spatial bounds before selection.
     """
     con = sqlite3.connect(f"file:{path}?mode=ro&immutable=1", uri=True)
@@ -131,8 +149,8 @@ def read_afv(
             "SELECT value FROM metadata WHERE key = 'complete'"
         ).fetchone() != ("true",):
             raise ValueError(f"{path}: incomplete .afv")
-        if require_native_frame:
-            _check_native_frame(con, path)
+        if require_native_frame or expected_coordinate_space is not None:
+            _check_native_frame(con, path, expected_coordinate_space)
         if verify_block_index:
             _verify_block_index(con)
         if bbox_xyz is None:
@@ -217,6 +235,10 @@ def main() -> int:
         help="Check native L0 XYZ voxel metadata before scoring files destined for Villa's object store.",
     )
     ap.add_argument(
+        "--expected-coordinate-space",
+        help="Require a native frame matching the target CT coordinate space before scoring.",
+    )
+    ap.add_argument(
         "--verify-block-index",
         action="store_true",
         help="Check every declared fiber for complete geometry and enclosing block bounds before selection.",
@@ -229,6 +251,7 @@ def main() -> int:
         (o - 2, o + args.size + 2),
         require_native_frame=args.require_native_frame,
         verify_block_index=args.verify_block_index,
+        expected_coordinate_space=args.expected_coordinate_space,
     )
     labels = rasterize(
         {k: to_cube_zyx(v, args.origin_zyx) for k, v in fibers.items()}, shape

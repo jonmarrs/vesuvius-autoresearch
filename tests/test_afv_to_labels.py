@@ -329,3 +329,70 @@ def test_verify_index_rejects_orphan_blocks(tmp_path):
     db.close()
     with pytest.raises(ValueError, match="missing fiber declaration"):
         a.read_afv(path, box, verify_block_index=True)
+
+
+@pytest.mark.parametrize("subset", [False, True])
+@pytest.mark.parametrize(
+    "frame,root",
+    [
+        ({}, {"vc_open_data_coordinate_space": "scan"}),
+        (
+            {"vc_open_data_coordinate_space": "other"},
+            {"vc_open_data_coordinate_space": "other"},
+        ),
+        (
+            {"vc_open_data_coordinate_space": "scan"},
+            {"vc_open_data_coordinate_space": "other"},
+        ),
+        (
+            {"vc_open_data_coordinate_space": "scan"},
+            {"vc_open_data_coordinate_space": None},
+        ),
+    ],
+)
+def test_expected_coordinate_space_precedes_selection(tmp_path, subset, frame, root):
+    path = tmp_path / "surface.afv"
+    write_afv(path, {1: np.array([[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]])})
+    bbox = (np.full(3, 20.0), np.full(3, 30.0)) if subset else None
+    root.update(coordinate_order="XYZ", coordinate_units="voxel")
+    with sqlite3.connect(path) as db:
+        db.executemany(
+            "INSERT INTO metadata VALUES (?,?)",
+            [("frame", json.dumps(frame)), ("root", json.dumps(root))],
+        )
+    db.close()
+    assert len(a.read_afv(path, bbox, require_native_frame=True)) == int(not subset)
+    with pytest.raises(ValueError, match="vc_open_data_coordinate_space"):
+        a.read_afv(path, bbox, expected_coordinate_space="scan")
+
+
+def test_coordinate_space_cli_requires_native_coordinates(tmp_path, monkeypatch):
+    path, out = tmp_path / "surface.afv", tmp_path / "labels.npy"
+    write_afv(path, {1: np.array([[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]])})
+    key = "vc_open_data_coordinate_space"
+    root = {"coordinate_order": "XYZ", "coordinate_units": "voxel"}
+    with sqlite3.connect(path) as db:
+        db.executemany(
+            "INSERT INTO metadata VALUES (?,?)",
+            [("frame", json.dumps({key: "scan"})), ("root", json.dumps(root))],
+        )
+    args = ["afv_to_labels.py", str(path), "--out", str(out), "--size", "3"]
+    args.extend(["--origin-zyx", "0", "0", "0", "--expected-coordinate-space"])
+    for wrong in ("other", " "):
+        monkeypatch.setattr(sys, "argv", [*args, wrong])
+        with pytest.raises(ValueError, match="coordinate_space"):
+            a.main()
+        assert not out.exists()
+    monkeypatch.setattr(sys, "argv", [*args, "scan"])
+    assert a.main() == 0
+    assert np.load(out).any()
+    out.unlink()
+    with db:
+        db.execute(
+            "UPDATE metadata SET value=? WHERE key='root'",
+            (json.dumps({**root, key: "scan", "scale": 2}),),
+        )
+    db.close()
+    with pytest.raises(ValueError, match="root.scale"):
+        a.main()
+    assert not out.exists()
