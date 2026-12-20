@@ -552,6 +552,38 @@ def test_production_rejects_nonfinite_probabilities_after_resize(tmp_path, monke
     assert not out.exists()
 
 
+@pytest.mark.parametrize("bad_logit", [float("inf"), float("-inf"), float("nan")])
+def test_production_checks_every_logit_in_the_batch(tmp_path, monkeypatch, bad_logit):
+    out, _, model = production_fixture(tmp_path, monkeypatch)
+
+    def forward(x):
+        # One bad value, in the last row of the last tile: +inf and -inf would
+        # otherwise pass sigmoid as 1 and 0, and NaN would get the later message.
+        logits = torch.zeros((len(x), 1, *x.shape[-2:]))
+        logits[-1, 0, -1, -1] = bad_logit
+        return logits
+
+    monkeypatch.setattr(model, "forward", forward)
+    with pytest.raises(ValueError, match="finite floating-point ink logits"):
+        production.production_predict()
+    assert not out.exists()
+
+
+def test_production_checks_every_probability_in_the_batch(tmp_path, monkeypatch):
+    out, _, model = production_fixture(tmp_path, monkeypatch)
+    monkeypatch.setattr(model, "forward", lambda x: torch.zeros(len(x), 1, 4, 4))
+
+    def interpolate(logits, *, size, **kwargs):
+        resized = logits.new_zeros((*logits.shape[:2], *size))
+        resized[-1, 0, -1, -1] = float("nan")
+        return resized
+
+    monkeypatch.setattr(production.F, "interpolate", interpolate)
+    with pytest.raises(ValueError, match="model returned non-finite probabilities"):
+        production.production_predict()
+    assert not out.exists()
+
+
 def test_production_uses_checkpoint_ridge_sigma(tmp_path, monkeypatch):
     out, argv, model = production_fixture(tmp_path, monkeypatch)
     checkpoint_path = argv[argv.index("--checkpoint") + 1]
