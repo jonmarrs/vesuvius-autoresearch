@@ -105,6 +105,12 @@ No nudges. Move each above only once it merges, with its date.
     standalone array skips the depth check because the [loader](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/volume_io.py#L93-L156)
     cannot compare it with the reference. If the group rejects the coarse level, select level 0 or
     rebuild the pyramid from the full stack. The check does not restore missing slices.
+  * Even with `--resolution 0`, flat inference on a group [checks occupancy](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L411-L437)
+    to decide which patches to run. It prefers [level 3](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L56).
+    In a partial local copy, a missing scan chunk can read as zero. If the log shows zero patches on a
+    known nonempty region, the [all-zero TIFF](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L1447-L1458)
+    can come from scheduling alone. Restore the scan chunks or read the verified level-0 array directly
+    to bypass the group scan. This is a local cache precaution. The depth check does not verify occupancy.
   * **Its case in practice:** flat ink inference and the ink dataset, on villa's published ink surface volumes. A
     community member's test of the same change against the real bucket (on #2501, 2026-12-06) opened all 32 published
     `ink/` surface volumes: the 17 that still have #2107's defect are refused at levels 1 to 5 and open at level 0,
