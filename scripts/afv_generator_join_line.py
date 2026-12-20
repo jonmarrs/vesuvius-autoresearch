@@ -281,6 +281,15 @@ def verdict(s3: dict, not_kept_anywhere: int) -> str:
     return "LINE_COSTS_THE_GAIN"
 
 
+def _valid_seconds(value: object) -> bool:
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and 0 <= value < math.inf
+        and value == round(value, 1)
+    )
+
+
 def saved_problems(
     result: dict, reference: dict, cube: str, group: str | None = None
 ) -> list[str]:
@@ -306,13 +315,26 @@ def saved_problems(
     problems.extend(
         gated_problems(result["rows"], result["checks"], reference["rows"]["main"])
     )
-    seconds = result["seconds"]
+    seconds = result.get("seconds")
+    if not isinstance(seconds, dict):
+        seconds = {}
     for arm in ARMS:
         value = seconds.get(arm)
-        if type(value) not in (int, float) or not math.isfinite(value) or value <= 0:
+        if not _valid_seconds(value) or value == 0:
             problems.append(f"invalid {arm} runtime")
-    if seconds.get("line") != result["checks"]["line"]["seconds"]["total"]:
-        problems.append("line runtime differs from stitch timing")
+    timing = result["checks"]["line"].get("seconds")
+    if not isinstance(timing, dict) or not all(
+        _valid_seconds(timing.get(key))
+        for key in ("fit_stitch_and_write", "trim_zone", "total")
+    ):
+        problems.append("invalid stitch timing")
+    else:
+        if seconds.get("line") != timing["total"]:
+            problems.append("line runtime differs from stitch timing")
+        # The recorder rounds both stages and their total independently to tenths.
+        stages = timing["fit_stitch_and_write"] + timing["trim_zone"]
+        if abs(round(stages - timing["total"], 1)) > 0.1:
+            problems.append("stitch stages disagree with total")
     kept = result["kept"]["line"]
     if any(
         type(kept[key]) is not int or kept[key] < 0

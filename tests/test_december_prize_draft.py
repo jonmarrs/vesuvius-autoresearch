@@ -330,8 +330,17 @@ def test_the_2711_figures_are_finding_140_s():
     assert f"written-twice share falls from {before:.4f} to {after:.4f}" in TEXT
     s3 = record["scroll3"]
     assert (f"rises on {s3['up_tol4']} of {s3['cubes']} (median +{100 * s3['median_gain_tol4']:.2f}%)") in TEXT  # fmt: skip
-    ratio = zone["seconds"]["line"] / zone["seconds"]["main"]
-    assert f"{ratio:.2f} times main's run time on the zone" in TEXT
+    times = zone["seconds"]
+    ratio = times["line"] / times["main"]
+    trim = zone["checks"]["line"]["seconds"]["trim_zone"]
+    entry = TEXT.split("* [villa #2711]", 1)[1].split("* [villa #2933]", 1)[0]
+    assert (
+        f"{times['line']:,.1f} seconds against {times['main']:.1f} for main ({ratio:.2f}×)"
+        in entry
+    )
+    assert f"{trim:.1f} seconds in the trim stage" in entry
+    assert "cached predictions" in entry
+    assert "excludes model inference and final AFV export" in entry
 
 
 def test_the_finding_141_figures_are_its_record_s():

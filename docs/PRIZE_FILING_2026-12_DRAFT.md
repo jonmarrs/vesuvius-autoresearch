@@ -87,8 +87,12 @@ No nudges. Move each above only once it merges, with its date.
   * **Ours** ([finding 140](../reports/afv_generator_seam_repair.md), addendum 10,
     [record](../reports/afv_generator_join_line.json), `LINE_KEEPS_THE_GAIN`): on the default zone the written-twice
     share falls from 0.1202 to 0.1067; on the eight Scroll 3 cubes, penalised ERL against the hand traces at τ = 4
-    rises on 8 of 8 (median +4.01%). The cost is 1.61 times main's run time on the zone, and the zone's fitted splines
-    are held in memory.
+    rises on 8 of 8 (median +4.01%).
+  * **Cost on the default zone.** Starting from [cached predictions](../scripts/afv_generator_join_line.py),
+    spline fitting, stitching and cleanup took 1,087.6 seconds against 673.9 for main (1.61×).
+    The 1,087.6 seconds include 468.7 seconds in the trim stage, which can repeat stitching.
+    This comparison excludes model inference and final AFV export. The trim holds the zone's fitted
+    splines in memory.
   * Without further activity it closes at the first daily run after 2026-12-20 20:26 UTC (14 days idle), and in any
     case after 2026-12-23 17:36 UTC (28 days), unless it merges.
 * [villa #2933](https://github.com/ScrollPrize/villa/pull/2933), recommended 2026-12-09 Pacific at head `56a19c6`:
