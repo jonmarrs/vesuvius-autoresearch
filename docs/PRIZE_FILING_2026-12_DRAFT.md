@@ -135,8 +135,9 @@ holds them to the same values.
 **For the owner, not for pasting.** As of 2026-12-19 December's case is thin. The criteria say fixes for issues that
 rarely cause problems are unlikely to be awarded, and how often #2880's error stopped anyone is not known. On villa's
 published data alone the config still writes no surface. Whether to file this month is the owner's decision; villa
-#2711 or #2933 merging before 2026-12-31 would change the case. The `pred_dt` builder defect goes in here only once
-it is reported to villa, with its number.
+#2711 or #2933 merging before 2026-12-31 would change the case. The `pred_dt` builder defect is reported, as villa
+#3069 on 2026-12-19, but as an issue, not a fix, so (1) to (4), which claim only what merged, leave it out; the
+#2880 section above names it.
 
 **(1) Which scroll data.**
 * PHerc. 211, whose First Letters prize has been awarded, at the place it was won: villa's published lasagna

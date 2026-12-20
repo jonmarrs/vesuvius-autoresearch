@@ -421,6 +421,17 @@ def test_the_builder_defect_note_is_the_pred_dt_record_s():
     )
 
 
+def test_the_owner_note_names_the_reported_defect_and_keeps_it_out_of_the_contribution():
+    """The owner's note says #3069 is reported, as an issue, and (1) to (4) leave it out."""
+    issue = _record("evidence/villa_issue_3069_2026-12-19")
+    assert "only once it is reported" not in TEXT
+    assert (f"The `pred_dt` builder defect is reported, as villa #{issue['number']} on "
+            f"{issue['created_pacific'][:10]}, but as an issue, not a fix, so (1) to (4), which claim only what "
+            "merged, leave it out") in TEXT  # fmt: skip
+    for n in (1, 2, 3, 4):
+        assert f"#{issue['number']}" not in _contribution_part(n), n
+
+
 def _contribution_part(n: int) -> str:
     section = _section('"What is your contribution?"')
     # The part headings, "**(1) Which scroll data.**" and on; not the intro's "from **(1)** to the end of **(4)**".
