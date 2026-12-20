@@ -118,3 +118,25 @@ def test_the_report_states_the_numbers():
     assert f"{post['within_10']} of 8 within 10 windings" in FLAT
     assert "first_letters_winding_count.md" in STRATEGY and "finding 147" in STRATEGY
     assert f"within 10 on {post['within_10']} of 8" in STRATEGY
+
+
+def test_the_full_resolution_check_is_stated_as_recorded():
+    full = RECORD["post_hoc_not_registered"]["full_resolution_check"]
+    assert full["full_resolution_chunks_missing"] == 0
+    assert full["level1_sheet_also_sheet_at_full_resolution"] == 1.0
+    lo, hi = (int(x) for x in full["runs_full_resolution_p10_p90"])
+    n0, n1 = int(full["runs_full_resolution_median"]), int(full["runs_level1_median"])
+    ref, used = (
+        int(full["reference_outermost_sheet_index_median"]),
+        full["reference_windings_used"],
+    )
+    assert (
+        f"cross {n0} sheet runs at full resolution (p10 to p90: {lo} to {hi}) and {n1} on the level-1 distance field, "
+        f"against the default fit's outermost index of {ref} ({used} windings; D = {_num(full['estimate_minus_reference'])})"
+    ) in FLAT
+    assert (
+        f"none of the {full['full_resolution_chunks_needed']} it needs is missing"
+        in FLAT
+    )
+    assert f"At z {full['z_working']}," in FLAT
+    assert ("one run higher" in FLAT) == (n0 - n1 == 1)

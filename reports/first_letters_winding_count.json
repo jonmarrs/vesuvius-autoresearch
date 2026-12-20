@@ -108,11 +108,37 @@
     "off": 3.8
    }
   },
-  "within_10": 6
+  "within_10": 6,
+  "full_resolution_check": {
+   "what": "after the verdict, not registered: the same rays counted on the full-resolution surface prediction (group 0) and on the level-1 SDT",
+   "band": "PHerc. 0211, band z 7650 to 9150 (finding 119's control band), the only band with the full-resolution prediction on disk; not one of the eight above",
+   "z_working": 7800,
+   "why_this_slice": "the full-resolution chunks on disk cover z 7488 to 8063; 7800 lies inside the band",
+   "runs_full_resolution_median": 75.0,
+   "runs_full_resolution_p10_p90": [
+    67.0,
+    85.0
+   ],
+   "runs_level1_median": 74.0,
+   "reference_outermost_sheet_index_median": 94.0,
+   "reference_windings_used": 86,
+   "estimate_minus_reference": -20.0,
+   "level1_sheet_also_sheet_at_full_resolution": 1.0,
+   "full_resolution_sheet_also_sheet_at_level1": 0.5677,
+   "full_resolution_chunks_needed": 291,
+   "full_resolution_chunks_missing": 0,
+   "level1_sdt_nodata": "0, where the masked CT is zero (the SDT's ct_zero); 88% of the full-resolution sheet voxels outside the level-1 sheet hold it",
+   "fit": "FL_ROOT/pherc0211_band_z7650/work/fit_full/2026-11-16_PHerc0211_slice-7650-9150_0-patch/meshes/fitted",
+   "outputs_sha256": {
+    "full_resolution_PHerc0211_z7800.json": "55c516594dab5a7529c5da36ac9ee6eff8c9999de672d0e14747ab44f21e4b65",
+    "winding_count_PHerc0211_z7650band_z7800.json": "473905b848ce3924a0cc4252522fe0a5d48a5eb1662e426fbba1e4c38ad8ac04"
+   }
+  }
  },
  "scripts_sha256": {
   "repro/first_letters/eligible_band/winding_count.py": "1d85de545cc8fd8eb9386d2ae8bf24e3f75d5ade6c3e75845bfee010c3712cc5",
-  "repro/first_letters/eligible_band/outer_sheets.py": "c1e181f8e97cf2cf74dfa762bc64cce98160f6218fcae9b892bf620931338910"
+  "repro/first_letters/eligible_band/outer_sheets.py": "c1e181f8e97cf2cf74dfa762bc64cce98160f6218fcae9b892bf620931338910",
+  "repro/first_letters/eligible_band/winding_count_full_resolution.py": "47185d721d46852756f20c33ba6eab5cc0edce0fec0e80c7ba6895cec07ed241"
  },
  "run_dir": "FL_ROOT/winding_count_f147",
  "scrolls": {
