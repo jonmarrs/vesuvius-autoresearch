@@ -396,3 +396,39 @@ def test_coordinate_space_cli_requires_native_coordinates(tmp_path, monkeypatch)
     with pytest.raises(ValueError, match="root.scale"):
         a.main()
     assert not out.exists()
+
+
+def test_complete_crop_checks_local_zyx_after_transform():
+    xyz = np.array([[1.0, 2.0, 3.0], [5.5, 4.0, 4.0]])
+    affine = np.eye(4)
+    affine[:3, 3] = [20, 30, 40]
+    local = a.to_cube_zyx(
+        xyz, (40, 30, 20), affine, (3, 2, 1), require_inside_zyx=(2, 3, 5)
+    )
+    np.testing.assert_array_equal(local, [[0, 0, 0], [1, 2, 4.5]])
+
+
+@pytest.mark.parametrize(
+    "bad", [[0, 0, 128], [0, 128, 0], [256, 0, 0], [-0.01, 0, 0], [0, np.nan, 0]]
+)
+def test_complete_crop_refuses_a_single_bad_vertex(bad):
+    xyz = np.array([[1, 2, 3], bad, [2, 3, 4]], dtype=float)
+    with pytest.raises(ValueError, match="outside"):
+        a.to_cube_zyx(xyz, (0, 0, 0), require_inside_zyx=(128, 128, 256))
+
+
+def test_complete_crop_catches_scan_coordinates_before_fitting():
+    xyz = np.array([[30.0, 20.0, 4000.0], [90.0, 20.0, 4010.0]])
+    # Ordinary regional scoring permits paths that extend beyond the box.
+    np.testing.assert_array_equal(a.to_cube_zyx(xyz, (0, 0, 0)), xyz[:, ::-1])
+    with pytest.raises(ValueError, match="outside"):
+        a.to_cube_zyx(xyz, (0, 0, 0), require_inside_zyx=(128, 128, 256))
+    assert a.to_cube_zyx(
+        xyz, (4000, 0, 0), require_inside_zyx=(128, 128, 256)
+    ).shape == (2, 3)
+
+
+@pytest.mark.parametrize("shape", [(128, 128), (128, 0, 256), (128, 128, 256.5)])
+def test_complete_crop_requires_positive_integer_dimensions(shape):
+    with pytest.raises(ValueError, match="shape"):
+        a.to_cube_zyx(np.zeros((2, 3)), (0, 0, 0), require_inside_zyx=shape)

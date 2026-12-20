@@ -182,11 +182,25 @@ def to_cube_zyx(
     origin_zyx,
     affine: np.ndarray | None = None,
     shift_zyx=(0.0, 0.0, 0.0),
+    *,
+    require_inside_zyx: tuple[int, int, int] | None = None,
 ) -> np.ndarray:
-    """Native XYZ -> cube-local ZYX: optional affine (to the cube's frame), minus a translation, minus the origin."""
+    """Native XYZ -> cube-local ZYX: optional affine (to the cube's frame), minus a translation, minus the origin.
+
+    For paths generated entirely inside one crop, supply its shape as
+    require_inside_zyx to reject out-of-frame points before fitting.
+    Regional queries can legitimately return paths crossing the boundary.
+    """
     if affine is not None:
         xyz = xyz @ affine[:3, :3].T + affine[:3, 3]
-    return xyz[:, ::-1] - np.asarray(shift_zyx, float) - np.asarray(origin_zyx, float)
+    local = xyz[:, ::-1] - np.asarray(shift_zyx, float) - np.asarray(origin_zyx, float)
+    if require_inside_zyx is not None:
+        shape = np.asarray(require_inside_zyx)
+        if shape.shape != (3,) or shape.dtype.kind not in "iu" or np.any(shape <= 0):
+            raise ValueError("expected a positive integer ZYX crop shape")
+        if local.shape != (len(xyz), 3) or not np.all((local >= 0) & (local < shape)):
+            raise ValueError("fiber has coordinates outside the expected ZYX crop")
+    return local
 
 
 def rasterize(
