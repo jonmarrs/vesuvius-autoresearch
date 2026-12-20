@@ -11,6 +11,8 @@ The header check reads a local Zarr v2 group (``.zattrs`` and each level's
 ``.zarray``). It does not fetch the public ink bucket. ``--compare`` reads
 one XY window through the full depth of level 0 and of one coarser level and
 reports whether those pixels are slice-indexed copies or a depth pool.
+For a full-depth XY downsample, flat coarse slices must also agree with
+the level-0 XY means, allowing one intensity step for integer rounding.
 This index-based comparison requires the same origin on both levels.
 Each dataset may specify a scale followed by an optional translation.
 A missing translation means zero. The header check alone tests dimensions
@@ -312,7 +314,8 @@ def content_agreement(
     downsample). ``depth_pooled`` means it matches the mean of
     ``depth_factor`` consecutive level-0 slices (``factor`` when not given,
     an isotropic pool). A window whose slices do not vary along depth cannot
-    separate the two and is ``ambiguous``.
+    separate the two and is ``ambiguous``. At equal depth, a flat slice
+    incompatible with the XY mean also prevents a slice-indexed verdict.
     """
     level0 = np.asarray(level0)
     coarse = np.asarray(coarse)
@@ -337,13 +340,25 @@ def content_agreement(
         raise ValueError(
             "coarse height and width must be the level-0 window divided by the pooling factor"
         )
+    flat_mismatches = 0
     slice_scores: list[float] = []
     pool_scores: list[float] = []
     fine_depth = int(level0.shape[0])
     coarse_depth = int(coarse.shape[0])
     for index in range(coarse_depth):
         if index < fine_depth:
-            score = _correlation(coarse[index], _xy_pool(level0[index], factor))
+            expected = _xy_pool(level0[index], factor)
+            # A flat slice has no Pearson correlation. Dropping it from the
+            # median alone can hide a zero-padded stack with a valid prefix.
+            plane = coarse[index]
+            if coarse_depth == fine_depth and plane.size and plane.min() == plane.max():
+                if np.issubdtype(plane.dtype, np.integer):
+                    matches = np.all(np.abs(expected - plane) < 1)
+                else:
+                    matches = np.allclose(expected, plane)
+                if not matches:
+                    flat_mismatches += 1
+            score = _correlation(plane, expected)
             if score is not None:
                 slice_scores.append(score)
         start = index * depth_factor
@@ -362,6 +377,7 @@ def content_agreement(
     if (
         slice_median is not None
         and pool_median is not None
+        and not flat_mismatches
         and slice_median >= CONTENT_HIGH
         and pool_median <= CONTENT_LOW
     ):
@@ -376,6 +392,7 @@ def content_agreement(
     return {
         "factor": factor,
         "depth_factor": depth_factor,
+        "flat_slice_mismatches": flat_mismatches,
         "slices_scored_slice_indexed": len(slice_scores),
         "slices_scored_depth_pooled": len(pool_scores),
         "median_r_slice_indexed": slice_median,
@@ -750,6 +767,11 @@ def format_report(report: Mapping[str, object]) -> str:
             f"slice-index r={content['median_r_slice_indexed']} "
             f"depth-pool r={content['median_r_depth_pooled']}"
         )
+        if content.get("flat_slice_mismatches"):
+            lines.append(
+                f"  {content['flat_slice_mismatches']} flat coarse slice(s) "
+                "disagree with the corresponding level-0 XY means"
+            )
     return "\n".join(lines)
 
 

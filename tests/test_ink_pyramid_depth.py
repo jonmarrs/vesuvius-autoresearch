@@ -14,6 +14,7 @@ import pytest
 import zarr
 
 from repro.sota_data.pyramid_depth import (
+    assess,
     assess_levels,
     content_agreement,
     main,
@@ -1102,3 +1103,38 @@ def test_every_blosc_frame_in_the_window_must_match_its_header(
     error = capsys.readouterr().err
     # Refused by the frame check, before the codec is asked to decode it.
     assert f"{chunk} does not match the Blosc frame size its header declares" in error
+
+
+@pytest.mark.parametrize("start, stop, fill", [(17, 65, 0), (24, 41, 7)])
+def test_full_depth_compare_detects_flat_replacement(
+    tmp_path, capsys, start, stop, fill
+):
+    root = tmp_path / "padded.zarr"
+    fine = _pattern(65, 32, 32).astype(np.float32)
+    coarse = _xy_pool(fine, 4)
+    coarse[start:stop] = fill
+    _write_arrays(root, [("0", fine, [1, 1, 1]), ("2", coarse, [1, 4, 4])])
+    assert main([str(root)]) == 0
+    capsys.readouterr()
+    args = [str(root), "--compare", "2", "--origin", "0", "0", "--size", "32", "32"]
+    assert main(args) == 1
+    assert f"{stop - start} flat" in capsys.readouterr().out
+    assert main([*args, "--json"]) == 1
+    pixels = json.loads(capsys.readouterr().out)["content"]
+    assert pixels["median_r_slice_indexed"] > 0.99
+    assert pixels["flat_slice_mismatches"] == stop - start
+    assert pixels["verdict"] == "ambiguous"
+    assert pixels["agrees_with_metadata"] is False
+
+
+def test_flat_background_and_integer_rounding_are_not_padding(tmp_path):
+    root = tmp_path / "matched.zarr"
+    fine = np.random.default_rng(42).integers(0, 200, (16, 32, 32), dtype=np.uint8)
+    fine[7:9] = 0
+    fine[8, 0, 0] = 1
+    coarse = np.rint(_xy_pool(fine, 4)).astype(np.uint8)
+    assert not coarse[7:9].any()
+    _write_arrays(root, [("0", fine, [1, 1, 1]), ("2", coarse, [1, 4, 4])])
+    report = assess(root, compare=("2", 0, 0, 32, 32))
+    assert report["ok"]
+    assert report["content"]["flat_slice_mismatches"] == 0
