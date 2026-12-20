@@ -307,6 +307,16 @@ def test_record_preserves_published_join_line_results(saved_run):
         ("zone", ("checks", "line", "seconds", "trim_zone"), 468.69),
         ("zone", ("checks", "line", "seconds"), {}),
         ("zone", ("seconds",), None),
+        ("zone", ("checks", "line", "failed_by_round"), [336, 1, 3]),
+        ("zone", ("checks", "line", "failed_by_round"), [336, 0, 0]),
+        ("zone", ("checks", "line", "restored_by_stitch"), [24, 0, 0]),
+        ("zone", ("checks", "line", "restored_by_stitch"), [0, 0, 0, 24]),
+        ("scroll3", ("checks", "line", "rounds"), 0),
+        ("scroll3", ("checks", "line", "kept"), False),
+        ("confirm", ("checks", "line", "restored_by_stitch"), [-1, 0, 0]),
+        ("confirm", ("checks", "line", "restored_by_stitch"), [False, 0]),
+        ("zone", ("checks", "line", "failed_by_round"), None),
+        ("zone", ("checks", "line"), None),
         ("scroll3", ("sha256", "line_stitch"), "wrong"),
         ("confirm", ("cube",), "wrong"),
         ("zone", ("sha256", "context"), "wrong"),
@@ -341,3 +351,38 @@ def test_record_rejects_an_extra_cube(saved_run):
     record = json.loads(saved_run.record.read_text())
     assert record["verdict"] == "DOES_NOT_RUN"
     assert "confirm/extra: unregistered cube" in record["problems"]
+
+
+@pytest.mark.parametrize(
+    "restored,failed,kept,valid",
+    [
+        ([], [], False, True),
+        ([3, 1], [], False, True),
+        ([0, 2], [1], False, True),
+        ([2, 1, 0, 3, 0], [1, 0], True, True),
+        ([0] * 4, [1] * 4, False, True),
+        ([0] * 4 + [1], [1] * 4, False, False),
+        ([0] * 5, [1] * 4 + [0], True, False),
+        ([0], [False], True, False),
+        ([0], [0], 1, False),
+    ],
+)
+def test_trim_stopping_rules(restored, failed, kept, valid):
+    check = {
+        "rounds": len(failed),
+        "kept": kept,
+        "restored_by_stitch": restored,
+        "failed_by_round": failed,
+    }
+    assert line._valid_trim_history(check) is valid
+
+
+def test_discarded_trims_must_return_main(saved_run):
+    path = saved_run.out / "zone" / "result.json"
+    result = json.loads(path.read_text())
+    result["checks"]["line"].update(kept=False, failed_by_round=[336, 1, 3])
+    path.write_text(json.dumps(result))
+    line.record(saved_run)
+    record = json.loads(saved_run.record.read_text())
+    assert record["verdict"] == "DOES_NOT_RUN"
+    assert any("discarded trims" in problem for problem in record["problems"])

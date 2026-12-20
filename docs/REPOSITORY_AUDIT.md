@@ -9360,3 +9360,17 @@ the total to within one tenth of a second for independent rounding.
 record and withhold summaries when the timing evidence is inconsistent.
 This cannot detect coordinated edits to all timers. A matched full-workflow
 timing on the default zone remains open.
+
+## Check #2711 retries before reporting a gain
+
+On `0b7ba55a`, changing the final zone coverage count from zero to three
+failures still produced `LINE_KEEPS_THE_GAIN`. The [recorder](../scripts/afv_generator_join_line.py)
+now checks saved builds against the stopping rules at `a3ada154c`.
+Only builds with zero restorations reach coverage. A successful check
+ends the run, and a discarded trim must return the main row.
+[Regression tests](../tests/test_afv_generator_join_line.py) preserve the
+original verdict and cover fallback before and after the four-round limit.
+
+These checks can detect an inconsistent history. Verifying the actual
+paths and measuring the cost of retries on a full zone still require a
+matched replay with the original inputs.
