@@ -49,3 +49,8 @@ def test_the_since_date_names_the_merged_list_key():
     src = SCRIPT.read_text()
     assert "f\"merged_since_{a.since.replace('-', '_')}\"" in src
     assert "dt.date.fromisoformat(a.since)" in src
+
+
+def test_time_limit_evidence_captures_schedule_and_timezone():
+    for line in ('- cron: "0 0 * * *"', 'timezone: "America/Los_Angeles"'):
+        assert any(needle in line for needle in mod.NEEDLES)

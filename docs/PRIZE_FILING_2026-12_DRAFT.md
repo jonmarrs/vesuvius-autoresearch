@@ -72,7 +72,11 @@ villa's PR time limits closed two of ours unmerged:
 ## Open, recommended for merging by villa's review
 
 villa's PR time limits close a PR after 14 days without activity or once it is 28 days old, at a daily run scheduled
-for 00:00 UTC. No nudges: each goes above only once it merges, with its date.
+for midnight Pacific unless labelled `keep-open`. See the [workflow](https://github.com/ScrollPrize/villa/blob/de139a60576dc1912442a7add451f553fecb4eb9/.github/workflows/pr-time-limits.yml#L5-L6)
+and [December 20 UTC snapshot](../reports/evidence/villa_open_prs_2026-12-20.json).
+With no further activity, the first scheduled idle checks are #2711 on 2026-12-21 and #2933 on 2026-12-24
+(Pacific dates). A delayed or manual run can change the actual timing. Recheck both states before filing.
+No nudges. Move each above only once it merges, with its date.
 
 * [villa #2711](https://github.com/ScrollPrize/villa/pull/2711), recommended 2026-12-06 Pacific at head `a3ada154c`:
   the fiber generator's seam trim, so VC3D's **Generate automated fibers** joins copies of one fiber that a block

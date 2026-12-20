@@ -19,7 +19,7 @@ AUTHOR = "jonmarrs"
 REVIEWERS = ("villa-review", "villa-review[bot]")
 COMMUNITY = {2501: "daskaersan"}  # a community member's test the draft cites
 WORKFLOW = ".github/workflows/pr-time-limits.yml"
-NEEDLES = ("- cron:", "14 days ago", "28 days ago", "keep-open")
+NEEDLES = ("- cron:", "timezone:", "14 days ago", "28 days ago", "keep-open")
 
 
 def gh(*args: str):
