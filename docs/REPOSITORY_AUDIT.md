@@ -9508,3 +9508,19 @@ present. The [tests](../tests/test_afv_to_labels.py) cover full reads,
 empty windows and rejection before label output. Existing unbound
 scoring remains available. Matching declarations alone cannot verify a
 translation, establish sheet membership or demonstrate a better fit.
+
+## Check crop-local coordinates before reducing #2711 fitter strips
+
+On `62b6d376` a scan-bound fiber passed the coordinate-space and block
+checks. Passing the scan coordinates through a zero origin left no strip
+inside the local fitter's Z window. Subtracting the crop origin restored
+one strip. The earlier comparison stopped on the dropped strip and used
+the corrected translation for its results.
+
+For a fiber generated entirely within a known crop, use
+[`to_cube_zyx(xyz, origin_zyx, require_inside_zyx=shape)`](../scripts/afv_to_labels.py)
+before thinning. The [tests](../tests/test_afv_to_labels.py) check the
+half-open window on all axes after the affine and translations. Ordinary
+regional queries still allow crossing fibers. An incorrect translation
+that keeps every point inside can pass this check. Verify the source
+origin independently and retain the unchanged controls for matched fits.
