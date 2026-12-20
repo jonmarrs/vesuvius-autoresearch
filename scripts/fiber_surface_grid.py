@@ -84,6 +84,9 @@ def plane_band_area(triangles, point, normal, tolerance: float) -> float:
         raise ValueError("expected a finite XYZ point")
     if axis.shape != (3,) or not np.isfinite(axis).all() or not axis.any():
         raise ValueError("expected a finite nonzero XYZ normal")
+    if np.ndim(tolerance) != 0:
+        raise ValueError("expected a scalar tolerance")
+    tolerance = float(tolerance)  # Negating an unsigned NumPy scalar can overflow.
     if not np.isfinite(tolerance) or tolerance < 0:
         raise ValueError("expected a finite nonnegative tolerance")
 

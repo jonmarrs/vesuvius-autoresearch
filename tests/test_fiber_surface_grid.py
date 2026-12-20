@@ -140,6 +140,7 @@ def test_band_cuts_through_middle_vertex():
         (1, [0, 0, np.inf]),
         (2, [0, 0, 0]),
         (2, [0, np.nan, 1]),
+        (3, [1]),
         (3, -1),
         (3, np.nan),
         (3, np.inf),
@@ -150,3 +151,8 @@ def test_reject_invalid_band(index, value):
     args[index] = value
     with pytest.raises(ValueError):
         plane_band_area(*args)
+
+
+def test_band_accepts_unsigned_voxel_tolerance():
+    face = np.array([[0, 0, 1], [1, 0, 1], [0, 1, 1]])
+    assert plane_band_area([face], [0, 0, 0], [0, 0, 1], np.uint8(1)) == 0.5
