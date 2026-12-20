@@ -149,12 +149,12 @@ def _afv(path, fibers):
     con = sqlite3.connect(path)
     con.execute(f"PRAGMA application_id = {0x56434643}")
     con.executescript(
-        "CREATE TABLE metadata (key TEXT, value TEXT); CREATE TABLE fibers (id INTEGER);"
+        "CREATE TABLE metadata (key TEXT, value TEXT); CREATE TABLE fibers (id INTEGER, point_count INTEGER);"
         "CREATE TABLE blocks (id INTEGER, fiber_id INTEGER, first_segment INTEGER, points BLOB);"
         "INSERT INTO metadata VALUES ('complete', 'true');"
     )
     for fid, pts in fibers.items():
-        con.execute("INSERT INTO fibers VALUES (?)", (fid,))
+        con.execute("INSERT INTO fibers VALUES (?, ?)", (fid, len(pts)))
         con.execute(
             "INSERT INTO blocks VALUES (?, ?, 0, ?)",
             (fid, fid, np.asarray(pts, "<f8").tobytes()),
