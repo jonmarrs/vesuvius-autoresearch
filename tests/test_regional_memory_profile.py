@@ -301,6 +301,84 @@ def test_ensemble_blends_directly_from_its_tile_sum_buffers(
 
 
 @pytest.mark.parametrize("mode", ["single", "ensemble"])
+def test_regional_releases_the_tile_input_before_blending_the_tile(
+    tmp_path, monkeypatch, mode
+):
+    run, argv, _, _, _ = setup_prediction(tmp_path, monkeypatch, mode)
+    argv.extend(["--artifact_stem", "region"])
+    module = single if mode == "single" else ensemble
+    prepare = module.prepare_volume_input
+    add = torch.Tensor.__iadd__
+    inputs = []
+    at_blend = []
+
+    def track_input(*args):
+        # Simulate a transfer with separate source and device storage.
+        result = prepare(*args).clone()
+        inputs.append(ref(result.untyped_storage()))
+        return result
+
+    def track_add(target, values):
+        # Only the three strided regional accumulator views receive tile blends.
+        if target.shape == (8, 8) and target.stride() == (13, 1):
+            at_blend.append(any(storage() is not None for storage in inputs))
+        return add(target, values)
+
+    monkeypatch.setattr(module, "prepare_volume_input", track_input)
+    monkeypatch.setattr(torch.Tensor, "__iadd__", track_add)
+    run()
+
+    # Ink, fiber and weight are blended per tile, each after the tile's input is gone.
+    assert len(inputs) > 1
+    assert at_blend == [False] * 3 * len(inputs)
+
+
+@pytest.mark.parametrize("shard, gaussian", [(False, False), (True, True)])
+def test_ensemble_releases_tile_sums_before_next_read_and_blend(
+    tmp_path, monkeypatch, shard, gaussian
+):
+    run, argv, _, _, _ = setup_prediction(tmp_path, monkeypatch, "ensemble")
+    argv.extend(["--artifact_stem", "region"])
+    if shard:
+        argv.extend(["--num_parts", "2", "--part_id", "0"])
+    if not gaussian:
+        argv.append("--no-gaussian_blend")
+    zeros_like = torch.zeros_like
+    read = ensemble.read_model_block
+    normalize = ensemble.normalize_blend
+    tile_sums = []
+    at_read = []
+    at_blend = []
+
+    def live_sums():
+        return sum(storage() is not None for storage in tile_sums)
+
+    def track_sum(tensor, *args, **kwargs):
+        result = zeros_like(tensor, *args, **kwargs)
+        if result.shape == (8, 8):
+            tile_sums.append(ref(result.untyped_storage()))
+        return result
+
+    def track_read(*args):
+        at_read.append(live_sums())
+        return read(*args)
+
+    def track_normalization(*args, **kwargs):
+        at_blend.append(live_sums())
+        return normalize(*args, **kwargs)
+
+    monkeypatch.setattr(torch, "zeros_like", track_sum)
+    monkeypatch.setattr(ensemble, "read_model_block", track_read)
+    monkeypatch.setattr(ensemble, "normalize_blend", track_normalization)
+    run()
+
+    # Each tile's ink and fiber sums are gone before the next read and the blend.
+    assert len(at_read) > 1 and len(tile_sums) == 2 * len(at_read)
+    assert at_read == [0] * len(at_read)
+    assert at_blend == [0, 0]
+
+
+@pytest.mark.parametrize("mode", ["single", "ensemble"])
 @pytest.mark.parametrize("shard", [False, True])
 def test_regional_releases_host_export_arrays_before_metadata(
     tmp_path, monkeypatch, mode, shard
