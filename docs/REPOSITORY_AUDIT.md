@@ -9405,3 +9405,21 @@ gaps, shared endpoints and orphan blocks. The scan remains opt-in.
 If a fiber and all its records are deleted together, detection still
 requires an independent inventory or a check against the original store.
 No original study input is known to have been damaged.
+
+## Check flat slices when validating a full-depth ink rebuild
+
+At `b90e371d`, a coarse stack with 17 matching slices and 48 zero
+slices passed the [pixel comparison](../repro/sota_data/pyramid_depth.py).
+The median ignored constant slices because they have no correlation.
+A 17-plane model centered on that 65-plane stack would receive only
+zeros. This is a constructed failure case for the December #2933
+fallback. It does not show that a published pyramid was padded.
+
+At equal depth, `--compare` now checks each flat coarse slice against
+the corresponding level-0 XY means. A mismatch prevents a slice-indexed
+verdict even with high correlation on the other slices. The
+[tests](../tests/test_ink_pyramid_depth.py) cover a padded tail, a
+constant center and a correctly rounded background. Header checks
+alone cannot see the difference. Rebuild from all source slices and
+check the model window. This comparison cannot certify other windows,
+detect every nonconstant replacement or establish ink accuracy.
