@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import statistics
 import sys
 import time
@@ -114,7 +115,7 @@ def gated_problems(rows: dict, checks: dict, a9_main: dict) -> list[str]:
     )
     out += (
         []
-        if checks["line"]["main_identical"]
+        if checks["line"].get("main_identical") is True
         else ["the line arm's own main stitch differs from main"]
     )
     return out
@@ -280,6 +281,49 @@ def verdict(s3: dict, not_kept_anywhere: int) -> str:
     return "LINE_COSTS_THE_GAIN"
 
 
+def saved_problems(
+    result: dict, reference: dict, cube: str, group: str | None = None
+) -> list[str]:
+    """Recheck the registered controls even for rows skipped by the resume script."""
+    problems = list(result["problems"])
+    if result.get("reproduced") is not True:
+        problems.append("reproduction did not pass")
+    if (
+        result.get("finding"),
+        result.get("addendum"),
+        result.get("set"),
+        result.get("cube"),
+    ) != (140, 10, group, cube):
+        problems.append("wrong study or input")
+    expected = {"line_stitch": LINE_STITCH_SHA256, **sr.PACKAGE_2434_SHA256}
+    if group is None:
+        zone = json.loads(
+            (ROOT / "reports/afv_generator_default_zone.json").read_text()
+        )["result"]
+        expected["context"] = zone["context_sha256"]
+    if result.get("sha256") != expected:
+        problems.append("wrong stitcher, package or context hash")
+    problems.extend(
+        gated_problems(result["rows"], result["checks"], reference["rows"]["main"])
+    )
+    seconds = result["seconds"]
+    for arm in ARMS:
+        value = seconds.get(arm)
+        if type(value) not in (int, float) or not math.isfinite(value) or value <= 0:
+            problems.append(f"invalid {arm} runtime")
+    if seconds.get("line") != result["checks"]["line"]["seconds"]["total"]:
+        problems.append("line runtime differs from stitch timing")
+    kept = result["kept"]["line"]
+    if any(
+        type(kept[key]) is not int or kept[key] < 0
+        for key in ("lost", "absorbed", "not_kept")
+    ):
+        problems.append("invalid fiber count")
+    elif kept["lost"] + kept["absorbed"] != kept["not_kept"]:
+        problems.append("inconsistent count of lost or absorbed fibers")
+    return problems
+
+
 def record(args) -> None:
     if args.record.exists():
         raise SystemExit(f"{args.record} exists: the record is written once")
@@ -295,21 +339,32 @@ def record(args) -> None:
         if c not in results[s]
     ]
     missing += [] if zone_result else ["zone"]
-    problems = [
-        f"{s}/{c}: {p}"
-        for s, rs in results.items()
-        for c, r in rs.items()
-        for p in r["problems"]
-    ]
-    problems += [f"zone: {p}" for p in zone_result["problems"]] if zone_result else []
-    complete = len(results["scroll3"]) == len(sr.SETS["scroll3"][0])
-    s3 = summary(results["scroll3"], a9["cubes"]["scroll3"]) if complete else None
-    anywhere = sum(
-        r["kept"]["line"]["not_kept"] for rs in results.values() for r in rs.values()
-    )
-    anywhere += zone_result["kept"]["line"]["not_kept"] if zone_result else 0
-    zone_out = None
+    problems = []
+    for group, cubes in results.items():
+        for cube, result in cubes.items():
+            if cube not in sr.SETS[group][0]:
+                problems.append(f"{group}/{cube}: unregistered cube")
+                continue
+            reference = a9["cubes"][group][cube]
+            for problem in saved_problems(result, reference, cube, group):
+                problems.append(f"{group}/{cube}: {problem}")
     if zone_result:
+        import afv_generator_default_zone as dz
+
+        for problem in saved_problems(zone_result, a9["zone"], dz.CUBE):
+            problems.append(f"zone: {problem}")
+    valid = not (problems or missing)
+    s3 = summary(results["scroll3"], a9["cubes"]["scroll3"]) if valid else None
+    anywhere = None
+    if valid:
+        anywhere = sum(
+            r["kept"]["line"]["not_kept"]
+            for rs in results.values()
+            for r in rs.values()
+        )
+        anywhere += zone_result["kept"]["line"]["not_kept"]
+    zone_out = None
+    if valid:
         zone_out = {k: zone_result[k] for k in ("rows", "kept", "checks", "seconds")}
         zone_out["gate_row"] = a9["zone"]["rows"]["gate"]
         zone_out["same_as_gate"] = _plain(zone_result["rows"]["line"]) == _plain(
@@ -318,7 +373,7 @@ def record(args) -> None:
     out = {"finding": 140, "addendum": 10,
            "verdict": "DOES_NOT_RUN" if problems or missing or s3 is None else verdict(s3, anywhere),
            "problems": problems, "missing": missing, "not_kept_with_line_anywhere": anywhere, "scroll3": s3,
-           "confirm": summary(results["confirm"], a9["cubes"]["confirm"]) if results["confirm"] else None,
+           "confirm": summary(results["confirm"], a9["cubes"]["confirm"]) if valid else None,
            "zone": zone_out,
            "lines": {"join_median": JOIN_MEDIAN, "up": sr.UP_LINE, "gate_margin": sr.GUARD_MARGIN,
                      "lost_margin": sr.LOST_MARGIN, "switch_run": jg.SWITCH_RUN},
