@@ -6,7 +6,7 @@ import json
 import numpy as np
 import pytest
 
-from scripts.fiber_surface_grid import read_surface_grid
+from scripts.fiber_surface_grid import plane_band_area, read_surface_grid
 
 HEADER = b"width: 3\nheight: 2\ndim: 3\nordered: true\ntype: double\nversion: 1\n<>\n"
 
@@ -103,3 +103,56 @@ def test_refuse_non_surface_metadata(grid):
     )
     with pytest.raises(ValueError, match="segmentation"):
         read(path, meta)
+
+
+def test_band_crosses_face_without_touching_vertices():
+    triangle = np.array([[0, 0, -2], [1, 0, 2], [0, 1, 2]])
+    assert not (abs(triangle[:, 2]) <= 1).any()
+    # Similar triangles at the two cuts have side fractions 3/4 and 1/4.
+    for order in ([0, 1, 2], [2, 1, 0]):
+        area = plane_band_area(triangle[order][None], [0, 0, 0], [0, 0, -3], 1)
+        assert area == pytest.approx(np.sqrt(33) / 4)
+
+
+def test_band_weights_unequal_areas_and_includes_coplanar_boundary():
+    face = np.array([[0, 0, 1], [2, 0, 1], [0, 1, 1]])
+    faces = np.array([face, face * 3, face * 0])
+    assert plane_band_area(faces, [0, 0, 2], [0, 0, 1], 1) == 10
+    assert plane_band_area(faces, [0, 0, 3], [0, 0, 1], 0) == 9
+    assert plane_band_area(faces[:0], [0, 0, 1], [0, 0, 1], 1) == 0
+
+
+def test_band_cuts_through_middle_vertex():
+    face = np.array([[0, 0, 0], [2, 0, 0], [0, 2, 0]])
+    assert plane_band_area(
+        [face], [0, 0, 0], [1, -1, 0], 1 / np.sqrt(2)
+    ) == pytest.approx(1.5)
+    assert plane_band_area([face], [0, 0, 0], [1, -1, 0], 0) == 0
+    assert plane_band_area([face], [0, 0, 0], [1, 0, 0], 1) == pytest.approx(1.5)
+
+
+@pytest.mark.parametrize(
+    "index,value",
+    [
+        (0, np.zeros((3, 3))),
+        (0, np.full((1, 3, 3), np.nan)),
+        (1, [0, 0]),
+        (1, [0, 0, np.inf]),
+        (2, [0, 0, 0]),
+        (2, [0, np.nan, 1]),
+        (3, [1]),
+        (3, -1),
+        (3, np.nan),
+        (3, np.inf),
+    ],
+)
+def test_reject_invalid_band(index, value):
+    args = [np.eye(3)[None], [0, 0, 0], [1, 1, 1], 1]
+    args[index] = value
+    with pytest.raises(ValueError):
+        plane_band_area(*args)
+
+
+def test_band_accepts_unsigned_voxel_tolerance():
+    face = np.array([[0, 0, 1], [1, 0, 1], [0, 1, 1]])
+    assert plane_band_area([face], [0, 0, 0], [0, 0, 1], np.uint8(1)) == 0.5

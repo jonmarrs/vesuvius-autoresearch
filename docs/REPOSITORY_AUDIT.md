@@ -9577,3 +9577,18 @@ The runs can occur at different positions. Neither high overlap nor
 two source IDs settle physical identity. A local identity reference
 and independent sheet labels are still needed before attributing
 a surface gain to the trim.
+
+## Weight #2711 plane agreement by the area of each face
+
+A count of nearby grid vertices cannot measure mesh area near a fitted
+plane. On `2cc8d9ac`, a synthetic triangle with signed distances −2, 2
+and 2 had zero vertices within one voxel. The cuts at −1 and 1 enclose
+half of the triangle by similar triangles. Unequal sampling density can
+also change a count without changing the underlying surface.
+
+Use [plane_band_area](../scripts/fiber_surface_grid.py) on triangles
+already clipped to the same evaluation region in both arms. It sums
+the 3D area inside the band, including partial faces. [Tests](../tests/test_fiber_surface_grid.py)
+cover unequal faces, coplanar boundaries and degenerate triangles.
+Agreement with an existing grid used for contact selection cannot
+establish newly fitted area, independent sheet accuracy or labor saved.
