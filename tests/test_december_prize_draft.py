@@ -15,7 +15,7 @@ ROLLOVER = json.loads(
     (ROOT / "reports/evidence/december_form_rollover_2026-12-07.json").read_text()
 )
 VILLA = json.loads(
-    (ROOT / "reports/evidence/villa_open_prs_2026-12-19.json").read_text()
+    (ROOT / "reports/evidence/villa_open_prs_2026-12-20.json").read_text()
 )
 PRS = {pr["number"]: pr for pr in VILLA["prs"]}
 PACIFIC = ZoneInfo("America/Los_Angeles")
@@ -87,7 +87,13 @@ def test_the_open_prs_and_their_time_limits_are_the_record_s():
     lines = " ".join(VILLA["time_limits"]["lines"])
     assert '"0 0 * * *"' in lines and "14 days ago" in lines and "28 days ago" in lines
     assert ("close a PR after 14 days without activity or once it is 28 days old, at a daily run scheduled for "
-            "00:00 UTC") in TEXT  # fmt: skip
+            "midnight Pacific unless labelled `keep-open`") in TEXT  # fmt: skip
+    assert (
+        f"{VILLA['time_limits']['commit']}/{VILLA['time_limits']['path']}#L5-L6" in TEXT
+    )
+    assert "villa_open_prs_2026-12-20.json" in TEXT
+    assert "keep-open" in lines
+    assert f'timezone: "{PACIFIC.key}"' in lines
     section = " ".join(
         _section("Open, recommended for merging by villa's review").split()
     )
@@ -107,6 +113,11 @@ def test_the_open_prs_and_their_time_limits_are_the_record_s():
         idle = _utc(pr["updatedAt"]) + dt.timedelta(days=14)
         old = _utc(pr["createdAt"]) + dt.timedelta(days=28)
         assert idle < old
+        local = idle.astimezone(PACIFIC)
+        midnight = local.replace(hour=0, minute=0, second=0, microsecond=0)
+        if midnight < local:
+            midnight += dt.timedelta(days=1)
+        assert f"#{number} on {midnight:%Y-%m-%d}" in section
         assert (f"first daily run after {idle:%Y-%m-%d %H:%M} UTC (14 days idle), and in any case after "
                 f"{old:%Y-%m-%d %H:%M} UTC (28 days)") in section  # fmt: skip
     # #2501 is named there only as what #2933 resubmits; #2880 has merged.
