@@ -297,6 +297,12 @@ def test_record_preserves_published_join_line_results(saved_run):
     ("group", "keys", "value"),
     [
         ("scroll3", ("rows", "main", "switches"), -1),
+        ("scroll3", ("rows", "line", "tol4", "tolerance"), 2.0),
+        ("confirm", ("rows", "line", "tol2", "n_gt_fibers"), 99999),
+        ("zone", ("rows", "line", "cube", "tol4", "gt_length"), 1.0),
+        ("zone", ("rows", "line", "cube", "tol2", "scoring_version"), 2),
+        ("scroll3", ("rows", "line", "tol4"), None),
+        ("confirm", ("rows", "line", "tol4", "erl_merge_penalized"), float("inf")),
         ("confirm", ("checks", "line", "main_identical"), False),
         ("zone", ("rows", "main", "zone", "duplicated_share"), 0.5),
         ("zone", ("seconds", "line"), 1.0),
@@ -386,3 +392,18 @@ def test_discarded_trims_must_return_main(saved_run):
     record = json.loads(saved_run.record.read_text())
     assert record["verdict"] == "DOES_NOT_RUN"
     assert any("discarded trims" in problem for problem in record["problems"])
+
+
+def test_record_requires_matched_gate_scores(saved_run):
+    reference = json.loads(saved_run.a9.read_text())
+    cube = next(iter(reference["cubes"]["scroll3"].values()))
+    cube["rows"]["gate"]["tol4"]["n_gt_fibers"] += 1
+    saved_run.a9 = saved_run.out / "changed-gate.json"
+    saved_run.a9.write_text(json.dumps(reference))
+    line.record(saved_run)
+    record = json.loads(saved_run.record.read_text())
+    assert record["verdict"] == "DOES_NOT_RUN"
+    assert any(
+        "gate" in problem and "tol4" in problem for problem in record["problems"]
+    )
+    assert record["scroll3"] is None
