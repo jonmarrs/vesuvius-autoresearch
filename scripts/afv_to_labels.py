@@ -17,6 +17,8 @@ from __future__ import annotations
 import argparse
 import json
 import sqlite3
+from itertools import groupby
+from operator import itemgetter
 from pathlib import Path
 
 import numpy as np
@@ -60,20 +62,54 @@ def _block_points(blob: bytes, fid: int, first: int) -> np.ndarray:
     return p
 
 
-def _verify_block_index(con: sqlite3.Connection) -> None:
-    """Find missing or undersized boxes, including blocks hidden from regional queries."""
-    rows = con.execute(
-        "SELECT b.id, b.fiber_id, b.first_segment, b.points, "
-        "r.min_x, r.min_y, r.min_z, r.max_x, r.max_y, r.max_z "
-        "FROM blocks b LEFT JOIN block_bounds r ON r.id = b.id"
-    )
-    for bid, fid, first, blob, *bounds in rows:
+def _checked_blocks(fid: int, expected: int, rows):
+    """Check continuity and count while yielding each shared endpoint only once."""
+    segments = 0
+    previous = None
+    for first, points in rows:
+        if first != segments:
+            raise ValueError(
+                f"fiber {fid}: expected first_segment {segments}, got {first}"
+            )
+        if previous is not None and not np.array_equal(previous, points[0]):
+            raise ValueError(f"fiber {fid}: mismatched shared point at segment {first}")
+        yield points if previous is None else points[1:]
+        previous = points[-1]
+        segments += len(points) - 1
+    if previous is None or segments + 1 != expected:
+        raise ValueError(f"fiber {fid}: blocks disagree with point_count {expected}")
+
+
+def _indexed_blocks(rows):
+    for fid, _, bid, first, blob, *bounds in rows:
+        if bid is None:  # The declared fiber has no blocks.
+            continue
         if None in bounds:
             raise ValueError(f"block {bid}: missing spatial bounds")
         points = _block_points(blob, fid, first)
         # SQLite RTree rounds outward to float32. Containment is sufficient.
         if not (np.all(points >= bounds[:3]) and np.all(points <= bounds[3:])):
             raise ValueError(f"block {bid}: spatial bounds exclude vertices")
+        yield first, points
+
+
+def _verify_block_index(con: sqlite3.Connection) -> None:
+    """Start from declared fibers so deleting both a block and its box cannot hide it."""
+    orphan = con.execute(
+        "SELECT b.id FROM blocks b LEFT JOIN fibers f ON f.id = b.fiber_id "
+        "WHERE f.id IS NULL LIMIT 1"
+    ).fetchone()
+    if orphan:
+        raise ValueError(f"block {orphan[0]}: missing fiber declaration")
+    rows = con.execute(
+        "SELECT f.id, f.point_count, b.id, b.first_segment, b.points, "
+        "r.min_x, r.min_y, r.min_z, r.max_x, r.max_y, r.max_z "
+        "FROM fibers f LEFT JOIN blocks b ON b.fiber_id = f.id "
+        "LEFT JOIN block_bounds r ON r.id = b.id ORDER BY f.id, b.first_segment"
+    )
+    for (fid, expected), blocks in groupby(rows, key=itemgetter(0, 1)):
+        for _ in _checked_blocks(fid, expected, _indexed_blocks(blocks)):
+            pass
 
 
 def read_afv(
@@ -85,7 +121,7 @@ def read_afv(
 ) -> dict[int, np.ndarray]:
     """fiber id -> (N, 3) float64 XYZ polyline. With bbox_xyz=(lo, hi), only fibers with a block intersecting it.
 
-    verify_block_index scans every block before selection, one block at a time.
+    verify_block_index checks every declared path and its spatial bounds before selection.
     """
     con = sqlite3.connect(f"file:{path}?mode=ro&immutable=1", uri=True)
     try:
@@ -112,28 +148,12 @@ def read_afv(
                 (lo[0], hi[0], lo[1], hi[1], lo[2], hi[2]))  # fmt: skip
         out = {}
         for fid, expected in selected:
-            pts = []
-            segments = 0
-            for first, blob in con.execute(
+            rows = con.execute(
                 "SELECT first_segment, points FROM blocks WHERE fiber_id = ? ORDER BY first_segment",
                 (fid,),
-            ):
-                if first != segments:
-                    raise ValueError(
-                        f"fiber {fid}: expected first_segment {segments}, got {first}"
-                    )
-                p = _block_points(blob, fid, first)
-                if pts and not np.array_equal(pts[-1][-1], p[0]):
-                    raise ValueError(
-                        f"fiber {fid}: mismatched shared point at segment {first}"
-                    )
-                pts.append(p if not pts else p[1:])
-                segments += len(p) - 1
-            if not pts or segments + 1 != expected:
-                raise ValueError(
-                    f"fiber {fid}: blocks disagree with point_count {expected}"
-                )
-            out[int(fid)] = np.concatenate(pts)
+            )
+            blocks = ((first, _block_points(blob, fid, first)) for first, blob in rows)
+            out[int(fid)] = np.concatenate(list(_checked_blocks(fid, expected, blocks)))
         return out
     finally:
         con.close()
@@ -199,7 +219,7 @@ def main() -> int:
     ap.add_argument(
         "--verify-block-index",
         action="store_true",
-        help="Scan every block before selection to check that indexed bounds contain its vertices.",
+        help="Check every declared fiber for complete geometry and enclosing block bounds before selection.",
     )
     args = ap.parse_args()
     shape = (args.size,) * 3
