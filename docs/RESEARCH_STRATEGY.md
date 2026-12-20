@@ -566,6 +566,16 @@ test stands before a read on an estimated axis, PHerc. 0268's included, and wind
 unreliable in advance. PHerc. 0826's fit was rerun once after systemd-oomd killed its first attempt before any step;
 with the kill unnoticed, the loop was paused for 3 d 16 h.
 
+**A band's winding count cannot be read off its surface prediction by counting sheets from the axis (December
+19).** villa's fit writes windings out to index 130, and on four bands the papyrus ended 15 to 50 windings sooner.
+Counted before any fit, the predicted-sheet runs along rays from the axis at the band's middle slice fall 19 to 33
+windings short of the default fit's index of the outermost sheet on all seven eligible scrolls, and 25 short on
+PHerc. 343 (`ESTIMATE_FAILS`, against the predicted `ESTIMATE_PARTLY`;
+[report](../reports/first_letters_winding_count.md), finding 147). The gap grows outward: the fit's index advances
+about 1.3 windings per predicted-sheet run. As registered, a new scroll keeps its first fit at the default. Post hoc,
+the count scaled by the other scrolls' median ratio lands within 10 on 6 of 8. That is a test to register on the next
+new scroll's default fit, at no extra cost, not a result.
+
 **Kill criterion.** If three scrolls show nothing by the end of February 2027 with the positive control
 reproduced, stop, publish the nulls and meshes, and reassess.
 
