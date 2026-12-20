@@ -34,26 +34,52 @@ def read_afv(
         ).fetchone() != ("true",):
             raise ValueError(f"{path}: incomplete .afv")
         if bbox_xyz is None:
-            ids = [r[0] for r in con.execute("SELECT id FROM fibers")]
+            selected = con.execute("SELECT id, point_count FROM fibers ORDER BY id")
         else:
             # Python floats: sqlite3 binds a numpy integer as a BLOB, and the RTree comparison then silently
             # matches nothing.
             lo, hi = ([float(v) for v in np.asarray(b, dtype=float)] for b in bbox_xyz)
-            ids = sorted({r[0] for r in con.execute(
-                "SELECT DISTINCT b.fiber_id FROM block_bounds r JOIN blocks b ON b.id = r.id WHERE r.max_x >= ? AND "
-                "r.min_x <= ? AND r.max_y >= ? AND r.min_y <= ? AND r.max_z >= ? AND r.min_z <= ?",
-                (lo[0], hi[0], lo[1], hi[1], lo[2], hi[2]))})  # fmt: skip
+            selected = con.execute(
+                "SELECT DISTINCT b.fiber_id, f.point_count FROM block_bounds r JOIN blocks b ON b.id = r.id "
+                "LEFT JOIN fibers f ON f.id = b.fiber_id WHERE r.max_x >= ? AND "
+                "r.min_x <= ? AND r.max_y >= ? AND r.min_y <= ? AND r.max_z >= ? AND r.min_z <= ? ORDER BY b.fiber_id",
+                (lo[0], hi[0], lo[1], hi[1], lo[2], hi[2]))  # fmt: skip
         out = {}
-        for fid in ids:
+        for fid, expected in selected:
             pts = []
-            for (blob,) in con.execute(
-                "SELECT points FROM blocks WHERE fiber_id = ? ORDER BY first_segment",
+            segments = 0
+            for first, blob in con.execute(
+                "SELECT first_segment, points FROM blocks WHERE fiber_id = ? ORDER BY first_segment",
                 (fid,),
             ):
+                if first != segments:
+                    raise ValueError(
+                        f"fiber {fid}: expected first_segment {segments}, got {first}"
+                    )
+                # Each block stores 1–256 segments as little-endian float64 XYZ vertices.
+                if (
+                    not isinstance(blob, bytes)
+                    or len(blob) % 24
+                    or not 2 <= len(blob) // 24 <= 257
+                ):
+                    raise ValueError(
+                        f"fiber {fid}: invalid block size at segment {first}"
+                    )
                 p = np.frombuffer(blob, dtype="<f8").reshape(-1, 3)
-                pts.append(
-                    p if not pts else p[1:]
-                )  # consecutive blocks share their boundary point
+                if not np.isfinite(p).all():
+                    raise ValueError(
+                        f"fiber {fid}: nonfinite coordinates at segment {first}"
+                    )
+                if pts and not np.array_equal(pts[-1][-1], p[0]):
+                    raise ValueError(
+                        f"fiber {fid}: mismatched shared point at segment {first}"
+                    )
+                pts.append(p if not pts else p[1:])
+                segments += len(p) - 1
+            if not pts or segments + 1 != expected:
+                raise ValueError(
+                    f"fiber {fid}: blocks disagree with point_count {expected}"
+                )
             out[int(fid)] = np.concatenate(pts)
         return out
     finally:

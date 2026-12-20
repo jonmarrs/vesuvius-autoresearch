@@ -113,3 +113,43 @@ def test_nearest_sample_wins_and_ties_go_to_the_lower_id():
 def test_points_outside_the_cube_are_dropped():
     lab = a.rasterize({1: np.array([[2.0, 2.0, -5.0], [2.0, 2.0, 3.0]])}, (4, 4, 4))
     assert np.array_equal(np.argwhere(lab == 1), [[2, 2, x] for x in range(4)])
+
+
+@pytest.mark.parametrize("subset", [False, True])
+@pytest.mark.parametrize(
+    "damage, reason",
+    [
+        ("missing middle", "first_segment"),
+        ("missing tail", "point_count"),
+        ("wrong endpoint", "shared point"),
+        ("single point", "block size"),
+        ("nonfinite", "nonfinite"),
+    ],
+)
+def test_damaged_blocks_cannot_create_a_false_path(tmp_path, subset, damage, reason):
+    path = tmp_path / "damaged.afv"
+    p = np.column_stack([np.arange(7.0), np.ones((7, 2))])
+    write_afv(path, {3: p}, block=2)
+    with sqlite3.connect(path) as db:
+        if damage.startswith("missing"):
+            db.execute(
+                "DELETE FROM blocks WHERE id = ?",
+                (2 if damage == "missing middle" else 3,),
+            )
+        else:
+            middle = p[2:5].copy()
+            if damage == "wrong endpoint":
+                middle[0, 0] += 1
+            elif damage == "single point":
+                middle = middle[:1]
+            else:
+                middle[1, 0] = np.nan
+            db.execute(
+                "UPDATE blocks SET points = ? WHERE id = 2",
+                (middle.astype("<f8").tobytes(),),
+            )
+    db.close()
+    # Only the first block intersects. The whole selected path must be sound.
+    bbox = (np.zeros(3), np.ones(3)) if subset else None
+    with pytest.raises(ValueError, match=f"fiber 3.*{reason}"):
+        a.read_afv(path, bbox)

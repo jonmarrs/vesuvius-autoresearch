@@ -9271,3 +9271,19 @@ the original report from its published rows and change scratch copies only.
 These checks compare recorded evidence. They cannot detect coordinated
 changes to both timing fields or verify which predictions generated a row.
 The original reports, stitching algorithm and measured costs are unchanged.
+
+## Preserve fiber geometry when reading generator output
+
+The [AFV reader](../scripts/afv_to_labels.py) feeds ScrollGT scoring and
+the December #2711 comparison between generated paths and fitter inputs.
+On `4e72a0d5`, deleting the middle block of a three-block test fiber left a
+file marked complete. The reader silently connected the remaining pieces.
+A changed shared endpoint also went undetected because the reader always
+dropped the next block's first vertex.
+
+For each selected fiber, check the [AFV block contract](https://github.com/ScrollPrize/villa/blob/ccb431818fa68059138f2c964ae299fc474ff116/volume-cartographer/docs/fiber-collections.md#L118-L121)
+and catalog point count before scoring. The [regressions](../tests/test_afv_to_labels.py)
+exercise whole-file and spatially selected reads. This establishes structural
+consistency of returned paths only. It cannot detect a missing spatial index
+entry or establish whether a path improves a fitted surface. No previous
+measurement has been identified as corrupt.
