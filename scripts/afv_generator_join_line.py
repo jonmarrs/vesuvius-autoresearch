@@ -290,6 +290,28 @@ def _valid_seconds(value: object) -> bool:
     )
 
 
+def _valid_trim_history(check: dict) -> bool:
+    """Replay the stopping rules of trim_zone at LINE_COMMIT."""
+    rounds = check.get("rounds")
+    kept = check.get("kept")
+    failed = check.get("failed_by_round")
+    restored = check.get("restored_by_stitch")
+    if type(rounds) is not int or not 0 <= rounds <= 4 or type(kept) is not bool:
+        return False
+    for counts in (failed, restored):
+        if not isinstance(counts, list) or any(
+            type(n) is not int or n < 0 for n in counts
+        ):
+            return False
+    # Distant joins force a rebuild. Only a build with no restorations reaches coverage.
+    if rounds != len(failed) or rounds != restored.count(0):
+        return False
+    if 0 in failed[:-1] or kept != bool(failed and failed[-1] == 0):
+        return False
+    # Before the last round a rebuild can exhaust the trims without another check.
+    return not (kept or rounds == 4) or restored[-1] == 0
+
+
 def saved_problems(
     result: dict, reference: dict, cube: str, group: str | None = None
 ) -> list[str]:
@@ -312,9 +334,15 @@ def saved_problems(
         expected["context"] = zone["context_sha256"]
     if result.get("sha256") != expected:
         problems.append("wrong stitcher, package or context hash")
-    problems.extend(
-        gated_problems(result["rows"], result["checks"], reference["rows"]["main"])
-    )
+    checks = result.get("checks")
+    if not isinstance(checks, dict) or not isinstance(checks.get("line"), dict):
+        return [*problems, "missing line checks"]
+    problems.extend(gated_problems(result["rows"], checks, reference["rows"]["main"]))
+    check = checks["line"]
+    if not _valid_trim_history(check):
+        problems.append("inconsistent trim history")
+    elif not check["kept"] and result["rows"]["line"] != result["rows"]["main"]:
+        problems.append("discarded trims did not reproduce main")
     seconds = result.get("seconds")
     if not isinstance(seconds, dict):
         seconds = {}
@@ -322,7 +350,7 @@ def saved_problems(
         value = seconds.get(arm)
         if not _valid_seconds(value) or value == 0:
             problems.append(f"invalid {arm} runtime")
-    timing = result["checks"]["line"].get("seconds")
+    timing = check.get("seconds")
     if not isinstance(timing, dict) or not all(
         _valid_seconds(timing.get(key))
         for key in ("fit_stitch_and_write", "trim_zone", "total")
