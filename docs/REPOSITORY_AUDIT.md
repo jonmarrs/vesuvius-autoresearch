@@ -9472,3 +9472,22 @@ and selected patch count on a known nonempty region. A standalone read
 of the verified native array can isolate scheduling. Opening a standalone
 coarse array still bypasses depth validation. Coverage on sparse regions
 and other volumes remains unmeasured.
+
+## Compare both ink depth layouts on the same sparse pixels
+
+While checking the #2933 native fallback at sheet edges, the local
+[depth check](../repro/sota_data/pyramid_depth.py) at `957b375b`
+reported high correlations for both layouts. A single bright spot
+against a dark background reproduces this even when the two layouts
+predict different intensities. Correlation alone cannot distinguish
+them reliably.
+
+The pixel report now gives mean absolute errors for both predictions
+on the same coarse voxels. Use complete depth bins, excluding only
+positions where the observation and both predictions are zero.
+No supported voxels or nonfinite error sums leave both errors undefined.
+[Tests](../tests/test_ink_pyramid_depth.py) cover both layouts, a
+partial bin, empty windows and one-sided signal. These numbers require
+matched intensity scales. They do not change the correlation verdict,
+make a truncated level safe or measure ink accuracy. Other volumes and
+the effect on labeled ink at sparse boundaries remain open.
