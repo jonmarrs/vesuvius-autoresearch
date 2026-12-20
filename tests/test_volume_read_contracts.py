@@ -307,6 +307,23 @@ def test_strict_normalization_refuses_overflowing_model_inputs(tmp_path):
         volume.normalize(torch.full((1,), 1e300, dtype=torch.float64))
 
 
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), 1e300])
+def test_strict_normalization_refuses_a_nonfinite_numpy_patch(tmp_path, bad):
+    volume = _volume(tmp_path)
+    patch = np.zeros((2, 3, 4))
+    patch[-1, -1, -1] = bad
+    with pytest.raises(ValueError, match="normalized model input must be finite"):
+        volume.normalize(patch)
+
+
+def test_permissive_normalization_leaves_nonfinite_values_to_the_caller(tmp_path):
+    _volume(tmp_path)
+    volume = loader.FastVesuviusVolume(str(tmp_path / "ct.zarr"))
+    result = volume.normalize(np.array([np.nan, np.inf, 1e300]))
+    assert result.dtype == torch.float32
+    assert torch.isnan(result[0]) and torch.isinf(result[1:]).all()
+
+
 @pytest.mark.parametrize("shape", [(0, 8, 8), (8, 8), (1, 4, 8, 8)])
 def test_strict_volume_metadata_requires_nonempty_zyx(tmp_path, monkeypatch, shape):
     path = tmp_path / "bad.zarr"
