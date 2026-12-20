@@ -122,21 +122,45 @@ def test_the_report_states_the_numbers():
 
 def test_the_full_resolution_check_is_stated_as_recorded():
     full = RECORD["post_hoc_not_registered"]["full_resolution_check"]
-    assert full["full_resolution_chunks_missing"] == 0
-    assert full["level1_sheet_also_sheet_at_full_resolution"] == 1.0
-    lo, hi = (int(x) for x in full["runs_full_resolution_p10_p90"])
-    n0, n1 = int(full["runs_full_resolution_median"]), int(full["runs_level1_median"])
-    ref, used = (
-        int(full["reference_outermost_sheet_index_median"]),
-        full["reference_windings_used"],
-    )
+    mid, first = full["by_slice"]
+    assert (mid["z_working"], first["z_working"]) == (8400, 7800)
+    for s in (mid, first):
+        # every chunk the rays cross is on disk or shows no sheet at level 1, and the slice's layer is complete
+        assert s["ray_chunks_not_on_disk_with_level1_sheet"] == 0, s["z_working"]
+        assert s["level0_layer"] == s["z_working"] // 192, s["z_working"]
+        assert s["level1_sheet_with_full_resolution_sheet_in_its_block"] == 1.0
+        assert s["full_resolution_sheet_outside_level1_sheet_on_level1_nodata"] > 0.5
+    fetched = sum(s["level0_layer_chunks_fetched_for_this_check"] for s in (mid, first))
+    assert f"first completed from the server ({fetched} chunks)" in FLAT
+
+    def runs(s: dict, key: str) -> int:
+        return int(s[f"runs_{key}_median"])
+
+    def ref(s: dict) -> str:
+        r = int(s["reference_outermost_sheet_index_median"])
+        return f"{r} ({s['reference_windings_used']} windings; D = {_num(s['estimate_minus_reference'])})"
+
+    lo, hi = (int(x) for x in mid["runs_full_resolution_p10_p90"])
     assert (
-        f"cross {n0} sheet runs at full resolution (p10 to p90: {lo} to {hi}) and {n1} on the level-1 distance field, "
-        f"against the default fit's outermost index of {ref} ({used} windings; D = {_num(full['estimate_minus_reference'])})"
+        f"At the band's middle slice, z {mid['z_working']}, the same 360 rays cross {runs(mid, 'full_resolution')} "
+        f"sheet runs at full resolution (p10 to p90: {lo} to {hi}) and {runs(mid, 'level1')} on the level-1 "
+        f"distance field, against the default fit's outermost index of {ref(mid)}"
     ) in FLAT
     assert (
-        f"none of the {full['full_resolution_chunks_needed']} it needs is missing"
-        in FLAT
+        f"At z {first['z_working']}, the slice first checked, they cross {runs(first, 'full_resolution')} and "
+        f"{runs(first, 'level1')}, against {ref(first)}"
+    ) in FLAT
+    assert (
+        "Counted only where the distance field has data, the full-resolution rays cross "
+        f"{runs(mid, 'full_resolution_where_level1_has_data')} and "
+        f"{runs(first, 'full_resolution_where_level1_has_data')}."
+    ) in FLAT
+    added = max(
+        runs(s, k) - runs(s, "level1")
+        for s in (mid, first)
+        for k in ("full_resolution", "full_resolution_where_level1_has_data")
     )
-    assert f"At z {full['z_working']}," in FLAT
-    assert ("one run higher" in FLAT) == (n0 - n1 == 1)
+    short = sorted(-int(s["estimate_minus_reference"]) for s in (mid, first))
+    assert added == 1
+    assert f"adds at most one run of the {short[0]} to {short[-1]} missing" in FLAT
+    assert "counting at full resolution adds at most one run on the one band" in FLAT

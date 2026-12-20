@@ -52,8 +52,8 @@ not a fixed number of inner turns the prediction lacks: the fit's index advances
 runs it crosses, about 1.3 windings for each run (R / N, below). These data cannot say which side is off: the
 prediction may miss sheets along a ray, or the fit may place more windings than there are sheets. The registration
 expected instead that touching sheets merge into one run at level 1; a check after the verdict (below) found that
-counting at full resolution changes nothing on the one band that can show it. The table's last column also counts
-windings past the papyrus's edge, where a winding's own runs beyond are zero or near it.
+counting at full resolution adds at most one run on the one band that can show it. The table's last column also
+counts windings past the papyrus's edge, where a winding's own runs beyond are zero or near it.
 
 ## Post hoc, not registered
 
@@ -65,13 +65,15 @@ default fit, which the current practice runs anyway, record N × 1.27, and compa
 
 **Resolution is not the cause on the one band that can show it** (also after the verdict). Only PHerc. 0211's band
 at z 7650 to 9150, finding 119's control and not one of the eight above, still has the surface prediction at full
-resolution on disk. At z 7800, inside the chunks kept (none of the 291 it needs is missing), the same 360 rays cross
-75 sheet runs at full resolution (p10 to p90: 67 to 85) and 74 on the level-1 distance field, against the default
-fit's outermost index of 94 (86 windings; D = −20). Every level-1 sheet voxel is sheet at full resolution too. The
-extra full-resolution sheet lies mostly where the masked CT is zero, which the distance field leaves out as no-data;
-the full-resolution median is one run higher. So the merging the registration expected does not explain the shortfall there; missed
-sheets and extra windings remain, and these data do not separate them. Script:
-`winding_count_full_resolution.py`.
+resolution on disk; the two 192-slice layers of it this check reads were first completed from the server (30
+chunks). At the band's middle slice, z 8400, the same 360 rays cross 77 sheet runs at full resolution (p10 to p90:
+70 to 86) and 76 on the level-1 distance field, against the default fit's outermost index of 94 (88 windings;
+D = −18). At z 7800, the slice first checked, they cross 75 and 74, against 94 (86 windings; D = −20). Counted only
+where the distance field has data, the full-resolution rays cross 77 and 74. Every level-1 sheet voxel has
+full-resolution sheet in its 2 × 2 block, and most of the full-resolution sheet outside the level-1 sheet lies where
+the masked CT is zero, which the distance field leaves out as no-data. So full resolution adds at most one run of
+the 18 to 20 missing: the merging the registration expected does not explain the shortfall there. Missed sheets and
+extra windings remain, and these data do not separate them. Script: `winding_count_full_resolution.py`.
 
 ## What this cannot say
 

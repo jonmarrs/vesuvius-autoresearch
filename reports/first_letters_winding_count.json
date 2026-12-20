@@ -110,35 +110,89 @@
   },
   "within_10": 6,
   "full_resolution_check": {
-   "what": "after the verdict, not registered: the same rays counted on the full-resolution surface prediction (group 0) and on the level-1 SDT",
+   "what": "after the verdict, not registered: the same rays counted on the full-resolution surface prediction (group 0) and on the level-1 SDT; the full-resolution rays also counted only where the level-1 SDT has data; the overlap measured over every voxel (each level-1 voxel against its 2 x 2 full-resolution block)",
    "band": "PHerc. 0211, band z 7650 to 9150 (finding 119's control band), the only band with the full-resolution prediction on disk; not one of the eight above",
-   "z_working": 7800,
-   "why_this_slice": "the full-resolution chunks on disk cover z 7488 to 8063; 7800 lies inside the band",
-   "runs_full_resolution_median": 75.0,
-   "runs_full_resolution_p10_p90": [
-    67.0,
-    85.0
+   "slices": "z 8400, the band's middle slice as the registration uses for each scroll, and z 7800, the slice first checked",
+   "level0_on_disk": "layers 39 to 47 (z 7488 to 9215) were on disk save 12 to 25 of the server's chunks each, and layer 48 save 280; layers 43 and 40, which hold the two slices, were completed from the server's listing for this check by anonymous HTTPS GET (manifests in outputs_sha256). z 7800 was first chosen on a wrong reading that only z 7488 to 8063 was on disk",
+   "ray_chunks_not_on_disk": "after the layers were completed, every chunk the rays cross that is not on disk is also absent from the server (an empty chunk the array does not store); the surface's own level 1 shows no sheet over any of them",
+   "by_slice": [
+    {
+     "z_working": 8400,
+     "level0_layer": 43,
+     "runs_full_resolution_median": 77.0,
+     "runs_full_resolution_p10_p90": [
+      70.0,
+      86.0
+     ],
+     "runs_full_resolution_where_level1_has_data_median": 77.0,
+     "runs_full_resolution_where_level1_has_data_p10_p90": [
+      70.0,
+      86.0
+     ],
+     "runs_level1_median": 76.0,
+     "level1_sheet_voxels": 542244,
+     "level1_sheet_with_full_resolution_sheet_in_its_block": 1.0,
+     "level1_sheet_block_share_that_is_sheet": 0.8675,
+     "full_resolution_sheet_voxels": 4121361,
+     "full_resolution_sheet_under_level1_sheet": 0.4566,
+     "full_resolution_sheet_outside_level1_sheet_on_level1_nodata": 0.645,
+     "ray_chunks_needed": 1762,
+     "ray_chunks_not_on_disk": 1358,
+     "ray_chunks_not_on_disk_with_level1_sheet": 0,
+     "reference_outermost_sheet_index_median": 94.0,
+     "reference_windings_used": 88,
+     "estimate_minus_reference": -18.0,
+     "level0_layer_chunks_on_server": 404,
+     "level0_layer_chunks_fetched_for_this_check": 12,
+     "level0_layer_bytes_fetched": 243290
+    },
+    {
+     "z_working": 7800,
+     "level0_layer": 40,
+     "runs_full_resolution_median": 75.0,
+     "runs_full_resolution_p10_p90": [
+      67.0,
+      85.0
+     ],
+     "runs_full_resolution_where_level1_has_data_median": 74.0,
+     "runs_full_resolution_where_level1_has_data_p10_p90": [
+      66.0,
+      84.0
+     ],
+     "runs_level1_median": 74.0,
+     "level1_sheet_voxels": 513468,
+     "level1_sheet_with_full_resolution_sheet_in_its_block": 1.0,
+     "level1_sheet_block_share_that_is_sheet": 0.8615,
+     "full_resolution_sheet_voxels": 4126810,
+     "full_resolution_sheet_under_level1_sheet": 0.4287,
+     "full_resolution_sheet_outside_level1_sheet_on_level1_nodata": 0.7926,
+     "ray_chunks_needed": 1763,
+     "ray_chunks_not_on_disk": 1368,
+     "ray_chunks_not_on_disk_with_level1_sheet": 0,
+     "reference_outermost_sheet_index_median": 94.0,
+     "reference_windings_used": 86,
+     "estimate_minus_reference": -20.0,
+     "level0_layer_chunks_on_server": 395,
+     "level0_layer_chunks_fetched_for_this_check": 18,
+     "level0_layer_bytes_fetched": 386845
+    }
    ],
-   "runs_level1_median": 74.0,
-   "reference_outermost_sheet_index_median": 94.0,
-   "reference_windings_used": 86,
-   "estimate_minus_reference": -20.0,
-   "level1_sheet_also_sheet_at_full_resolution": 1.0,
-   "full_resolution_sheet_also_sheet_at_level1": 0.5677,
-   "full_resolution_chunks_needed": 291,
-   "full_resolution_chunks_missing": 0,
-   "level1_sdt_nodata": "0, where the masked CT is zero (the SDT's ct_zero); 88% of the full-resolution sheet voxels outside the level-1 sheet hold it",
+   "level1_sdt_nodata": "0, where the masked CT is zero (the SDT's ct_zero); most full-resolution sheet outside the level-1 sheet lies on it (full_resolution_sheet_outside_level1_sheet_on_level1_nodata)",
    "fit": "FL_ROOT/pherc0211_band_z7650/work/fit_full/2026-11-16_PHerc0211_slice-7650-9150_0-patch/meshes/fitted",
    "outputs_sha256": {
-    "full_resolution_PHerc0211_z7800.json": "55c516594dab5a7529c5da36ac9ee6eff8c9999de672d0e14747ab44f21e4b65",
-    "winding_count_PHerc0211_z7650band_z7800.json": "473905b848ce3924a0cc4252522fe0a5d48a5eb1662e426fbba1e4c38ad8ac04"
+    "full_resolution_PHerc0211_z8400.json": "2e3ad1c6f8dce2d00044883f44506473a0c122a3c05fd5c0efb8c842daf2f5b0",
+    "winding_count_PHerc0211_z7650band_z8400.json": "2d553fee2a71bbc9793b642aa2824e8272381a7b28abe68af94c5b362f9f64fb",
+    "fetched_level0_layer43.json": "bceef3fc320ff6c53c04a6a37f39b2cbd47f584eec7009c3734e9c97a31357b8",
+    "full_resolution_PHerc0211_z7800.json": "ff881eb97094ee8f2ea2db8d7e9d2962b1d8a503f9298e422c5678b428755f72",
+    "winding_count_PHerc0211_z7650band_z7800.json": "473905b848ce3924a0cc4252522fe0a5d48a5eb1662e426fbba1e4c38ad8ac04",
+    "fetched_level0_layer40.json": "73d38f973885fb763acd9dab8dacd1f8b439a9047f8031757d0cd405c1cdbd05"
    }
   }
  },
  "scripts_sha256": {
   "repro/first_letters/eligible_band/winding_count.py": "1d85de545cc8fd8eb9386d2ae8bf24e3f75d5ade6c3e75845bfee010c3712cc5",
   "repro/first_letters/eligible_band/outer_sheets.py": "c1e181f8e97cf2cf74dfa762bc64cce98160f6218fcae9b892bf620931338910",
-  "repro/first_letters/eligible_band/winding_count_full_resolution.py": "47185d721d46852756f20c33ba6eab5cc0edce0fec0e80c7ba6895cec07ed241"
+  "repro/first_letters/eligible_band/winding_count_full_resolution.py": "45ccc8bd99926fc035e5c11900d4df14dca95a6b6b53c8ea62bfc04777bce306"
  },
  "run_dir": "FL_ROOT/winding_count_f147",
  "scrolls": {
