@@ -9306,3 +9306,20 @@ The [tests](../tests/test_afv_to_labels.py) include an empty spatial
 selection and a refusal before label output. A coordinate check cannot
 establish volume identity, validate the rest of the native schema or
 replace native readback. Link refresh and matched surface fits remain open.
+
+## Keep raw CT windows separate by scan
+
+The December #2711 placement check compares the pilot cube against
+[raw Scroll 3 slices](../scripts/raw_tiff_region.py). On `104f2e85`,
+a shared cache returned Scroll 1 pixels for Scroll 3 at the same Z,
+Y and X window. The reader used only the window coordinates as a key.
+A cache hit could therefore invalidate a volume check without fetching
+the requested scan.
+
+Group cached windows by the scan URL and slice filename width. Old flat
+entries have no source record, so the first read fetches a new window
+and leaves the old files alone. [Offline tests](../tests/test_raw_tiff_region.py)
+cover both scans, repeat reads and a changed source. This does not detect
+changed content behind an unchanged URL. No previous measurement is
+known to have used the wrong pixels. Matched surface coverage and
+refreshed links remain separate questions.
