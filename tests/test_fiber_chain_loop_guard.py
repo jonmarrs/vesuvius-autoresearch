@@ -19,9 +19,12 @@ from pathlib import Path
 import pytest
 
 _REPO = Path(__file__).resolve().parents[1]
-# Pauses the loop itself, for an owner-approved GPU job: stop.sh, a guarded chain, start.sh. It reads status only to
-# log that the loop stopped (test_the_pausing_wrapper_runs_a_guarded_chain_and_always_restarts).
-PAUSES_THE_LOOP = {"run_villa_seed_heading_rerun_paused.sh"}
+# Pause the loop themselves, for an owner-approved GPU job, and read status only to log it:
+# * the seed-heading re-run: stop.sh, a guarded chain, start.sh
+#   (test_the_pausing_wrapper_runs_a_guarded_chain_and_always_restarts);
+# * villa #2880's protocol 4 (2026-12-19): waits for the loop's training run to end, stop.sh, its fits, then removes
+#   .loop_paused for the cron watchdog (test_the_init_snap_wrapper_always_unpauses_and_never_runs_beside_training).
+PAUSES_THE_LOOP = {"run_villa_seed_heading_rerun_paused.sh", "run4_with_loop_stop.sh"}
 CHAINS = sorted(
     p
     for p in (_REPO / "repro").rglob("*.sh")
@@ -91,7 +94,9 @@ def test_a_chain_starts_only_when_nothing_runs(tmp_path, chain, rc, refusal):
 
 def test_the_pausing_wrapper_runs_a_guarded_chain_and_always_restarts():
     (wrapper,) = [
-        p for p in (_REPO / "repro").rglob("*.sh") if p.name in PAUSES_THE_LOOP
+        p
+        for p in (_REPO / "repro").rglob("*.sh")
+        if p.name == "run_villa_seed_heading_rerun_paused.sh"
     ]
     lines = wrapper.read_text().splitlines()
     stop = next(i for i, s in enumerate(lines) if 'bash "$L/stop.sh"' in s)
@@ -102,6 +107,29 @@ def test_the_pausing_wrapper_runs_a_guarded_chain_and_always_restarts():
     assert not any("exit" in s for s in lines[stop:start])
     # the chain it runs checks the loop itself
     assert "run_villa_seed_heading_rerun.sh" in {p.name for p in CHAINS}
+
+
+def test_the_init_snap_wrapper_always_unpauses_and_never_runs_beside_training():
+    """It already ran (its sha256 is in villa_2880_init_snap_pred_dt_seeds_2026-12-19.json), so it is checked as is."""
+    (wrapper,) = [
+        p for p in (_REPO / "repro").rglob("*.sh") if p.name == "run4_with_loop_stop.sh"
+    ]
+    lines = wrapper.read_text().splitlines()
+
+    def at(text: str) -> int:
+        (i,) = [i for i, s in enumerate(lines) if text in s]
+        return i
+
+    refuse, wait = at('[ -e "$REPO/.loop_paused" ] &&'), at("while training; do")
+    resume, trap = at('resume() { rm -f "$REPO/.loop_paused"'), at("trap resume EXIT")
+    stop, beside = at('bash "$REPO/stop.sh"'), at("if training; then")
+    job = at('bash "$D/run4.sh"')
+    # a pause someone else set is left alone; the stop waits for the training run to end
+    assert "exit" in lines[refuse] and refuse < wait < stop
+    # from before the stop to the end, any exit removes the pause flag the stop sets
+    assert resume < trap < stop < beside < job
+    assert "exit" in lines[beside]
+    assert 'loop_control.py" status' in wrapper.read_text()
 
 
 # These launchers deliberately guard different sets of GPU jobs.

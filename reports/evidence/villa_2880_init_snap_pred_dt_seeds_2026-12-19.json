@@ -1,0 +1,277 @@
+{
+ "recorded": "2026-12-19T08:32:45-08:00",
+ "protocol": "PROTOCOL_4.md",
+ "protocol_first_saved_pacific": "2026-12-19 07:28:50",
+ "protocol_last_modified_pacific": "2026-12-19 07:29:20",
+ "protocol_note": "its 'Written' line was corrected twice before any fit (a guessed time replaced by the save time)",
+ "villa_fit": "801e4cc82219847d8b44e7860317e9594b74e9c9",
+ "arms": {
+  "villa": "run2/data (villa's _compute_pred_dt_slab)",
+  "fixed": "run3/data (outer_dt from m_gpu == 0)"
+ },
+ "pred_dt_chunk_list_digests": [
+  "4edc808af92a61ffe65332cc7c571bcc346d9a60d3502073b9a4ac33c5dda947  run2 pred_dt chunk list",
+  "db327d598d32644b08219c362789ae5b47b6ca0e983b12995ac27a03c39169af  run3 pred_dt chunk list"
+ ],
+ "compare_winner_sha256": "4c3f0b88af39f8af99e6234a71ff66dde9fc994b3ed95dec9cefa3275bacbebf",
+ "data_box_full_res": {
+  "x": [
+   1792,
+   4480
+  ],
+  "y": [
+   3328,
+   4608
+  ],
+  "z": [
+   7552,
+   9216
+  ]
+ },
+ "seeds": {
+  "s1": {
+   "seed_xyz": [
+    3335,
+    4056,
+    8471
+   ],
+   "winner_grid_row_col": [
+    43,
+    141
+   ],
+   "villa": {
+    "exit": 0,
+    "seconds": 71,
+    "gpu_peak_mib_all_processes": 1148,
+    "tifxyz_written": true,
+    "valid_vertices": 924,
+    "vertices_within_64_of_box_faces": 1,
+    "nearest_vertex_to_seed_vx": 21.1,
+    "median_distance_vx": 19.440065577348477,
+    "share_within": {
+     "5": 0.14006514657980457,
+     "10": 0.24321389793702497,
+     "20": 0.510314875135722
+    },
+    "compared_vertices": 921
+   },
+   "fixed": {
+    "exit": 0,
+    "seconds": 62,
+    "gpu_peak_mib_all_processes": 1147,
+    "tifxyz_written": true,
+    "valid_vertices": 924,
+    "vertices_within_64_of_box_faces": 11,
+    "nearest_vertex_to_seed_vx": 24.9,
+    "median_distance_vx": 20.975291410016638,
+    "share_within": {
+     "5": 0.16233766233766234,
+     "10": 0.2564935064935065,
+     "20": 0.4751082251082251
+    },
+    "compared_vertices": 924
+   },
+   "counts_for_fixed": false
+  },
+  "s2": {
+   "seed_xyz": [
+    2953,
+    3963,
+    8443
+   ],
+   "winner_grid_row_col": [
+    43,
+    161
+   ],
+   "villa": {
+    "exit": 0,
+    "seconds": 63,
+    "gpu_peak_mib_all_processes": 1185,
+    "tifxyz_written": true,
+    "valid_vertices": 924,
+    "vertices_within_64_of_box_faces": 18,
+    "nearest_vertex_to_seed_vx": 46.2,
+    "median_distance_vx": 54.208836887041386,
+    "share_within": {
+     "5": 0.0581140350877193,
+     "10": 0.09758771929824561,
+     "20": 0.16885964912280702
+    },
+    "compared_vertices": 912
+   },
+   "fixed": {
+    "exit": 0,
+    "seconds": 63,
+    "gpu_peak_mib_all_processes": 1413,
+    "tifxyz_written": true,
+    "valid_vertices": 924,
+    "vertices_within_64_of_box_faces": 28,
+    "nearest_vertex_to_seed_vx": 43.4,
+    "median_distance_vx": 160.64077423756436,
+    "share_within": {
+     "5": 0.013824884792626729,
+     "10": 0.03686635944700461,
+     "20": 0.07373271889400922
+    },
+    "compared_vertices": 868
+   },
+   "counts_for_fixed": false
+  },
+  "s3": {
+   "seed_xyz": [
+    3329,
+    4061,
+    8551
+   ],
+   "winner_grid_row_col": [
+    47,
+    141
+   ],
+   "villa": {
+    "exit": 0,
+    "seconds": 63,
+    "gpu_peak_mib_all_processes": 1179,
+    "tifxyz_written": true,
+    "valid_vertices": 924,
+    "vertices_within_64_of_box_faces": 23,
+    "nearest_vertex_to_seed_vx": 63.1,
+    "median_distance_vx": 43.18451821087909,
+    "share_within": {
+     "5": 0.02928416485900217,
+     "10": 0.0596529284164859,
+     "20": 0.1399132321041215
+    },
+    "compared_vertices": 922
+   },
+   "fixed": {
+    "exit": 0,
+    "seconds": 64,
+    "gpu_peak_mib_all_processes": 1401,
+    "tifxyz_written": true,
+    "valid_vertices": 924,
+    "vertices_within_64_of_box_faces": 7,
+    "nearest_vertex_to_seed_vx": 154.1,
+    "median_distance_vx": 149.19724226402428,
+    "share_within": {
+     "5": 0.030821917808219176,
+     "10": 0.0502283105022831,
+     "20": 0.1004566210045662
+    },
+    "compared_vertices": 876
+   },
+   "counts_for_fixed": false
+  },
+  "s4": {
+   "seed_xyz": [
+    2945,
+    3969,
+    8522
+   ],
+   "winner_grid_row_col": [
+    47,
+    161
+   ],
+   "villa": {
+    "exit": 0,
+    "seconds": 60,
+    "gpu_peak_mib_all_processes": 1179,
+    "tifxyz_written": true,
+    "valid_vertices": 924,
+    "vertices_within_64_of_box_faces": 18,
+    "nearest_vertex_to_seed_vx": 53.3,
+    "median_distance_vx": 58.61901437653339,
+    "share_within": {
+     "5": 0.018518518518518517,
+     "10": 0.034858387799564274,
+     "20": 0.10675381263616558
+    },
+    "compared_vertices": 918
+   },
+   "fixed": {
+    "exit": 0,
+    "seconds": 63,
+    "gpu_peak_mib_all_processes": 1421,
+    "tifxyz_written": true,
+    "valid_vertices": 924,
+    "vertices_within_64_of_box_faces": 30,
+    "nearest_vertex_to_seed_vx": 77.9,
+    "median_distance_vx": 131.6285079735432,
+    "share_within": {
+     "5": 0.013513513513513514,
+     "10": 0.024774774774774775,
+     "20": 0.036036036036036036
+    },
+    "compared_vertices": 888
+   },
+   "counts_for_fixed": false
+  }
+ },
+ "seeds_counting_for_fixed": 0,
+ "decision_by_rule": "ISSUE",
+ "original_seed_for_reference": {
+  "villa": 67.56,
+  "fixed": 106.92
+ },
+ "expectation": {
+  "stated": "fixed builder's median larger at 3 or more of 4 seeds (an issue): about 65%",
+  "held": true
+ },
+ "loop": {
+  "stopped": "2026-12-19T08:20:06-08:00",
+  "stop_line": "2026-12-19T08:20:06-08:00 STOP_EXIT 0; (status rc 1) ",
+  "unpaused": "2026-12-19T08:28:37-08:00",
+  "restarted_by_watchdog": "2026-12-19 08:30:01 (watchdog.log)",
+  "cycle_before_stop": "cycle 4 (ridge_sigma_2.0) recorded 'No improvement' before the signal (autoresearch.out)"
+ },
+ "times_pacific": {
+  "fits": [
+   "2026-12-19T08:20:08-08:00",
+   "2026-12-19T08:28:37-08:00"
+  ]
+ },
+ "uint8_edt_snippet_output": [
+  "1 83.72 1.0",
+  "8 88.0 8.0",
+  "28 101.9 28.0",
+  "47 116.76 47.0",
+  "background voxels in ~m: 0"
+ ],
+ "repro_dir": "repro/villa_2880_init_snap",
+ "repro_sha256": {
+  "PROTOCOL_4.md": "77f3dd230e1093034fcfc52e13fed518e1a2dea73961ef1dfeecbcdf43bebdc0",
+  "run4.sh": "4b9e603da11381209d67766c795bd9b3a482b0c35abc32647a2085c3102b835d",
+  "run4_with_loop_stop.sh": "a89028a9b8568831295029d99d33ad833c9cac55b60161868dfd45965ff5b449",
+  "run4_orchestrate.log": "b83dcc4be87b7a35bc7405bfbc7838e3161b9fa66e85290cec8e0c79706fac74",
+  "record_result_4.py": "5b956d77e76d114747b33e49fb98c66b8538fc388423fb0c77a69593fb028d85",
+  "uint8_edt_snippet.py": "6bba62fe399b70a1f3fc074a2d11113355da8efd07268c46a2b2b0dec47f1ee9",
+  "channel_values.py": "1168e58a38485e51b15d68461415a86b9e1efac8f1379e85ea5d9dfebd4e4248",
+  "writer_downsample_check.py": "38879ffff500f322bcb378127f7ec437a18beb4a525ef45b954d5feddcc4ad7b"
+ },
+ "channel_values": {
+  "added": "2026-12-19, after the fits, to word the villa issue: what protocols 2 and 3 wrote over their region",
+  "script": "channel_values.py",
+  "output": [
+   "run2: shape [896, 640, 1344], unwritten 0, outside range 657091697, surface range 113611663",
+   "run2: outside range holds 4 values, 80 to 116; share 80 0.8208",
+   "run2: 80: 539311915, 92: 32877192, 104: 52638443, 116: 32264147",
+   "run3: shape [896, 640, 1344], unwritten 0, outside range 572189107, surface range 198514253",
+   "run3: outside range holds 48 values, 80 to 127; share 80 0.0054"
+  ],
+  "run2_outside_values": {
+   "80": 539311915,
+   "92": 32877192,
+   "104": 52638443,
+   "116": 32264147
+  },
+  "run3_outside_distinct_values": 48
+ },
+ "writer_downsample_check": {
+  "script": "writer_downsample_check.py",
+  "output": [
+   "full resolution, outside voxels: [80] surface voxels: [128]",
+   "after the writer's 2x downsample: {80: 31910, 92: 171, 104: 145, 116: 177, 128: 365}",
+   "every value is 80 + 12 x (surface voxels in its 2x2 block): True"
+  ],
+  "reading": "92, 104 and 116 are 2x2 blocks at the surface's edge: the writer's INTER_AREA downsample averages k surface voxels (128) with 4 - k outside voxels (80) to 80 + 12k"
+ }
+}

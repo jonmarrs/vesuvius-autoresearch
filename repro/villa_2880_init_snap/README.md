@@ -64,6 +64,43 @@ prediction (median signed distance −1 voxel before and after) but slide a medi
 voxels from the seed. At this seed `init_snap.json`'s `snap` stage does not keep the surface where `opt` left it.
 No vertex left the region the channel was built for.
 
+## Four more seeds (protocol 4, 2026-12-19)
+
+[PROTOCOL_4.md](PROTOCOL_4.md), saved before any of its fits ran, repeated the after fit from four more seeds on the
+winner's surface. Each seed ran with villa's channel (protocol 2's) and with the fixed one (protocol 3's). The
+protocol also fixed how the bug goes to villa: as a PR if the fixed channel's surface is no further from the
+winner's at 3 or more of the 4 seeds, otherwise as an issue. The seeds are rows 43 and 47 and columns 141 and 161 of
+the winner's 20-voxel grid, about 200 voxels from the first seed, because the data box is barely larger than one fit.
+So this measures how much the outcome depends on where the fit starts, at one place, not across the scroll. Record:
+[villa_2880_init_snap_pred_dt_seeds_2026-12-19.json](../../reports/evidence/villa_2880_init_snap_pred_dt_seeds_2026-12-19.json).
+
+| seed (x y z) | median distance to the winner's v9 surface, villa's channel | the fixed channel |
+|---|---|---|
+| 3335 4056 8471 | 19.4 voxels | 21.0 voxels |
+| 2953 3963 8443 | 54.2 voxels | 160.6 voxels |
+| 3329 4061 8551 | 43.2 voxels | 149.2 voxels |
+| 2945 3969 8522 | 58.6 voxels | 131.6 voxels |
+
+All eight fits wrote a 924-vertex surface (exit 0, 60 to 71 s each with the GPU to themselves). The fixed channel's
+surface is further from the winner's at all four seeds, by 1.5 voxels at the first and 2.2 to 3.5 times as far at
+the others, as it was at protocol 2's seed. By the rule, an issue. At most 30 of a surface's 924 vertices came within
+64 voxels of the data box's faces, in either arm. My recorded expectation (an issue, about 65%) held.
+
+The fits ran with the autoresearch loop stopped, on the owner's go: [run4_with_loop_stop.sh](run4_with_loop_stop.sh)
+stopped it once its cycle had been recorded (08:20:06 PST), and its watchdog restarted it at 08:30:01
+([run4_orchestrate.log](run4_orchestrate.log)).
+
+[uint8_edt_snippet.py](uint8_edt_snippet.py) shows the bug in a few lines, under the fit's venv: on a 96³ `uint8`
+mask holding one sheet, the builder's expression gives 83.72, 88.0, 101.9 and 116.76 voxels at true distances of 1,
+8, 28 and 47, and `~m` has no background voxel.
+
+**What the channels hold** (added after the fits, same record). Over the region built, villa's channel puts four
+values in the outside range (≤ 127): 80 at 82.1% of those voxels, and 92, 104 and 116 ([channel_values.py](channel_values.py)).
+The three are 2×2 blocks at the surface's edge. The builder's writer halves y and x with `cv2.resize(INTER_AREA)`,
+which averages k surface voxels (128) and 4 − k outside voxels (80) to 80 + 12k
+([writer_downsample_check.py](writer_downsample_check.py), with villa's encode and writer step on a synthetic sheet).
+Before that step every outside voxel is 80, as the README says above. The fixed channel holds 48 values, 80 to 127.
+
 ## Deviations
 
 * Attempts 1 and 2 stopped on build dependencies this machine lacked (ninja for lasagna's CUDA kernels; libigl and
@@ -97,3 +134,8 @@ No vertex left the region the channel was built for.
 * [record_result_2.py](record_result_2.py): collects protocols 2 and 3 into their record;
   [diag_posthoc.py](diag_posthoc.py): the post-hoc diagnostics.
 * [build_env_pred_dt.log](build_env_pred_dt.log): what protocols 2 and 3 added to the environment.
+* [PROTOCOL_4.md](PROTOCOL_4.md), [run4.sh](run4.sh), [run4_with_loop_stop.sh](run4_with_loop_stop.sh),
+  [run4_orchestrate.log](run4_orchestrate.log), [record_result_4.py](record_result_4.py): the four more seeds, the
+  loop's stop and restart around them, and their record; [uint8_edt_snippet.py](uint8_edt_snippet.py): the bug in
+  a few lines; [channel_values.py](channel_values.py), [writer_downsample_check.py](writer_downsample_check.py): what
+  the two channels hold, and why villa's holds four values.
