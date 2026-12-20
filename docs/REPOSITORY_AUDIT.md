@@ -9389,3 +9389,19 @@ transforms and a shared nonzero origin. Header-only checks still assess
 shape and scale. For shifted grids, establish registration separately.
 Matching metadata cannot prove the actual alignment of pixels or the
 accuracy of an ink map. Independent labeled validation remains open.
+
+## Detect missing AFV geometry before testing surface contact
+
+The [earlier spatial check](#verify-spatial-coverage-before-selecting-afv-blocks)
+started at the block table. On `4f4b97c6`, deleting a path's blocks and
+their spatial entries from a scratch copy left a declared fiber with
+no geometry. The full read refused it. A verified regional read silently
+returned one fewer fiber, which could look like a loss of surface contact.
+
+[AFV verification](../scripts/afv_to_labels.py) now checks the declared
+paths, including those outside the requested window, before spatial
+selection. [Tests](../tests/test_afv_to_labels.py) cover missing geometry,
+gaps, shared endpoints and orphan blocks. The scan remains opt-in.
+If a fiber and all its records are deleted together, detection still
+requires an independent inventory or a check against the original store.
+No original study input is known to have been damaged.

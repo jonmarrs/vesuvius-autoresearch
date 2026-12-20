@@ -285,3 +285,47 @@ def test_verify_index_stops_before_writing_empty_labels(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="block 1.*bounds"):
         a.main()
     assert not out.exists()
+
+
+@pytest.mark.parametrize("damage", ["only block", "last block", "gap", "shared point"])
+def test_verify_index_catches_hidden_geometry_damage(tmp_path, damage):
+    path = tmp_path / "incomplete.afv"
+    points = np.arange(21.0).reshape(7, 3)
+    write_afv(path, {3: points}, block=256 if damage == "only block" else 2)
+    with sqlite3.connect(path) as db:
+        if damage == "shared point":
+            block = points[2:5].copy()
+            block[0] = block[1]
+            db.execute(
+                "UPDATE blocks SET points=? WHERE id=2",
+                (block.astype("<f8").tobytes(),),
+            )
+        else:
+            bid = {"only block": 1, "last block": 3, "gap": 2}[damage]
+            db.execute("DELETE FROM block_bounds WHERE id=?", (bid,))
+            db.execute("DELETE FROM blocks WHERE id=?", (bid,))
+    db.close()
+    # No surviving block intersects this window.
+    box = (
+        (np.full(3, 18), np.full(3, 20))
+        if damage in ("last block", "only block")
+        else (np.full(3, 30), np.full(3, 32))
+    )
+    assert a.read_afv(path, box) == {}
+    with pytest.raises(ValueError, match="fiber 3"):
+        a.read_afv(path, box, verify_block_index=True)
+
+
+def test_verify_index_rejects_orphan_blocks(tmp_path):
+    path = tmp_path / "orphan.afv"
+    points = np.arange(21.0).reshape(7, 3)
+    write_afv(path, {1: points, 2: points + 30}, block=2)
+    box = (np.zeros(3), np.ones(3) * 4)
+    selected = a.read_afv(path, box, verify_block_index=True)
+    assert list(selected) == [1]
+    np.testing.assert_array_equal(selected[1], points)
+    with sqlite3.connect(path) as db:
+        db.execute("DELETE FROM fibers WHERE id=2")
+    db.close()
+    with pytest.raises(ValueError, match="missing fiber declaration"):
+        a.read_afv(path, box, verify_block_index=True)
