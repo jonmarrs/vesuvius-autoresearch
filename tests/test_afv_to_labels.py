@@ -237,3 +237,51 @@ def test_native_frame_requires_both_objects(tmp_path, field):
     db.close()
     with pytest.raises(ValueError, match=field):
         a.read_afv(path, require_native_frame=True)
+
+
+@pytest.mark.parametrize("damage", ["missing", "shifted"])
+def test_verify_index_finds_hidden_blocks_before_selection(tmp_path, damage):
+    path = tmp_path / "spatial.afv"
+    p = np.array([[0.1, 0.2, 0.3], [1, 1, 1], [2, 2, 2]])
+    write_afv(path, {1: p}, block=1)
+    box = (np.zeros(3), np.full(3, 0.5))
+    # RTree rounds outwards to float32. Exact equality would reject these bounds.
+    np.testing.assert_array_equal(a.read_afv(path, box, verify_block_index=True)[1], p)
+    with sqlite3.connect(path) as con:
+        if damage == "missing":
+            con.execute("DELETE FROM block_bounds WHERE id=1")
+        else:
+            con.execute("UPDATE block_bounds SET min_y=5, max_y=6 WHERE id=1")
+    con.close()
+    assert a.read_afv(path, box) == {}
+    np.testing.assert_array_equal(a.read_afv(path)[1], p)
+    with pytest.raises(ValueError, match="block 1.*bounds"):
+        a.read_afv(path, box, verify_block_index=True)
+
+
+def test_verify_index_stops_before_writing_empty_labels(tmp_path, monkeypatch):
+    path, out = tmp_path / "spatial.afv", tmp_path / "labels.npy"
+    write_afv(path, {1: np.array([[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]])})
+    with sqlite3.connect(path) as con:
+        con.execute("DELETE FROM block_bounds")
+    con.close()
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "afv_to_labels",
+            str(path),
+            "--size",
+            "2",
+            "--origin-zyx",
+            "0",
+            "0",
+            "0",
+            "--out",
+            str(out),
+            "--verify-block-index",
+        ],
+    )
+    with pytest.raises(ValueError, match="block 1.*bounds"):
+        a.main()
+    assert not out.exists()

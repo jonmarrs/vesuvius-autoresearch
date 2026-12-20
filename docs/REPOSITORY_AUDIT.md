@@ -9323,3 +9323,22 @@ cover both scans, repeat reads and a changed source. This does not detect
 changed content behind an unchanged URL. No previous measurement is
 known to have used the wrong pixels. Matched surface coverage and
 refreshed links remain separate questions.
+
+## Verify spatial coverage before selecting AFV blocks
+
+The December #2711 mesh comparison needs to distinguish a path outside
+the slab from a missing spatial entry. On `05f78ef7`, deleting one
+`block_bounds` row in a scratch copy left the full read unchanged and
+silently excluded a path from the regional read. The file still declared
+itself complete and passed the native frame check.
+
+For regional comparisons use `--verify-block-index` on
+[afv_to_labels.py](../scripts/afv_to_labels.py) or pass
+`verify_block_index=True` to `read_afv`. This reads every stored block
+before selection, one at a time, so it is opt-in. Each indexed box must
+contain the vertices, allowing SQLite's outward rounding.
+[Tests](../tests/test_afv_to_labels.py) cover missing and displaced entries
+and refusal before label output. The check cannot detect an entirely
+absent block and its index entry, or prove that a fiber belongs to a sheet.
+Keep the full native readback as the comparison control. No original file
+has been shown to have this defect.

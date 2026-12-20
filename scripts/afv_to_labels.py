@@ -50,13 +50,43 @@ def _check_native_frame(con: sqlite3.Connection, path: Path) -> None:
                     raise ValueError(f"{path}: expected root.{key} = {declaration}")
 
 
+def _block_points(blob: bytes, fid: int, first: int) -> np.ndarray:
+    # Each block stores 1–256 segments as little-endian float64 XYZ vertices.
+    if not isinstance(blob, bytes) or len(blob) % 24 or not 2 <= len(blob) // 24 <= 257:
+        raise ValueError(f"fiber {fid}: invalid block size at segment {first}")
+    p = np.frombuffer(blob, dtype="<f8").reshape(-1, 3)
+    if not np.isfinite(p).all():
+        raise ValueError(f"fiber {fid}: nonfinite coordinates at segment {first}")
+    return p
+
+
+def _verify_block_index(con: sqlite3.Connection) -> None:
+    """Find missing or undersized boxes, including blocks hidden from regional queries."""
+    rows = con.execute(
+        "SELECT b.id, b.fiber_id, b.first_segment, b.points, "
+        "r.min_x, r.min_y, r.min_z, r.max_x, r.max_y, r.max_z "
+        "FROM blocks b LEFT JOIN block_bounds r ON r.id = b.id"
+    )
+    for bid, fid, first, blob, *bounds in rows:
+        if None in bounds:
+            raise ValueError(f"block {bid}: missing spatial bounds")
+        points = _block_points(blob, fid, first)
+        # SQLite RTree rounds outward to float32. Containment is sufficient.
+        if not (np.all(points >= bounds[:3]) and np.all(points <= bounds[3:])):
+            raise ValueError(f"block {bid}: spatial bounds exclude vertices")
+
+
 def read_afv(
     path: Path,
     bbox_xyz: tuple[np.ndarray, np.ndarray] | None = None,
     *,
     require_native_frame: bool = False,
+    verify_block_index: bool = False,
 ) -> dict[int, np.ndarray]:
-    """fiber id -> (N, 3) float64 XYZ polyline. With bbox_xyz=(lo, hi), only fibers with a block intersecting it."""
+    """fiber id -> (N, 3) float64 XYZ polyline. With bbox_xyz=(lo, hi), only fibers with a block intersecting it.
+
+    verify_block_index scans every block before selection, one block at a time.
+    """
     con = sqlite3.connect(f"file:{path}?mode=ro&immutable=1", uri=True)
     try:
         if con.execute("PRAGMA application_id").fetchone()[0] != 0x56434643:
@@ -67,6 +97,8 @@ def read_afv(
             raise ValueError(f"{path}: incomplete .afv")
         if require_native_frame:
             _check_native_frame(con, path)
+        if verify_block_index:
+            _verify_block_index(con)
         if bbox_xyz is None:
             selected = con.execute("SELECT id, point_count FROM fibers ORDER BY id")
         else:
@@ -90,20 +122,7 @@ def read_afv(
                     raise ValueError(
                         f"fiber {fid}: expected first_segment {segments}, got {first}"
                     )
-                # Each block stores 1–256 segments as little-endian float64 XYZ vertices.
-                if (
-                    not isinstance(blob, bytes)
-                    or len(blob) % 24
-                    or not 2 <= len(blob) // 24 <= 257
-                ):
-                    raise ValueError(
-                        f"fiber {fid}: invalid block size at segment {first}"
-                    )
-                p = np.frombuffer(blob, dtype="<f8").reshape(-1, 3)
-                if not np.isfinite(p).all():
-                    raise ValueError(
-                        f"fiber {fid}: nonfinite coordinates at segment {first}"
-                    )
+                p = _block_points(blob, fid, first)
                 if pts and not np.array_equal(pts[-1][-1], p[0]):
                     raise ValueError(
                         f"fiber {fid}: mismatched shared point at segment {first}"
@@ -177,6 +196,11 @@ def main() -> int:
         action="store_true",
         help="Check native L0 XYZ voxel metadata before scoring files destined for Villa's object store.",
     )
+    ap.add_argument(
+        "--verify-block-index",
+        action="store_true",
+        help="Scan every block before selection to check that indexed bounds contain its vertices.",
+    )
     args = ap.parse_args()
     shape = (args.size,) * 3
     o = np.asarray(args.origin_zyx)[::-1]
@@ -184,6 +208,7 @@ def main() -> int:
         args.afv,
         (o - 2, o + args.size + 2),
         require_native_frame=args.require_native_frame,
+        verify_block_index=args.verify_block_index,
     )
     labels = rasterize(
         {k: to_cube_zyx(v, args.origin_zyx) for k, v in fibers.items()}, shape
