@@ -320,6 +320,48 @@ def test_shard_coverage_counts_positive_weights_in_bounded_blocks(monkeypatch):
     assert all(mask.untyped_storage() is storage for mask in counted_masks)
 
 
+@pytest.mark.parametrize("plane", ["transposed", "dual"])
+def test_shard_coverage_counts_strided_and_dual_planes(plane):
+    weights = torch.arange(1025 * 2048, dtype=torch.float32).reshape(1025, 2048)
+    weights.remainder_(7).sub_(3)
+    expected = int(torch.count_nonzero(weights > 0).item()) / weights.numel()
+    forward_ad = torch.autograd.forward_ad
+    with forward_ad.dual_level():
+        if plane == "transposed":
+            # A strided plane cannot be viewed flat, so it is counted whole.
+            weights = weights.t()
+        else:
+            # Blocks compare detached weights, since out= takes no forward gradient.
+            weights = forward_ad.make_dual(weights, torch.ones_like(weights))
+        actual = inference_helpers.blend_coverage_fraction(weights, complete=False)
+
+    assert actual == expected
+
+
+@pytest.mark.parametrize("shape", [(3, 5), (1025, 2048)])
+def test_shard_coverage_masks_are_boolean_and_no_larger_than_the_plane(
+    monkeypatch, shape
+):
+    weights = torch.arange(shape[0] * shape[1], dtype=torch.float32).reshape(shape)
+    weights.remainder_(7).sub_(3)
+    count_nonzero = torch.count_nonzero
+    expected = int(count_nonzero(weights > 0).item()) / weights.numel()
+    counted_masks = []
+
+    def observe_mask(mask):
+        counted_masks.append(mask)
+        return count_nonzero(mask)
+
+    monkeypatch.setattr(torch, "count_nonzero", observe_mask)
+    actual = inference_helpers.blend_coverage_fraction(weights, complete=False)
+
+    # A small plane is counted whole; a large one through one bounded block mask.
+    assert actual == expected
+    assert counted_masks and all(mask.dtype == torch.bool for mask in counted_masks)
+    bound = min(weights.numel(), 1024**2)
+    assert all(mask.untyped_storage().nbytes() <= bound for mask in counted_masks)
+
+
 @pytest.mark.parametrize("strided", [False, True])
 def test_export_quantization_preserves_pixels_in_bounded_blocks(monkeypatch, strided):
     values = np.linspace(-0.25, 1.25, 1025 * 1024, dtype=np.float32).reshape(1025, 1024)
