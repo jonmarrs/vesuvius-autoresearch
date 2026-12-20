@@ -9558,3 +9558,22 @@ bounds before extracting splines. [Regression cases](../tests/test_afv_generator
 cover clipped margins, axis order and stale fields. This cannot detect
 a same-shaped field from another location or model. Retain input
 digests and verify scan coordinates independently for downstream work.
+
+## Distinguish sustained pair overlap from aggregate fiber coverage
+
+The downstream Villa #2711 screen needs to tell whether the same
+two paths stay close over a long span. The existing duplicated share
+allows a different neighbor at every sample. A synthetic 200-voxel
+line and two copies of its separate halves scored 100% together on
+`65730c11`, even though neither half follows the full line.
+
+Use [pair_overlap](../scripts/afv_generator_block_seams.py) on two
+ordered paths in the same voxel frame. It reports hits and the longest
+uninterrupted sampled span in each direction. The half-voxel sampling
+and default 1.5-voxel radius match the historical aggregate, which
+remains unchanged. [Tests](../tests/test_afv_generator_block_seams.py)
+include changing neighbors, interruptions and isolated hits.
+The runs can occur at different positions. Neither high overlap nor
+two source IDs settle physical identity. A local identity reference
+and independent sheet labels are still needed before attributing
+a surface gain to the trim.
