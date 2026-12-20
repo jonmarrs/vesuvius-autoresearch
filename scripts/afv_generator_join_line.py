@@ -312,6 +312,42 @@ def _valid_trim_history(check: dict) -> bool:
     return not (kept or rounds == 4) or restored[-1] == 0
 
 
+def _paired_score_problem(rows: dict, reference: dict, *, zone: bool) -> str | None:
+    """Require one scoring protocol and annotated target across both tolerances."""
+    target = None
+    for arm, source in (("main", rows), ("line", rows), ("gate", reference)):
+        row = source.get(arm)
+        if zone and isinstance(row, dict):
+            row = row.get("cube")
+        if not isinstance(row, dict):
+            return f"missing {arm} scores"
+        for tolerance in bs.TOLS:
+            key = f"tol{int(tolerance)}"
+            score = row.get(key)
+            if not isinstance(score, dict):
+                return f"missing {arm} {key} score"
+            count = score.get("n_gt_fibers")
+            length = score.get("gt_length")
+            erl = score.get("erl_merge_penalized")
+            if (
+                score.get("tolerance") != tolerance
+                or score.get("scoring_version") != 3
+                or type(count) is not int
+                or count <= 0
+                or type(length) not in (int, float)
+                or not 0 < length < math.inf
+                or type(erl) not in (int, float)
+                or not 0 <= erl < math.inf
+                or (arm == "main" and erl == 0)
+            ):
+                return f"invalid {arm} {key} score"
+            if target is None:
+                target = (count, length)
+            elif (count, length) != target:
+                return f"{arm} {key} annotated target differs from main"
+    return None
+
+
 def saved_problems(
     result: dict, reference: dict, cube: str, group: str | None = None
 ) -> list[str]:
@@ -337,7 +373,14 @@ def saved_problems(
     checks = result.get("checks")
     if not isinstance(checks, dict) or not isinstance(checks.get("line"), dict):
         return [*problems, "missing line checks"]
-    problems.extend(gated_problems(result["rows"], checks, reference["rows"]["main"]))
+    rows = result.get("rows")
+    prior = reference.get("rows")
+    if not isinstance(rows, dict) or not isinstance(prior, dict) or "main" not in prior:
+        return [*problems, "missing scoring rows"]
+    problem = _paired_score_problem(rows, prior, zone=group is None)
+    if problem:
+        return [*problems, problem]
+    problems.extend(gated_problems(rows, checks, prior["main"]))
     check = checks["line"]
     if not _valid_trim_history(check):
         problems.append("inconsistent trim history")

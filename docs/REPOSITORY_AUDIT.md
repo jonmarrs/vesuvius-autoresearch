@@ -9423,3 +9423,20 @@ constant center and a correctly rounded background. Header checks
 alone cannot see the difference. Rebuild from all source slices and
 check the model window. This comparison cannot certify other windows,
 detect every nonconstant replacement or establish ink accuracy.
+
+## Match annotated targets before reporting the #2711 gain
+
+Addendum 10 compares merge-penalized expected run length at two and
+four voxels. On `e9e2d203`, changing a candidate's four-voxel tolerance
+to two in a scratch record still produced `LINE_KEEPS_THE_GAIN`. Changing
+the annotated fiber count in a confirmation cube also passed. Reproducing
+the baseline alone did not establish that the other scores were comparable.
+
+The [recorder](../scripts/afv_generator_join_line.py) now checks the
+main, line and previous gate scores at both tolerances, including the
+scored cube inside the default zone. Require scoring version 3, matching
+annotated counts and lengths, and usable penalized scores before
+summarizing. [Regression tests](../tests/test_afv_generator_join_line.py)
+reproduce the published record unchanged and withhold summaries on a
+mismatch. Equal counts and lengths cannot establish identical annotations.
+The prior controls, path-switch counts and cached timing limits still apply.
