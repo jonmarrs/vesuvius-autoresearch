@@ -223,3 +223,9 @@ def test_join_records_source_ids_alongside_filtered_indices(
 def test_source_ids_must_match_the_annotation_count():
     with pytest.raises(ValueError, match="one source ID"):
         ji.Annotation([_fiber_zyx(0, 100, 10, 10)], source_ids=[])
+
+
+def test_source_ids_reject_more_ids_than_annotated_fibers():
+    # An extra ID would shift no index, but it means the IDs came from another list.
+    with pytest.raises(ValueError, match="one source ID"):
+        ji.Annotation([_fiber_zyx(0, 100, 10, 10)], source_ids=[91, 64])

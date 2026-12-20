@@ -212,6 +212,50 @@ def test_shard_normalization_preserves_broadcast_and_promotion(cast_values):
     torch.testing.assert_close(actual, expected, rtol=0, atol=0)
 
 
+@pytest.mark.parametrize("weight_dtype", [torch.float64, torch.float16])
+@pytest.mark.parametrize("reuse_values", [False, True])
+def test_float32_shard_promotes_over_other_weight_dtypes(weight_dtype, reuse_values):
+    # Neither plane is reused unless both are float32, so the quotient keeps its promotion.
+    values = torch.tensor([[0.2, 0.75], [0.4, 0.5]])
+    weights = torch.tensor([[0.3, 0.0], [0.7, -0.5]], dtype=weight_dtype)
+    before = (values.clone(), weights.clone())
+    expected = values / torch.where(weights > 0, weights, weights.new_ones(()))
+    actual = inference_helpers.normalize_blend(
+        values, weights, complete=False, reuse_values=reuse_values
+    )
+
+    assert actual is not values
+    assert (
+        actual.dtype
+        == expected.dtype
+        == torch.promote_types(torch.float32, weight_dtype)
+    )
+    torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+    torch.testing.assert_close((values, weights), before, rtol=0, atol=0)
+
+
+@pytest.mark.parametrize("transposed", ["values", "weights"])
+@pytest.mark.parametrize("reuse_values", [False, True])
+def test_strided_shard_keeps_the_plain_quotient_layout(transposed, reuse_values):
+    # Reuse is storage only. A strided plane gets the layout of plain division.
+    values = torch.tensor([[0.2, 0.75], [0.4, 0.5]])
+    weights = torch.tensor([[0.3, 0.0], [0.7, -0.5]])
+    if transposed == "values":
+        values = values.t()
+    else:
+        weights = weights.t()
+    before = (values.clone(), weights.clone())
+    expected = values / torch.where(weights > 0, weights, weights.new_ones(()))
+    actual = inference_helpers.normalize_blend(
+        values, weights, complete=False, reuse_values=reuse_values
+    )
+
+    assert actual is not values
+    assert actual.stride() == expected.stride() == values.stride()
+    torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+    torch.testing.assert_close((values, weights), before, rtol=0, atol=0)
+
+
 @pytest.mark.parametrize("reuse_values", [False, True])
 def test_shard_normalization_reuses_one_bounded_mask(monkeypatch, reuse_values):
     weights = torch.arange(1025 * 2048, dtype=torch.float32).reshape(1025, 2048)
