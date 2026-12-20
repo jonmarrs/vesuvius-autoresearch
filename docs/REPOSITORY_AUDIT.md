@@ -9456,3 +9456,19 @@ are unchanged. [Tests](../tests/test_afv_generator_join_identity.py) cover
 nonconsecutive IDs, zero, empty edges and an unassigned side. For old
 records, reconstruct the exact filtered order from the original input.
 Matching switch counts alone cannot identify a path across revisions.
+
+## Verify tile scheduling when falling back to level 0
+
+The December #2933 draft at `3c49024a` recommended selecting level 0
+after a depth refusal. Villa's flat reader can still use a separate
+coarse array to schedule native patches. A local group with intact
+native input and a missing zero-fill occupancy chunk produced a blank
+TIFF without a model call. Restoring the scan chunk restored the
+scheduled patches. The missing chunk was introduced locally.
+
+The [draft](PRIZE_FILING_2026-12_DRAFT.md) now distinguishes checking
+the requested depth from scheduling work. Check the logged scan level
+and selected patch count on a known nonempty region. A standalone read
+of the verified native array can isolate scheduling. Opening a standalone
+coarse array still bypasses depth validation. Coverage on sparse regions
+and other volumes remains unmeasured.

@@ -387,6 +387,14 @@ def test_2933_names_the_group_required_for_the_depth_check():
     assert f"({source}/inference/infer.py#L1255-L1257)" in entry
     assert "open the pyramid group" in entry
     assert "standalone array skips the depth check" in entry
+    # Native resolution still depends on the group's occupancy scan.
+    inference = f"{source}/inference/infer.py"
+    assert f"({inference}#L56)" in entry
+    assert f"({inference}#L411-L437)" in entry
+    assert f"({inference}#L1447-L1458)" in entry
+    assert "level 3" in entry and "occupancy" in entry
+    assert "zero patches" in entry and "all-zero TIFF" in entry
+    assert "verified level-0 array directly" in entry
 
 
 def test_2933_s_case_is_the_community_test_the_record_holds():
