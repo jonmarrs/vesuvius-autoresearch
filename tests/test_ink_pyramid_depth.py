@@ -1138,3 +1138,57 @@ def test_flat_background_and_integer_rounding_are_not_padding(tmp_path):
     report = assess(root, compare=("2", 0, 0, 32, 32))
     assert report["ok"]
     assert report["content"]["flat_slice_mismatches"] == 0
+
+
+@pytest.mark.parametrize("pooled_input", [False, True])
+def test_sparse_layout_errors_do_not_override_ambiguous_correlations(
+    tmp_path, capsys, pooled_input
+):
+    # Shared dark background keeps both correlations high. The final bin is partial.
+    root = tmp_path / "edge.zarr"
+    fine = np.zeros((5, 16, 16), np.uint8)
+    fine[:4, :2, :2] = np.array([20, 40, 60, 80])[:, None, None]
+    coarse = np.zeros((3, 8, 8), np.uint8)
+    coarse[:, 0, 0] = [30, 70, 250] if pooled_input else [20, 40, 250]
+    _write_arrays(root, [("0", fine, [1, 1, 1]), ("1", coarse, [2, 2, 2])])
+    args = [str(root), "--compare", "1", "--origin", "0", "0", "--size", "16", "16"]
+    assert main([*args, "--json"]) == 1
+    content = json.loads(capsys.readouterr().out)["content"]
+    assert content["verdict"] == "ambiguous"
+    assert content["median_r_slice_indexed"] > 0.99
+    assert content["median_r_depth_pooled"] > 0.99
+    assert content["paired_voxels"] == 2
+    assert content["mae_slice_indexed"] == (20 if pooled_input else 0)
+    assert content["mae_depth_pooled"] == (0 if pooled_input else 20)
+    assert main(args) == 1
+    assert "paired voxels=2" in capsys.readouterr().out
+
+
+def test_paired_errors_count_signal_in_either_prediction_or_observation():
+    fine = np.zeros((4, 8, 8), np.uint8)
+    fine[1, :2, :2] = 8
+    fine[3, 2:4, 2:4] = 12
+    coarse = np.zeros((2, 4, 4), np.uint8)
+    coarse[0, 3, 3] = 2
+    content = content_agreement(fine, coarse, 2)
+    # Bin 0 has a pool-only location and an observation-only location.
+    # Bin 1 has one slice-only location and a second pool-only location.
+    assert content["paired_voxels"] == 4
+    assert content["mae_slice_indexed"] == 2.5
+    assert content["mae_depth_pooled"] == 3
+
+
+def test_no_paired_error_without_support():
+    content = content_agreement(np.zeros((4, 8, 8)), np.zeros((2, 4, 4)), 2)
+    assert content["paired_voxels"] == 0
+    assert content["mae_slice_indexed"] is None
+    assert content["mae_depth_pooled"] is None
+
+
+def test_nonfinite_pair_withholds_both_errors():
+    fine = np.ones((4, 8, 8))
+    fine[3, 0, 0] = np.nan
+    content = content_agreement(fine, np.ones((2, 4, 4)), 2)
+    assert content["mae_slice_indexed"] is None
+    assert content["mae_depth_pooled"] is None
+    json.dumps(content, allow_nan=False)

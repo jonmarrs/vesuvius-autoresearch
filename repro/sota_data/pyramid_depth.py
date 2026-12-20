@@ -13,6 +13,10 @@ one XY window through the full depth of level 0 and of one coarser level and
 reports whether those pixels are slice-indexed copies or a depth pool.
 For a full-depth XY downsample, flat coarse slices must also agree with
 the level-0 XY means, allowing one intensity step for integer rounding.
+For sparse windows, the paired mean absolute errors compare both layouts
+in intensity units on complete depth bins. Only voxels where the observation
+and both predictions are zero are excluded. Interpret these errors only on
+a common intensity scale. They do not determine the verdict or exit status.
 This index-based comparison requires the same origin on both levels.
 Each dataset may specify a scale followed by an optional translation.
 A missing translation means zero. The header check alone tests dimensions
@@ -340,27 +344,28 @@ def content_agreement(
         raise ValueError(
             "coarse height and width must be the level-0 window divided by the pooling factor"
         )
+    paired_voxels = 0
+    slice_error = pool_error = 0.0
     flat_mismatches = 0
     slice_scores: list[float] = []
     pool_scores: list[float] = []
     fine_depth = int(level0.shape[0])
     coarse_depth = int(coarse.shape[0])
-    for index in range(coarse_depth):
-        if index < fine_depth:
-            expected = _xy_pool(level0[index], factor)
-            # A flat slice has no Pearson correlation. Dropping it from the
-            # median alone can hide a zero-padded stack with a valid prefix.
-            plane = coarse[index]
-            if coarse_depth == fine_depth and plane.size and plane.min() == plane.max():
-                if np.issubdtype(plane.dtype, np.integer):
-                    matches = np.all(np.abs(expected - plane) < 1)
-                else:
-                    matches = np.allclose(expected, plane)
-                if not matches:
-                    flat_mismatches += 1
-            score = _correlation(plane, expected)
-            if score is not None:
-                slice_scores.append(score)
+    for index in range(min(coarse_depth, fine_depth)):
+        expected = _xy_pool(level0[index], factor)
+        # A flat slice has no Pearson correlation. Dropping it from the
+        # median alone can hide a zero-padded stack with a valid prefix.
+        plane = coarse[index]
+        if coarse_depth == fine_depth and plane.size and plane.min() == plane.max():
+            if np.issubdtype(plane.dtype, np.integer):
+                matches = np.all(np.abs(expected - plane) < 1)
+            else:
+                matches = np.allclose(expected, plane)
+            if not matches:
+                flat_mismatches += 1
+        score = _correlation(plane, expected)
+        if score is not None:
+            slice_scores.append(score)
         start = index * depth_factor
         stop = start + depth_factor
         if stop <= fine_depth:
@@ -368,7 +373,13 @@ def content_agreement(
                 [_xy_pool(level0[depth], factor) for depth in range(start, stop)],
                 axis=0,
             )
-            score = _correlation(coarse[index], pooled)
+            # Shared zeros contribute nothing to either error sum.
+            paired_voxels += int(
+                np.count_nonzero((plane != 0) | (expected != 0) | (pooled != 0))
+            )
+            slice_error += float(np.abs(plane - expected).sum())
+            pool_error += float(np.abs(plane - pooled).sum())
+            score = _correlation(plane, pooled)
             if score is not None:
                 pool_scores.append(score)
     slice_median = _median(slice_scores)
@@ -389,7 +400,13 @@ def content_agreement(
         and slice_median <= CONTENT_LOW
     ):
         verdict = "depth_pooled"
+    have_errors = (
+        paired_voxels > 0 and math.isfinite(slice_error) and math.isfinite(pool_error)
+    )
     return {
+        "paired_voxels": paired_voxels,
+        "mae_slice_indexed": slice_error / paired_voxels if have_errors else None,
+        "mae_depth_pooled": pool_error / paired_voxels if have_errors else None,
         "factor": factor,
         "depth_factor": depth_factor,
         "flat_slice_mismatches": flat_mismatches,
@@ -767,6 +784,12 @@ def format_report(report: Mapping[str, object]) -> str:
             f"slice-index r={content['median_r_slice_indexed']} "
             f"depth-pool r={content['median_r_depth_pooled']}"
         )
+        if "paired_voxels" in content:
+            lines.append(
+                f"  paired voxels={content['paired_voxels']} "
+                f"slice-index MAE={content['mae_slice_indexed']} "
+                f"depth-pool MAE={content['mae_depth_pooled']}"
+            )
         if content.get("flat_slice_mismatches"):
             lines.append(
                 f"  {content['flat_slice_mismatches']} flat coarse slice(s) "
