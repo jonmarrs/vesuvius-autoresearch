@@ -121,6 +121,49 @@ def dense(points: np.ndarray, step: float = 0.5) -> tuple[np.ndarray, np.ndarray
     return np.column_stack([np.interp(t, s, points[:, k]) for k in range(3)]), t
 
 
+def pair_overlap(
+    a: np.ndarray, b: np.ndarray, *, radius: float = DUPLICATE
+) -> tuple[dict[str, int | float], dict[str, int | float]]:
+    """Measure A beside B and B beside A on the same sampling grid as duplicated_share.
+
+    Pass ordered polylines in one voxel frame. Each span is the distance along
+    the sampled path from the first to the last hit of a consecutive run.
+    The two longest runs need not correspond. Proximity alone cannot determine
+    fiber identity or sheet membership.
+    """
+    from scipy.spatial import cKDTree
+
+    if not np.isfinite(radius) or radius < 0:
+        raise ValueError("radius must be finite and nonnegative")
+
+    def samples(line):
+        points = np.asarray(line, dtype=float)
+        if (
+            points.ndim != 2
+            or points.shape[1] != 3
+            or len(points) < 2
+            or not np.isfinite(points).all()
+            or not np.any(points != points[0])
+        ):
+            raise ValueError("expected a finite nonconstant N x 3 polyline")
+        return dense(points)
+
+    def direction(source, target):
+        points, arc = source
+        hit = cKDTree(target[0]).query(points)[0] <= radius
+        # Pad to include runs touching either endpoint. Stops are exclusive.
+        edges = np.flatnonzero(np.diff(np.r_[False, hit, False]))
+        spans = arc[edges[1::2] - 1] - arc[edges[::2]]
+        return {
+            "samples": len(points),
+            "hits": int(hit.sum()),
+            "longest_span": float(spans.max(initial=0)),
+        }
+
+    first, second = samples(a), samples(b)
+    return direction(first, second), direction(second, first)
+
+
 def duplicated_share(fibers: list[np.ndarray], families: list[int]) -> float:
     """Share of written length within DUPLICATE voxels of a different fiber of the same family."""
     from scipy.spatial import cKDTree

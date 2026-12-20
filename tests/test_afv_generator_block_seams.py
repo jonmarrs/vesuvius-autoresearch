@@ -256,3 +256,54 @@ def test_the_verdict_reads_only_the_held_out_cubes_and_is_written_once(
     with pytest.raises(SystemExit, match="written once"):
         bs.main()
     assert out.read_bytes() == first
+
+
+def test_aggregate_coverage_can_switch_neighbors():
+    whole = along_x(0, 200)
+    halves = [along_x(0, 100), along_x(100, 200)]
+    assert bs.duplicated_share([whole, *halves], [0] * 3) == 1
+    for half in halves:
+        forward, reverse = bs.pair_overlap(whole, half)
+        assert forward == {"samples": 401, "hits": 204, "longest_span": 101.5}
+        assert reverse == {"samples": 201, "hits": 201, "longest_span": 100}
+
+
+def test_pair_overlap_splits_runs_at_a_gap_and_includes_the_radius():
+    line = along_x(0, 10)
+    bent = np.array(
+        [
+            [0.0, 49.5, 48],
+            [2, 49.5, 48],
+            [2, 53.5, 48],
+            [8, 53.5, 48],
+            [8, 49.5, 48],
+            [10, 49.5, 48],
+        ]
+    )
+    a, b = bs.pair_overlap(line, bent)
+    assert a == {"samples": 21, "hits": 10, "longest_span": 2}
+    assert b == {"samples": 37, "hits": 10, "longest_span": 2}
+    assert bs.pair_overlap(bent[::-1], line, radius=1.49)[1]["hits"] == 0
+
+
+def test_single_contact_has_no_span():
+    line = along_x(0, 5)
+    other = along_x(6.5, 10)
+    a, b = bs.pair_overlap(line, other)
+    assert a["hits"] == b["hits"] == 1
+    assert a["longest_span"] == b["longest_span"] == 0
+
+
+@pytest.mark.parametrize("radius", [-1, np.nan, np.inf])
+def test_pair_overlap_requires_a_finite_nonnegative_radius(radius):
+    with pytest.raises(ValueError, match="radius"):
+        bs.pair_overlap(along_x(0, 5), along_x(6, 10), radius=radius)
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [[], [[0, 0, 0]], np.zeros((2, 3)), np.ones((2, 2)), [[0, 0, 0], [0, np.nan, 1]]],
+)
+def test_pair_overlap_requires_ordered_geometry(bad):
+    with pytest.raises(ValueError, match="polyline"):
+        bs.pair_overlap(along_x(0, 5), bad)
