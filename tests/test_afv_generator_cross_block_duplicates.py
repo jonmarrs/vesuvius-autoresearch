@@ -534,7 +534,7 @@ def run_small(tmp_path, monkeypatch, seen, variants=xd.VARIANTS, fail=()):
     fields = tmp_path / "fields" / CUBE
     fields.mkdir(parents=True)
     for i in range(8):
-        np.save(fields / f"prob_real_{i}.npy", np.full((2, 2, 2), i, np.uint8))
+        np.save(fields / f"prob_real_{i}.npy", np.full((10, 10, 10, 3), i, np.uint8))
     np.savez(fields / "one_main_fibers.npz", points=line([2, 4, 4], [14, 4, 4]), offsets=np.array([0, 2]),
              family=np.array([1]))  # fmt: skip
     arms = xd.VARIANTS[::-1] if "row" in fail else xd.VARIANTS
@@ -643,7 +643,9 @@ def zone_small(tmp_path, monkeypatch, seen, variants=xd.VARIANTS, fail=()):
     zone_work.mkdir()
     np.save(zone_work / "context.npy", scan(SMALL["SIDE"]))
     for i in range(8):
-        np.save(zone_work / f"prob_block_{i}.npy", np.full((2, 2, 2), i, np.uint8))
+        np.save(
+            zone_work / f"prob_block_{i}.npy", np.full((12, 12, 12, 3), i, np.uint8)
+        )
     arms = xd.VARIANTS[::-1] if "row" in fail else xd.VARIANTS
     f107 = {
         "context_sha256": "0" * 64
@@ -704,3 +706,23 @@ def test_a_smoke_of_one_arm_writes_no_result(tmp_path, monkeypatch, small):
     seen = watched()
     assert small(tmp_path, monkeypatch, seen, variants=("trim",)) is None
     assert seen.catalogs == ["main"] and not (tmp_path / "work").exists()
+
+
+def test_field_matches_clipped_read_box_without_copying():
+    low = np.array([96, 12, 3])
+    high = low + [160, 8, 4]
+    ct = np.zeros((4, 8, 160), np.uint8)
+    prob = np.zeros((*ct.shape, 3), np.uint8)
+    assert xd.checked_field(0, low, high, ct, lambda: prob) is prob
+    with pytest.raises(ValueError, match="block 1: CT shape"):
+        xd.checked_field(1, low, high, ct.T, lambda: pytest.fail("loaded field"))
+
+
+@pytest.mark.parametrize("shape", [(4, 8, 160, 3), (192, 8, 4, 3), (4, 8, 192, 4)])
+def test_interior_block_rejects_stale_edge_or_wrong_layout(shape):
+    low = np.array([96, 12, 3])
+    ct = np.zeros((4, 8, 192), np.uint8)
+    with pytest.raises(ValueError, match="block 1: prediction shape"):
+        xd.checked_field(
+            1, low, low + [192, 8, 4], ct, lambda: np.zeros(shape, np.uint8)
+        )
