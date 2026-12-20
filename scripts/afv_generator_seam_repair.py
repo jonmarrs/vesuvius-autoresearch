@@ -1159,7 +1159,6 @@ def stitch_joins(blocks, joins, reach_low_xyz, reach_high_xyz, black):
     is fitted, main's fibers written, then trim_zone on every block's splines as fitted, which returns the fibers
     written from the accepted trims or None. Returns main's fibers there, the fibers written, and how the check went."""
     from vesuvius.afv_spline_generator.cleanup import clean
-    from vesuvius.afv_spline_generator.splines import extract_splines, threshold_to_u8
 
     def finish(zone):
         return clean(
@@ -1180,9 +1179,8 @@ def stitch_joins(blocks, joins, reach_low_xyz, reach_high_xyz, black):
         st = joins.Stitcher(scratch)
         try:
             for i, (low, high, origin, size, ct_block, field) in enumerate(blocks):
-                black.add(ct_block, low)
                 block = (f"block-{i}", low.tolist(), (high - low).tolist(),
-                         extract_splines(field(), threshold_to_u8(bs.THRESHOLD)),
+                         xd.fit_block(i, low, high, ct_block, field, black),
                          (np.asarray(origin), np.asarray(origin) + np.asarray(size)))  # fmt: skip
                 st.add_block(*block)
                 held.append(block)

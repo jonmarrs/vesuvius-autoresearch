@@ -9542,3 +9542,19 @@ row and column positions through missing vertices. [Tests](../tests/test_fiber_s
 cover rectangular grids, wrong identities, payload length and overflow
 at native index precision. Distinct IDs alone cannot establish separate
 physical sheets or provide independent validation of a fit.
+
+## Match cached prediction dimensions to the #2711 read box
+
+When extending a two-block fiber comparison, an old outer block can
+become an interior block with a second margin. On `14c6f9e8` the paired
+stitcher accepted a synthetic 160-wide prediction for a 192-wide CT
+read and returned two empty path lists. An independent stitch using
+that same cache could agree despite the missing context.
+
+[The paired runner](../scripts/afv_generator_seam_repair.py) and its
+[standalone comparison](../scripts/afv_generator_cross_block_duplicates.py)
+now check the CT and three-channel prediction against the XYZ read
+bounds before extracting splines. [Regression cases](../tests/test_afv_generator_cross_block_duplicates.py)
+cover clipped margins, axis order and stale fields. This cannot detect
+a same-shaped field from another location or model. Retain input
+digests and verify scan coordinates independently for downstream work.

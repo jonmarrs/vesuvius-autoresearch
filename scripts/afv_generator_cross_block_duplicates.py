@@ -113,13 +113,35 @@ def load(pr_src: Path, patched_stitch: Path, patched_catalog: Path):
     return trim_cut_ends, cut_end, mod
 
 
+def checked_field(i, low, high, ct_block, field):
+    """Require the CT and the lazy prediction to cover the same XYZ read box."""
+    shape = tuple((high - low)[::-1].tolist())
+    if ct_block.shape != shape:
+        raise ValueError(f"block {i}: CT shape {ct_block.shape}, expected {shape}")
+    probabilities = field()
+    expected = (*shape, 3)
+    if probabilities.shape != expected:
+        raise ValueError(
+            f"block {i}: prediction shape {probabilities.shape}, expected {expected}"
+        )
+    return probabilities
+
+
+def fit_block(i, low, high, ct_block, field, black):
+    """Validate both arrays before recording black voxels or fitting splines."""
+    from vesuvius.afv_spline_generator.splines import extract_splines, threshold_to_u8
+
+    probabilities = checked_field(i, low, high, ct_block, field)
+    black.add(ct_block, low)
+    return extract_splines(probabilities, threshold_to_u8(bs.THRESHOLD))
+
+
 def stitch_blocks(
     blocks, trim_cut_ends, reach_low_xyz, reach_high_xyz, black, catalog_cls
 ):
     """Stitch (low_xyz, high_xyz, origin, size, field) blocks as `cli.generate` does, with the trim on every block."""
     from vesuvius.afv_spline_generator.cleanup import clean
     from vesuvius.afv_spline_generator.extend import stitch
-    from vesuvius.afv_spline_generator.splines import extract_splines, threshold_to_u8
 
     original = stitch.Catalog
     stitch.Catalog = catalog_cls  # Stitcher builds its catalogue from this module name
@@ -128,8 +150,7 @@ def stitch_blocks(
             st = stitch.Stitcher(scratch)
             try:
                 for i, (low, high, origin, size, ct_block, field) in enumerate(blocks):
-                    black.add(ct_block, low)
-                    traces = extract_splines(field(), threshold_to_u8(bs.THRESHOLD))
+                    traces = fit_block(i, low, high, ct_block, field, black)
                     traces = trim_cut_ends(
                         traces,
                         low[::-1],
