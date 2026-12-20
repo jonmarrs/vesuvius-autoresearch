@@ -235,6 +235,71 @@ def test_outer_score_rejects_changed_evidence(tmp_path, change):
     assert "[skip]" not in result.stdout and "[render]" not in result.stdout
 
 
+@pytest.mark.parametrize("change", ["flat", "mask", "overlay", "extra_mask"])
+def test_outer_score_checks_placement_files_on_resume(tmp_path, change):
+    driver, root, arm, source = scored_fixture(
+        tmp_path,
+        'mkdir -p "$1/ink_metric/predictions"\n'
+        'echo mask > "$1/ink_metric/predictions/ink_mask.000.png"\n'
+        'echo overlay > "$1/ink_metric/predictions/w120_flat_overlay.000.jpg"\n',
+    )
+    flat = arm / "meshes/concat/w120_flat/x.tif"
+    flat.parent.mkdir(parents=True)
+    flat.write_text("flattened")
+    args = (driver, root, 120, 120, f"test={source}")
+    assert run(*args).returncode == 0
+    assert "already scored" in run(*args).stdout
+    predictions = arm / "ink_metric/predictions"
+    if change == "flat":
+        flat.unlink()
+    elif change == "mask":
+        (predictions / "ink_mask.000.png").write_text("changed")
+    elif change == "overlay":
+        (predictions / "w120_flat_overlay.000.jpg").unlink()
+    else:
+        (predictions / "ink_mask.001.png").write_text("extra")
+    result = run(*args)
+    assert result.returncode != 0
+    assert "[skip]" not in result.stdout and "[render]" not in result.stdout
+
+
+def test_outer_score_rechecks_placement_during_scoring(tmp_path):
+    driver, root, arm, source = scored_fixture(
+        tmp_path, 'echo changed > "$1/meshes/concat/w120_flat/y.tif"\n'
+    )
+    flat = arm / "meshes/concat/w120_flat/y.tif"
+    flat.parent.mkdir(parents=True)
+    flat.write_text("original")
+    args = (driver, root, 120, 120, f"test={source}")
+    assert run(*args).returncode != 0
+    assert json.loads((arm / "outer_score.json").read_bytes())["stage"] == "scoring"
+    assert run(*args).returncode != 0
+
+
+def test_outer_score_placement_record_cannot_silently_lose_fields(tmp_path):
+    driver, root, arm, source = scored_fixture(tmp_path)
+    args = (driver, root, 120, 120, f"test={source}")
+    assert run(*args).returncode == 0
+    record = arm / "outer_score.json"
+    data = json.loads(record.read_bytes())
+    assert data["version"] == 2 and data["prediction_sha256"] == {}
+    for field in ("version", "prediction_sha256"):
+        record.write_text(json.dumps({k: v for k, v in data.items() if k != field}))
+        assert run(*args).returncode != 0
+    record.write_text(json.dumps(dict(data, version=3)))
+    assert run(*args).returncode != 0
+
+    # A pre-versioning score covered neither flat coordinates nor predictions.
+    del data["version"], data["prediction_sha256"]
+    record.write_text(json.dumps(data))
+    prior = record.read_bytes()
+    (arm / "meshes/concat/w120_flat/x.tif").write_text("historical")
+    assert "already scored" in run(*args).stdout
+    assert record.read_bytes() == prior
+    (arm / "meshes/ink/strip.jpg").write_text("changed")
+    assert run(*args).returncode != 0
+
+
 def test_outer_score_detects_strip_change_during_scoring(tmp_path):
     driver, root, arm, source = scored_fixture(
         tmp_path, 'echo changed > "$1/meshes/ink/strip.jpg"\n'

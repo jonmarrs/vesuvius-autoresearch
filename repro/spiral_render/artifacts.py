@@ -13,6 +13,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+SCORE_RECORD_VERSION = 2
+
 # The upstream fitter registration uses the first nine characters.
 UPSTREAM_FIT_SHA = "75c79ac5f506d4b9a89bcfbef8e8c0f2f0c3acb3"
 
@@ -199,6 +201,7 @@ def _render_files(root):
     return (
         sorted(root.glob("meshes/concat/*_flat/ink/*.tif")),
         sorted(root.glob("meshes/ink/*.jpg")),
+        sorted(root.glob("meshes/concat/*_flat/[xyz].tif")),
     )
 
 
@@ -248,14 +251,32 @@ def _read_record(path, *, expected_sha256=None):
         or not all(isinstance(p, str) for p in data["preexisting"])
     ):
         raise ValueError(f"invalid score record: {path}")
+    if "version" in data and (
+        type(data["version"]) is not int or data["version"] != SCORE_RECORD_VERSION
+    ):
+        raise ValueError(f"unsupported score record version: {path}")
     return data
 
 
-def _render_hashes(root):
-    slices, strips = _render_files(root)
+def _render_hashes(root, *, legacy=False):
+    slices, strips, coordinates = _render_files(root)
     if not slices or not strips:
         raise ValueError(f"missing rendered TIFF slices or JPEG strips in {root}")
-    return {str(p.relative_to(root)): _sha256(p) for p in slices + strips}
+    files = slices + strips
+    if not legacy:
+        files.extend(coordinates)
+    return {str(p.relative_to(root)): _sha256(p) for p in files}
+
+
+def _prediction_hashes(root):
+    # Match the mask and overlay selectors used for placement and strip coverage.
+    # Record even an empty set so later additions cannot change an analysis.
+    predictions = root / "ink_metric/predictions"
+    return {
+        str(p.relative_to(root)): _sha256(p)
+        for pattern in ("*mask*.png", "*_flat*.jpg")
+        for p in predictions.glob(pattern)
+    }
 
 
 def _scored_metrics(raw):
@@ -281,13 +302,20 @@ def _verified_ink_count(root, previous, mesh_hashes, raw_metrics):
     if not mesh_hashes or previous.get("stage") != "complete":
         raise ValueError(f"incomplete score record or missing mesh hashes: {path}")
     count, digest = _scored_metrics(raw_metrics)
+    # Unversioned scores predate placement hashes. Never infer those hashes
+    # from the files on disk when verifying a historical score.
+    legacy = "version" not in previous
     expected = {
         "stage": "complete",
         "preexisting": previous["preexisting"],
         "mesh_sha256": mesh_hashes,
-        "render_sha256": _render_hashes(root),
+        "render_sha256": _render_hashes(root, legacy=legacy),
         "metrics_sha256": digest,
     }
+    if not legacy:
+        expected.update(
+            version=SCORE_RECORD_VERSION, prediction_sha256=_prediction_hashes(root)
+        )
     if previous != expected:
         raise ValueError(f"mismatched score record: {path}")
     return count
@@ -319,13 +347,16 @@ def validate_arm(directory, first, last, *, source=None, record=None):
             "scoring",
         ):
             raise ValueError(f"refusing to replace score record: {path}")
-        slices, strips = _render_files(root)
+        slices, strips, coordinates = _render_files(root)
         _write_record(
             path,
             {
+                "version": SCORE_RECORD_VERSION,
                 "stage": "rendering",
                 "mesh_sha256": hashes,
-                "preexisting": [str(p.relative_to(root)) for p in slices + strips],
+                "preexisting": [
+                    str(p.relative_to(root)) for p in slices + strips + coordinates
+                ],
             },
         )
         return
@@ -333,6 +364,7 @@ def validate_arm(directory, first, last, *, source=None, record=None):
     if previous is None:
         raise ValueError(f"missing score record: {path}")
     expected = {
+        "version": SCORE_RECORD_VERSION,
         "stage": "rendering",
         "mesh_sha256": hashes,
         "preexisting": previous["preexisting"],
@@ -344,7 +376,11 @@ def validate_arm(directory, first, last, *, source=None, record=None):
         if previous != expected:
             raise ValueError(f"inputs changed during scoring: {path}")
         _, digest = _scored_metrics(metrics.read_bytes())
-        expected.update(stage="complete", metrics_sha256=digest)
+        expected.update(
+            stage="complete",
+            metrics_sha256=digest,
+            prediction_sha256=_prediction_hashes(root),
+        )
     return _write_record(path, expected)
 
 

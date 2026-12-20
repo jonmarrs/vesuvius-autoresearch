@@ -9232,3 +9232,22 @@ The [regressions](../tests/test_analyse_consensus_retest.py) use generated
 JPEGs and synthetic maps. No historical verdict was recomputed. The score
 record still does not bind the prediction overlays, masks or flattened
 coordinates. Those inputs and other direct metrics readers need review.
+
+## Verify placement inputs alongside recorded outer scores
+
+On `b768d1f1`, reversing the three new prediction masks left their
+foreground counts unchanged but changed a synthetic consensus verdict
+from `CONFIRMED` to `REFUTED`. The old score records still passed.
+
+The [outer driver records](../repro/spiral_render/README.md) now cover
+flattened coordinate TIFFs before scoring and prediction masks and
+overlays after scoring. The [shared verifier](../repro/spiral_render/artifacts.py)
+checks these file sets on reuse. [Driver tests](../tests/test_spiral_driver_failures.py)
+cover changes during scoring and on resume. [Consensus tests](../tests/test_analyse_consensus_retest.py)
+check that changed inputs cannot replace an existing verdict.
+
+Historical records lack this evidence. No original study data was
+recomputed. Keep one writer per arm. The record checks file contents at
+stage boundaries and cannot establish which process produced them.
+Standalone runs and readers that bypass the shared verifier still need
+review.
