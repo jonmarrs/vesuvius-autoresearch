@@ -14,6 +14,7 @@ of `s1_00497_01497_03997_256` and of `s3_00994_00494_01994_512` read this way eq
 from __future__ import annotations
 
 import argparse
+import hashlib
 import struct
 import sys
 import urllib.request
@@ -143,6 +144,10 @@ def read_region(volume: str, lo, hi, cache: Path, get_ranges=_get_ranges) -> np.
     v = VOLUMES[volume]
     if any(a < 0 or b > s for a, b, s in zip(lo, hi, v["shape"], strict=True)):
         raise ValueError(f"{lo}-{hi} leaves the volume {v['shape']}")
+    # The same window coordinates can refer to different scans. Old flat entries
+    # have no source information, so leave them untouched and fetch once per scan.
+    source = f"{v['url']}/{v['digits']}"
+    cache = cache / hashlib.sha256(source.encode()).hexdigest()
     cache.mkdir(parents=True, exist_ok=True)
     out = np.empty(tuple(b - a for a, b in zip(lo, hi, strict=True)), "<u2")
     for i, z in enumerate(range(lo[0], hi[0])):

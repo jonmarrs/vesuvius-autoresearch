@@ -116,3 +116,41 @@ def test_the_volumes_are_the_7p91um_scans():
         rt.VOLUMES["s3"]["shape"] == (9778, 3550, 3400)
         and rt.VOLUMES["s3"]["digits"] == 4
     )
+
+
+def test_shared_cache_isolates_raw_scans_and_keeps_warm_hits(tmp_path):
+    files = {
+        f"{rt.VOLUMES[key]['url']}/{filename}.tif": _tiff(
+            np.full((20, 30), value, dtype=np.uint16)
+        )
+        for key, filename, value in (("s1", "00001", 11), ("s3", "0001", 33))
+    }
+    get, calls = _server(files)
+    for key, value in (("s1", 11), ("s3", 33), ("s1", 11), ("s3", 33)):
+        window = rt.read_region(key, (1, 2, 3), (2, 6, 8), tmp_path, get)
+        assert (window == value).all()
+    assert len(calls) == 4  # one header and one row request per scan
+
+
+def test_unscoped_cache_cannot_supply_a_scan_check(tmp_path):
+    old = tmp_path / "1_2_3_6_8.npy"
+    np.save(old, np.zeros((4, 5), dtype=np.uint16))
+    url = rt.VOLUMES["s3"]["url"] + "/0001.tif"
+    get, _ = _server({url: _tiff(np.ones((20, 30), dtype=np.uint16))})
+    window = rt.read_region("s3", (1, 2, 3), (2, 6, 8), tmp_path, get)
+    assert (window == 1).all()
+    assert not np.load(old).any()
+
+
+def test_repointing_a_volume_does_not_reuse_its_previous_pixels(tmp_path, monkeypatch):
+    get, _ = _server(
+        {
+            f"{url}/0001.tif": _tiff(np.full((20, 30), value, dtype=np.uint16))
+            for url, value in (("first", 1), ("second", 2))
+        }
+    )
+    for url, value in (("first", 1), ("second", 2)):
+        monkeypatch.setitem(rt.VOLUMES["s3"], "url", url)
+        assert (
+            rt.read_region("s3", (1, 2, 3), (2, 6, 8), tmp_path, get) == value
+        ).all()
