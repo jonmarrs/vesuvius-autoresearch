@@ -369,6 +369,17 @@ def test_nothing_made_from_an_eligible_scroll_is_claimed_or_linked():
     assert {"0257", "0191", "0813", "0826"} <= set(ELIGIBLE)
 
 
+def test_2933_names_the_group_required_for_the_depth_check():
+    section = _section("Open, recommended for merging by villa's review")
+    entry = " ".join(section.split("* [villa #2933]", 1)[1].split("\n* ", 1)[0].split())
+    head = PRS[2933]["headRefOid"]
+    source = f"https://github.com/ScrollPrize/villa/blob/{head}/vesuvius/src/vesuvius/ink_detection"
+    assert f"({source}/volume_io.py#L93-L156)" in entry
+    assert f"({source}/inference/infer.py#L1255-L1257)" in entry
+    assert "open the pyramid group" in entry
+    assert "standalone array skips the depth check" in entry
+
+
 def test_2933_s_case_is_the_community_test_the_record_holds():
     """#2933's figures are the community member's test of the same change on #2501, as recorded."""
     section = " ".join(

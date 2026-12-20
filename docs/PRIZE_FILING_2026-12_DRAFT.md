@@ -92,10 +92,15 @@ No nudges. Move each above only once it merges, with its date.
   * Without further activity it closes at the first daily run after 2026-12-20 20:26 UTC (14 days idle), and in any
     case after 2026-12-23 17:36 UTC (28 days), unless it merges.
 * [villa #2933](https://github.com/ScrollPrize/villa/pull/2933), recommended 2026-12-09 Pacific at head `56a19c6`:
-  ink detection refuses a coarse pyramid level whose stored depth contradicts its declared Z scale, instead of reading
-  a prefix of the depth stack as the whole sheet (fixes villa #2107, reported by EhimenNathan). It resubmits #2501
+  when a pyramid group supplies the reference depth and declared Z scales, ink detection refuses a coarse
+  level whose depth contradicts those scales (fixes villa #2107, reported by EhimenNathan). It resubmits #2501
   (above) with the same five files and lines, after the 28-day limit closed it. The rule is Bryant Le's, from the
   closed villa #2256.
+  * For [flat inference](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L1255-L1257),
+    open the pyramid group and select the level with `--resolution`. Opening a coarse level as a
+    standalone array skips the depth check because the [loader](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/volume_io.py#L93-L156)
+    cannot compare it with the reference. If the group rejects the coarse level, select level 0 or
+    rebuild the pyramid from the full stack. The check does not restore missing slices.
   * **Its case in practice:** flat ink inference and the ink dataset, on villa's published ink surface volumes. A
     community member's test of the same change against the real bucket (on #2501, 2026-12-06) opened all 32 published
     `ink/` surface volumes: the 17 that still have #2107's defect are refused at levels 1 to 5 and open at level 0,
