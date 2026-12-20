@@ -2,6 +2,10 @@
 
 **November 16 status and independent assessment:** [dated strategy review](STRATEGY_REVIEW_2026-11-16.md).
 PHerc. 211 has since received its First Letters award; the announcement says seven prizes remain.
+**December 20:** villa's site now records First Letters awards for PHerc. 211, 846A and 846B (November) and for
+PHerc. 358 (December, the Greek Library Team; villa #3041, merged December 17), and allows at most 4 more. PHerc.
+358 was one of our band reads (finding 126): it stays on the Grand Prize list, and the local look page now lists it
+last, marked off the First Letters list.
 The review proposes updated readers, validation gates and bounded compute allocation. It does not adopt
 new experiments, alter frozen records or resume paused work. The November 10 decision record below is retained.
 
@@ -413,7 +417,8 @@ radii to 0.54 at the outer, where the snap's grid is coarsest. Later band reads 
 a denser grid.
 
 **PHerc. 0358's band fits on the sheets, and all 111 selected windings were read; the images wait for the owner
-(November 21).** The recipe's fit of z 8872 to 10372 at villa's defaults is `ON_SHEETS` by finding 112's table
+(November 21).** (Since December 17 PHerc. 358 is awarded to another team and off the First Letters list; see the
+note at the top.) The recipe's fit of z 8872 to 10372 at villa's defaults is `ON_SHEETS` by finding 112's table
 (median excess 0.0863, 0.925 of windings positive), one line better than predicted. The outermost third fits best
 ([report](../reports/first_letters_0358_studio_band.md), finding 126). The 111 windings with positive excess were
 subdivided twice, oriented against the axis and read by Studio with no failure, in 17 h 56 min against the
