@@ -15,14 +15,46 @@ Usage: .venv/bin/python scripts/afv_to_labels.py AFV --origin-zyx Z Y X --size N
 from __future__ import annotations
 
 import argparse
+import json
 import sqlite3
 from pathlib import Path
 
 import numpy as np
 
 
+def _check_native_frame(con: sqlite3.Connection, path: Path) -> None:
+    """Check the coordinate declarations needed for native AFV import."""
+    values = dict(
+        con.execute("SELECT key, value FROM metadata WHERE key IN ('frame', 'root')")
+    )
+    for section in ("frame", "root"):
+        fields = json.loads(values.get(section, "null"))
+        if not isinstance(fields, dict):
+            raise ValueError(f"{path}: expected a JSON object for {section}")
+        for key, expected in (
+            ("vc_open_data_source_coordinate_level", 0),
+            ("vc_open_data_source_coordinate_scale_factor", 1),
+        ):
+            value = fields.get(key, expected)
+            if isinstance(value, bool) or value != expected:
+                raise ValueError(f"{path}: expected {section}.{key} = {expected}")
+        if section == "root":
+            scale = fields.get("scale", 1)
+            if isinstance(scale, bool) or scale != 1:
+                raise ValueError(f"{path}: expected root.scale = 1")
+            for key, declaration in (
+                ("coordinate_order", "XYZ"),
+                ("coordinate_units", "voxel"),
+            ):
+                if fields.get(key) != declaration:
+                    raise ValueError(f"{path}: expected root.{key} = {declaration}")
+
+
 def read_afv(
-    path: Path, bbox_xyz: tuple[np.ndarray, np.ndarray] | None = None
+    path: Path,
+    bbox_xyz: tuple[np.ndarray, np.ndarray] | None = None,
+    *,
+    require_native_frame: bool = False,
 ) -> dict[int, np.ndarray]:
     """fiber id -> (N, 3) float64 XYZ polyline. With bbox_xyz=(lo, hi), only fibers with a block intersecting it."""
     con = sqlite3.connect(f"file:{path}?mode=ro&immutable=1", uri=True)
@@ -33,6 +65,8 @@ def read_afv(
             "SELECT value FROM metadata WHERE key = 'complete'"
         ).fetchone() != ("true",):
             raise ValueError(f"{path}: incomplete .afv")
+        if require_native_frame:
+            _check_native_frame(con, path)
         if bbox_xyz is None:
             selected = con.execute("SELECT id, point_count FROM fibers ORDER BY id")
         else:
@@ -138,10 +172,19 @@ def main() -> int:
     ap.add_argument("--origin-zyx", type=float, nargs=3, required=True)
     ap.add_argument("--size", type=int, required=True)
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument(
+        "--require-native-frame",
+        action="store_true",
+        help="Check native L0 XYZ voxel metadata before scoring files destined for Villa's object store.",
+    )
     args = ap.parse_args()
     shape = (args.size,) * 3
     o = np.asarray(args.origin_zyx)[::-1]
-    fibers = read_afv(args.afv, (o - 2, o + args.size + 2))
+    fibers = read_afv(
+        args.afv,
+        (o - 2, o + args.size + 2),
+        require_native_frame=args.require_native_frame,
+    )
     labels = rasterize(
         {k: to_cube_zyx(v, args.origin_zyx) for k, v in fibers.items()}, shape
     )

@@ -9287,3 +9287,22 @@ exercise whole-file and spatially selected reads. This establishes structural
 consistency of returned paths only. It cannot detect a missing spatial index
 entry or establish whether a path improves a fitted surface. No previous
 measurement has been identified as corrupt.
+
+## Check AFV coordinates before a native import comparison
+
+In the December #2711 downstream check, an AFV written with an empty
+`root` passed the local block checks on `d412cc80`. The
+[native importer](https://github.com/ScrollPrize/villa/blob/728f25be9a086c530cfaed82836b3da0036dc1db/vc_object_store/src/imports/AfvSource.cpp#L57-L66)
+rejected the same file because it lacked the XYZ voxel declaration.
+Use the generator's full frame and root when writing comparison files.
+Do not infer the units from a successful rasterization.
+
+For these comparisons, pass `--require-native-frame` to
+[afv_to_labels.py](../scripts/afv_to_labels.py) or use
+`read_afv(path, require_native_frame=True)`. This checks level zero,
+unit scale and explicit XYZ voxel order and units before selecting
+fibers. Existing scoring calls retain their original behavior.
+The [tests](../tests/test_afv_to_labels.py) include an empty spatial
+selection and a refusal before label output. A coordinate check cannot
+establish volume identity, validate the rest of the native schema or
+replace native readback. Link refresh and matched surface fits remain open.
