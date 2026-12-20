@@ -9524,3 +9524,21 @@ half-open window on all axes after the affine and translations. Ordinary
 regional queries still allow crossing fibers. An incorrect translation
 that keeps every point inside can pass this check. Verify the source
 origin independently and retain the unchanged controls for matched fits.
+
+## Verify each ordered surface before #2711 contact discovery
+
+The earlier single-surface replay pinned one grid size and digest.
+It rejected all three additional ordered grids. Relaxing those checks
+would allow two same-scan surfaces to be interchanged, even with the
+AFV volume check. Repeated or mislabeled inputs would undermine a
+count of distinct surface contacts.
+
+Use [read_surface_grid](../scripts/fiber_surface_grid.py) with an
+independently pinned pointset digest, expected surface UUID and volume
+ID for each input. Verify metadata against the source manifest and
+exclude duplicate IDs and digests across the set. The reader accepts
+the specific ordered double VCPS v1 format used in the study, preserving
+row and column positions through missing vertices. [Tests](../tests/test_fiber_surface_grid.py)
+cover rectangular grids, wrong identities, payload length and overflow
+at native index precision. Distinct IDs alone cannot establish separate
+physical sheets or provide independent validation of a fit.
