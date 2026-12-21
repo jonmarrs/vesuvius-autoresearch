@@ -354,6 +354,39 @@ def test_crossing_matches_observes_two_voxels_and_95_percent_inclusively():
         bs.crossing_matches([(0, window[:0])], [path], [0])
 
 
+def test_reciprocal_matching_excludes_an_out_and_back_detour():
+    a, b = along_x(0, 100, y=0), along_x(0, 100, y=10)
+    detour = np.array(
+        [[0, 0, 48], [50, 0, 48], [50, -10, 48], [50, 0, 48], [100, 0, 48]]
+    )
+    refs = [(0, a), (0, b)]
+    assert bs.crossing_matches(refs, [detour, b], [0, 0])["distinct"] == 2
+    assert bs.interior_neighbor_span(detour, a, b) == 0
+    assert bs.crossing_matches(refs, [detour, b], [0, 0], reciprocal=True) == {
+        "candidates": [[], [1]],
+        "distinct": 1,
+    }
+    assert bs.crossing_matches(refs, [a, b], [0, 0], reciprocal=True)["distinct"] == 2
+
+
+def test_reciprocal_matching_includes_exactly_95_percent_within_two_voxels():
+    path = along_x(0, 9.5)
+    # Nineteen of twenty path samples are at most two voxels from this reference.
+    ref = along_x(0, 7)
+    assert (
+        bs.crossing_matches([(0, ref)], [path], [0], reciprocal=True)["distinct"] == 1
+    )
+    assert (
+        bs.crossing_matches([(0, ref[:-1])], [path], [0], reciprocal=True)["distinct"]
+        == 0
+    )
+    # A short path cannot pass on reverse coverage alone.
+    assert (
+        bs.crossing_matches([(0, path)], [ref[:-1]], [0], reciprocal=True)["distinct"]
+        == 0
+    )
+
+
 def test_distinct_paths_and_correct_ends_can_hide_an_interior_excursion():
     a, b = along_x(0, 100, y=0), along_x(0, 100, y=2)
     path = np.array(

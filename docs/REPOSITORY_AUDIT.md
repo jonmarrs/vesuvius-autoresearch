@@ -9989,3 +9989,27 @@ establish a change. The [replay tests](../tests/test_afv_generator_join_line.py)
 retain the published record and reject inconsistent comparison rows.
 These counts cannot identify distinct physical fibers or establish
 an improvement in surface fitting.
+
+## Check both directions when comparing full seam paths
+
+A stitched path can cover its entire hand trace and still spend much
+of its length elsewhere. On `a2abda1d`, a synthetic 100-voxel trace
+with a ten-voxel detour out and back at its midpoint still earned a
+distinct match. Both ends were correct. The interior neighbor check
+also passed because the detour went away from both traces. Only 210
+of the path's 241 half-voxel samples were within two voxels of its
+assigned reference.
+
+For comparisons of complete paths covering the same extent, pass
+`reciprocal=True` to [crossing_matches](../scripts/afv_generator_block_seams.py).
+Supply half-voxel reference samples in the same coordinate frame.
+Each direction must reach 95% coverage within two voxels before
+matching distinct paths. Keep the default one-way rule for historical
+crossing counts and for short windows inside longer paths. A valid
+continuation outside a window would otherwise count against the path.
+
+The [controls](../tests/test_afv_generator_block_seams.py) check the
+detour, clean paths and equality at both thresholds. Retain endpoint
+and interior checks. Even reciprocal coverage can miss backtracking
+along the same trace. Independent sheet labels and a changed accepted
+link are still needed to establish a surface benefit.
