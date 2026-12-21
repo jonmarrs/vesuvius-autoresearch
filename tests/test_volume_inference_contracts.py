@@ -2470,3 +2470,53 @@ def test_preview_ct_lifetime_with_coherence_needs_no_villa(tmp_path, monkeypatch
     test_preview_ct_lifetime_follows_last_consumer(
         tmp_path, monkeypatch, "single", True
     )
+
+
+# --- review of #638: without reuse_values, gradients and integer planes still get plain division ---
+@pytest.mark.parametrize("mode", ["backward", "forward"])
+def test_shard_normalization_keeps_gradients_without_reusing_values(mode):
+    """#638 keeps gradient-bearing planes off the reused denominator, whose out= division autograd refuses. The
+    gradient tests above pass reuse_values=True, so these run the default call, where that check alone decides."""
+    values = torch.tensor([[0.2, 0.75, 0.4, 0.5]])
+    weights = torch.tensor([[0.3, 0.0, 1.5, -0.5]])
+    if mode == "backward":
+        values.requires_grad_()
+        weights.requires_grad_()
+        expected = values / torch.where(weights > 0, weights, weights.new_ones(()))
+        actual = inference_helpers.normalize_blend(values, weights, complete=False)
+        torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+        torch.testing.assert_close(
+            torch.autograd.grad(actual.sum(), (values, weights)),
+            torch.autograd.grad(expected.sum(), (values, weights)),
+            rtol=0,
+            atol=0,
+        )
+        return
+    forward_ad = torch.autograd.forward_ad
+    with forward_ad.dual_level():
+        values = forward_ad.make_dual(values, torch.ones_like(values))
+        weights = forward_ad.make_dual(weights, torch.ones_like(weights))
+        expected = values / torch.where(weights > 0, weights, weights.new_ones(()))
+        actual = inference_helpers.normalize_blend(values, weights, complete=False)
+        torch.testing.assert_close(
+            forward_ad.unpack_dual(actual),
+            forward_ad.unpack_dual(expected),
+            rtol=0,
+            atol=0,
+        )
+
+
+@pytest.mark.parametrize("reuse_values", [False, True])
+def test_integer_shard_planes_divide_as_plain_division(reuse_values):
+    """Reuse writes the quotient into a plane of the operands' dtype, so only float32 planes take it. Integer
+    planes of one dtype would otherwise raise, since an integer plane cannot hold the float quotient."""
+    values = torch.tensor([[3, 4], [5, 6]])
+    weights = torch.tensor([[2, 0], [4, -1]])
+    before = (values.clone(), weights.clone())
+    expected = values / torch.where(weights > 0, weights, weights.new_ones(()))
+    actual = inference_helpers.normalize_blend(
+        values, weights, complete=False, reuse_values=reuse_values
+    )
+    assert actual.dtype == expected.dtype == torch.float32
+    torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+    torch.testing.assert_close((values, weights), before, rtol=0, atol=0)
