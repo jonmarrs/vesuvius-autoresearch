@@ -9638,3 +9638,21 @@ verdict. Integer averages below one in magnitude may round to zero.
 background, rounding and unequal depths. Use a complete reference on
 the same intensity scale. A hole present in both arrays can still pass.
 This check does not establish a fault in any published volume.
+
+## Compare the depth actually selected by flat ink inference
+
+For #2933, the [local ink check](../repro/sota_data/pyramid_depth.py)
+on `812655c6` can diagnose a truncated stack. Its whole-stack scores
+do not identify which depths a particular model would read. With
+65 synthetic planes filled with their zero-based indices, the first
+33 match their source exactly. A 17-plane center crop of that prefix
+reads indices 8 through 24. The native crop reads 24 through 40.
+
+Add `--model-depth 17` to a pixel comparison to report both ranges
+and compare the observed crop with the two native XY averages.
+The [synthetic case](../tests/test_ink_pyramid_depth.py) gives zero
+mean absolute error at matching indices and 16 at the native center.
+Check the saved layer indices against these ranges. This assumes the
+default forward center crop without padding or layer overrides,
+unchanged Z scale and comparable intensities. The diagnostic leaves
+the rejection in place. It cannot establish an effect on ink accuracy.

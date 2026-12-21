@@ -1302,3 +1302,13 @@ def test_model_window_uses_upper_center_and_includes_background(tmp_path):
     assert report == default
     assert w["coarse_start"] == w["reference_start"] == 3
     assert w["mae_same_index"] == w["mae_reference_center"] == 8 / 48
+
+
+def test_model_window_refuses_nonfinite_reference_center(tmp_path):
+    root = tmp_path / "nonfinite.zarr"
+    fine = np.ones((9, 8, 8), np.float32)
+    coarse = fine[:3, ::2, ::2].copy()
+    fine[4, 0, 0] = np.nan
+    _write_arrays(root, [("0", fine, [1, 1, 1]), ("1", coarse, [1, 2, 2])])
+    with pytest.raises(ValueError, match="nonfinite model window"):
+        assess(root, compare=("1", 0, 0, 8, 8), model_depth=3)
