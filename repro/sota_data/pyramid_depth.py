@@ -43,7 +43,9 @@ is centered as in Villa's flat reader. Errors compare only the observed
 planes to the corresponding slots in the native crop. Level 0 must
 still fit. The diagnostic assumes no explicit layer bounds and refuses
 a stored shape at either level that the flat reader would interpret
-as depth last.
+as depth last. Use --direction reverse to check a reverse run. Reported
+ranges are always ascending. A reverse run reads each range from the
+last plane to the first, with padding in the same output slots.
 For label comparisons the report also counts coarse XY cells with
 finite nonzero CT throughout both stored stacks, including every
 native pixel in each footprint. This conservative mask assumes zero
@@ -697,15 +699,24 @@ def _read_window(
 
 
 def _model_window(
-    fine: np.ndarray, coarse: np.ndarray, factor: int, depth: int
-) -> dict[str, int | float]:
+    fine: np.ndarray,
+    coarse: np.ndarray,
+    factor: int,
+    depth: int,
+    *,
+    direction: str | None = None,
+) -> dict[str, int | float | str]:
     """Compare the default Villa flat crop to two source windows."""
     # Mirror center_crop_layer_indices even when the two parities differ.
     observed = min(len(coarse), depth)
     start = len(coarse) // 2 - observed // 2
     # FlatPatchReader puts the extra zero at the end on odd shortfalls.
     before = (depth - observed) // 2
-    center = len(fine) // 2 - depth // 2 + before
+    after = depth - observed - before
+    # Villa reverses the selected planes before inserting them into the
+    # padded tensor. Trailing padding then excludes the low native indices.
+    center = len(fine) // 2 - depth // 2 + (after if direction == "reverse" else before)
+    # Comparing both ranges in ascending order preserves the absolute errors.
     window = coarse[start : start + observed]
 
     def error(first: int) -> float:
@@ -718,7 +729,7 @@ def _model_window(
         return total / window.size
 
     same = error(start)
-    result: dict[str, int | float] = {
+    result: dict[str, int | float | str] = {
         "coarse_start": start,
         "reference_start": center,
         "depth": observed,
@@ -726,7 +737,9 @@ def _model_window(
         "mae_reference_center": same if start == center else error(center),
     }
     if observed < depth:
-        result.update(pad_before=before, pad_after=depth - observed - before)
+        result.update(pad_before=before, pad_after=after)
+    if direction is not None:
+        result["direction"] = direction
     return result
 
 
@@ -741,6 +754,7 @@ def _compare_window(
     max_voxels: int,
     model_depth: int | None = None,
     allow_depth_padding: bool = False,
+    direction: str | None = None,
 ) -> dict[str, object]:
     chosen = next((record for record in records if record["path"] == level), None)
     reference = next(record for record in records if record["path"] == "0")
@@ -835,7 +849,7 @@ def _compare_window(
         agreement["nonzero_ct_columns"] = int(np.count_nonzero(mask))
         agreement["total_columns"] = mask.size
         agreement["model_window"] = _model_window(
-            fine, coarse, factor, int(model_depth)
+            fine, coarse, factor, int(model_depth), direction=direction
         )
     agreement["level"] = level
     agreement["agrees_with_metadata"] = _content_agrees(
@@ -851,6 +865,7 @@ def assess(
     *,
     model_depth: int | None = None,
     allow_depth_padding: bool = False,
+    direction: str | None = None,
 ) -> dict[str, object]:
     """Classify ``root`` and, if asked, compare one level's pixels with level 0."""
     if (
@@ -859,6 +874,11 @@ def assess(
         or int(max_voxels) < 1
     ):
         raise ValueError("max voxels must be a positive integer")
+    if direction is not None:
+        if direction not in ("forward", "reverse"):
+            raise ValueError("direction must be forward or reverse")
+        if model_depth is None:
+            raise ValueError("--direction requires --model-depth")
     if not isinstance(allow_depth_padding, bool):
         raise ValueError("allow_depth_padding must be a boolean")
     if allow_depth_padding and model_depth is None:
@@ -882,6 +902,7 @@ def assess(
             int(max_voxels),
             model_depth,
             allow_depth_padding,
+            direction,
         )
     header_ok = all(record["status"] in USABLE for record in records)
     pixels_ok = content is None or content["agrees_with_metadata"] is True
@@ -940,8 +961,9 @@ def format_report(report: Mapping[str, object]) -> str:
         if isinstance(window, Mapping):
             start, center = window["coarse_start"], window["reference_start"]
             depth = window["depth"]
+            order = f" {window['direction']}" if "direction" in window else ""
             lines.append(
-                f"  model coarse [{start},{start + depth}) level 0 [{center},{center + depth}) "
+                f"  model{order} coarse [{start},{start + depth}) level 0 [{center},{center + depth}) "
                 f"same-index MAE={window['mae_same_index']} "
                 f"center MAE={window['mae_reference_center']}"
             )
@@ -1003,6 +1025,11 @@ def _parser() -> argparse.ArgumentParser:
         help="compare the default flat inference center crop at unchanged Z scale",
     )
     parser.add_argument(
+        "--direction",
+        choices=("forward", "reverse"),
+        help="check one flat inference direction with --model-depth (default forward)",
+    )
+    parser.add_argument(
         "--allow-depth-padding",
         action="store_true",
         help="allow a short coarse stack with --model-depth and score only observed planes",
@@ -1047,6 +1074,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             max_voxels=args.max_voxels,
             model_depth=args.model_depth,
             allow_depth_padding=args.allow_depth_padding,
+            direction=args.direction,
         )
     except (OSError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)

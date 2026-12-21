@@ -10076,3 +10076,31 @@ The [controls](../tests/test_afv_generator_block_seams.py) include
 a four-voxel reversal that still passes because the reference can wait
 at its midpoint. This check cannot establish physical sheet identity
 or show that an automatic surface link improved.
+
+## Check reverse ink runs against the correct native planes
+
+The [model window diagnostic](../repro/sota_data/pyramid_depth.py) at
+`57919f15` assumes forward order. Villa [selects the center crop before
+reversing](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L205-L264)
+and [pads the selected planes](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L465-L488)
+in the same output slots in both directions. An odd shortfall puts
+one more zero at the end than at the beginning.
+
+For example, use a native stack of 18 planes, a coarse prefix of eight
+and a model depth of 17. Four leading and five trailing zeros leave
+eight observed slots. Fill each plane with its zero-based index.
+
+| Direction | Coarse indices | Native indices at those slots | Mean absolute error |
+| --- | --- | --- | ---: |
+| Forward | 0 through 7 | 5 through 12 | 5 |
+| Reverse | 7 through 0 | 13 through 6 | 6 |
+
+For reverse output add `--direction reverse` to a pixel comparison
+with `--model-depth`. Short coarse stacks also require
+`--allow-depth-padding`. The reported half-open ranges stay ascending.
+Read each from its upper bound minus one down to its lower bound when
+checking a reverse sidecar. For a two-direction run check each output
+separately. When padding is symmetric or absent, reversing both stacks
+leaves the error unchanged, though the model can respond differently
+to the order. The [tests](../tests/test_ink_pyramid_depth.py) preserve
+the default forward report and the rejection of truncated groups.

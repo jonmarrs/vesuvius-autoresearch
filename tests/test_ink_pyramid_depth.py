@@ -1379,6 +1379,14 @@ def test_padded_window_uses_reader_offset_for_odd_shortfall(tmp_path):
     w = report["content"]["model_window"]
     assert (w["pad_before"], w["pad_after"]) == (4, 5)
     assert w["reference_start"] == 5 and w["mae_reference_center"] == 5
+    explicit = assess(
+        root,
+        compare=("1", 0, 0, 32, 32),
+        model_depth=17,
+        allow_depth_padding=True,
+        direction="forward",
+    )
+    assert explicit["content"]["model_window"] == {**w, "direction": "forward"}
     with pytest.raises(ValueError, match="level 0"):
         assess(
             root, compare=("1", 0, 0, 32, 32), model_depth=19, allow_depth_padding=True
@@ -1498,3 +1506,51 @@ def test_native_axis_check_is_specific_to_flat_inference(tmp_path):
     assert assess(root, roi)["content"]["level"] == "1"
     with pytest.raises(ValueError, match="level 0 as depth last"):
         assess(root, roi, model_depth=3)
+
+
+@pytest.mark.parametrize("observed,expected", [(8, 6), (9, 5), (17, 1)])
+def test_reverse_window_keeps_padding_in_output_slots(
+    tmp_path, capsys, observed, expected
+):
+    root = tmp_path / "reverse.zarr"
+    fine = np.broadcast_to(np.arange(18, dtype=np.uint8)[:, None, None], (18, 40, 40))
+    coarse = fine[:observed, ::2, ::2]
+    _write_arrays(root, [("0", fine, [1, 1, 1]), ("1", coarse, [1, 2, 2])])
+    args = [
+        str(root),
+        "--compare",
+        "1",
+        "--origin",
+        "0",
+        "0",
+        "--size",
+        "8",
+        "8",
+        "--model-depth",
+        "17",
+        "--allow-depth-padding",
+        "--direction",
+        "reverse",
+    ]
+    assert main([*args, "--json"]) == 1
+    result = json.loads(capsys.readouterr().out)
+    assert not result["ok"]
+    window = result["content"]["model_window"]
+    assert window["direction"] == "reverse"
+    assert window["reference_start"] == expected
+    assert window["mae_same_index"] == 0
+    assert window["mae_reference_center"] == expected
+    if observed == 8:
+        assert (window["pad_before"], window["pad_after"]) == (4, 5)
+    assert main(args) == 1
+    assert (
+        f"model reverse coarse [0,{observed}) level 0 [{expected},{expected + observed})"
+        in capsys.readouterr().out
+    )
+
+
+def test_direction_requires_one_model_window(tmp_path):
+    with pytest.raises(ValueError, match="requires --model-depth"):
+        assess(tmp_path, direction="reverse")
+    with pytest.raises(ValueError, match="forward or reverse"):
+        assess(tmp_path, direction="both", model_depth=17)
