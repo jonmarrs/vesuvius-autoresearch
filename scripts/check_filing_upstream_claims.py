@@ -17,7 +17,9 @@ From October the filing has no tally sentence or PR table, so those claims canno
 be located in it. With --month, the claims checked are the ones it does make: each
 villa merge, written "#N (merged YYYY-MM-DD)" (or "[villa #N](url) (merged ...)").
 Every merge of ours in that month must have one, and every such claim must give the
-live merge's Pacific date.
+live merge's Pacific date. In monthly drafts with Open or Closed without merge
+sections, also verify the state of each linked Villa PR at the start of a
+top-level bullet. A recommendation can outlive the PR.
 
 Usage:  ./.venv/bin/python scripts/check_filing_upstream_claims.py
         ... --filing docs/PRIZE_FILING_2026-09_SUBMIT.md
@@ -92,13 +94,34 @@ def _view(number: int) -> dict:
     return pr
 
 
+def _status_entries(text: str) -> list[tuple[str, int | None]]:
+    """Return expected states and PR numbers. None flags a missing or malformed entry."""
+    entries: list[tuple[str, int | None]] = []
+    for section in re.split(r"(?m)^## +", text)[1:]:
+        heading, _, body = section.partition("\n")
+        if heading.strip() == "Closed without merge":
+            state = "CLOSED"
+        elif heading.split(",", 1)[0].strip() == "Open":
+            state = "OPEN"
+        else:
+            continue
+        bullets = re.findall(r"(?m)^[*+-][ \t]+(.*)$", body)
+        for bullet in bullets or [""]:
+            link = re.match(
+                r"\[villa #(\d+)\]\(https://github\.com/ScrollPrize/villa/pull/\1\)",
+                bullet,
+            )
+            entries.append((state, int(link[1]) if link else None))
+    return entries
+
+
 def month_checks(
     text: str,
     prs: list[dict],
     month: str,
     lookup: Callable[[int], dict] = _view,
 ) -> tuple[list[tuple[str, bool, str]], list[str]]:
-    """Check the filing's "(merged YYYY-MM-DD)" claims against live PRs.
+    """Check the filing's merge dates and listed PR states against live PRs.
 
     Every PR in prs (ours) merged in month (YYYY-MM, Pacific) needs a claim; a claim
     about a PR not in prs is looked up. Returns (checks, claims that could not be located).
@@ -122,6 +145,18 @@ def month_checks(
                 f"live: {pr['state']} {live or ''}".strip(),
             )
         )
+    for state, entry in _status_entries(text):
+        if entry is None:
+            unlocatable.append(f"linked Villa PR in {state.lower()} section")
+            continue
+        pr = by_num.get(entry) or lookup(entry)
+        checks.append(
+            (
+                f"#{entry} {state.lower()}",
+                pr["state"] == state and not pr.get("mergedAt"),
+                f"live: {pr['state']}",
+            )
+        )
     return checks, unlocatable
 
 
@@ -141,7 +176,7 @@ def report(checks: list[tuple[str, bool, str]], unlocatable: list[str]) -> int:
     if bad:
         print(f"\nFAIL: {len(bad)} claim(s) stale. Update the filing before pasting.")
         return 1
-    print("\nPASS: every upstream claim in the filing matches GitHub.")
+    print("\nPASS: checked upstream claims match GitHub.")
     return 0
 
 
@@ -157,7 +192,7 @@ def main() -> int:
     ap.add_argument(
         "--month",
         type=month_arg,
-        help="YYYY-MM: check the month's merges instead of the September tally and table",
+        help="YYYY-MM: check the month's merges and listed open and closed PRs",
     )
     args = ap.parse_args()
     text = Path(args.filing).read_text()

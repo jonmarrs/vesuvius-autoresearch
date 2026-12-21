@@ -15,7 +15,7 @@ ROLLOVER = json.loads(
     (ROOT / "reports/evidence/december_form_rollover_2026-12-07.json").read_text()
 )
 VILLA = json.loads(
-    (ROOT / "reports/evidence/villa_open_prs_2026-12-20.json").read_text()
+    (ROOT / "reports/evidence/villa_open_prs_2026-12-21.json").read_text()
 )
 PRS = {pr["number"]: pr for pr in VILLA["prs"]}
 PACIFIC = ZoneInfo("America/Los_Angeles")
@@ -91,16 +91,50 @@ def test_the_open_prs_and_their_time_limits_are_the_record_s():
     assert (
         f"{VILLA['time_limits']['commit']}/{VILLA['time_limits']['path']}#L5-L6" in TEXT
     )
-    assert "villa_open_prs_2026-12-20.json" in TEXT
+    assert "villa_open_prs_2026-12-21.json" in TEXT
     assert "keep-open" in lines
     assert f'timezone: "{PACIFIC.key}"' in lines
     section = " ".join(
         _section("Open, recommended for merging by villa's review").split()
     )
+    number = 2933
+    pr = PRS[number]
+    assert (
+        pr["state"] == "OPEN"
+        and pr["mergedAt"] is None
+        and "keep-open" not in pr["labels"]
+    )
+    idle = _utc(pr["updatedAt"]) + dt.timedelta(days=14)
+    old = _utc(pr["createdAt"]) + dt.timedelta(days=28)
+    assert idle < old
+    local = idle.astimezone(PACIFIC)
+    midnight = local.replace(hour=0, minute=0, second=0, microsecond=0)
+    if midnight < local:
+        midnight += dt.timedelta(days=1)
+    assert f"#{number} on {midnight:%Y-%m-%d}" in section
+    assert (f"first daily run after {idle:%Y-%m-%d %H:%M} UTC (14 days idle), and in any case after "
+            f"{old:%Y-%m-%d %H:%M} UTC (28 days)") in section  # fmt: skip
+    # #2501 is named there only as what #2933 resubmits; #2880 has merged.
+    assert "villa #2501" not in section and "villa #2880" not in section
+    assert (
+        section.count("#2501") == 2
+    )  # what #2933 resubmits, and where the community test was posted
+    assert "It resubmits #2501 (above) with the same five files and lines" in section
+
+
+def test_review_recommendations_are_distinct_from_current_pr_states():
+    opened = _section("Open, recommended for merging by villa's review")
+    closed = _section("Closed without merge")
+    for body, state in ((opened, "OPEN"), (closed, "CLOSED")):
+        listed = [int(n) for n in re.findall(r"(?m)^\* \[villa #(\d+)\]", body)]
+        assert sorted(listed) == sorted(
+            n for n, pr in PRS.items() if pr["state"] == state
+        )
+    assert "#2711" not in opened and "#2711" not in _section("Merged in December")
     heads = {2711: "a3ada154c", 2933: "56a19c6"}
     for number, head in heads.items():
         pr = PRS[number]
-        assert pr["state"] == "OPEN" and pr["mergedAt"] is None and "keep-open" not in pr["labels"]  # fmt: skip
+        section = " ".join((opened if number == 2933 else closed).split())
         latest = pr["villa_review_comments"][-1]
         assert any(
             s.startswith("I recommend merging") for s in latest["recommendation"]
@@ -110,22 +144,6 @@ def test_the_open_prs_and_their_time_limits_are_the_record_s():
             f"[villa #{number}](https://github.com/ScrollPrize/villa/pull/{number}), recommended "
             f"{_pacific_day(latest['at'])} Pacific at head `{head}`" in section
         )
-        idle = _utc(pr["updatedAt"]) + dt.timedelta(days=14)
-        old = _utc(pr["createdAt"]) + dt.timedelta(days=28)
-        assert idle < old
-        local = idle.astimezone(PACIFIC)
-        midnight = local.replace(hour=0, minute=0, second=0, microsecond=0)
-        if midnight < local:
-            midnight += dt.timedelta(days=1)
-        assert f"#{number} on {midnight:%Y-%m-%d}" in section
-        assert (f"first daily run after {idle:%Y-%m-%d %H:%M} UTC (14 days idle), and in any case after "
-                f"{old:%Y-%m-%d %H:%M} UTC (28 days)") in section  # fmt: skip
-    # #2501 is named there only as what #2933 resubmits; #2880 has merged.
-    assert "villa #2501" not in section and "villa #2880" not in section
-    assert (
-        section.count("#2501") == 2
-    )  # what #2933 resubmits, and where the community test was posted
-    assert "It resubmits #2501 (above) with the same five files and lines" in section
 
 
 def test_2880_is_listed_as_merged_with_the_record_s_merge_and_review():
@@ -289,23 +307,30 @@ def test_2880_s_how_often_is_the_window_record_s():
 
 
 def test_the_prs_the_time_limits_closed_are_the_record_s():
-    """#2465 (14 days idle) and #2501 (28 days old) closed unmerged; the draft dates each and claims neither."""
-    merged = " ".join(_section("Merged in December").split())
-    assert "villa's PR time limits closed two of ours unmerged" in merged
+    closed = " ".join(_section("Closed without merge").split())
     for number, why, words in (
+        (2711, "no activity for 14 days", "after 14 days without activity"),
         (2465, "no activity for 14 days", "after 14 days without activity"),
         (2501, "open for 28 days without being merged", "once it was 28 days old"),
     ):
         pr = PRS[number]
         assert pr["state"] == "CLOSED" and pr["mergedAt"] is None
         assert len(pr["closing_comment"]) == 1 and why in pr["closing_comment"][0]
-        assert f"villa #{number} (" in merged
-        assert f"on {_pacific_day(pr['closedAt'])}, {words}" in merged
+        assert (
+            f"[villa #{number}](https://github.com/ScrollPrize/villa/pull/{number})"
+            in closed
+        )
+        assert f"on {_pacific_day(pr['closedAt'])}, {words}" in closed
+    at = _utc(PRS[2711]["closedAt"]).astimezone(PACIFIC)
+    assert (
+        f"Villa closed it on {at:%Y-%m-%d}, after 14 days without activity ({at:%H:%M} Pacific"
+        in closed
+    )
     pr = PRS[2501]
     assert _utc(pr["closedAt"]) >= _utc(pr["createdAt"]) + dt.timedelta(days=28)
     assert (
         f"recommended merging it on {_pacific_day(pr['villa_review_comments'][-1]['at'])} Pacific"
-        in merged
+        in closed
     )
     assert pr["villa_review_comments"][-1]["recommendation"] == ["I recommend merging."]
     test = pr["community_test"]
@@ -313,11 +338,8 @@ def test_the_prs_the_time_limits_closed_are_the_record_s():
         "no false positives" in test["body"]
         and "against the real bucket" in test["body"]
     )
-    assert f"a community member's test against the real bucket on {_pacific_day(test['at'])} found no false positives" in merged  # fmt: skip
-    assert (
-        "Neither counts for this round; #2501's change is open again as villa #2933 (below)."
-        in merged
-    )
+    assert f"a community member's test against the real bucket on {_pacific_day(test['at'])} found no false positives" in closed  # fmt: skip
+    assert "The same change is open again as villa #2933 (below)." in closed
 
 
 def test_the_2711_figures_are_finding_140_s():
@@ -333,7 +355,9 @@ def test_the_2711_figures_are_finding_140_s():
     times = zone["seconds"]
     ratio = times["line"] / times["main"]
     trim = zone["checks"]["line"]["seconds"]["trim_zone"]
-    entry = TEXT.split("* [villa #2711]", 1)[1].split("* [villa #2933]", 1)[0]
+    entry = " ".join(
+        _section("Closed without merge").split("* [villa #2711]", 1)[1].split()
+    )
     assert (
         f"{times['line']:,.1f} seconds against {times['main']:.1f} for main ({ratio:.2f}×)"
         in entry

@@ -14,6 +14,20 @@ every historical result or every possible defect has been independently verified
 No study data, model scores, frozen upstream sources or running research state
 were changed. No new GPU experiment was run.
 
+## December filing check (2026-12-21 UTC)
+
+Villa [closed #2711 without merging](../reports/evidence/villa_open_prs_2026-12-21.json)
+after 14 idle days. The live December check printed only #2933 as open but
+passed the draft listing both PRs as open. It compared merge dates alone.
+The monthly checker now verifies each linked top-level PR in the Open and
+Closed without merge sections. The previous draft fails on #2711 and the
+[revised draft](PRIZE_FILING_2026-12_DRAFT.md) retains the review, branch
+measurements and cost separately from merged work.
+
+Before filing, refresh the snapshot and rerun the live check. Only #2880
+has merged this month so far. A production surface improvement from #2711
+and the frequency of the #2933 failure in real inference remain unestablished.
+
 ## Coverage
 
 The starting tree contains 3,227 tracked files: 999 Python files (213,528 lines),
