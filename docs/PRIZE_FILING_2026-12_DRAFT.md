@@ -124,6 +124,13 @@ No nudges. Move it to the merge list only once it merges, with its date.
     81 patches at the default because [the parent grid](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L303-L335)
     includes patches crossing the ROI boundary. Check the [selected patch count](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L1346-L1356)
     and record stride and blend mode alongside runtime. Changing overlap can change the prediction.
+  * **Preserving patch context.** Prefer `--roi` on the original input. Cropping the scan first can
+    change the prediction even at the same resolution and overlap. For a dense 512 × 512 level-0
+    input with 128-pixel patches and stride 64, `--roi 128 384 128 384` uses 25 patch origins.
+    Extracting just that square retains only 9. To preserve all 25, extract [64, 448) on both axes
+    with all depth planes and use `--roi 64 320 64 320` on the 384 × 384 extract. Record the crop
+    origin and compare [patch positions](REPOSITORY_AUDIT.md#preserve-the-patch-grid-when-retrying-ink-inference)
+    in original pixels. Equal counts alone can hide a shifted grid.
   * Even with `--resolution 0`, flat inference on a group [checks occupancy](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L411-L437)
     to decide which patches to run. It prefers [level 3](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L56).
     In a partial local copy, a missing scan chunk can read as zero. If the log shows zero patches on a

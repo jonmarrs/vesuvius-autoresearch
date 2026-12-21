@@ -459,6 +459,41 @@ def test_2933_native_fallback_cost_depends_on_the_parent_grid():
     assert "before occupancy filtering" in entry and "runtime" in entry
 
 
+def test_2933_aligned_crop_preserves_parent_patch_origins():
+    section = _section("Open, recommended for merging by villa's review")
+    entry = " ".join(section.split("* [villa #2933]", 1)[1].split("\n* ", 1)[0].split())
+    example = entry.split("**Preserving patch context.**", 1)[1].split(" * ", 1)[0]
+    examples = re.findall(r"`--roi (\d+) (\d+) (\d+) (\d+)`", example)
+    assert len(examples) == 2
+    parent, local = [tuple(map(int, bounds)) for bounds in examples]
+    assert parent == (128, 384, 128, 384)
+    extract = re.search(r"extract \[(\d+), (\d+)\) on both axes", example)
+    assert extract
+    offset, end = map(int, extract.groups())
+    assert tuple(x + offset for x in local) == parent
+    assert f"{end - offset} × {end - offset} extract" in example
+
+    # Dense, stride-aligned examples. Compare positions in original pixels.
+    def starts(side, offset, bounds):
+        def axis(lo, hi):
+            return [
+                x + offset
+                for x in range(0, side - 128 + 1, 64)
+                if lo < x + 128 and x < hi
+            ]
+
+        return {(y, x) for y in axis(*bounds[:2]) for x in axis(*bounds[2:])}
+
+    reference = starts(512, 0, parent)
+    assert starts(end - offset, offset, local) == reference
+    clipped = starts(256, 128, (0, 256, 0, 256))
+    assert clipped < reference
+    shifted = starts(384, 96, tuple(x - 96 for x in parent))
+    assert len(shifted) == len(reference) and shifted.isdisjoint(reference)
+    assert f"{len(reference)} patch origins" in example
+    assert f"retains only {len(clipped)}" in example
+
+
 def test_2933_s_case_is_the_community_test_the_record_holds():
     """#2933's figures are the community member's test of the same change on #2501, as recorded."""
     section = " ".join(

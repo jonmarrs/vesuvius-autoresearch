@@ -9920,3 +9920,46 @@ cube, and reproduce the published record unchanged.
 This check establishes arithmetic consistency only. The covered subset
 can change between arms. Retain the annotated-length comparison, switch
 counts and cached cost. Independent sheet validation remains open.
+
+## Preserve the patch grid when retrying ink inference
+
+At `adfc6fed` the [December draft](PRIZE_FILING_2026-12_DRAFT.md)
+explained the extra cost of boundary patches. Matching area and patch
+count still permits a different set of model inputs. For example, use
+the [reviewed flat scheduler](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L267-L335)
+on synthetic dense inputs. Request [128, 384) along both axes of the
+original 512-square input. Report starts in that original frame.
+
+```python
+from vesuvius.ink_detection.inference import infer
+
+def origins(start, stop):
+    shape = (stop - start,) * 2
+    roi = (128 - start, 384 - start) * 2
+    blocks = infer.iter_blocks(shape, 128, 64, roi_bounds=roi)
+    return {(b.y0 + start, b.x0 + start) for b in blocks}
+
+reference = origins(0, 512)
+for start, stop in [(0, 512), (128, 384), (64, 448), (96, 480)]:
+    actual = origins(start, stop)
+    print(start, stop, len(actual), len(actual & reference))
+```
+
+| Extract on both axes | Scheduled | Shared with parent |
+|---|---:|---:|
+| [0, 512) | 25 | 25 |
+| [128, 384) | 9 | 9 |
+| [64, 448) | 25 | 25 |
+| [96, 480) | 25 | 0 |
+
+The parent starts at 64, 128, 192, 256 and 320 on each axis.
+Clipping to the ROI drops the outer two starts. Moving the aligned
+extract by 32 pixels shifts every start by half a stride. Both changes
+can affect which predictions enter the blend.
+
+Prefer the original parent. For an extract, save its offset alongside
+the ROI sidecar. Translate the scheduled starts back and check the
+actual input patches and layer indices. The 64-pixel border works for
+this aligned example. Other strides, end-aligned final patches or
+occupancy filtering can change the required context. The depth check
+does not verify this spatial alignment.
