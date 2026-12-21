@@ -1467,13 +1467,16 @@ def test_model_window_checks_native_axes_even_when_coarse_is_depth_first(
     tmp_path, height, width
 ):
     root = tmp_path / "native.zarr"
-    fine = np.broadcast_to(
-        np.arange(65, dtype=np.uint8)[:, None, None], (65, height, width)
+    # No chunks are needed to decide how the reader will interpret ZYX.
+    _write_headers(
+        root,
+        [
+            ("0", [65, height, width], [1, 1, 1]),
+            ("1", [17, height // 2, width // 2], [1, 2, 2]),
+        ],
     )
-    coarse = fine[:17, ::2, ::2]
-    _write_arrays(root, [("0", fine, [1, 1, 1]), ("1", coarse, [1, 2, 2])])
     roi = ("1", 0, 0, 8, 8)
-    assert assess(root, roi)["content"]["level"] == "1"
+    assert assess(root)["levels"][1]["status"] == "truncated"
     with pytest.raises(ValueError, match="level 0 as depth last"):
         assess(root, roi, model_depth=17)
 
@@ -1485,3 +1488,13 @@ def test_model_window_checks_native_shape_not_roi(tmp_path):
     result = assess(root, ("1", 0, 0, 8, 8), model_depth=17)
     assert result["content"]["model_window"]["reference_start"] == 24
     assert not result["ok"]
+
+
+def test_native_axis_check_is_specific_to_flat_inference(tmp_path):
+    root = tmp_path / "small.zarr"
+    fine = np.ones((9, 8, 8), np.float32)
+    _write_arrays(root, [("0", fine, [1, 1, 1]), ("1", fine[:3, ::2, ::2], [1, 2, 2])])
+    roi = ("1", 0, 0, 8, 8)
+    assert assess(root, roi)["content"]["level"] == "1"
+    with pytest.raises(ValueError, match="level 0 as depth last"):
+        assess(root, roi, model_depth=3)
