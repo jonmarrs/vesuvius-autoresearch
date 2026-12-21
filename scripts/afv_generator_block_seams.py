@@ -207,23 +207,57 @@ def crossings(
     return out
 
 
-def crossing_kinds(xs, fibers, families) -> dict:
-    """whole: one fiber within 2 voxels of >= 95% of the window; broken: covered (>= 80%) by no single fiber; lost."""
+def _crossing_hits(xs, fibers, families):
     from scipy.spatial import cKDTree
 
+    if len(fibers) != len(families):
+        raise ValueError("expected one family per written fiber")
     trees = [cKDTree(dense(f)[0]) for f in fibers]
-    k = Counter({"whole": 0, "broken": 0, "lost": 0})
     for fam, win in xs:
-        best, cover = 0.0, np.zeros(len(win), bool)
-        for t, f in zip(trees, families, strict=False):
-            if f == fam:
-                q = t.query(win)[0] <= 2.0
-                cover |= q
-                best = max(best, float(q.mean()))
-        k[
-            "whole" if best >= 0.95 else ("broken" if cover.mean() >= 0.8 else "lost")
-        ] += 1
+        if not len(win):
+            raise ValueError("expected a nonempty crossing window")
+        candidates = []
+        cover = np.zeros(len(win), bool)
+        for i, (tree, family) in enumerate(zip(trees, families, strict=True)):
+            if family == fam:
+                hit = tree.query(win)[0] <= 2.0
+                cover |= hit
+                if hit.mean() >= 0.95:
+                    candidates.append(i)
+        yield candidates, cover
+
+
+def crossing_kinds(xs, fibers, families) -> dict:
+    """Whole if one fiber covers 95% within two voxels, broken if pooled coverage reaches 80%."""
+    k = Counter({"whole": 0, "broken": 0, "lost": 0})
+    for candidates, cover in _crossing_hits(xs, fibers, families):
+        k["whole" if candidates else ("broken" if cover.mean() >= 0.8 else "lost")] += 1
     return dict(k)
+
+
+def crossing_matches(xs, fibers, families) -> dict:
+    """Count how many distinct reference windows can each claim a different written path.
+
+    Use one sampled window per reference in the same voxel frame. Candidate
+    lists contain zero-based output indices meeting the crossing_kinds whole
+    criterion. Maximum matching gives an upper bound on separate recovery,
+    without inferring identity from proximity or choosing between tied matches.
+    """
+    from scipy.sparse import csr_matrix
+    from scipy.sparse.csgraph import maximum_bipartite_matching
+
+    candidates = [ids for ids, _ in _crossing_hits(xs, fibers, families)]
+    indices = [i for row in candidates for i in row]
+    distinct = 0
+    if indices:
+        offsets = np.cumsum([0] + [len(row) for row in candidates])
+        graph = csr_matrix(
+            (np.ones(len(indices), dtype=bool), indices, offsets),
+            shape=(len(candidates), len(fibers)),
+        )
+        matches = maximum_bipartite_matching(graph, perm_type="column")
+        distinct = int(np.count_nonzero(matches >= 0))
+    return {"candidates": candidates, "distinct": distinct}
 
 
 def run(args) -> None:
