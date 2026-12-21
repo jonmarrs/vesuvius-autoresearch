@@ -888,3 +888,24 @@ def test_single_drops_the_ink_tensor_before_the_mask_copy_or_after_a_failed_impo
     metadata = json.loads((tmp_path / "out" / "region_meta.json").read_text())
     status = "EXPORTED" if scorer == "available" else "UNAVAILABLE"
     assert metadata["uncertainty_export"]["status"] == status
+
+
+# --- review of #634: each tile's mean is taken before its window, as before the reuse ---
+@pytest.mark.parametrize("gaussian", [False, True])
+def test_ensemble_of_three_takes_each_tile_mean_before_its_window(
+    tmp_path, monkeypatch, gaussian
+):
+    """With two members, halving is exact, so the order of the mean and the window cannot show. With three, the
+    windowed sum divided by three misses half the window by a unit in the last place on some cells."""
+    configs = [{"patch_size": 8, "num_layers": 2, "base_feat": 4}] * 3
+    run, argv, _, _, _ = setup_prediction(tmp_path, monkeypatch, "ensemble", configs)
+    argv.extend(["--artifact_stem", "region", "--disable_tta"])
+    if not gaussian:
+        argv.append("--no-gaussian_blend")
+    run()
+
+    output = tmp_path / "out"
+    for task in ("ink", "fiber"):
+        np.testing.assert_array_equal(
+            np.load(output / f"region_{task}.npy"), np.full((11, 13), 0.5)
+        )
