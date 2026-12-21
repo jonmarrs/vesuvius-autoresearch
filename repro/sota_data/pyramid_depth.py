@@ -821,6 +821,8 @@ def assess(
         or int(max_voxels) < 1
     ):
         raise ValueError("max voxels must be a positive integer")
+    if not isinstance(allow_depth_padding, bool):
+        raise ValueError("allow_depth_padding must be a boolean")
     if allow_depth_padding and model_depth is None:
         raise ValueError("--allow-depth-padding requires --model-depth")
     if model_depth is not None and compare is None:

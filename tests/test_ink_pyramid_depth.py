@@ -1382,3 +1382,16 @@ def test_padded_window_uses_reader_offset_for_odd_shortfall(tmp_path):
         )
     with pytest.raises(ValueError, match="requires --model-depth"):
         assess(root, compare=("1", 0, 0, 32, 32), allow_depth_padding=True)
+
+
+def test_padding_is_explicit_and_does_not_change_an_exact_fit(tmp_path):
+    root = tmp_path / "exact.zarr"
+    fine = np.zeros((9, 18, 18), dtype=np.uint8)
+    _write_arrays(root, [("0", fine, [1, 1, 1]), ("1", fine[:, ::2, ::2], [1, 2, 2])])
+    compare = ("1", 0, 0, 18, 18)
+    with pytest.raises(ValueError, match="boolean"):
+        assess(root, compare, model_depth=9, allow_depth_padding="false")
+    # At a three-way tie the flat reader takes axis zero as depth.
+    default = assess(root, compare, model_depth=9)
+    assert "pad_before" not in default["content"]["model_window"]
+    assert assess(root, compare, model_depth=9, allow_depth_padding=True) == default
