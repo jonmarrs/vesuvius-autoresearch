@@ -42,7 +42,8 @@ the requested depth. With --allow-depth-padding a short coarse stack
 is centered as in Villa's flat reader. Errors compare only the observed
 planes to the corresponding slots in the native crop. Level 0 must
 still fit. The diagnostic assumes no explicit layer bounds and refuses
-a coarse shape that the flat reader would interpret as depth last.
+a stored shape at either level that the flat reader would interpret
+as depth last.
 For label comparisons the report also counts coarse XY cells with
 finite nonzero CT throughout both stored stacks, including every
 native pixel in each footprint. This conservative mask assumes zero
@@ -808,6 +809,8 @@ def _compare_window(
         # Test the stored shape, not the user-selected XY comparison window.
         if coarse_depth > min(coarse_shape[1:]):
             raise ValueError("flat inference would read this ZYX level as depth last")
+        if fine_depth > min(reference_shape[1:]):
+            raise ValueError("flat inference would read ZYX level 0 as depth last")
     coarse_origin_y = origin_y // factor
     coarse_origin_x = origin_x // factor
     coarse_height = height // factor

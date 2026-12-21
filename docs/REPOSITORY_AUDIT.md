@@ -9691,3 +9691,18 @@ coarse slice. The `--model-depth` report shows the count before label
 filtering. It leaves all pixels in the error calculation. A truncated
 stack can still have nonzero values everywhere it was stored, so
 continue to check depth, alignment and actual reader inputs separately.
+
+## Verify the native reference axis before comparing flat ink crops
+
+For the #2933 fallback, both arrays have to use the reader's expected
+depth axis. On `17f6ba6a`, a local ZYX 65 × 64 × 64 reference and a
+17 × 32 × 32 coarse level passed the model window shape check. Villa
+interprets the first as 64 layers along X and the second as 17 along Z.
+The checker reported native Z indices 24 through 40, which cannot
+describe that native read.
+
+The [model comparison](../repro/sota_data/pyramid_depth.py) now checks
+both stored shapes before reading chunks. [Tests](../tests/test_ink_pyramid_depth.py)
+cover each spatial axis and an 8 × 8 ROI inside a 65 × 68 × 68 array.
+Ordinary pixel comparisons still use the declared axes. This staging
+check cannot establish that a native fallback improves label agreement.
