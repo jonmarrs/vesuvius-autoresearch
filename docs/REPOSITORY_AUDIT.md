@@ -9607,3 +9607,18 @@ cover all four corners and shared edges. Zero support means no usable
 samples. Apply masks before contact discovery as well. Withholding a
 strip from one grid provides a continuity control only. Independent
 sheet validation still needs separately sourced labels.
+
+## Check cached fiber probability units before diagnosing a miss
+
+On `0eb4b8da`, a synthetic 10³ horizontal field at full confidence
+passed the shape check as either normalized float32 or uint8. Villa's
+family score conversion at the 60% threshold retained zero voxels for
+float ones and all 1,000 for byte values of 255. This can make a miss
+look like a property of the generator before the seam trim even runs.
+
+[Block validation](../scripts/afv_generator_cross_block_duplicates.py)
+now requires the predictor's uint8 output. The repaired, checked and
+joins-only [replays](../scripts/afv_generator_seam_repair.py) use the
+same check before recording black voxels or fitting splines. Keep
+prediction source and channel order checks separate. The synthetic
+case gives no evidence of a misencoded historical cache.
