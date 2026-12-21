@@ -9722,3 +9722,20 @@ path outside the requested region, malformed totals and an empty export.
 Files without totals retain the previous geometry checks. Keep the
 original ordered paths for comparison since matching totals cannot
 detect substitutions or coordinated changes to the metadata.
+
+## Compare both endpoint assignments in the #2711 pair sweep
+
+Finding 140, Addendum 10 describes a splice only when trimming writes
+fewer paths and a path follows different hand traces at its two ends.
+On `d88802bf`, a synthetic case with one path per arm and a changed
+endpoint assignment returned zero splices. The record could show
+whether the baseline joined the traces but had no equivalent flag
+for the trim. Equal path counts alone leave that question open.
+
+The [pair sweep](../scripts/afv_generator_join_line_pairs.py) now
+reports `trim_joins` by placement and by cutoff alongside `main_joins`.
+Compare those flags on the same placement. Preserve the narrower
+`spliced` count and the saved historical record. The [tests](../tests/test_afv_generator_join_line.py)
+exercise all four outcomes at equal counts. A flag describes the
+nearest traces at the ends of at least one written path. It cannot
+establish physical fiber identity or the frequency of real switches.
