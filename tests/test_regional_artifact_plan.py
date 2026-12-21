@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 import os
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -113,6 +114,39 @@ def test_prediction_binds_a_retargeted_checkpoint_link_to_loaded_weights(
     assert link.resolve() == replacement
     assert checkpoint.read_bytes() == original_bytes
     assert replacement.read_bytes() == b"a different checkpoint target"
+
+
+def test_single_prediction_records_the_capture_not_a_later_read_of_its_link(
+    tmp_path, monkeypatch
+):
+    # Once captured, the link moves and the old target is rewritten; the record keeps the capture.
+    from scripts.inference import predict
+
+    run, argv, _, _, checkpoints = setup_prediction(tmp_path, monkeypatch, "single")
+    checkpoint = Path(checkpoints[0])
+    original_bytes = checkpoint.read_bytes()
+    replacement = tmp_path / "replacement.pt"
+    replacement.write_bytes(original_bytes)
+    link = tmp_path / "current.pt"
+    link.symlink_to(checkpoint)
+    argv[argv.index(str(checkpoint))] = str(link)
+    metadata = tmp_path / "meta.json"
+    argv.extend(["--metadata_out", str(metadata)])
+    capture = predict.capture_stream
+
+    @contextmanager
+    def retarget_after_capture(*args):
+        with capture(*args) as captured:
+            link.unlink()
+            link.symlink_to(replacement)
+            checkpoint.write_bytes(b"rewritten after capture")
+            yield captured
+
+    monkeypatch.setattr(predict, "capture_stream", retarget_after_capture)
+    run()
+    record = json.loads(metadata.read_text())
+    assert record["checkpoint_path"] == str(checkpoint)
+    assert record["checkpoint_sha256"] == hashlib.sha256(original_bytes).hexdigest()
 
 
 def test_ensemble_records_the_digest_of_each_loaded_snapshot(tmp_path, monkeypatch):
