@@ -118,6 +118,8 @@ No nudges. Move it to the merge list only once it merges, with its date.
     requested resolution to cover the same area. Check `segments_ran` and `segments_skipped` in
     the completion log and look for the new TIFF. For an ROI run, verify `input_resolution`
     and `layer_indices` in the new [ROI sidecar](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L1461-L1470).
+    For a reverse run check that the indices descend. Reversing a truncated stack still uses
+    the same stored planes. With a short stack, [check the padding and direction together](REPOSITORY_AUDIT.md#check-reverse-ink-runs-against-the-correct-native-planes).
   * **Budgeting for level 0.** Flat inference [defaults to 50% overlap](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L1685-L1698)
     with Hann blending. For 128 × 128 patches, a 512 × 512 crop takes 49 patches before occupancy filtering,
     compared with 16 patches at `--overlap 0`. The same area centered in a 1024 × 1024 input takes
