@@ -742,7 +742,8 @@
   "repro/first_letters/pherc0211_control/compare.py": "784f3c0dbc50939297ae514b6d9859ca5a0e268e462ca38fb96ddff3d8cba7e8",
   "repro/first_letters/pherc0211_control/end_to_end.py": "ea349afd6201f83f80468e8c251faf3512eeea8ce36815779969f9ee4b0e8c30",
   "repro/first_letters/triage/glyph.py": "5fa37d7415672b8099b085dc27f78ebb23d8a14797a7418821083d01831fb633",
-  "repro/first_letters/pherc0358_winner/posthoc_image.py": "7d4959ce9a2a1d5acd5154a95c5a81b3513fe35e834c1278ba64e2837fc40b68"
+  "repro/first_letters/pherc0358_winner/posthoc_image.py": "7d4959ce9a2a1d5acd5154a95c5a81b3513fe35e834c1278ba64e2837fc40b68",
+  "repro/first_letters/pherc0358_winner/posthoc_example.py": "15e8fd73c7beefbe9b24074eadf37019fd28e34336411c7c828e1a8766662d4e"
  },
  "run": {
   "where": "FL_ROOT/pherc0358_winner_f149 (studio_vs_winners.json, studio_vs_winners_place.json, studio_vs_winners.png, reach.json, posthoc_tone.png)",
@@ -760,6 +761,66 @@
  "deviations": [],
  "posthoc": {
   "image": "posthoc_tone.png (posthoc_image.py): the raw maps on the carried cells in the winners' tone (Studio's matched by quantile, 0.0588 to 0.8631), and the winners' map over the whole zone",
-  "look": "Studio's map is dark over most letter positions of the read line and over the strokes at the left and middle of row 4, where the winners' map is dark; it is also dark over blank papyrus in the right half of the zone, with a checked texture there. No letter can be recognised in Studio's panel alone."
+  "look": "Studio's map is dark over most letter positions of the read line and over the strokes at the left and middle of row 4, where the winners' map is dark; it is also dark over blank papyrus in the right half of the zone, with a checked texture there. No letter can be recognised in Studio's panel alone.",
+  "look_page": {
+   "script": "repro/first_letters/pherc0358_winner/posthoc_example.py",
+   "where": "FL_ROOT/pherc0358_winner_f149/example (example.html, example.json, the PNGs)",
+   "windows_in_band": 886,
+   "first_5pct": 45,
+   "windows_shown": [
+    {
+     "rank": 19,
+     "winding": "w053",
+     "x0": 1300,
+     "columns_in_reading_image": [
+      5780,
+      8380
+     ],
+     "text_line_angle_degrees": 31.5,
+     "pixels_per_voxel_along_lines": 1.212,
+     "affine_rms_pixels": 122.9,
+     "place_share_of_surface": 0.0275,
+     "place_share_of_brightest_5pct": 0.0311,
+     "place_cells_in_window": 11055,
+     "place_columns_in_window": 1004,
+     "image_follows_studio_spearman": -1.0
+    },
+    {
+     "rank": 29,
+     "winding": "w053",
+     "x0": 0,
+     "columns_in_reading_image": [
+      7080,
+      9680
+     ],
+     "text_line_angle_degrees": 16.7,
+     "pixels_per_voxel_along_lines": 1.009,
+     "affine_rms_pixels": 150.9,
+     "place_share_of_surface": 0.0585,
+     "place_share_of_brightest_5pct": 0.05,
+     "place_cells_in_window": 14671,
+     "place_columns_in_window": 1640,
+     "image_follows_studio_spearman": -1.0
+    },
+    {
+     "rank": 32,
+     "winding": "w054",
+     "x0": 1300,
+     "columns_in_reading_image": [
+      5940,
+      8540
+     ],
+     "text_line_angle_degrees": 24.5,
+     "pixels_per_voxel_along_lines": 1.042,
+     "affine_rms_pixels": 96.4,
+     "place_share_of_surface": 0.0759,
+     "place_share_of_brightest_5pct": 0.19,
+     "place_cells_in_window": 30239,
+     "place_columns_in_window": 1200,
+     "image_follows_studio_spearman": -1.0
+    }
+   ],
+   "look": "On the look page's own pixels (ink bright) the place does not stand out from the window: Studio draws the same thick bright blobs inside and outside it. Told where to look, two of Studio's brightest blobs in w054's window sit on the first two strokes of the read line; no letter is resolved. Text lines run 17 to 32 degrees to the image rows."
+  }
  }
 }

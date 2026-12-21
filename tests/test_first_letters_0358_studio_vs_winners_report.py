@@ -137,3 +137,20 @@ def test_the_strategy_records_the_finding():
         in STRATEGY
     )
     assert "19th of 886" in STRATEGY and "r 0.55" in STRATEGY
+
+
+def test_the_report_states_the_post_hoc_look_page_numbers():
+    look = RECORD["posthoc"]["look_page"]
+    assert look["first_5pct"] == 45 and [w["rank"] for w in look["windows_shown"]] == [
+        19,
+        29,
+        32,
+    ]
+    for w in look["windows_shown"]:
+        assert abs(w["image_follows_studio_spearman"]) == 1.0
+        row = (
+            f"| {w['rank']} | {w['winding']}, {w['x0']} | {w['place_cells_in_window']:,} | "
+            f"{w['place_share_of_surface']:.4f} | {w['place_share_of_brightest_5pct']:.4f} | "
+            f"{w['text_line_angle_degrees']}° | {w['pixels_per_voxel_along_lines']:.2f} |"
+        )
+        assert row in FLAT, row

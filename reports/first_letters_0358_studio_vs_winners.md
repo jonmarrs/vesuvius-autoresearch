@@ -141,6 +141,41 @@ panels:
 
 This is a carried view at 4 voxels a cell; Studio's own map of w053 at 1 voxel a pixel was not opened.
 
+## After the record, post hoc: the place on the look page's own pixels
+
+Finding 149's images were on X5c's grid at 4 voxels a cell. The owner's look is at the look page's own pixels, so I
+drew the place there (`posthoc_example.py`, after the record was written, not registered). This opened the three
+windows of PHerc. 0358's look-first order that hold the place and rank in the first 5%. PHerc. 358 is awarded, so
+viewing is allowed; the images stay on this machine (`FL_ROOT/pherc0358_winner_f149/example/example.html`).
+
+- **What the page draws:** the look page draws ink bright on dark.
+- **Self-check:** at every place cell, the image's 4 × 4 block follows Studio's value exactly (Spearman 1.0 in
+  magnitude), so the cells land on their own pixels.
+
+| rank | winding, x0 | place cells | place's share of the window's surface | its share of the window's brightest 5% | text lines, above horizontal | pixels a voxel |
+|---|---|---|---|---|---|---|
+| 19 | w053, 1300 | 11,055 | 0.0275 | 0.0311 | 31.5° | 1.21 |
+| 29 | w053, 0 | 14,671 | 0.0585 | 0.0500 | 16.7° | 1.01 |
+| 32 | w054, 1300 | 30,239 | 0.0759 | 0.1900 | 24.5° | 1.04 |
+
+The text-line angle is the direction of the winners' chart rows in our reading image, from one affine fit per window.
+The fits leave 96 to 151 pixels RMS, because the surface curves, so the angles are rough.
+
+**What I see:**
+- **The place does not stand out.** In each window the place takes the right third. Studio draws the same kind of
+  thick bright blobs across the whole window, inside and outside it. On w053's two windows the brightest pixels fall
+  in the place no more often than its area predicts (1.13 and 0.85 times). On w054's window they fall there 2.5 times
+  as often.
+- **Told where to look, the strokes are there.** At full resolution in w054's window, Studio's two largest bright
+  blobs in the place sit on the first two strokes of the line the winners read. The curved letters after them are
+  not resolved.
+- **The lines are tilted.** The text runs at 17° to 32° to the image's rows. The reading orientation turns each image
+  by the fit's angle and height, not by the writing.
+- **No letter:** I cannot recognise a letter in any of the three windows.
+
+This changes point 1 below. On the look page's own pixels this hit looks like the texture around it. A person who did
+not know where the letters were would very likely not have found them here, even at rank 19.
+
 ## What this means
 
 At the one place where letters were later found on a scroll we read, our pipeline did three things:
@@ -152,13 +187,15 @@ At the one place where letters were later found on a scroll we read, our pipelin
 These calibrate the owner's look in three ways:
 
 1. **A band read like ours can carry real text.** Read with Studio, it carries it into the right places, at a
-   strength the triage ranks in the band's top 2.1%. So a blank look at a band now counts for more than it did
-   before these two findings, though one place on one scroll is thin evidence.
+   strength the triage ranks in the band's top 2.1%. On the page, though, it looks like texture (above). So a blank
+   look at a band still says little.
 2. **The look page shows each band's first ten windows; this place was 19th.** A look at the first ten of PHerc.
    0358 would have missed it. The first 5% (45 windows here) would have held it, as would a ranking by row score
    (11th). At finding 138's PHerc. 211 control the first ten were enough (rank 2 of 467); on PHerc. 0358 they were not.
-3. **Agreement is not legibility.** In the carried view, Studio's ink is in the right places, and no letter is
-   legible in it. What the owner would see on our page at 1 voxel a pixel is untested here.
+3. **Agreement is not legibility.** Studio's ink is in the right places, and no letter is legible in it, either in
+   the carried view or on the look page's own pixels (post hoc, above). This differs from PHerc. 211, where Studio
+   on our fit drew the winner's letters (finding 124). There the winner's reader was Studio. Here it is Reader V3,
+   whose map of this place shows letters.
 
 What it does not show:
 - that a person looking at our page for PHerc. 0358 would have read a letter;
@@ -167,12 +204,13 @@ What it does not show:
 
 ## Next
 
-The registered consequence applies: the owner's look at the six eligible bands is the campaign's next step. Two
-changes would make that look match what this place needed:
-- **Show more of each band:** the first 5% of each band's windows, not the first ten. That is about 45 a band, a
-  much longer look.
-- **Show what a hit looks like:** the second image of this place goes to the owner (on this machine). It shows how
-  a hit looks in Studio's map, and how faint.
+The registered consequence applies: the owner's look at the six eligible bands is the campaign's next step, and
+the image of this place goes to the owner as the example of what to look for. That image is the post hoc page above,
+`example.html`, on this machine. It shows that a hit on our page can look like texture.
 
-Each change needs the owner's decision. The page change is a small PR. Whether to ask for the longer look is the
-owner's call.
+Two changes follow, each needing the owner's decision:
+- **Show more of each band:** the first 5% of each band's windows, not the first ten. That is about 45 a band, a
+  much longer look, and its value is limited if a hit looks like texture.
+- **Read the place with Reader V3:** the reader whose map of this place shows letters, run on our render (it ran on
+  PHerc. 211's in finding 120). If it draws letters here on our geometry, the six bands could be read with it too.
+  That needs its own registration.

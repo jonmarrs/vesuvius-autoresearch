@@ -436,10 +436,11 @@ boxes and 0.71 on the read line (`STUDIO_AGREES`; I predicted `STUDIO_DISAGREES`
 [report](../reports/first_letters_0358_studio_vs_winners.md), finding 149). The best window holding the place ranks
 19th of 886 in the glyph order (`TRIAGE_RANKS_THE_TEXT_HIGH`; I predicted a miss).
 - **The rank:** inside the first 5%, and outside the first ten that the look page shows each band.
-- **Legibility:** in the carried view no letter is legible in Studio's map alone.
+- **Legibility:** no letter is legible in Studio's map alone. On the look page's own pixels the place looks like
+  the texture around it (post hoc).
 
-So a band read like ours can carry real text into the right places. A look at only the first ten windows would have
-missed this one, while the first 5% would have held it.
+So a band read like ours can carry real text into the right places, but on our page it need not look like text. The
+winners' reader here, Reader V3, draws letters at this place; whether it does on our render is the next question.
 
 **The twice-denser snap reads the same as the fit's own grid at the known place (November 21).** At PHerc. 211's
 winner surface, finding 121's four windings subdivided twice before the snap give r 0.8168 against 0.8267 for the
