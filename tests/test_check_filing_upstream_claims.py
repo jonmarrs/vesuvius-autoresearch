@@ -117,7 +117,9 @@ def test_the_october_draft_states_its_merges_in_the_checked_form():
     current_prs = PRS + [
         {"number": 2155, "state": "MERGED", "mergedAt": "2026-10-21T19:50:31Z"}
     ]
-    checks, missing = cf.month_checks(text, current_prs, "2026-10", lookup=others.__getitem__)
+    checks, missing = cf.month_checks(
+        text, current_prs, "2026-10", lookup=others.__getitem__
+    )
     assert missing == []
     assert checks and all(ok for _, ok, _ in checks), checks
     assert ("#2045 merged 2026-10-11", True) in _summary(checks)
@@ -145,3 +147,62 @@ def test_the_command_refuses_a_malformed_month_before_asking_github(monkeypatch)
     with pytest.raises(SystemExit) as stop:
         cf.main()
     assert stop.value.code == 2
+
+
+OPEN = "## Open, recommended for merging by villa's review"
+CLOSED = "## Closed without merge"
+TRIM = "* [villa #2711](https://github.com/ScrollPrize/villa/pull/2711), recommended earlier"
+INK = "* [villa #2933](https://github.com/ScrollPrize/villa/pull/2933), resubmits #2501"
+DECEMBER = [
+    {"number": 2711, "state": "CLOSED", "mergedAt": None},
+    {"number": 2933, "state": "OPEN", "mergedAt": None},
+]
+
+
+def test_a_recommended_pr_can_close_without_changing_the_merge_list():
+    text = f"{OPEN}\n{TRIM}\n{INK}"
+    checks, missing = cf.month_checks(text, DECEMBER, "2026-12", lookup=_no_lookup)
+    assert not missing
+    assert _summary(checks) == [("#2711 open", False), ("#2933 open", True)]
+    assert cf.report(checks, missing) == 1
+
+
+def test_only_top_level_status_entries_make_claims():
+    text = f"{CLOSED}\n{TRIM}\n{OPEN}\n{INK}\n  * See #2501\n## Notes\n{TRIM}"
+    checks, missing = cf.month_checks(text, DECEMBER, "2026-12", lookup=_no_lookup)
+    assert not missing
+    assert _summary(checks) == [("#2711 closed", True), ("#2933 open", True)]
+
+
+@pytest.mark.parametrize("heading", [OPEN, CLOSED])
+def test_a_later_merge_invalidates_either_status_even_if_the_date_is_correct(heading):
+    text = f"{heading}\n{TRIM}\n## Notes\n#2711 (merged 2026-12-23)"
+
+    def lookup(number):
+        assert number == 2711
+        return {"number": number, "state": "MERGED", "mergedAt": "2026-12-24T03:00:00Z"}
+
+    checks, missing = cf.month_checks(text, [], "2026-12", lookup=lookup)
+    assert not missing
+    assert [ok for _, ok in _summary(checks)] == [True, False]
+
+
+@pytest.mark.parametrize(
+    "bad", ["", "* villa #2711", TRIM.replace("pull/2711", "pull/2933")]
+)
+def test_malformed_or_empty_status_claims_cannot_pass(bad):
+    checks, missing = cf.month_checks(
+        f"{OPEN}\n{bad}", DECEMBER, "2026-12", lookup=_no_lookup
+    )
+    assert cf.report(checks, missing) == 2
+
+
+@pytest.mark.parametrize(
+    ("heading", "expected"),
+    [("## Open PRs", "open"), ("## Closed pull requests", "closed")],
+)
+def test_reworded_pr_headings_still_check_the_list(heading, expected):
+    text = f"{heading}\n{TRIM}"
+    checks, missing = cf.month_checks(text, DECEMBER, "2026-12", lookup=_no_lookup)
+    assert not missing
+    assert _summary(checks) == [(f"#2711 {expected}", expected == "closed")]

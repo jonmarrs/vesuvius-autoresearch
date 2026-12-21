@@ -62,22 +62,16 @@ It is not part of this round.
     chosen config's folder by name (35 in `lasagna/configs`) and preselects none. No villa issue or PR quotes the
     error except #2880 and #2673, which fixed another config, so how many runs it stopped is not known.
 
-villa's PR time limits closed two of ours unmerged:
-* villa #2465 (the instance-label dtype note) on 2026-12-05, after 14 days without activity;
-* villa #2501 (ink detection: refuse a coarse pyramid level whose depth contradicts its declared Z scale, fixes villa
-  #2107) on 2026-12-09, once it was 28 days old. villa's review had recommended merging it on 2026-11-21 Pacific, and
-  a community member's test against the real bucket on 2026-12-06 found no false positives. Neither counts for this
-  round; #2501's change is open again as villa #2933 (below).
+## Closed without merge
 
-## Open, recommended for merging by villa's review
+Villa closed three PRs under its time limits. All three remain outside the December merge list.
 
-villa's PR time limits close a PR after 14 days without activity or once it is 28 days old, at a daily run scheduled
-for midnight Pacific unless labelled `keep-open`. See the [workflow](https://github.com/ScrollPrize/villa/blob/de139a60576dc1912442a7add451f553fecb4eb9/.github/workflows/pr-time-limits.yml#L5-L6)
-and [December 20 UTC snapshot](../reports/evidence/villa_open_prs_2026-12-20.json).
-With no further activity, the first scheduled idle checks are #2711 on 2026-12-21 and #2933 on 2026-12-24
-(Pacific dates). A delayed or manual run can change the actual timing. Recheck both states before filing.
-No nudges. Move each above only once it merges, with its date.
-
+* [villa #2465](https://github.com/ScrollPrize/villa/pull/2465) (the instance-label dtype note)
+  on 2026-12-05, after 14 days without activity.
+* [villa #2501](https://github.com/ScrollPrize/villa/pull/2501) (the ink detection check for a coarse pyramid level
+  whose depth contradicts its declared Z scale, villa #2107) on 2026-12-09, once it was 28 days old. villa's review had recommended merging it on 2026-11-21 Pacific, and
+  a community member's test against the real bucket on 2026-12-06 found no false positives. The same
+  change is open again as villa #2933 (below).
 * [villa #2711](https://github.com/ScrollPrize/villa/pull/2711), recommended 2026-12-06 Pacific at head `a3ada154c`:
   the fiber generator's seam trim, so VC3D's **Generate automated fibers** joins copies of one fiber that a block
   border cut.
@@ -93,8 +87,19 @@ No nudges. Move each above only once it merges, with its date.
     The 1,087.6 seconds include 468.7 seconds in the trim stage, which can repeat stitching.
     This comparison excludes model inference and final AFV export. The trim holds the zone's fitted
     splines in memory.
-  * Without further activity it closes at the first daily run after 2026-12-20 20:26 UTC (14 days idle), and in any
-    case after 2026-12-23 17:36 UTC (28 days), unless it merges.
+  * Villa closed it on 2026-12-21, after 14 days without activity (00:16 Pacific,
+    [December 21 UTC snapshot](../reports/evidence/villa_open_prs_2026-12-21.json)).
+    The [upstream stitcher at 728f25be](https://github.com/ScrollPrize/villa/blob/728f25be9a086c530cfaed82836b3da0036dc1db/vesuvius/src/vesuvius/fiber_spline_generator/extend/stitch.py)
+    lacks the trim stage. These measurements describe the reviewed branch.
+
+## Open, recommended for merging by villa's review
+
+villa's PR time limits close a PR after 14 days without activity or once it is 28 days old, at a daily run scheduled
+for midnight Pacific unless labelled `keep-open`. See the [workflow](https://github.com/ScrollPrize/villa/blob/de139a60576dc1912442a7add451f553fecb4eb9/.github/workflows/pr-time-limits.yml#L5-L6).
+With no further activity, the first scheduled idle check is for #2933 on 2026-12-24 Pacific.
+A delayed or manual run can change the actual timing. Recheck before filing.
+No nudges. Move it to the merge list only once it merges, with its date.
+
 * [villa #2933](https://github.com/ScrollPrize/villa/pull/2933), recommended 2026-12-09 Pacific at head `56a19c6`:
   when a pyramid group supplies the reference depth and declared Z scales, ink detection refuses a coarse
   level whose depth contradicts those scales (fixes villa #2107, reported by EhimenNathan). It resubmits #2501
@@ -147,10 +152,10 @@ in December, so far villa #2880. An open PR above moves in here only once it mer
 under its "Its case in practice". Every number below is one the sections above state from a record, and a test
 holds them to the same values.
 
-**For the owner, not for pasting.** As of 2026-12-19 December's case is thin. The criteria say fixes for issues that
+**For the owner, not for pasting.** As of 2026-12-21 December's case is thin. The criteria say fixes for issues that
 rarely cause problems are unlikely to be awarded, and how often #2880's error stopped anyone is not known. On villa's
 published data alone the config still writes no surface. Whether to file this month is the owner's decision; villa
-#2711 or #2933 merging before 2026-12-31 would change the case. The `pred_dt` builder defect is reported, as villa
+#2933 merging by the December 31 Pacific deadline would change the case. The `pred_dt` builder defect is reported, as villa
 #3069 on 2026-12-19, but as an issue, not a fix, so (1) to (4), which claim only what merged, leave it out; the
 #2880 section above names it.
 
@@ -217,7 +222,8 @@ All of it on one RTX 4090, on a 4-core, 31 GB host.
    --since 2026-12-01 2880 2711 2933 2501 2465`, then point `tests/test_december_prize_draft.py` at it). List every
    villa PR of ours merged in December in the URL field, in "Merged in December" and in the contribution, each with its
    "(merged YYYY-MM-DD Pacific)" date, then run
-   `scripts/check_filing_upstream_claims.py --month 2026-12 --filing docs/PRIZE_FILING_2026-12_DRAFT.md`; it must pass.
+   `scripts/check_filing_upstream_claims.py --month 2026-12 --filing docs/PRIZE_FILING_2026-12_DRAFT.md`.
+   It must pass. It also checks the linked top-level entries under Open and Closed without merge.
 4. For each item, state the measured before → after on real data and how often the problem occurs.
 
 ## URL field
