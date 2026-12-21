@@ -9770,3 +9770,25 @@ cover a shared path, reassignment and fragmented output. Retain the
 original crossing counts for historical comparisons. Check endpoint
 identity separately. Even a complete matching cannot exclude a switch
 between nearby traces or establish a physical sheet assignment.
+
+## Check whether an ink map redirects a fixed inspection area
+
+For Villa #2933, a pixel difference alone cannot tell whether the same
+locations would be inspected. On a synthetic 128 × 128 map, brightening
+every pixel by five and moving a bright stripe down 32 rows both give
+a mean absolute change of five. The first keeps all four highest scoring
+tiles in a four by four grid. The second replaces all four.
+
+Use [review_tiles](../repro/sota_data/ink_review_tiles.py) on complete
+byte predictions with the same orientation, origin and physical extent.
+Set the grid and budget before scoring, then count replacements with
+`np.count_nonzero(after & ~before)` on the returned selection masks.
+Compare the full-depth rebuild with both the published map and a rebuild
+of the same truncated planes. Keep checkpoint changes separate. If ties
+cross the cutoff, the row-major choice can affect the result. The
+[tests](../tests/test_ink_review_tiles.py) cover ties and exact ranking
+at different resolutions.
+
+This measures a proposed inspection strategy. It cannot establish which
+areas people inspect or whether they find more ink. Measure label coverage
+and yield separately. A refused group has no prediction to rank.
