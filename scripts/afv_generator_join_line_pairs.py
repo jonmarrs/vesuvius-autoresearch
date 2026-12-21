@@ -12,8 +12,9 @@ blocks and centred in a 1024 x 160 x 320 zone; block 0 given one chain up to its
 other from its read start (x 480), each bent 1.6 voxels sideways over its last 4 voxels, opposite ways; both block
 roles and both bend orders. For each placement, what main writes and what the trim writes at the checkout's
 JOIN_MEDIAN (a3ada154c: 0.8) and at 1.0 (b8b66c13d's stitch.py differs from a3ada154c's only there). A path follows
-whichever chain lies nearer its first and its last 10 voxels. The trim splices where it writes fewer paths than main
-and one of its paths follows a different chain at each end; main joins the pair where one of its own paths does.
+whichever chain lies nearer its first and its last 10 voxels (ties go to b). Both main_joins and trim_joins count
+placements with a path following different chains at its ends, regardless of count. The original spliced measure also
+requires the trim to write fewer paths than main.
 
 Runs in villa's own package from a checkout of a3ada154c, with its stitch test module's zone(); villa's native readers
 are replaced by stand-ins that fail if called (the stitch never calls them).
@@ -201,6 +202,12 @@ def placements(a_run: np.ndarray, b_run: np.ndarray):
                 yield seam, roles, bend, a, b, (p0, p1)
 
 
+def _joins(paths, a, b) -> bool:
+    return any(
+        len(set(follows(np.asarray(f["points"], float), a, b))) == 2 for f in paths
+    )
+
+
 def sweep(ts, stitch, a_run, b_run, tmp: Path) -> dict:
     """Each placement stitched in its own directories: a catalogue imports each block once."""
     rows = []
@@ -215,25 +222,24 @@ def sweep(ts, stitch, a_run, b_run, tmp: Path) -> dict:
             "roles": roles,
             "bend": bend,
             "main": ts.spans(main),
-            "main_joins": any(
-                len(set(follows(np.asarray(f["points"], float), a, b))) == 2
-                for f in main
-            ),
+            "main_joins": _joins(main, a, b),
         }
-        for jm in MEDIANS:
-            stitch.JOIN_MEDIAN = jm
-            trimmed = ts.zone(tmp / f"{i}-trim-{jm}", ts.TALL_BLOCKS, fit, ZONE)
-            row[str(jm)] = {
-                "trim": ts.spans(trimmed),
-                "spliced": len(trimmed) < len(main)
-                and any(
-                    len(set(follows(np.asarray(f["points"], float), a, b))) == 2
-                    for f in trimmed
-                ),
-            }
-        stitch.JOIN_MEDIAN = MEDIANS[0]
+        original = stitch.JOIN_MEDIAN
+        try:
+            for jm in MEDIANS:
+                stitch.JOIN_MEDIAN = jm
+                trimmed = ts.zone(tmp / f"{i}-trim-{jm}", ts.TALL_BLOCKS, fit, ZONE)
+                joins = _joins(trimmed, a, b)
+                row[str(jm)] = {
+                    "trim": ts.spans(trimmed),
+                    "trim_joins": joins,
+                    "spliced": len(trimmed) < len(main) and joins,
+                }
+        finally:
+            stitch.JOIN_MEDIAN = original
         rows.append(row)
     return {"placements": len(rows), "main_joins": sum(r["main_joins"] for r in rows),
+            "trim_joins": {str(jm): sum(r[str(jm)]["trim_joins"] for r in rows) for jm in MEDIANS},
             "spliced": {str(jm): sum(r[str(jm)]["spliced"] for r in rows) for jm in MEDIANS},
             "rows": rows}  # fmt: skip
 

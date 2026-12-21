@@ -407,3 +407,41 @@ def test_record_requires_matched_gate_scores(saved_run):
         "gate" in problem and "tol4" in problem for problem in record["problems"]
     )
     assert record["scroll3"] is None
+
+
+@pytest.mark.parametrize(
+    "main_cross,trim_cross",
+    [(True, True), (True, False), (False, True), (False, False)],
+)
+def test_pair_sweep_scores_both_arms_even_at_equal_path_counts(
+    tmp_path, monkeypatch, main_cross, trim_cross
+):
+    from types import SimpleNamespace
+
+    a, b = _straight(50), _straight(60)
+    one = (100, "a|b", 1.6, a, b, (a, b))
+    monkeypatch.setattr(pairs, "placements", lambda *_: [one])
+    stitch = SimpleNamespace(JOIN_MEDIAN=0.9)
+
+    def zone(folder, blocks, fit, shape, trim=True):
+        if trim and stitch.JOIN_MEDIAN == 1.0:
+            return [{"points": np.vstack((a[:25], b[25:]))[:, ::-1]}]
+        cross = trim_cross if trim else main_cross
+        path = a.copy()
+        if cross:
+            path[len(a) // 2 :] = b[len(a) // 2 :]
+        return [{"points": path[:, ::-1]}, {"points": b[:, ::-1]}]
+
+    fixture = SimpleNamespace(
+        zone=zone,
+        TALL_BLOCKS=[],
+        hooked=lambda p, x, offset: p,
+        spans=lambda paths: [[0, 200] for _ in paths],
+    )
+    result = pairs.sweep(fixture, stitch, a, b, tmp_path)
+    assert result["main_joins"] == int(main_cross)
+    assert stitch.JOIN_MEDIAN == 0.9
+    assert result["rows"][0]["0.8"]["trim_joins"] is trim_cross
+    assert result["rows"][0]["1.0"]["trim_joins"] is True
+    assert result["trim_joins"] == {"0.8": int(trim_cross), "1.0": 1}
+    assert result["spliced"] == {"0.8": 0, "1.0": 1}
