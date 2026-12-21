@@ -195,3 +195,14 @@ def test_malformed_or_empty_status_claims_cannot_pass(bad):
         f"{OPEN}\n{bad}", DECEMBER, "2026-12", lookup=_no_lookup
     )
     assert cf.report(checks, missing) == 2
+
+
+@pytest.mark.parametrize(
+    ("heading", "expected"),
+    [("## Open PRs", "open"), ("## Closed pull requests", "closed")],
+)
+def test_reworded_pr_headings_still_check_the_list(heading, expected):
+    text = f"{heading}\n{TRIM}"
+    checks, missing = cf.month_checks(text, DECEMBER, "2026-12", lookup=_no_lookup)
+    assert not missing
+    assert _summary(checks) == [(f"#2711 {expected}", expected == "closed")]

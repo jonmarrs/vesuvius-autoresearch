@@ -66,9 +66,10 @@ It is not part of this round.
 
 Villa closed three PRs under its time limits. All three remain outside the December merge list.
 
-* [villa #2465](https://github.com/ScrollPrize/villa/pull/2465) (the instance-label dtype note) on 2026-12-05, after 14 days without activity;
-* [villa #2501](https://github.com/ScrollPrize/villa/pull/2501) (ink detection: refuse a coarse pyramid level whose depth contradicts its declared Z scale, fixes villa
-  #2107) on 2026-12-09, once it was 28 days old. villa's review had recommended merging it on 2026-11-21 Pacific, and
+* [villa #2465](https://github.com/ScrollPrize/villa/pull/2465) (the instance-label dtype note)
+  on 2026-12-05, after 14 days without activity.
+* [villa #2501](https://github.com/ScrollPrize/villa/pull/2501) (the ink detection check for a coarse pyramid level
+  whose depth contradicts its declared Z scale, villa #2107) on 2026-12-09, once it was 28 days old. villa's review had recommended merging it on 2026-11-21 Pacific, and
   a community member's test against the real bucket on 2026-12-06 found no false positives. The same
   change is open again as villa #2933 (below).
 * [villa #2711](https://github.com/ScrollPrize/villa/pull/2711), recommended 2026-12-06 Pacific at head `a3ada154c`:

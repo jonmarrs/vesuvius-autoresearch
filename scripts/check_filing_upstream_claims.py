@@ -99,12 +99,14 @@ def _status_entries(text: str) -> list[tuple[str, int | None]]:
     entries: list[tuple[str, int | None]] = []
     for section in re.split(r"(?m)^## +", text)[1:]:
         heading, _, body = section.partition("\n")
-        if heading.strip() == "Closed without merge":
-            state = "CLOSED"
-        elif heading.split(",", 1)[0].strip() == "Open":
-            state = "OPEN"
-        else:
+        status = re.fullmatch(
+            r"(Open|Closed)(?: PRs| pull requests)?(?: without merge)?(?:,.*)?",
+            heading.strip(),
+            re.IGNORECASE,
+        )
+        if not status:
             continue
+        state = status[1].upper()
         bullets = re.findall(r"(?m)^[*+-][ \t]+(.*)$", body)
         for bullet in bullets or [""]:
             link = re.match(
