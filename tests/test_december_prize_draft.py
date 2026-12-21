@@ -435,6 +435,30 @@ def test_2933_folder_retry_requires_a_fresh_output_and_verification():
     assert "`input_resolution`" in entry and "`layer_indices`" in entry
 
 
+def test_2933_native_fallback_cost_depends_on_the_parent_grid():
+    section = _section("Open, recommended for merging by villa's review")
+    entry = " ".join(section.split("* [villa #2933]", 1)[1].split("\n* ", 1)[0].split())
+    head = PRS[2933]["headRefOid"]
+    source = f"https://github.com/ScrollPrize/villa/blob/{head}/vesuvius/src/vesuvius/ink_detection/inference/infer.py"
+    for lines in ("L1685-L1698", "L303-L335", "L1346-L1356"):
+        assert f"({source}#{lines})" in entry
+
+    # Dense square examples with no partial final stride. A patch that
+    # only touches the half-open ROI boundary contributes no pixels.
+    def count(parent, start, stop, stride):
+        origins = range(0, parent - 128 + 1, stride)
+        return sum(x < stop and x + 128 > start for x in origins) ** 2
+
+    crop = count(512, 0, 512, 64)
+    interior = count(1024, 256, 768, 64)
+    disjoint = count(512, 0, 512, 128)
+    assert f"512 × 512 crop takes {crop} patches" in entry
+    assert f"centered in a 1024 × 1024 input takes {interior} patches" in entry
+    assert f"{disjoint} patches at `--overlap 0`" in entry
+    assert "50% overlap" in entry and "Hann" in entry
+    assert "before occupancy filtering" in entry and "runtime" in entry
+
+
 def test_2933_s_case_is_the_community_test_the_record_holds():
     """#2933's figures are the community member's test of the same change on #2501, as recorded."""
     section = " ".join(

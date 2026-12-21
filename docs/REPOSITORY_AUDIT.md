@@ -9830,3 +9830,42 @@ the new file and the requested level in its ROI metadata if present.
 With a fresh prefix on a damaged group, a depth refusal counts separately
 from a skip. Preserve existing predictions. The frequency of these
 reruns in production remains unknown.
+
+## Budget the level-0 ink retry on its actual patch grid
+
+The [December draft](PRIZE_FILING_2026-12_DRAFT.md) at `dbd2600f`
+recommended matching the ROI footprint when falling back to level 0.
+Dividing area by patch area misses both overlap and input context.
+With 128-pixel square patches and the default 64-pixel stride, a dense
+512-pixel square crop has seven starts per axis. The same footprint
+centered in a 1024-pixel square parent has nine. The patches starting
+at 192 and 704 also contribute to the interval [256, 768).
+
+Reproduce with the [flat scheduler](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L303-L335)
+at the reviewed Villa revision. This uses synthetic geometry only.
+
+```python
+from vesuvius.ink_detection.inference import infer
+
+for side, start, stop in [(128, 0, 128), (512, 0, 512), (256, 64, 192), (1024, 256, 768)]:
+    roi = (start, stop, start, stop)
+    counts = []
+    for overlap in (0.0, infer.DEFAULT_OVERLAP):
+        stride = infer.resolve_patch_stride(patch_size=128, overlap=overlap, explicit_stride=None)
+        counts.append(len(infer.iter_blocks((side, side), 128, stride, roi_bounds=roi)))
+    print(side, start, stop, *counts)
+```
+
+| Input side | ROI on each axis | Zero overlap | Default overlap |
+|---:|:---|---:|---:|
+| 128 | [0, 128) | 1 | 1 |
+| 512 | [0, 512) | 16 | 49 |
+| 256 | [64, 192) | 4 | 9 |
+| 1024 | [256, 768) | 16 | 81 |
+
+Each pair of rows models a fourfold increase in XY sampling per axis.
+A fully occupied mask gives the same counts and an empty mask gives
+zero throughout. These are patch counts before batching. Record the
+parent shape, ROI, patch size, stride, blend mode and actual scheduled
+count when comparing cost. Measure time separately. The depth check
+itself does not introduce this extra work.
