@@ -120,6 +120,10 @@ No nudges. Move it to the merge list only once it merges, with its date.
     and `layer_indices` in the new [ROI sidecar](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L1461-L1470).
     For a reverse run check that the indices descend. Reversing a truncated stack still uses
     the same stored planes. With a short stack, [check the padding and direction together](REPOSITORY_AUDIT.md#check-reverse-ink-runs-against-the-correct-native-planes).
+    With `--direction both`, verify two new TIFFs **per segment**. A single folder run can
+    skip one direction and write the other. Even at the same resolution, a retained map can
+    use different layers. [Check both ROI sidecars](REPOSITORY_AUDIT.md#check-both-ink-directions-after-a-folder-retry)
+    against the intended depth window before comparing maps.
   * **Budgeting for level 0.** Flat inference [defaults to 50% overlap](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L1685-L1698)
     with Hann blending. For 128 × 128 patches, a 512 × 512 crop takes 49 patches before occupancy filtering,
     compared with 16 patches at `--overlap 0`. The same area centered in a 1024 × 1024 input takes
