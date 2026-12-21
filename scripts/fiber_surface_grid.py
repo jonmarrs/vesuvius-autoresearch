@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 import re
 from collections.abc import Iterable
 from pathlib import Path
@@ -35,7 +36,7 @@ def read_surface_grid(
             surface_id=surface_id,
             volume_id=volume_id,
             sha256=sha256,
-            size_bytes=path.stat().st_size,
+            size_bytes=os.fstat(stream.fileno()).st_size,
         )
 
 
@@ -52,6 +53,7 @@ def read_surface_grid_chunks(
 
     Supply a trusted total byte length including the header to bound the
     allocation before digest verification. Chunks can split any field.
+    The complete v1 header must fit within 256 bytes.
     """
     meta = json.loads(metadata.read_bytes())
     if not isinstance(meta, dict) or meta.get("type") != "seg":
@@ -74,9 +76,9 @@ def read_surface_grid_chunks(
         digest.update(chunk)
         data = pending + chunk
         if values is None:
-            header = _HEADER.match(data)
+            header = _HEADER.match(data, 0, 256)
             if not header:
-                if len(data) > 256:
+                if len(data) >= 256:
                     raise ValueError("expected ordered XYZ double VCPS v1")
                 pending = data
                 continue

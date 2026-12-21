@@ -202,12 +202,12 @@ def test_reject_numeric_masks():
 
 def streamed(grid, chunks, **overrides):
     path, meta, _ = grid
-    kwargs = dict(
-        surface_id="surface-A",
-        volume_id="scan-A",
-        size_bytes=path.stat().st_size,
-        sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
-    )
+    kwargs = {
+        "surface_id": "surface-A",
+        "volume_id": "scan-A",
+        "size_bytes": path.stat().st_size,
+        "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+    }
     return read_surface_grid_chunks(chunks, meta, **(kwargs | overrides))
 
 
@@ -219,7 +219,7 @@ def test_every_two_chunk_boundary_and_bytewise_stream(grid):
         got = streamed(grid, iter([raw[:i], b"", raw[i:]]))
         np.testing.assert_array_equal(got, expected)
         assert got.dtype == np.float32
-    np.testing.assert_array_equal(streamed(grid, map(bytes, zip(raw))), expected)
+    np.testing.assert_array_equal(streamed(grid, (bytes([b]) for b in raw)), expected)
 
 
 def test_stream_must_finish_and_match_manifest(grid):
@@ -234,3 +234,15 @@ def test_stream_must_finish_and_match_manifest(grid):
         streamed(grid, [raw.replace(b"width: 3", b"width: 300000000")[:100]])
     with pytest.raises(ValueError, match="volume"):
         streamed(grid, [], volume_id="scan-B")
+
+
+def test_header_limit_independent_of_chunk_size(grid):
+    raw = grid[0].read_bytes().replace(b"width: 3", b"width: " + b"0" * 256 + b"3")
+    for chunks in ([raw], [raw[:260], raw[260:]]):
+        with pytest.raises(ValueError, match="ordered"):
+            streamed(
+                grid,
+                chunks,
+                size_bytes=len(raw),
+                sha256=hashlib.sha256(raw).hexdigest(),
+            )
