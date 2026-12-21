@@ -6,7 +6,11 @@ import json
 import numpy as np
 import pytest
 
-from scripts.fiber_surface_grid import plane_band_area, read_surface_grid
+from scripts.fiber_surface_grid import (
+    check_quad_support,
+    plane_band_area,
+    read_surface_grid,
+)
 
 HEADER = b"width: 3\nheight: 2\ndim: 3\nordered: true\ntype: double\nversion: 1\n<>\n"
 
@@ -156,3 +160,40 @@ def test_reject_invalid_band(index, value):
 def test_band_accepts_unsigned_voxel_tolerance():
     face = np.array([[0, 0, 1], [1, 0, 1], [0, 1, 1]])
     assert plane_band_area([face], [0, 0, 0], [0, 0, 1], np.uint8(1)) == 0.5
+
+
+def test_distinct_quad_origins_can_share_held_out_vertices():
+    train = np.array([[True, False]])
+    held = np.array([[False, True, True], [False, True, True]])
+    assert not (train & held[:-1, :-1]).any()
+    with pytest.raises(ValueError, match="excluded vertex"):
+        check_quad_support(train, ~held)
+
+
+@pytest.mark.parametrize("corner", [(1, 2), (1, 3), (2, 2), (2, 3)])
+def test_quad_support_checks_each_corner(corner):
+    cells = np.zeros((2, 3), bool)
+    cells[-1, -1] = True
+    allowed = np.ones((3, 4), bool)
+    allowed[corner] = False
+    with pytest.raises(ValueError, match="excluded vertex"):
+        check_quad_support(cells, allowed)
+
+
+def test_quad_support_counts_unique_vertices():
+    mask = np.array([[True, True, False], [False, False, True]])
+    allowed = np.ones((3, 4), bool)
+    allowed[2, 1] = False
+    assert check_quad_support(mask, allowed) == 9
+    assert check_quad_support(mask & False, allowed) == 0
+
+
+@pytest.mark.parametrize("shape", [(0, 3), (2,), (3, 2), (3, 4), (2, 3, 1)])
+def test_reject_misaligned_quad_masks(shape):
+    with pytest.raises(ValueError):
+        check_quad_support(np.ones(shape, bool), np.ones((3, 4), bool))
+
+
+def test_reject_numeric_masks():
+    with pytest.raises(ValueError, match="boolean"):
+        check_quad_support(np.ones((2, 3)), np.ones((3, 4), bool))

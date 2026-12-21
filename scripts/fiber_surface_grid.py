@@ -104,3 +104,31 @@ def plane_band_area(triangles, point, normal, tolerance: float) -> float:
         a, b, c = faces.transpose(1, 0, 2)
         area = np.linalg.norm(np.cross(b - a, c - a), axis=1) / 2
         return float(area @ inside)
+
+
+def check_quad_support(quads: np.ndarray, allowed_vertices: np.ndarray) -> int:
+    """Verify that every selected grid cell uses only allowed vertices.
+
+    Supply a boolean (rows - 1, columns - 1) cell mask and a boolean
+    (rows, columns) vertex mask from the same ordered grid. Bilinear
+    interpolation can use all four corners. Return the number of distinct
+    vertices supporting this selection, including shared corners just once.
+    An empty selection has no support.
+    """
+    cells = np.asarray(quads)
+    allowed = np.asarray(allowed_vertices)
+    if cells.dtype != np.bool_ or allowed.dtype != np.bool_:
+        raise ValueError("expected boolean quad and vertex masks")
+    if cells.ndim != 2 or min(cells.shape) < 1:
+        raise ValueError("expected a two-dimensional grid with at least one cell")
+    rows, columns = cells.shape
+    if allowed.shape != (rows + 1, columns + 1):
+        raise ValueError("vertex and quad masks must describe the same grid")
+
+    support = np.zeros_like(allowed)
+    for i in (0, 1):
+        for j in (0, 1):
+            support[i : i + rows, j : j + columns] |= cells
+    if (support & ~allowed).any():
+        raise ValueError("selected quad uses an excluded vertex")
+    return int(np.count_nonzero(support))
