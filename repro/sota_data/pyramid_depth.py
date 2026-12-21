@@ -43,7 +43,10 @@ is centered as in Villa's flat reader. Errors compare only the observed
 planes to the corresponding slots in the native crop. Level 0 must
 still fit. The diagnostic assumes no explicit layer bounds and refuses
 a coarse shape that the flat reader would interpret as depth last.
-The underlying pyramid verdict is unchanged.
+For label comparisons the report also counts coarse XY cells with
+finite nonzero CT throughout both stored stacks, including every
+native pixel in each footprint. This conservative mask assumes zero
+means missing CT. It does not filter the errors or change the verdict.
 
 The pixel check pools level 0 in depth by the level's declared Z scale. A
 level that declares Z unchanged is tested against a pool as deep as its XY
@@ -317,6 +320,46 @@ def _median(values: Sequence[float]) -> float | None:
     return float(np.median(np.asarray(values, dtype=np.float64)))
 
 
+def _check_xy_windows(level0: np.ndarray, coarse: np.ndarray, factor: int) -> int:
+    if level0.ndim != 3 or coarse.ndim != 3:
+        raise ValueError("volumes must have shape (depth, height, width)")
+    if isinstance(factor, bool) or not isinstance(factor, Integral) or int(factor) < 1:
+        raise ValueError("factor must be a positive integer")
+    factor = int(factor)
+    if (
+        coarse.shape[1] * factor != level0.shape[1]
+        or coarse.shape[2] * factor != level0.shape[2]
+    ):
+        raise ValueError(
+            "coarse height and width must be the level-0 window divided by the pooling factor"
+        )
+    return factor
+
+
+def nonzero_ct_mask(level0: np.ndarray, coarse: np.ndarray, factor: int) -> np.ndarray:
+    """Return a coarse YX mask for aligned ZYX windows with zero as missing CT.
+
+    Require every stored plane at each resolution, even outside a model crop.
+    Check alignment separately before using the mask to select label cells.
+    """
+    if np.ma.isMaskedArray(level0) or np.ma.isMaskedArray(coarse):
+        raise ValueError("fill masked CT samples with zero before checking coverage")
+    factor = _check_xy_windows(level0, coarse, factor)
+    if not level0.size or not coarse.size:
+        raise ValueError("CT windows must be nonempty")
+
+    def supported(volume: np.ndarray) -> np.ndarray:
+        keep = np.ones(volume.shape[1:], dtype=bool)
+        for plane in volume:
+            keep &= np.isfinite(plane) & (plane != 0)
+        return keep
+
+    _, h, w = coarse.shape
+    return supported(coarse) & supported(level0).reshape(h, factor, w, factor).all(
+        axis=(1, 3)
+    )
+
+
 def content_agreement(
     level0: np.ndarray,
     coarse: np.ndarray,
@@ -337,11 +380,7 @@ def content_agreement(
     """
     level0 = np.asarray(level0)
     coarse = np.asarray(coarse)
-    if level0.ndim != 3 or coarse.ndim != 3:
-        raise ValueError("volumes must have shape (depth, height, width)")
-    if isinstance(factor, bool) or not isinstance(factor, Integral) or int(factor) < 1:
-        raise ValueError("factor must be a positive integer")
-    factor = int(factor)
+    factor = _check_xy_windows(level0, coarse, factor)
     if depth_factor is None:
         depth_factor = factor
     if (
@@ -351,13 +390,6 @@ def content_agreement(
     ):
         raise ValueError("depth factor must be a positive integer")
     depth_factor = int(depth_factor)
-    if (
-        coarse.shape[1] * factor != level0.shape[1]
-        or coarse.shape[2] * factor != level0.shape[2]
-    ):
-        raise ValueError(
-            "coarse height and width must be the level-0 window divided by the pooling factor"
-        )
     paired_voxels = 0
     slice_error = pool_error = 0.0
     flat_mismatches = 0
@@ -796,6 +828,9 @@ def _compare_window(
     agreement = content_agreement(fine, coarse, factor, depth_factor=depth_factor)
     status = str(chosen["status"])
     if model_depth is not None:
+        mask = nonzero_ct_mask(fine, coarse, factor)
+        agreement["nonzero_ct_columns"] = int(np.count_nonzero(mask))
+        agreement["total_columns"] = mask.size
         agreement["model_window"] = _model_window(
             fine, coarse, factor, int(model_depth)
         )
@@ -893,6 +928,10 @@ def format_report(report: Mapping[str, object]) -> str:
                 f"  paired voxels={content['paired_voxels']} "
                 f"slice-index MAE={content['mae_slice_indexed']} "
                 f"depth-pool MAE={content['mae_depth_pooled']}"
+            )
+        if "nonzero_ct_columns" in content:
+            lines.append(
+                f"  full-stack nonzero CT columns={content['nonzero_ct_columns']}/{content['total_columns']}"
             )
         window = content.get("model_window")
         if isinstance(window, Mapping):
