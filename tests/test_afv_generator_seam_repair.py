@@ -1605,3 +1605,147 @@ def test_reject_normalized_field_before_fit_or_black_update(monkeypatch, runner)
         getattr(sr, runner)(blocks, module, low, high, black)
     assert not black.added
     assert not any(e[0] == "fit" for e in events)
+
+
+# --- review of #643: the outcome-checked trim's distances, digest, lines and record ---
+def test_the_farthest_distance_is_the_worst_point_over_every_segment_and_chunk():
+    bend = np.array([[0.0, 0.0, 0.0], [50.0, 0.0, 0.0], [50.0, 50.0, 0.0]])
+    along_first = sr.sampled(np.array([[0.0, 1.0, 0.0], [49.0, 1.0, 0.0]]), 0.25)
+    along_second = sr.sampled(np.array([[51.0, 10.0, 0.0], [51.0, 40.0, 0.0]]), 0.25)
+    assert sr.farthest(along_first, bend) == pytest.approx(1.0)
+    assert sr.farthest(along_second, bend) == pytest.approx(1.0)
+    straight = np.array([[-10.0, 0.0, 0.0], [210.0, 0.0, 0.0]])
+    line = sr.sampled(np.array([[0.0, 1.0, 0.0], [200.0, 1.0, 0.0]]), 0.25)
+    assert len(line) // 256 == 3  # three chunks
+    for i in (0, len(line) // 2, -1):
+        moved = line.copy()
+        moved[i, 1] = 2.5
+        assert sr.farthest(moved, straight) == pytest.approx(2.5)
+
+
+def test_a_fiber_exactly_at_the_radius_is_covered_and_one_eight_voxels_off_bins_under_ten():
+    main = [_line(0, 100)]
+    assert sr.uncovered_main(main, [_line(-5, 105, y=3.0)])["uncovered"] == 0
+    off = sr.uncovered_main(main, [_line(-5, 105, y=8.0)])
+    assert off["uncovered"] == 1
+    assert off["off"] == {"<=4": 0, "<=6": 0, "<=10": 1, ">10": 0, "none": 0}
+
+
+def test_the_digest_tells_families_order_and_float64_points_apart():
+    a = {"family": 0, "points": np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]])}
+    b = {"family": 1, "points": np.array([[0.0, 2.0, 0.0], [1.0, 2.0, 0.0]])}
+    base = sr.digest([a, b])
+    assert base == sr.digest([dict(a), dict(b)])
+    assert sr.digest([b, a]) != base
+    assert sr.digest([{**a, "family": 1}, b]) != base
+    nudged = a["points"].copy()
+    nudged[1, 0] = 1.0 + 1e-12  # the same float32
+    assert sr.digest([{**a, "points": nudged}, b]) != base
+
+
+def _s3(up, median, lost_checked, lost_main=172):
+    return {"up_tol4": up, "median_gain_tol4": median, "lost_crossings": {"main": lost_main, "checked": lost_checked}}  # fmt: skip
+
+
+def test_the_addendum_3_lines_hold_at_their_registered_bounds():
+    # at least 7 of 8, at least +6%, at most main's plus 18; under +3% loses
+    assert sr.verdict_checked(_s3(7, 0.06, 190), 0) == "CHECKED_KEEPS_THE_GAIN"
+    assert sr.verdict_checked(_s3(7, 0.06, 191), 0) == "CHECKED_PARTLY"
+    assert sr.verdict_checked(_s3(6, 0.03, 100), 0) == "CHECKED_PARTLY"
+    assert sr.verdict_checked(_s3(6, 0.0299, 100), 0) == "CHECKED_LOSES_THE_GAIN"
+
+
+def test_the_addendum_3_summary_keeps_tolerance_2_the_range_and_each_cube_apart():
+    results = _results_checked([0.1, 0.2, 0.3])
+    for i, r in enumerate(results.values()):
+        r["rows"]["checked"]["tol2"]["erl_merge_penalized"] = 1.0 + 0.01 * (i + 1)
+        r["rows"]["checked"]["tol2"]["merges"] = 20 + i
+    s = sr.summary_checked(results)
+    assert s["median_gain_tol2"] == 0.02 and s["median_gain_tol4"] == 0.2
+    assert s["gain_tol4_range"] == [0.1, 0.3]
+    assert s["merges_tol2"] == {"main": 30, "repaired": 30, "checked": 63}
+    assert s["by_cube_gain_tol4"] == {"c0": 0.1, "c1": 0.2, "c2": 0.3}
+
+
+def _record_checked(
+    tmp_path, monkeypatch, drop=(), zone=True, zone_problems=(), uncovered=None
+):
+    """recordchecked from the command line over every cube but DROP, each checked 10% over main; UNCOVERED maps a
+    run (a cube or "zone") to its checked arm's uncovered count."""
+    uncovered = uncovered or {}
+    out = tmp_path / "out"
+    for s, (cubes, _k) in sr.SETS.items():
+        for c in cubes:
+            if c in drop:
+                continue
+            (r,) = _results_checked([0.1], uncovered=uncovered.get(c, 0)).values()
+            (out / s / c).mkdir(parents=True)
+            (out / s / c / "result.json").write_text(json.dumps({**r, "problems": []}))
+    if zone:
+        (z,) = _results_checked([0.1], uncovered=uncovered.get("zone", 0)).values()
+        (out / "zone").mkdir(parents=True)
+        (out / "zone" / "result.json").write_text(
+            json.dumps({**z, "problems": list(zone_problems)})
+        )
+    record = tmp_path / "record.json"
+    argv = ["afv_generator_seam_repair.py", "recordchecked", "--out", str(out), "--a2", str(tmp_path / "a2.json"),
+            "--record", str(record)]  # fmt: skip
+    monkeypatch.setattr(sys, "argv", argv)
+    sr.main()
+    results = {s: {p.parent.name: json.loads(p.read_text()) for p in sorted((out / s).glob("*/result.json"))} for s in sr.SETS}  # fmt: skip
+    return json.loads(record.read_text()), results
+
+
+def test_the_addendum_3_record_holds_the_verdict_both_summaries_and_the_zone(
+    tmp_path, monkeypatch
+):
+    record, results = _record_checked(tmp_path, monkeypatch)
+    assert (record["finding"], record["addendum"]) == (140, 3)
+    assert record["problems"] == record["missing"] == []
+    assert record["uncovered_with_checked_anywhere"] == 0
+    assert record["scroll3"] == sr.summary_checked(results["scroll3"])
+    assert record["confirm"] == sr.summary_checked(results["confirm"])
+    assert (
+        record["verdict"]
+        == sr.verdict_checked(record["scroll3"], 0)
+        == "CHECKED_KEEPS_THE_GAIN"
+    )
+    assert set(record["zone"]) == {"rows", "uncovered", "check", "seconds"}
+    assert record["cubes"] == results
+    before = (tmp_path / "record.json").read_bytes()
+    with pytest.raises(SystemExit, match="the record is written once"):
+        sr.main()
+    assert (tmp_path / "record.json").read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    "run", ["zone", sr.SETS["confirm"][0][0], sr.SETS["scroll3"][0][-1]]
+)
+def test_an_uncovered_fiber_on_any_run_does_not_hold_the_check(
+    tmp_path, monkeypatch, run
+):
+    record, _ = _record_checked(tmp_path, monkeypatch, uncovered={run: 1})
+    assert record["uncovered_with_checked_anywhere"] == 1
+    assert record["verdict"] == "CHECK_DOES_NOT_HOLD"
+
+
+def test_the_addendum_3_record_does_not_run_without_the_zone_or_with_its_problems(
+    tmp_path, monkeypatch
+):
+    record, _ = _record_checked(tmp_path / "absent", monkeypatch, zone=False)
+    assert record["missing"] == ["zone"] and record["problems"] == []
+    assert record["verdict"] == "DOES_NOT_RUN" and record["zone"] is None
+    record, _ = _record_checked(
+        tmp_path / "wrong", monkeypatch, zone_problems=["main differs"]
+    )
+    assert record["problems"] == ["zone: main differs"] and record["missing"] == []
+    assert record["verdict"] == "DOES_NOT_RUN" and record["scroll3"] is not None
+
+
+def test_the_addendum_3_record_does_not_run_with_a_confirmation_cube_missing(
+    tmp_path, monkeypatch
+):
+    cube = sr.SETS["confirm"][0][-1]
+    record, _ = _record_checked(tmp_path, monkeypatch, drop=(cube,))
+    assert record["missing"] == [f"confirm/{cube}"] and record["problems"] == []
+    assert record["verdict"] == "DOES_NOT_RUN" and record["scroll3"]["cubes"] == 8
