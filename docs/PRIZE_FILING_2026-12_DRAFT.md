@@ -118,6 +118,12 @@ No nudges. Move it to the merge list only once it merges, with its date.
     requested resolution to cover the same area. Check `segments_ran` and `segments_skipped` in
     the completion log and look for the new TIFF. For an ROI run, verify `input_resolution`
     and `layer_indices` in the new [ROI sidecar](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L1461-L1470).
+  * **Budgeting for level 0.** Flat inference [defaults to 50% overlap](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L1685-L1698)
+    with Hann blending. For 128 × 128 patches, a 512 × 512 crop takes 49 patches before occupancy filtering,
+    compared with 16 patches at `--overlap 0`. The same area centered in a 1024 × 1024 input takes
+    81 patches at the default because [the parent grid](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L303-L335)
+    includes patches crossing the ROI boundary. Check the [selected patch count](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L1346-L1356)
+    and record stride and blend mode alongside runtime. Changing overlap can change the prediction.
   * Even with `--resolution 0`, flat inference on a group [checks occupancy](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L411-L437)
     to decide which patches to run. It prefers [level 3](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L56).
     In a partial local copy, a missing scan chunk can read as zero. If the log shows zero patches on a
