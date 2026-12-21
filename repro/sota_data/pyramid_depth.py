@@ -33,6 +33,14 @@ that level's XY scale)::
     python -m repro.sota_data.pyramid_depth /path/to/segment.zarr \\
         --compare 2 --origin Y X --size H W
 
+With --compare, add --model-depth 17 to check the default forward
+center crop used by flat ink inference. At unchanged Z scale this
+compares the selected coarse planes to the same indices at level 0
+and to the center of level 0, after XY averaging. Errors include
+background and assume common intensity units. Both stacks must fit
+the requested depth without padding. The diagnostic leaves the
+verdict unchanged and assumes no explicit layer bounds.
+
 The pixel check pools level 0 in depth by the level's declared Z scale. A
 level that declares Z unchanged is tested against a pool as deep as its XY
 scale, the layout of an isotropic downsample whose Z scale was not updated.
@@ -651,6 +659,34 @@ def _read_window(
     return data
 
 
+def _model_window(
+    fine: np.ndarray, coarse: np.ndarray, factor: int, depth: int
+) -> dict[str, int | float]:
+    """Compare the default Villa flat crop to two source windows."""
+    # Mirror center_crop_layer_indices even when the two parities differ.
+    start = len(coarse) // 2 - depth // 2
+    center = len(fine) // 2 - depth // 2
+    window = coarse[start : start + depth]
+
+    def error(first: int) -> float:
+        total = 0.0
+        for i, plane in enumerate(window):
+            expected = _xy_pool(fine[first + i], factor)
+            total += float(np.abs(expected - plane).sum())
+        if not math.isfinite(total):
+            raise ValueError("nonfinite model window error")
+        return total / window.size
+
+    same = error(start)
+    return {
+        "coarse_start": start,
+        "reference_start": center,
+        "depth": depth,
+        "mae_same_index": same,
+        "mae_reference_center": same if start == center else error(center),
+    }
+
+
 def _compare_window(
     root: Path,
     records: Sequence[Mapping[str, object]],
@@ -660,6 +696,7 @@ def _compare_window(
     height: int,
     width: int,
     max_voxels: int,
+    model_depth: int | None = None,
 ) -> dict[str, object]:
     chosen = next((record for record in records if record["path"] == level), None)
     reference = next(record for record in records if record["path"] == "0")
@@ -710,6 +747,17 @@ def _compare_window(
         raise ValueError("classified levels are missing shapes")
     fine_depth = int(reference_shape[0])
     coarse_depth = int(coarse_shape[0])
+    if model_depth is not None:
+        if chosen["status"] not in ("truncated", "full_depth"):
+            raise ValueError("model window requires aligned XY and unchanged Z scale")
+        if (
+            isinstance(model_depth, bool)
+            or not isinstance(model_depth, Integral)
+            or not 1 <= model_depth <= min(fine_depth, coarse_depth)
+        ):
+            raise ValueError(
+                "model depth must be a positive integer fitting both stacks"
+            )
     coarse_origin_y = origin_y // factor
     coarse_origin_x = origin_x // factor
     coarse_height = height // factor
@@ -729,6 +777,10 @@ def _compare_window(
     )
     agreement = content_agreement(fine, coarse, factor, depth_factor=depth_factor)
     status = str(chosen["status"])
+    if model_depth is not None:
+        agreement["model_window"] = _model_window(
+            fine, coarse, factor, int(model_depth)
+        )
     agreement["level"] = level
     agreement["agrees_with_metadata"] = _content_agrees(
         status, str(agreement["verdict"])
@@ -740,6 +792,8 @@ def assess(
     root: Path,
     compare: tuple[str, int, int, int, int] | None = None,
     max_voxels: int = DEFAULT_MAX_VOXELS,
+    *,
+    model_depth: int | None = None,
 ) -> dict[str, object]:
     """Classify ``root`` and, if asked, compare one level's pixels with level 0."""
     if (
@@ -748,6 +802,8 @@ def assess(
         or int(max_voxels) < 1
     ):
         raise ValueError("max voxels must be a positive integer")
+    if model_depth is not None and compare is None:
+        raise ValueError("--model-depth requires --compare")
     records = assess_levels(
         load_levels(root, compare_level=compare[0] if compare is not None else None)
     )
@@ -755,7 +811,15 @@ def assess(
     if compare is not None:
         level, origin_y, origin_x, height, width = compare
         content = _compare_window(
-            root, records, level, origin_y, origin_x, height, width, int(max_voxels)
+            root,
+            records,
+            level,
+            origin_y,
+            origin_x,
+            height,
+            width,
+            int(max_voxels),
+            model_depth,
         )
     header_ok = all(record["status"] in USABLE for record in records)
     pixels_ok = content is None or content["agrees_with_metadata"] is True
@@ -806,6 +870,15 @@ def format_report(report: Mapping[str, object]) -> str:
                 f"slice-index MAE={content['mae_slice_indexed']} "
                 f"depth-pool MAE={content['mae_depth_pooled']}"
             )
+        window = content.get("model_window")
+        if isinstance(window, Mapping):
+            start, center = window["coarse_start"], window["reference_start"]
+            depth = window["depth"]
+            lines.append(
+                f"  model coarse [{start},{start + depth}) level 0 [{center},{center + depth}) "
+                f"same-index MAE={window['mae_same_index']} "
+                f"center MAE={window['mae_reference_center']}"
+            )
         if content.get("empty_column_mismatches"):
             lines.append(
                 f"  {content['empty_column_mismatches']} empty coarse column(s) "
@@ -854,6 +927,11 @@ def _parser() -> argparse.ArgumentParser:
         help="level-0 height and width of the pixel window",
     )
     parser.add_argument(
+        "--model-depth",
+        type=int,
+        help="compare the default flat inference center crop at unchanged Z scale",
+    )
+    parser.add_argument(
         "--max-voxels",
         type=int,
         default=DEFAULT_MAX_VOXELS,
@@ -887,7 +965,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             int(width),
         )
     try:
-        report = assess(args.pyramid, compare=compare, max_voxels=args.max_voxels)
+        report = assess(
+            args.pyramid,
+            compare=compare,
+            max_voxels=args.max_voxels,
+            model_depth=args.model_depth,
+        )
     except (OSError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
