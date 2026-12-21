@@ -37,9 +37,13 @@ With --compare, add --model-depth 17 to check the default forward
 center crop used by flat ink inference. At unchanged Z scale this
 compares the selected coarse planes to the same indices at level 0
 and to the center of level 0, after XY averaging. Errors include
-background and assume common intensity units. Both stacks must fit
-the requested depth without padding. The diagnostic leaves the
-verdict unchanged and assumes no explicit layer bounds.
+background and assume common intensity units. By default both stacks must fit
+the requested depth. With --allow-depth-padding a short coarse stack
+is centered as in Villa's flat reader. Errors compare only the observed
+planes to the corresponding slots in the native crop. Level 0 must
+still fit. The diagnostic assumes no explicit layer bounds and refuses
+a coarse shape that the flat reader would interpret as depth last.
+The underlying pyramid verdict is unchanged.
 
 The pixel check pools level 0 in depth by the level's declared Z scale. A
 level that declares Z unchanged is tested against a pool as deep as its XY
@@ -664,9 +668,12 @@ def _model_window(
 ) -> dict[str, int | float]:
     """Compare the default Villa flat crop to two source windows."""
     # Mirror center_crop_layer_indices even when the two parities differ.
-    start = len(coarse) // 2 - depth // 2
-    center = len(fine) // 2 - depth // 2
-    window = coarse[start : start + depth]
+    observed = min(len(coarse), depth)
+    start = len(coarse) // 2 - observed // 2
+    # FlatPatchReader puts the extra zero at the end on odd shortfalls.
+    before = (depth - observed) // 2
+    center = len(fine) // 2 - depth // 2 + before
+    window = coarse[start : start + observed]
 
     def error(first: int) -> float:
         total = 0.0
@@ -678,13 +685,16 @@ def _model_window(
         return total / window.size
 
     same = error(start)
-    return {
+    result: dict[str, int | float] = {
         "coarse_start": start,
         "reference_start": center,
-        "depth": depth,
+        "depth": observed,
         "mae_same_index": same,
         "mae_reference_center": same if start == center else error(center),
     }
+    if observed < depth:
+        result.update(pad_before=before, pad_after=depth - observed - before)
+    return result
 
 
 def _compare_window(
@@ -697,6 +707,7 @@ def _compare_window(
     width: int,
     max_voxels: int,
     model_depth: int | None = None,
+    allow_depth_padding: bool = False,
 ) -> dict[str, object]:
     chosen = next((record for record in records if record["path"] == level), None)
     reference = next(record for record in records if record["path"] == "0")
@@ -753,11 +764,18 @@ def _compare_window(
         if (
             isinstance(model_depth, bool)
             or not isinstance(model_depth, Integral)
-            or not 1 <= model_depth <= min(fine_depth, coarse_depth)
+            or model_depth < 1
+            or (model_depth > coarse_depth and not allow_depth_padding)
         ):
             raise ValueError(
                 "model depth must be a positive integer fitting both stacks"
             )
+        if model_depth > fine_depth:
+            raise ValueError("model depth must fit level 0 even with depth padding")
+        # Villa infer._volume_axes resolves ties in favor of axis zero.
+        # Test the stored shape, not the user-selected XY comparison window.
+        if coarse_depth > min(coarse_shape[1:]):
+            raise ValueError("flat inference would read this ZYX level as depth last")
     coarse_origin_y = origin_y // factor
     coarse_origin_x = origin_x // factor
     coarse_height = height // factor
@@ -794,6 +812,7 @@ def assess(
     max_voxels: int = DEFAULT_MAX_VOXELS,
     *,
     model_depth: int | None = None,
+    allow_depth_padding: bool = False,
 ) -> dict[str, object]:
     """Classify ``root`` and, if asked, compare one level's pixels with level 0."""
     if (
@@ -802,6 +821,10 @@ def assess(
         or int(max_voxels) < 1
     ):
         raise ValueError("max voxels must be a positive integer")
+    if not isinstance(allow_depth_padding, bool):
+        raise ValueError("allow_depth_padding must be a boolean")
+    if allow_depth_padding and model_depth is None:
+        raise ValueError("--allow-depth-padding requires --model-depth")
     if model_depth is not None and compare is None:
         raise ValueError("--model-depth requires --compare")
     records = assess_levels(
@@ -820,6 +843,7 @@ def assess(
             width,
             int(max_voxels),
             model_depth,
+            allow_depth_padding,
         )
     header_ok = all(record["status"] in USABLE for record in records)
     pixels_ok = content is None or content["agrees_with_metadata"] is True
@@ -879,6 +903,11 @@ def format_report(report: Mapping[str, object]) -> str:
                 f"same-index MAE={window['mae_same_index']} "
                 f"center MAE={window['mae_reference_center']}"
             )
+            if "pad_before" in window:
+                lines.append(
+                    f"  depth padding before={window['pad_before']} after={window['pad_after']} "
+                    "(excluded from errors)"
+                )
         if content.get("empty_column_mismatches"):
             lines.append(
                 f"  {content['empty_column_mismatches']} empty coarse column(s) "
@@ -932,6 +961,11 @@ def _parser() -> argparse.ArgumentParser:
         help="compare the default flat inference center crop at unchanged Z scale",
     )
     parser.add_argument(
+        "--allow-depth-padding",
+        action="store_true",
+        help="allow a short coarse stack with --model-depth and score only observed planes",
+    )
+    parser.add_argument(
         "--max-voxels",
         type=int,
         default=DEFAULT_MAX_VOXELS,
@@ -970,6 +1004,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             compare=compare,
             max_voxels=args.max_voxels,
             model_depth=args.model_depth,
+            allow_depth_padding=args.allow_depth_padding,
         )
     except (OSError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)

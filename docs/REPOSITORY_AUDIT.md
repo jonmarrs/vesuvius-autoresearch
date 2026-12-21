@@ -9656,3 +9656,21 @@ Check the saved layer indices against these ranges. This assumes the
 default forward center crop without padding or layer overrides,
 unchanged Z scale and comparable intensities. The diagnostic leaves
 the rejection in place. It cannot establish an effect on ink accuracy.
+
+## Check short ink stacks and the flat reader's axis choice
+
+On `8ca46a0d`, the model comparison refused a nine-plane input to a
+17-plane model. It also assumed depth first for a synthetic 65 × 64 × 64
+ZYX rebuild even though Villa's flat reader treats the last axis as
+depth when either spatial dimension is smaller than Z. The model check
+now refuses that layout. Check the stored shape before cropping. A
+small ROI within a larger array is fine.
+
+Use `--allow-depth-padding` with `--model-depth 17` for short coarse
+inputs. For the first nine of 65 index-valued planes, four zeros on
+each side put those observations opposite native planes 28 through 36.
+The [regression](../tests/test_ink_pyramid_depth.py) gives zero error
+at matching indices and 28 at those native slots. Both scores exclude
+the added planes. The pyramid still fails validation. Confirm actual
+reader inputs and measure downstream maps separately. Neither score
+establishes which map is more accurate.

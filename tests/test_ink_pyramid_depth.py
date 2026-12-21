@@ -1242,7 +1242,7 @@ def test_zero_float_columns_are_counted_once_and_only_for_lost_signal():
 def test_model_window_distinguishes_a_prefix_from_the_native_center(tmp_path, capsys):
     root = tmp_path / "prefix.zarr"
     fine = np.broadcast_to(
-        np.arange(65, dtype=np.uint8)[:, None, None], (65, 8, 8)
+        np.arange(65, dtype=np.uint8)[:, None, None], (65, 80, 80)
     ).copy()
     coarse = fine[:33, ::2, ::2]
     _write_arrays(root, [("0", fine, [1, 1, 1]), ("1", coarse, [1, 2, 2])])
@@ -1291,9 +1291,9 @@ def test_model_window_requires_compare_and_unchanged_z(tmp_path):
 
 def test_model_window_uses_upper_center_and_includes_background(tmp_path):
     root = tmp_path / "even.zarr"
-    fine = np.zeros((8, 8, 8), np.uint8)
+    fine = np.zeros((8, 16, 16), np.uint8)
     fine[3, :2, :2] = 8
-    coarse = np.zeros((8, 4, 4), np.uint8)
+    coarse = np.zeros((8, 8, 8), np.uint8)
     _write_arrays(root, [("0", fine, [1, 1, 1]), ("1", coarse, [1, 2, 2])])
     compare = ("1", 0, 0, 8, 8)
     default = assess(root, compare)
@@ -1312,3 +1312,86 @@ def test_model_window_refuses_nonfinite_reference_center(tmp_path):
     _write_arrays(root, [("0", fine, [1, 1, 1]), ("1", coarse, [1, 2, 2])])
     with pytest.raises(ValueError, match="nonfinite model window"):
         assess(root, compare=("1", 0, 0, 8, 8), model_depth=3)
+
+
+def test_padded_window_scores_only_observed_planes(tmp_path, capsys):
+    root = tmp_path / "short.zarr"
+    fine = np.broadcast_to(np.arange(65, dtype=np.uint8)[:, None, None], (65, 80, 80))
+    _write_arrays(root, [("0", fine, [1, 1, 1]), ("3", fine[:9, ::8, ::8], [1, 8, 8])])
+    args = [
+        str(root),
+        "--compare",
+        "3",
+        "--origin",
+        "0",
+        "0",
+        "--size",
+        "8",
+        "8",
+        "--model-depth",
+        "17",
+    ]
+    assert main(args) == 2
+    assert "fitting both stacks" in capsys.readouterr().err
+    args.append("--allow-depth-padding")
+    assert main([*args, "--json"]) == 1
+    content = json.loads(capsys.readouterr().out)["content"]
+    assert content["model_window"] == {
+        "coarse_start": 0,
+        "reference_start": 28,
+        "depth": 9,
+        "pad_before": 4,
+        "pad_after": 4,
+        "mae_same_index": 0.0,
+        "mae_reference_center": 28.0,
+    }
+    assert main(args) == 1
+    report = capsys.readouterr().out
+    assert "coarse [0,9) level 0 [28,37)" in report
+    assert "padding before=4 after=4" in report
+
+
+@pytest.mark.parametrize("shape", [(65, 64, 64), (65, 128, 64), (65, 64, 128)])
+def test_model_window_refuses_a_depth_last_flat_read(tmp_path, shape):
+    root = tmp_path / "small.zarr"
+    _write_headers(
+        root,
+        [
+            ("0", [65, 2 * shape[1], 2 * shape[2]], [1, 1, 1]),
+            ("1", list(shape), [1, 2, 2]),
+        ],
+    )
+    assert assess(root)["ok"]
+    with pytest.raises(ValueError, match="depth last"):
+        assess(root, compare=("1", 0, 0, 8, 8), model_depth=17)
+
+
+def test_padded_window_uses_reader_offset_for_odd_shortfall(tmp_path):
+    root = tmp_path / "even.zarr"
+    fine = np.broadcast_to(np.arange(18, dtype=np.uint8)[:, None, None], (18, 32, 32))
+    _write_arrays(root, [("0", fine, [1, 1, 1]), ("1", fine[:8, ::2, ::2], [1, 2, 2])])
+    report = assess(
+        root, compare=("1", 0, 0, 32, 32), model_depth=17, allow_depth_padding=True
+    )
+    w = report["content"]["model_window"]
+    assert (w["pad_before"], w["pad_after"]) == (4, 5)
+    assert w["reference_start"] == 5 and w["mae_reference_center"] == 5
+    with pytest.raises(ValueError, match="level 0"):
+        assess(
+            root, compare=("1", 0, 0, 32, 32), model_depth=19, allow_depth_padding=True
+        )
+    with pytest.raises(ValueError, match="requires --model-depth"):
+        assess(root, compare=("1", 0, 0, 32, 32), allow_depth_padding=True)
+
+
+def test_padding_is_explicit_and_does_not_change_an_exact_fit(tmp_path):
+    root = tmp_path / "exact.zarr"
+    fine = np.zeros((9, 18, 18), dtype=np.uint8)
+    _write_arrays(root, [("0", fine, [1, 1, 1]), ("1", fine[:, ::2, ::2], [1, 2, 2])])
+    compare = ("1", 0, 0, 18, 18)
+    with pytest.raises(ValueError, match="boolean"):
+        assess(root, compare, model_depth=9, allow_depth_padding="false")
+    # At a three-way tie the flat reader takes axis zero as depth.
+    default = assess(root, compare, model_depth=9)
+    assert "pad_before" not in default["content"]["model_window"]
+    assert assess(root, compare, model_depth=9, allow_depth_padding=True) == default
