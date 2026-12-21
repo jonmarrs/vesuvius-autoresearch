@@ -138,9 +138,11 @@ def _verify_block_index(con: sqlite3.Connection) -> None:
             declared = json.loads(raw)
         except (TypeError, ValueError) as exc:
             raise ValueError(f"invalid AFV metadata {key}") from exc
-        if type(declared) is not int or declared != counts[key]:
+        if type(declared) is not int or declared < 0:
+            raise ValueError(f"AFV metadata {key} must be a nonnegative integer")
+        if declared != counts[key]:
             raise ValueError(
-                f"AFV metadata {key} disagrees with verified geometry ({counts[key]})"
+                f"AFV metadata {key} declares {declared}, verified {counts[key]}"
             )
 
 

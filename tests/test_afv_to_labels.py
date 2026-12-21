@@ -455,7 +455,7 @@ def test_verify_index_checks_export_totals_outside_query(tmp_path):
         db.execute("DELETE FROM fibers WHERE id=2")
     db.close()
     assert list(a.read_afv(path, box)) == [1]
-    with pytest.raises(ValueError, match="fiber_count"):
+    with pytest.raises(ValueError, match="fiber_count declares 2, verified 1"):
         a.read_afv(path, box, verify_block_index=True)
 
 
@@ -478,3 +478,14 @@ def test_verify_index_rejects_bad_export_count(tmp_path, key, value):
     db.close()
     with pytest.raises(ValueError, match=key):
         a.read_afv(path, verify_block_index=True)
+
+
+def test_verify_index_accepts_empty_export_with_zero_counts(tmp_path):
+    path = tmp_path / "empty.afv"
+    write_afv(path, {})
+    with sqlite3.connect(path) as db:
+        db.executemany(
+            "INSERT INTO metadata VALUES (?, '0')", [("fiber_count",), ("point_count",)]
+        )
+    db.close()
+    assert a.read_afv(path, verify_block_index=True) == {}
