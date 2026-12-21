@@ -10013,3 +10013,39 @@ detour, clean paths and equality at both thresholds. Retain endpoint
 and interior checks. Even reciprocal coverage can miss backtracking
 along the same trace. Independent sheet labels and a changed accepted
 link are still needed to establish a surface benefit.
+
+## Keep the final patch in a dense ink retry
+
+The aligned example above fits a whole number of strides. The
+[flat scheduler](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L267-L335)
+also places a patch flush with the end of each axis when a partial
+stride remains. At `e0096517` the retry instructions lacked a way to
+size a crop for this case.
+
+For a 500-square input and ROI [310, 410) on both axes, the pinned
+scheduler gives these starts in original pixels before occupancy filtering.
+
+| Extract on each axis | Starts per axis | Patches | Shared with parent |
+| --- | --- | ---: | ---: |
+| [0, 500) | 192, 256, 320, 372 | 16 | 16 |
+| [192, 480) | 192, 256, 320, 352 | 16 | 9 |
+| [192, 500) | 192, 256, 320, 372 | 16 | 16 |
+
+Use [dense_roi_crop](../repro/sota_data/ink_roi.py) with the parent
+height and width, ROI and resolved model grid at the retry resolution.
+
+```python
+from repro.sota_data.ink_roi import dense_roi_crop
+
+crop, local = dense_roi_crop((500, 500), (310, 410, 310, 410), patch_size=128, stride=64)
+assert crop == (192, 500, 192, 500)
+assert local == (118, 218, 118, 218)
+```
+
+Stage all depth planes over the half-open crop and pass the local
+bounds to `--roi`. The crop begins at the first overlapping patch and
+ends where the last one ends. The [tests](../tests/test_ink_roi.py)
+check both positions and valid extents, including inputs smaller than
+a patch. Keep the original group when possible. A standalone extract
+bypasses the group depth check and may schedule patches the parent
+occupancy mask skipped. Verify those inputs separately.

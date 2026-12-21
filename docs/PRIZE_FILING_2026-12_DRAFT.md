@@ -131,6 +131,9 @@ No nudges. Move it to the merge list only once it merges, with its date.
     with all depth planes and use `--roi 64 320 64 320` on the 384 × 384 extract. Record the crop
     origin and compare [patch positions](REPOSITORY_AUDIT.md#preserve-the-patch-grid-when-retrying-ink-inference)
     in original pixels. Equal counts alone can hide a shifted grid.
+    For other dense inputs, [dense_roi_crop](../repro/sota_data/ink_roi.py) gives the full patch
+    extent and translated ROI. Keep the final patch aligned too. Ending an extract early can move
+    that patch even when the first patch and total count agree. Check occupancy separately.
   * Even with `--resolution 0`, flat inference on a group [checks occupancy](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L411-L437)
     to decide which patches to run. It prefers [level 3](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L56).
     In a partial local copy, a missing scan chunk can read as zero. If the log shows zero patches on a
