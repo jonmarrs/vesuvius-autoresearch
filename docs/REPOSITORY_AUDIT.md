@@ -9810,3 +9810,23 @@ select it. Bound different regions separately. Retain the observed yield,
 coverage, matched reconstruction and spatial controls. These limits
 address missing binary labels only. They leave annotation errors,
 generalization and actual reader behavior unresolved.
+
+## Verify that a folder retry actually runs ink inference
+
+The [December draft](PRIZE_FILING_2026-12_DRAFT.md) at `360c4025`
+recommended selecting level 0 or rebuilding the group after a depth
+refusal. A previous result can prevent either retry. Villa's
+[folder loop](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L1556-L1587)
+matches the output prefix, segment name, checkpoint stem and direction
+before opening the requested level. Resolution and input contents do
+not enter that match. This skip predates the proposed guard.
+
+To reproduce in a disposable single-segment folder, keep an earlier
+forward prediction in `preds/` and the same checkpoint. Change only
+the requested level from 2 to 0. With a matching name, the log shows
+`segments_ran=0 segments_skipped=1` and the TIFF remains unchanged.
+Repeat with a new literal output prefix. On valid native input, verify
+the new file and the requested level in its ROI metadata if present.
+With a fresh prefix on a damaged group, a depth refusal counts separately
+from a skip. Preserve existing predictions. The frequency of these
+reruns in production remains unknown.
