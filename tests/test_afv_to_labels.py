@@ -432,3 +432,49 @@ def test_complete_crop_catches_scan_coordinates_before_fitting():
 def test_complete_crop_requires_positive_integer_dimensions(shape):
     with pytest.raises(ValueError, match="shape"):
         a.to_cube_zyx(np.zeros((2, 3)), (0, 0, 0), require_inside_zyx=shape)
+
+
+def test_verify_index_checks_export_totals_outside_query(tmp_path):
+    path = tmp_path / "lost.afv"
+    points = np.arange(21.0).reshape(7, 3)
+    write_afv(path, {1: points, 2: points + 30}, block=2)
+    with sqlite3.connect(path) as db:
+        db.executemany(
+            "INSERT INTO metadata VALUES (?,?)",
+            [("fiber_count", "2"), ("point_count", "14")],
+        )
+    db.close()
+    box = (np.zeros(3), np.full(3, 4))
+    # Count each shared block endpoint once, including paths outside the box.
+    assert list(a.read_afv(path, box, verify_block_index=True)) == [1]
+    with sqlite3.connect(path) as db:
+        db.execute(
+            "DELETE FROM block_bounds WHERE id IN (SELECT id FROM blocks WHERE fiber_id=2)"
+        )
+        db.execute("DELETE FROM blocks WHERE fiber_id=2")
+        db.execute("DELETE FROM fibers WHERE id=2")
+    db.close()
+    assert list(a.read_afv(path, box)) == [1]
+    with pytest.raises(ValueError, match="fiber_count"):
+        a.read_afv(path, box, verify_block_index=True)
+
+
+@pytest.mark.parametrize(
+    "key,value",
+    [
+        ("point_count", "3"),
+        ("point_count", "2.0"),
+        ("point_count", "null"),
+        ("fiber_count", "true"),
+        ("fiber_count", '"1"'),
+        ("fiber_count", "oops"),
+    ],
+)
+def test_verify_index_rejects_bad_export_count(tmp_path, key, value):
+    path = tmp_path / "count.afv"
+    write_afv(path, {1: np.zeros((2, 3))})
+    with sqlite3.connect(path) as db:
+        db.execute("INSERT INTO metadata VALUES (?, ?)", (key, value))
+    db.close()
+    with pytest.raises(ValueError, match=key):
+        a.read_afv(path, verify_block_index=True)

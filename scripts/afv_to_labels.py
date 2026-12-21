@@ -122,9 +122,26 @@ def _verify_block_index(con: sqlite3.Connection) -> None:
         "FROM fibers f LEFT JOIN blocks b ON b.fiber_id = f.id "
         "LEFT JOIN block_bounds r ON r.id = b.id ORDER BY f.id, b.first_segment"
     )
+    fibers = points = 0
     for (fid, expected), blocks in groupby(rows, key=itemgetter(0, 1)):
-        for _ in _checked_blocks(fid, expected, _indexed_blocks(blocks)):
-            pass
+        fibers += 1
+        for part in _checked_blocks(fid, expected, _indexed_blocks(blocks)):
+            points += len(part)
+
+    # A path removed along with all its blocks leaves no join rows to check.
+    # Older collections may lack these exporter totals.
+    counts = {"fiber_count": fibers, "point_count": points}
+    for key, raw in con.execute(
+        "SELECT key, value FROM metadata WHERE key IN ('fiber_count', 'point_count')"
+    ):
+        try:
+            declared = json.loads(raw)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"invalid AFV metadata {key}") from exc
+        if type(declared) is not int or declared != counts[key]:
+            raise ValueError(
+                f"AFV metadata {key} disagrees with verified geometry ({counts[key]})"
+            )
 
 
 def read_afv(
@@ -139,7 +156,8 @@ def read_afv(
 
     expected_coordinate_space implies native frame checks and requires an exact frame ID
     match. If root also declares a coordinate space it must agree.
-    verify_block_index checks every declared path and its spatial bounds before selection.
+    verify_block_index checks every declared path, spatial bounds and any exported
+    fiber_count and point_count totals before selection.
     """
     con = sqlite3.connect(f"file:{path}?mode=ro&immutable=1", uri=True)
     try:
@@ -255,7 +273,7 @@ def main() -> int:
     ap.add_argument(
         "--verify-block-index",
         action="store_true",
-        help="Check every declared fiber for complete geometry and enclosing block bounds before selection.",
+        help="Check all fibers, block bounds and available export totals before selection.",
     )
     args = ap.parse_args()
     shape = (args.size,) * 3
