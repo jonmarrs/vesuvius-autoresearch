@@ -74,6 +74,13 @@ def test_unlabeled_area_can_reverse_a_known_ink_gain():
     assert paired_ink_bounds(before, ~before, ink=ink | ~known, known=known) == result
 
 
+def test_complete_labels_collapse_the_bounds_even_for_matrix_views():
+    before = np.array([[[True, False], [False, True]]])
+    ink = np.eye(2, dtype=bool).view(np.matrix)
+    known = np.ones((2, 2), dtype=bool)
+    assert paired_ink_bounds(before, ~before, ink=ink, known=known) == (-1, -1, -1)
+
+
 def test_shared_unknowns_cancel_even_when_checkpoints_swap_choices():
     before = np.array([[[True, False]], [[False, True]]])
     empty = np.zeros((2, 4), bool)
@@ -89,13 +96,14 @@ def test_bounds_match_all_completions_with_repeated_visits():
     known = np.ones_like(ink)
     known[::2, :] = False
     result = paired_ink_bounds(before, after, ink=ink, known=known)
+
+    def fraction(picks):
+        mask = picks.repeat(2, 1).repeat(2, 2)
+        return np.count_nonzero(mask & ink) / np.count_nonzero(mask)
+
     changes = []
     for labels in product((False, True), repeat=np.count_nonzero(~known)):
         ink[~known] = labels
-
-        def fraction(picks):
-            mask = picks.repeat(2, 1).repeat(2, 2)
-            return np.count_nonzero(mask & ink) / np.count_nonzero(mask)
 
         changes.append(fraction(after) - fraction(before))
     assert result.observed == changes[0]

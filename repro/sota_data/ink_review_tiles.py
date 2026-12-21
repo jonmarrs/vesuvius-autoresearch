@@ -73,6 +73,9 @@ def paired_ink_bounds(
             or not mask.size
         ):
             raise ValueError("expected nonempty unmasked boolean arrays")
+    # Preserve the explicit mask rejection above, then use ndarray reshape
+    # and elementwise arithmetic even for views such as numpy.matrix.
+    before, after, ink, known = map(np.asarray, (before, after, ink, known))
     if before.ndim != 3 or before.shape != after.shape:
         raise ValueError("expected matching stacks of tile selections")
     if ink.ndim != 2 or ink.shape != known.shape:
@@ -87,11 +90,13 @@ def paired_ink_bounds(
             raise ValueError("each selection must spend the same positive budget")
 
     def counts(mask: np.ndarray) -> np.ndarray:
-        return mask.reshape(rows, h // rows, cols, w // cols).sum(axis=(1, 3))
+        return mask.reshape(rows, h // rows, cols, w // cols).sum(
+            axis=(1, 3), dtype=np.int64
+        )
 
     # Each location has one label across all repeats. Cancel shared visits
     # before assigning unknown ink to net losses or gains, respectively.
-    visits = after.sum(axis=0) - before.sum(axis=0)
+    visits = after.sum(axis=0, dtype=np.int64) - before.sum(axis=0, dtype=np.int64)
     observed = int((visits * counts(ink & known)).sum())
     missing = visits * counts(~known)
     total = repeats * budget * (h // rows) * (w // cols)
