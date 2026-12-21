@@ -12,8 +12,8 @@ blocks and centred in a 1024 x 160 x 320 zone; block 0 given one chain up to its
 other from its read start (x 480), each bent 1.6 voxels sideways over its last 4 voxels, opposite ways; both block
 roles and both bend orders. For each placement, what main writes and what the trim writes at the checkout's
 JOIN_MEDIAN (a3ada154c: 0.8) and at 1.0 (b8b66c13d's stitch.py differs from a3ada154c's only there). A path follows
-whichever chain lies nearer its first and its last 10 voxels. Both main_joins and trim_joins count placements with a
-path that follows a different chain at each end, regardless of path count. The original spliced measure additionally
+whichever chain lies nearer its first and its last 10 voxels (ties go to b). Both main_joins and trim_joins count
+placements with a path following different chains at its ends, regardless of count. The original spliced measure also
 requires the trim to write fewer paths than main.
 
 Runs in villa's own package from a checkout of a3ada154c, with its stitch test module's zone(); villa's native readers
