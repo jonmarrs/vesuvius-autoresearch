@@ -124,6 +124,12 @@ def checked_field(i, low, high, ct_block, field):
         raise ValueError(
             f"block {i}: prediction shape {probabilities.shape}, expected {expected}"
         )
+    # Villa applies a byte threshold. A normalized float field would silently
+    # lose its signal when the family scores are converted to uint8.
+    if probabilities.dtype != np.uint8:
+        raise ValueError(
+            f"block {i}: prediction dtype {probabilities.dtype}, expected uint8"
+        )
     return probabilities
 
 

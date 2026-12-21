@@ -810,6 +810,7 @@ def _generator_modules(monkeypatch, splines, events):
     """Stand-ins for the generator modules the runner imports, recording what they are handed."""
 
     def extract_splines(field, threshold):
+        field = f"field{field.flat[0]}"
         events.append(("fit", field, threshold))
         return splines[field]
 
@@ -872,7 +873,9 @@ def test_the_repaired_stitch_trims_each_block_against_its_neighbours_untrimmed_s
 ):
     # Blocks 0 and 1 read overlapping boxes, given in XYZ; block 2 reads a box neither meets.
     lows = [np.array([0, 1, 2]), np.array([6, 1, 2]), np.array([40, 1, 2])]
-    blocks = [(low, low + np.array([10, 10, 10]), low + 1, np.array([8, 8, 8]), f"ct{i}", lambda i=i: f"field{i}")
+    ct = [np.full((10, 10, 10), i, np.uint8) for i in range(3)]
+    blocks = [(low, low + 10, low + 1, np.array([8, 8, 8]), ct[i],
+               lambda i=i: np.full((10, 10, 10, 3), i, np.uint8))
               for i, low in enumerate(lows)]  # fmt: skip
     splines = {  # block-local ZYX points, as the generator fits them
         "field0": [
@@ -920,7 +923,8 @@ def test_the_repaired_stitch_trims_each_block_against_its_neighbours_untrimmed_s
     assert events[3::2][:3] == trims
     assert events[4::2][:3] == adds
     assert events[9:] == [("close",), clean]
-    assert black.added == [(f"ct{i}", lows[i].tolist()) for i in range(3)]
+    assert [low for _, low in black.added] == [low.tolist() for low in lows]
+    assert all(block is ct[i] for i, (block, _) in enumerate(black.added))
     assert out[0] == "cleaned" and _plain(out[1:]) == [t for ts in trimmed for t in ts]
 
 
@@ -1580,3 +1584,24 @@ def test_the_addendum_2_commands_take_the_gated_arguments(monkeypatch, cmd, own)
     assert (a.out, a.pr, a.pr1934, a.repaired, a.gate, a.f140) == tuple(
         Path(p) for p in "opqrgx"
     )
+
+
+@pytest.mark.parametrize(
+    "runner", ["stitch_repaired", "stitch_checked", "stitch_joins"]
+)
+def test_reject_normalized_field_before_fit_or_black_update(monkeypatch, runner):
+    events = []
+    _generator_modules(monkeypatch, {}, events)
+    low, high = np.zeros(3, int), np.array([4, 3, 2])
+    ct = np.zeros((2, 3, 4), np.uint8)
+    field = np.ones((*ct.shape, 3), np.float32)
+    black = _Black()
+    stitcher = sys.modules[f"{GENERATOR}.extend.stitch"].Stitcher
+    module = types.SimpleNamespace(Stitcher=stitcher, _uncovered=None)
+    blocks = [(low, high, low, high, ct, lambda: field)]
+    with pytest.raises(
+        ValueError, match="block 0: prediction dtype float32, expected uint8"
+    ):
+        getattr(sr, runner)(blocks, module, low, high, black)
+    assert not black.added
+    assert not any(e[0] == "fit" for e in events)

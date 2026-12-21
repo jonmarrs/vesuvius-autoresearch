@@ -104,12 +104,11 @@ def stitch_repaired(blocks, trim, reach_low_xyz, reach_high_xyz, black):
     """`cli.generate` with the repaired trim: every block's splines fitted, then each trimmed against its neighbours'."""
     from vesuvius.afv_spline_generator.cleanup import clean
     from vesuvius.afv_spline_generator.extend.stitch import Stitcher
-    from vesuvius.afv_spline_generator.splines import extract_splines, threshold_to_u8
 
-    fitted = []
-    for low, high, origin, size, ct_block, field in blocks:
-        black.add(ct_block, low)
-        fitted.append(extract_splines(field(), threshold_to_u8(bs.THRESHOLD)))
+    fitted = [
+        xd.fit_block(i, low, high, ct_block, field, black)
+        for i, (low, high, _origin, _size, ct_block, field) in enumerate(blocks)
+    ]
     meets = meeting(blocks)
     with tempfile.TemporaryDirectory(prefix="afv-stitch-") as scratch:
         st = Stitcher(scratch)
@@ -740,7 +739,6 @@ def stitch_checked(blocks, checked, reach_low_xyz, reach_high_xyz, black):
     then trim_zone on every block's splines as fitted. Returns the fibers main writes there, the fibers written, and
     how the check went (whether the trims stood, the fibers that failed each round, and its seconds)."""
     from vesuvius.afv_spline_generator.cleanup import clean
-    from vesuvius.afv_spline_generator.splines import extract_splines, threshold_to_u8
 
     def writes(zone):
         return clean(
@@ -761,9 +759,8 @@ def stitch_checked(blocks, checked, reach_low_xyz, reach_high_xyz, black):
         st = checked.Stitcher(scratch)
         try:
             for i, (low, high, origin, size, ct_block, field) in enumerate(blocks):
-                black.add(ct_block, low)
                 block = (f"block-{i}", low.tolist(), (high - low).tolist(),
-                         extract_splines(field(), threshold_to_u8(bs.THRESHOLD)),
+                         xd.fit_block(i, low, high, ct_block, field, black),
                          (np.asarray(origin), np.asarray(origin) + np.asarray(size)))  # fmt: skip
                 st.add_block(*block)
                 held.append(block)
