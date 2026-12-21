@@ -9898,3 +9898,25 @@ cover the excursion, a tie, interrupted runs and threshold equality.
 A long span warrants inspection. Proximity alone cannot establish
 fiber identity or sheet membership. Retain the original coverage,
 endpoint and timing comparisons alongside this check.
+
+## Check the coverage behind the #2711 run lengths
+
+On `2baa852d`, setting a confirmation cube's two-voxel coverage to
+zero while retaining its positive run lengths still produced
+`LINE_KEEPS_THE_GAIN`. A four-voxel penalized score of 999 in a Scroll 3
+candidate also passed. Matching the annotated targets left these
+contradictions undetected.
+
+In ScrollGT v3, dividing the same sum of squared runs by annotated
+length or by covered length gives two views of expected run length.
+Their ratio must agree with coverage whenever the denominator is
+positive. The [recorder](../scripts/afv_generator_join_line.py) now
+requires a single possible coverage for both raw and merge-penalized
+scores, allowing half a unit of rounding in each displayed value.
+The penalty cannot increase either score. The [tests](../tests/test_afv_generator_join_line.py)
+exercise both tolerances, the prior gate and the default zone's inner
+cube, and reproduce the published record unchanged.
+
+This check establishes arithmetic consistency only. The covered subset
+can change between arms. Retain the annotated-length comparison, switch
+counts and cached cost. Independent sheet validation remains open.

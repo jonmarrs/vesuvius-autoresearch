@@ -20,6 +20,7 @@ import math
 import statistics
 import sys
 import time
+from fractions import Fraction
 from pathlib import Path
 
 import numpy as np
@@ -312,6 +313,31 @@ def _valid_trim_history(check: dict) -> bool:
     return not (kept or rounds == 4) or restored[-1] == 0
 
 
+def _consistent_erl(score: dict) -> bool:
+    """Both ERLs must admit the same coverage after independent rounding."""
+    keys = ("erl", "erl_merge_penalized", "erl_covered", "erl_merge_penalized_covered")
+    values = [score.get(key) for key in (*keys, "coverage")]
+    if any(type(x) not in (int, float) or not 0 <= x < math.inf for x in values):
+        return False
+    raw, penalized, covered, covered_pen, coverage = values
+    if coverage > 1 or penalized > raw or covered_pen > covered:
+        return False
+
+    # ScrollGT v3 prints ERL to hundredths and coverage to ten-thousandths.
+    # Work in decimal display units so touching intervals remain admissible.
+    half_erl = Fraction(1, 200)
+    half_coverage = Fraction(1, 20000)
+    center = Fraction(str(coverage))
+    low, high = max(0, center - half_coverage), min(1, center + half_coverage)
+    for total, conditional in ((raw, covered), (penalized, covered_pen)):
+        # total = coverage * conditional. A zero lower denominator imposes no upper bound.
+        x, y = Fraction(str(total)), Fraction(str(conditional))
+        low = max(low, (x - half_erl) / (y + half_erl))
+        if y > half_erl:
+            high = min(high, (x + half_erl) / (y - half_erl))
+    return low <= high
+
+
 def _paired_score_problem(rows: dict, reference: dict, *, zone: bool) -> str | None:
     """Require one scoring protocol and annotated target across both tolerances."""
     target = None
@@ -336,8 +362,7 @@ def _paired_score_problem(rows: dict, reference: dict, *, zone: bool) -> str | N
                 or count <= 0
                 or type(length) not in (int, float)
                 or not 0 < length < math.inf
-                or type(erl) not in (int, float)
-                or not 0 <= erl < math.inf
+                or not _consistent_erl(score)
                 or (arm == "main" and erl == 0)
             ):
                 return f"invalid {arm} {key} score"
