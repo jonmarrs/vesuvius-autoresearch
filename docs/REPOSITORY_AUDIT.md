@@ -9622,3 +9622,19 @@ joins-only [replays](../scripts/afv_generator_seam_repair.py) use the
 same check before recording black voxels or fitting splines. Keep
 prediction source and channel order checks separate. The synthetic
 case gives no evidence of a misencoded historical cache.
+
+## Detect blank regions inside populated ink slices
+
+On `b6250c50`, the [pixel check](../repro/sota_data/pyramid_depth.py)
+accepted a synthetic full-depth XY rebuild with four all-zero columns
+that should have contained signal. No slice was flat. Median correlation
+with the native XY means remained 0.744. This matters when checking a
+local rebuild after Villa #2933 refuses a truncated input.
+
+At equal depth, `--compare` now counts empty coarse columns that disagree
+with the native XY means on any slice. A mismatch prevents a slice-indexed
+verdict. Integer averages below one in magnitude may round to zero.
+[Tests](../tests/test_ink_pyramid_depth.py) cover partial loss, true
+background, rounding and unequal depths. Use a complete reference on
+the same intensity scale. A hole present in both arrays can still pass.
+This check does not establish a fault in any published volume.

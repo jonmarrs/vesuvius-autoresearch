@@ -355,15 +355,17 @@ def content_agreement(
     coarse_depth = int(coarse.shape[0])
     # A fill-valued tile in an otherwise populated rebuild can leave
     # every slice non-flat and the median correlation high.
-    empty = np.all(coarse == 0, axis=0) if coarse_depth == fine_depth else None
-    mismatched = np.zeros(coarse.shape[1:], dtype=bool)
+    empty = ~np.any(coarse, axis=0) if coarse_depth == fine_depth else None
+    mismatched = np.zeros(
+        np.count_nonzero(empty) if empty is not None else 0, dtype=bool
+    )
     for index in range(min(coarse_depth, fine_depth)):
         expected = _xy_pool(level0[index], factor)
-        if empty is not None:
+        if empty is not None and mismatched.size:
             if np.issubdtype(coarse.dtype, np.integer):
-                mismatched |= np.abs(expected) >= 1
+                mismatched |= ~(np.abs(expected[empty]) < 1)
             else:
-                mismatched |= ~np.isclose(expected, 0)
+                mismatched |= ~np.isclose(expected[empty], 0)
         # A flat slice has no Pearson correlation. Dropping it from the
         # median alone can hide a zero-padded stack with a valid prefix.
         plane = coarse[index]
@@ -395,9 +397,7 @@ def content_agreement(
                 pool_scores.append(score)
     slice_median = _median(slice_scores)
     pool_median = _median(pool_scores)
-    empty_mismatches = (
-        int(np.count_nonzero(empty & mismatched)) if empty is not None else None
-    )
+    empty_mismatches = int(np.count_nonzero(mismatched)) if empty is not None else None
     verdict = "ambiguous"
     if (
         slice_median is not None

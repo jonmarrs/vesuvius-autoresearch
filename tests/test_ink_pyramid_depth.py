@@ -1226,3 +1226,14 @@ def test_empty_column_check_respects_rounding_and_uses_every_slice():
     coarse[-1, 0, 1] = 0
     assert content_agreement(fine, coarse, 4)["empty_column_mismatches"] == 1
     assert content_agreement(fine, coarse[:5], 4)["empty_column_mismatches"] is None
+
+
+def test_zero_float_columns_are_counted_once_and_only_for_lost_signal():
+    fine = np.ones((8, 4, 4), dtype=np.float32)
+    fine[:, :2, :2] = 0
+    fine[:, :2, 2:] = 1e-10
+    fine[:, 2:, :2] = 0.25
+    coarse = np.zeros((8, 2, 2), dtype=np.float32)
+    coarse[-1, 1, 1] = 1
+    report = content_agreement(fine, coarse, 2)
+    assert report["empty_column_mismatches"] == 1
