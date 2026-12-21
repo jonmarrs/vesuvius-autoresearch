@@ -10104,3 +10104,42 @@ separately. When padding is symmetric or absent, reversing both stacks
 leaves the error unchanged, though the model can respond differently
 to the order. The [tests](../tests/test_ink_pyramid_depth.py) preserve
 the default forward report and the rejection of truncated groups.
+
+## Check both ink directions after a folder retry
+
+The [retry instructions](PRIZE_FILING_2026-12_DRAFT.md) at `3c284cb5`
+say to check for a new TIFF. Villa's [folder loop](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L1556-L1587)
+checks for an existing TIFF separately for each direction. One successful
+call with `--direction both` can leave predictions from different volumes
+under the same segment, checkpoint stem, prefix, date and resolution.
+
+To reproduce in a disposable single-segment folder, use a 17-plane
+checkpoint and a forward ROI prediction on a 17-plane prefix. Rebuild
+the input at the same path and resolution with all 65 planes. Keep the
+checkpoint and output prefix and retry both directions without layer
+overrides. Expect one skip and one run. The old forward map used planes
+0 through 16. The new reverse map used 40 down to 24. Both TIFFs can
+have the same shape. This skip happens before the proposed #2933 check.
+
+Keep the previous outputs and repeat with a fresh literal prefix.
+Verify both TIFFs were written. For an ROI run, compare the two
+[sidecars](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L1451-L1470)
+with the [pair check](../repro/sota_data/ink_roi.py). For this example
+the expected center window is `range(24, 41)`. Supply the two new paths
+in forward, reverse order.
+
+```python
+import json
+from pathlib import Path
+from repro.sota_data.ink_roi import check_roi_pair
+
+def check_retry(forward_tiff, reverse_tiff):
+    forward = json.loads(Path(str(forward_tiff) + ".roi.json").read_text())
+    reverse = json.loads(Path(str(reverse_tiff) + ".roi.json").read_text())
+    check_roi_pair(forward, reverse, expected_layers=range(24, 41))
+```
+
+Derive the window from the intended source and model. Two stale maps
+can agree with each other. The check compares recorded fields and raises
+`ValueError` on disagreement. It cannot verify file freshness, weights,
+input contents or the frequency of mixed pairs in production.

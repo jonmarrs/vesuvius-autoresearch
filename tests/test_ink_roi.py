@@ -2,7 +2,7 @@
 
 import pytest
 
-from repro.sota_data.ink_roi import dense_roi_crop
+from repro.sota_data.ink_roi import check_roi_pair, dense_roi_crop
 
 
 def test_keep_boundary_patch_even_when_the_count_and_first_start_match():
@@ -50,3 +50,67 @@ def test_all_small_intervals_preserve_the_exact_contributing_patches():
 def test_refuse_invalid_bounds_or_grid(roi, p, s):
     with pytest.raises(ValueError):
         dense_roi_crop((8, 8), roi, patch_size=p, stride=s)
+
+
+def _pair():
+    shared = {
+        "input": "segment/volume.zarr",
+        "input_resolution": "2",
+        "parent_shape_yx": [128, 128],
+        "roi_row_start_stop_col_start_stop": [0, 128, 0, 128],
+        "parent_grid_retained": True,
+        "patch_size": 128,
+        "stride": 128,
+        "blend_mode": "constant",
+    }
+    return (
+        dict(shared, direction="forward", layer_indices=list(range(24, 41))),
+        dict(shared, direction="reverse", layer_indices=list(range(40, 23, -1))),
+    )
+
+
+def test_folder_retry_requires_both_directions_to_read_the_requested_planes():
+    f, r = _pair()
+    old_f = dict(f, layer_indices=list(range(17)))
+    old_r = dict(r, layer_indices=list(range(16, -1, -1)))
+    check_roi_pair(f, r, expected_layers=range(24, 41))
+    for before, after in ((old_f, r), (f, old_r), (old_f, old_r)):
+        with pytest.raises(ValueError, match="layer_indices"):
+            check_roi_pair(before, after, expected_layers=range(24, 41))
+
+
+@pytest.mark.parametrize("field", list(_pair()[0]))
+def test_folder_retry_refuses_missing_metadata(field):
+    f, r = _pair()
+    del f[field]
+    del r[field]
+    with pytest.raises(ValueError, match=field):
+        check_roi_pair(f, r, expected_layers=range(24, 41))
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("direction", "forward"),
+        ("input_resolution", "0"),
+        ("input", "other.zarr"),
+        ("stride", 64),
+        ("parent_grid_retained", 1),
+        ("roi_row_start_stop_col_start_stop", [0, 100, 0, 128]),
+        ("layer_indices", list(range(24, 41))),
+        ("layer_indices", [40.0, *range(39, 23, -1)]),
+    ],
+)
+def test_folder_retry_refuses_inconsistent_directions(field, value):
+    f, r = _pair()
+    r[field] = value
+    with pytest.raises(ValueError, match=field):
+        check_roi_pair(f, r, expected_layers=range(24, 41))
+
+
+@pytest.mark.parametrize(
+    "layers", [range(0), range(-1, 2), range(3, 0, -1), range(0, 4, 2)]
+)
+def test_folder_retry_requires_an_independent_source_window(layers):
+    with pytest.raises(ValueError, match="expected_layers"):
+        check_roi_pair(*_pair(), expected_layers=layers)
