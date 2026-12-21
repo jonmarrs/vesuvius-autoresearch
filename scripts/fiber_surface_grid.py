@@ -2,7 +2,9 @@
 
 import hashlib
 import json
+import os
 import re
+from collections.abc import Iterable
 from pathlib import Path
 
 import numpy as np
@@ -27,6 +29,32 @@ def read_surface_grid(
     Accept the published little-endian ordered v1 double layout only. Retain
     missing vertices in place so neighboring grid cells keep their indices.
     """
+    with path.open("rb") as stream:
+        return read_surface_grid_chunks(
+            iter(lambda: stream.read(1024 * 1024), b""),
+            metadata,
+            surface_id=surface_id,
+            volume_id=volume_id,
+            sha256=sha256,
+            size_bytes=os.fstat(stream.fileno()).st_size,
+        )
+
+
+def read_surface_grid_chunks(
+    chunks: Iterable[bytes],
+    metadata: Path,
+    *,
+    surface_id: str,
+    volume_id: str,
+    sha256: str,
+    size_bytes: int,
+) -> np.ndarray:
+    """Read one ordered VCPS stream without staging the double payload.
+
+    Supply a trusted total byte length including the header to bound the
+    allocation before digest verification. Chunks can split any field.
+    The complete v1 header must fit within 256 bytes.
+    """
     meta = json.loads(metadata.read_bytes())
     if not isinstance(meta, dict) or meta.get("type") != "seg":
         raise ValueError(f"{metadata}: expected segmentation metadata")
@@ -37,21 +65,45 @@ def read_surface_grid(
             or meta.get(key) != expected
         ):
             raise ValueError(f"{metadata}: unexpected {key}")
-    data = path.read_bytes()
-    if hashlib.sha256(data).hexdigest() != sha256:
-        raise ValueError(f"{path}: pointset digest mismatch")
-    header = _HEADER.match(data)
-    if not header:
-        raise ValueError(f"{path}: expected ordered XYZ double VCPS v1")
-    width, height = map(int, header.groups())
-    if min(width, height) < 2 or len(data) - header.end() != width * height * 24:
-        raise ValueError(f"{path}: invalid surface dimensions or payload length")
-    points = np.frombuffer(data, dtype="<f8", offset=header.end())
-    with np.errstate(over="ignore"):
-        grid = points.reshape(height, width, 3).astype(np.float32)
-    if not np.isfinite(grid).all():
-        raise ValueError(f"{path}: nonfinite surface coordinates at index precision")
-    return grid
+    digest = hashlib.sha256()
+    received = written = 0
+    pending = b""
+    values = None
+    for chunk in chunks:
+        received += len(chunk)
+        if received > size_bytes:
+            raise ValueError("unexpected VCPS stream length")
+        digest.update(chunk)
+        data = pending + chunk
+        if values is None:
+            header = _HEADER.match(data, 0, 256)
+            if not header:
+                if len(data) >= 256:
+                    raise ValueError("expected ordered XYZ double VCPS v1")
+                pending = data
+                continue
+            width, height = map(int, header.groups())
+            count = width * height * 3
+            if min(width, height) < 2 or size_bytes - header.end() != count * 8:
+                raise ValueError("invalid surface dimensions or payload length")
+            values = np.empty(count, dtype=np.float32)
+            data = data[header.end() :]
+
+        n = len(data) // 8
+        with np.errstate(over="ignore"):
+            values[written : written + n] = np.frombuffer(data, dtype="<f8", count=n)
+        written += n
+        pending = data[n * 8 :]
+
+    if received != size_bytes:
+        raise ValueError("unexpected VCPS stream length")
+    if values is None:
+        raise ValueError("expected ordered XYZ double VCPS v1")
+    if digest.hexdigest() != sha256:
+        raise ValueError("pointset digest mismatch")
+    if not np.isfinite(values).all():
+        raise ValueError("nonfinite surface coordinates at index precision")
+    return values.reshape(height, width, 3)
 
 
 def _below(lo, mid, hi, cut):
