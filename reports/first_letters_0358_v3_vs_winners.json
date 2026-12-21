@@ -1,0 +1,557 @@
+{
+ "finding": 150,
+ "recorded": "2026-12-21",
+ "registration": "docs/preregistration/2026-12-21_first_letters_0358_v3_vs_winners.md",
+ "registration_commit": "4ce55b07",
+ "registration_committed": "2026-12-20 23:28 PST",
+ "questions": {
+  "1": "over finding 149's cells, does Reader V3's map of our render agree with the winners' map by at least 0.10 more than Studio's does?",
+  "2": "in finding 149's three look-first windows holding the place, does the place stand out in V3's map (brightest-5% share over surface share >= 2.0 in two of three)?"
+ },
+ "lines": {
+  "q1": {
+   "delta": 0.1,
+   "ratio": 2.0,
+   "studio_r": 0.5478
+  },
+  "q2": {
+   "ratio": 2.0,
+   "windows": 2,
+   "top": 0.05
+  },
+  "order_margin": 0.02,
+  "outside_voxels": 64
+ },
+ "order": {
+  "finding": 150,
+  "step": "order",
+  "cells_by_winding": {
+   "w051": 524622,
+   "w052": 534151,
+   "w053": 553472,
+   "w054": 562471,
+   "w055": 565492,
+   "w056": 576147,
+   "w057": 585076,
+   "w058": 572180,
+   "w059": 598043
+  },
+  "r_with_studio": {
+   "reverse": 0.5361,
+   "forward": 0.068
+  },
+  "margin": 0.02,
+  "order": "reverse",
+  "why": "the order that agrees more with Studio",
+  "convention": "reverse"
+ },
+ "place": {
+  "reproduction": {
+   "x5c_valid_nodes": 562147,
+   "x5c_valid_nodes_expected": 562147,
+   "zone_nodes": 281373,
+   "zone_cm2_from_nodes": 3.9458,
+   "zone_cm2_nominal_on_mesh": 3.9344,
+   "passed": true
+  },
+  "near_the_zone": [
+   "w050",
+   "w051",
+   "w052",
+   "w053",
+   "w054",
+   "w055",
+   "w056",
+   "w057",
+   "w058",
+   "w059"
+  ],
+  "carried_cells": 135252,
+  "carried_by_winding": {
+   "w051": 583,
+   "w052": 9387,
+   "w053": 59467,
+   "w054": 40435,
+   "w055": 19512,
+   "w056": 4908,
+   "w057": 782,
+   "w058": 154,
+   "w059": 24
+  }
+ },
+ "place_matches_finding_149": true,
+ "question_1": {
+  "chart": {
+   "chart_shape": [
+    3881,
+    5413
+   ],
+   "chart_shape_expected": [
+    3881,
+    5413
+   ],
+   "zone_nodes_on_the_chart_surface": 1.0,
+   "passed": true
+  },
+  "cells": 135041,
+  "same_cells_as_studio": true,
+  "registered": {
+   "r": 0.7159,
+   "control_slid": {
+    "down": 0.0843,
+    "up": 0.0148,
+    "right": 0.1124,
+    "left": 0.0654,
+    "largest_absolute": 0.1124
+   },
+   "control_reversed_depth": -0.007,
+   "control_other_order": -0.0267,
+   "studio_r_same_cells": 0.5478,
+   "difference": 0.1681
+  },
+  "studio_reproduces": true,
+  "verdict": "V3_CLOSER",
+  "described": {
+   "overlap": 0.5833,
+   "studio_overlap": 0.4859,
+   "control_overlap_slid": {
+    "down": 0.3066,
+    "up": 0.2469,
+    "right": 0.3156,
+    "left": 0.2588,
+    "largest": 0.3156
+   },
+   "r_with_background": 0.6271,
+   "each_depth": {
+    "-1": 0.7105,
+    "0": 0.7118
+   },
+   "v3_against_studio_on_the_cells": 0.5711,
+   "by_winding": {
+    "w051": {
+     "cells": 580,
+     "v3": null,
+     "studio": null
+    },
+    "w052": {
+     "cells": 9353,
+     "v3": 0.4484,
+     "studio": 0.4678
+    },
+    "w053": {
+     "cells": 59429,
+     "v3": 0.7509,
+     "studio": 0.5459
+    },
+    "w054": {
+     "cells": 40363,
+     "v3": 0.7608,
+     "studio": 0.6078
+    },
+    "w055": {
+     "cells": 19455,
+     "v3": 0.621,
+     "studio": 0.4848
+    },
+    "w056": {
+     "cells": 4901,
+     "v3": 0.0507,
+     "studio": 0.0554
+    },
+    "w057": {
+     "cells": 782,
+     "v3": null,
+     "studio": null
+    },
+    "w058": {
+     "cells": 154,
+     "v3": null,
+     "studio": null
+    },
+    "w059": {
+     "cells": 24,
+     "v3": null,
+     "studio": null
+    }
+   },
+   "by_sign_row": {
+    "row2": {
+     "cells": 19540,
+     "v3": 0.849,
+     "studio": 0.7054
+    },
+    "row3": {
+     "cells": 12705,
+     "v3": 0.682,
+     "studio": 0.6487
+    },
+    "row4": {
+     "cells": 8923,
+     "v3": 0.7371,
+     "studio": 0.6008
+    }
+   },
+   "sign_boxes": {
+    "cells": 41168,
+    "v3": 0.7836,
+    "studio": 0.669
+   },
+   "outside_sign_boxes": {
+    "cells": 93873,
+    "v3": 0.524,
+    "studio": 0.4294
+   }
+  }
+ },
+ "question_2": {
+  "windows": [
+   {
+    "rank": 19,
+    "winding": "w053",
+    "x0": 1300,
+    "v3": {
+     "place_share_of_surface": 0.0276,
+     "place_share_of_brightest": 0.0282,
+     "brightest_share_selected": 0.0503,
+     "ratio": 1.023
+    },
+    "studio": {
+     "place_share_of_surface": 0.0276,
+     "place_share_of_brightest": 0.0311,
+     "brightest_share_selected": 0.0506,
+     "ratio": 1.129
+    }
+   },
+   {
+    "rank": 29,
+    "winding": "w053",
+    "x0": 0,
+    "v3": {
+     "place_share_of_surface": 0.0587,
+     "place_share_of_brightest": 0.0493,
+     "brightest_share_selected": 0.0505,
+     "ratio": 0.84
+    },
+    "studio": {
+     "place_share_of_surface": 0.0587,
+     "place_share_of_brightest": 0.05,
+     "brightest_share_selected": 0.0506,
+     "ratio": 0.853
+    }
+   },
+   {
+    "rank": 32,
+    "winding": "w054",
+    "x0": 1300,
+    "v3": {
+     "place_share_of_surface": 0.0761,
+     "place_share_of_brightest": 0.17,
+     "brightest_share_selected": 0.0504,
+     "ratio": 2.235
+    },
+    "studio": {
+     "place_share_of_surface": 0.0761,
+     "place_share_of_brightest": 0.19,
+     "brightest_share_selected": 0.0506,
+     "ratio": 2.497
+    }
+   }
+  ],
+  "v3_windows_at_or_above": 1,
+  "studio_windows_at_or_above": 1,
+  "lines": {
+   "ratio": 2.0,
+   "windows": 2,
+   "top": 0.05
+  },
+  "verdict": "V3_PLACE_DOES_NOT_STAND_OUT"
+ },
+ "glyph_described": {
+  "v3": {
+   "windows": 64,
+   "place_windows": 16,
+   "best_place_rank": 7,
+   "place_ranks": [
+    7,
+    8,
+    9,
+    21,
+    22,
+    25,
+    26,
+    34,
+    38,
+    41,
+    42,
+    44,
+    50,
+    54,
+    56,
+    61
+   ]
+  },
+  "studio": {
+   "windows": 64,
+   "place_windows": 16,
+   "best_place_rank": 5,
+   "place_ranks": [
+    5,
+    6,
+    7,
+    8,
+    10,
+    16,
+    17,
+    22,
+    26,
+    29,
+    30,
+    36,
+    39,
+    41,
+    43,
+    61
+   ]
+  }
+ },
+ "inputs_sha256": {
+  "v3_maps": "5f00d61c1b0b950b806f65c9a41505bcfc56368bb7821af6505cb46c12b284b3",
+  "theirs": "e12443c97e49e858c4ee4c4ca44fd77526686848a091e11f078bb5953e777ae5"
+ },
+ "scripts_sha256": {
+  "repro/first_letters/pherc0358_winner/v3_vs_winners.py": "24c6a7c7480cafd60a91394bc6229e51f2d8319960553416920c004a9a42d301",
+  "repro/first_letters/pherc0358_winner/run_reader_v3_band.sh": "4490d171d513c243deecddb509b3995e69504c5f0d77010e21f66b0597fed32b",
+  "repro/first_letters/pherc0358_winner/run_v3_vs_winners.sh": "4bd0804d4bb855a88011086f828ccba79b41e8221f4c25982c2e28df045c89df",
+  "repro/first_letters/pherc0358_winner/posthoc_example.py": "15e8fd73c7beefbe9b24074eadf37019fd28e34336411c7c828e1a8766662d4e",
+  "repro/first_letters/pherc0358_winner/studio_vs_winners.py": "f0604afe76efe3ae36f6eded2fd1f92478bde576b490f222333348f152d6568e",
+  "repro/first_letters/pherc0358_winner/winner_coverage.py": "4dcbbe5832ae0f78811505f129c2ea1ded7da44d88b95bfe52825c130d8057be",
+  "repro/first_letters/pherc0358_winner/posthoc_rows.py": "96e88788db92a3fdd952f6baf55186209176fc3c0adf1eceb9b040b1d25c3f94",
+  "repro/first_letters/triage/glyph.py": "5fa37d7415672b8099b085dc27f78ebb23d8a14797a7418821083d01831fb633",
+  "repro/first_letters/pherc0211_control/compare_readers.py": "921257a09acb1a2d5c27c899df4f3c7fa2ebe680ddc2db26fefc17cce1f5288b",
+  "repro/first_letters/pherc0211_control/studio_e2e.py": "788c49ed84e23b43c0f649c9a230bf811cf8def123ecf54280769057cbea86e8",
+  "repro/first_letters/pherc0211_control/end_to_end.py": "ea349afd6201f83f80468e8c251faf3512eeea8ce36815779969f9ee4b0e8c30",
+  "repro/first_letters/pherc0211_control/compare.py": "784f3c0dbc50939297ae514b6d9859ca5a0e268e462ca38fb96ddff3d8cba7e8",
+  "repro/first_letters/pherc0211_control/band_triage.py": "8f123c88c16006542c365a44159900249ef9cb9ae48f62f8fa7e99eed7c2e182",
+  "repro/first_letters/pherc343/mesh_step/transfer_maps.py": "d2b6c2db1adc83059e6f6bd9167698c2f9afbbf5e05db7ca720e80064a36d229",
+  "repro/first_letters/pherc343/mesh_step/mesh_step_analysis.py": "e3217e1df523a2f005e16c774a318b9639d1ce69a9bbae3f8998a5f7c5dccad1",
+  "repro/first_letters/pherc0358_winner/posthoc_v3_top.py": "0de12429467df421a4ada376c4e0575ef7ef3b515d5077e4f9a2e0b0bf903971"
+ },
+ "run": {
+  "where": "FL_ROOT/pherc0358_winner_f150 (v3/, order.json, v3_npy/, glyph_v3.json, run/)",
+  "wall": "1:00:59",
+  "max_rss_kb": 3650864,
+  "exit": 0,
+  "v3_seconds": 3169,
+  "v3_gpu_peak_mib_all_processes": "17491",
+  "v3_maps": [
+   {
+    "winding": "w051",
+    "depth": -1,
+    "seconds": 166,
+    "rc": 0
+   },
+   {
+    "winding": "w051",
+    "depth": 0,
+    "seconds": 121,
+    "rc": 0
+   },
+   {
+    "winding": "w052",
+    "depth": -1,
+    "seconds": 180,
+    "rc": 0
+   },
+   {
+    "winding": "w052",
+    "depth": 0,
+    "seconds": 124,
+    "rc": 0
+   },
+   {
+    "winding": "w053",
+    "depth": -1,
+    "seconds": 166,
+    "rc": 0
+   },
+   {
+    "winding": "w053",
+    "depth": 0,
+    "seconds": 135,
+    "rc": 0
+   },
+   {
+    "winding": "w054",
+    "depth": -1,
+    "seconds": 164,
+    "rc": 0
+   },
+   {
+    "winding": "w054",
+    "depth": 0,
+    "seconds": 134,
+    "rc": 0
+   },
+   {
+    "winding": "w055",
+    "depth": -1,
+    "seconds": 167,
+    "rc": 0
+   },
+   {
+    "winding": "w055",
+    "depth": 0,
+    "seconds": 189,
+    "rc": 0
+   },
+   {
+    "winding": "w056",
+    "depth": -1,
+    "seconds": 215,
+    "rc": 0
+   },
+   {
+    "winding": "w056",
+    "depth": 0,
+    "seconds": 139,
+    "rc": 0
+   },
+   {
+    "winding": "w057",
+    "depth": -1,
+    "seconds": 244,
+    "rc": 0
+   },
+   {
+    "winding": "w057",
+    "depth": 0,
+    "seconds": 192,
+    "rc": 0
+   },
+   {
+    "winding": "w058",
+    "depth": -1,
+    "seconds": 266,
+    "rc": 0
+   },
+   {
+    "winding": "w058",
+    "depth": 0,
+    "seconds": 187,
+    "rc": 0
+   },
+   {
+    "winding": "w059",
+    "depth": -1,
+    "seconds": 246,
+    "rc": 0
+   },
+   {
+    "winding": "w059",
+    "depth": 0,
+    "seconds": 133,
+    "rc": 0
+   }
+  ]
+ },
+ "deviations": [
+  "The registration's file name carries 2026-12-21 and its header says it was written on 2026-12-20 to 21; it was written and committed on 2026-12-20 (23:28 PST, commit 4ce55b07), before the run started."
+ ],
+ "predictions": [
+  {
+   "n": 1,
+   "stated": "V3_CLOSER (about 55%)",
+   "observed": "V3_CLOSER",
+   "held": true
+  },
+  {
+   "n": 2,
+   "stated": "V3_PLACE_STANDS_OUT (about 45%)",
+   "observed": "V3_PLACE_DOES_NOT_STAND_OUT",
+   "held": false
+  },
+  {
+   "n": 3,
+   "stated": "the reading order is reverse (about 85%)",
+   "observed": "reverse",
+   "held": true
+  },
+  {
+   "n": 4,
+   "stated": "V3's r on the sign boxes exceeds Studio's 0.669 (about 60%)",
+   "observed": 0.7836,
+   "held": true
+  }
+ ],
+ "look": {
+  "when": "after the record was written, as registered",
+  "what": "V3's map of the three windows, plain and outlined, beside Studio's (the look page's image), and w054's read line at full resolution beside the winners' map painted on the same pixels",
+  "description": "V3's maps have a dim, soft ground; Studio's are bright blobs everywhere. In w054's window (rank 32) the read line carries the window's sharpest bright features: a horizontal stroke with a descender and a crescent, where the winners' map has strokes; I cannot name either as a letter with confidence. In w053's windows (ranks 19 and 29) V3's sharpest feature is a wavy stroke just above the place's cells, at the same reading columns in both windows, and the place itself shows only soft blobs."
+ },
+ "posthoc": {
+  "script": "repro/first_letters/pherc0358_winner/posthoc_v3_top.py",
+  "what": "question 2's ratio at the brightest 5%, 1% and 0.5% of the surface (the registered measure at 5%), V3 and Studio; changes no verdict",
+  "by_top": {
+   "0.05": [
+    {
+     "rank": 19,
+     "winding": "w053",
+     "v3_ratio": 1.023,
+     "studio_ratio": 1.129
+    },
+    {
+     "rank": 29,
+     "winding": "w053",
+     "v3_ratio": 0.84,
+     "studio_ratio": 0.853
+    },
+    {
+     "rank": 32,
+     "winding": "w054",
+     "v3_ratio": 2.235,
+     "studio_ratio": 2.497
+    }
+   ],
+   "0.01": [
+    {
+     "rank": 19,
+     "winding": "w053",
+     "v3_ratio": 0.475,
+     "studio_ratio": 0.625
+    },
+    {
+     "rank": 29,
+     "winding": "w053",
+     "v3_ratio": 0.24,
+     "studio_ratio": 0.41
+    },
+    {
+     "rank": 32,
+     "winding": "w054",
+     "v3_ratio": 5.355,
+     "studio_ratio": 3.66
+    }
+   ],
+   "0.005": [
+    {
+     "rank": 19,
+     "winding": "w053",
+     "v3_ratio": 0.011,
+     "studio_ratio": 0.503
+    },
+    {
+     "rank": 29,
+     "winding": "w053",
+     "v3_ratio": 0.169,
+     "studio_ratio": 0.309
+    },
+    {
+     "rank": 32,
+     "winding": "w054",
+     "v3_ratio": 7.959,
+     "studio_ratio": 3.982
+    }
+   ]
+  }
+ }
+}
