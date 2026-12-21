@@ -1451,3 +1451,12 @@ def test_nonzero_ct_mask_preserves_xy_and_rejects_nonfinite_samples():
         nonzero_ct_mask(fine[:0], coarse, 2)
     with pytest.raises(ValueError, match="height and width"):
         nonzero_ct_mask(fine, coarse, 1)
+
+
+def test_nonzero_ct_mask_requires_explicit_zero_fill_for_masked_arrays():
+    data = np.ones((1, 1, 1))
+    hidden = np.ma.array(data, mask=True)
+    for fine, coarse in [(hidden, data), (data, hidden)]:
+        with pytest.raises(ValueError, match="masked CT"):
+            nonzero_ct_mask(fine, coarse, 1)
+    assert not nonzero_ct_mask(hidden.filled(0), data, 1).any()

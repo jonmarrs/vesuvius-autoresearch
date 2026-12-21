@@ -9674,3 +9674,20 @@ at matching indices and 28 at those native slots. Both scores exclude
 the added planes. The pyramid still fails validation. Confirm actual
 reader inputs and measure downstream maps separately. Neither score
 establishes which map is more accurate.
+
+## Check full CT coverage for paired ink labels
+
+On `3447104c` the flat model comparison could show zero error on
+both center crops without indicating which XY cells had complete CT
+for label scoring. In a [synthetic window](../tests/test_ink_pyramid_depth.py)
+three zeros outside the selected planes leave only 10 of 12 cells
+with nonzero CT throughout both stacks. Two zeros share a footprint.
+
+When zero denotes missing CT, intersect the label mask with
+[nonzero_ct_mask](../repro/sota_data/pyramid_depth.py) once for all
+paired maps. Supply aligned windows and the integer XY factor. Each
+cell requires finite nonzero values at every native pixel and every
+coarse slice. The `--model-depth` report shows the count before label
+filtering. It leaves all pixels in the error calculation. A truncated
+stack can still have nonzero values everywhere it was stored, so
+continue to check depth, alignment and actual reader inputs separately.

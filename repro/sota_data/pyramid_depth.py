@@ -342,6 +342,8 @@ def nonzero_ct_mask(level0: np.ndarray, coarse: np.ndarray, factor: int) -> np.n
     Require every stored plane at each resolution, even outside a model crop.
     Check alignment separately before using the mask to select label cells.
     """
+    if np.ma.isMaskedArray(level0) or np.ma.isMaskedArray(coarse):
+        raise ValueError("fill masked CT samples with zero before checking coverage")
     factor = _check_xy_windows(level0, coarse, factor)
     if not level0.size or not coarse.size:
         raise ValueError("CT windows must be nonempty")
