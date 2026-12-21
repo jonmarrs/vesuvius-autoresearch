@@ -707,3 +707,46 @@ def test_entropy_is_scaled_to_one_bit_and_averaged_over_channels():
     channels = torch.tensor([[[0.5]], [[0.0]]])
     assert identify_uncertain_patches(channels, threshold=0.6).tolist() == [[0.0]]
     assert identify_uncertain_patches(channels, threshold=0.4).tolist() == [[1.0]]
+
+
+# --- review of #642: a boolean mask skips the numeric block loop, which since #645 no longer calls np.isin ---
+@pytest.mark.parametrize("shape", [(70, 130), (1, 3, 70, 130)])
+def test_boolean_mask_is_captured_without_the_numeric_block_loop(
+    tmp_path, monkeypatch, shape
+):
+    """The numeric path validates 0/1 and 0/255 in blocks through np.nditer; a boolean mask needs no check and is
+    captured in one pass, as #642 intended. #642's own test rejects np.isin, which #645 took out of that loop."""
+    mask = np.zeros(shape, dtype=np.bool_)
+    mask.reshape(-1)[[3, 7_000, mask.size - 1]] = True
+    expected = mask.reshape(-1, *shape[-2:]).copy()
+
+    def reject_block_loop(*args, **kwargs):
+        pytest.fail("boolean mask was sent through the numeric block loop")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(np, "nditer", reject_block_loop)
+        record = export_for_proofreader(mask, tmp_path / "mask")
+
+    assert record["uncertain_voxels"] == 3
+    np.testing.assert_array_equal(
+        zarr.open(str(tmp_path / "mask"), mode="r")[:], expected
+    )
+
+
+def test_boolean_snapshot_allocates_only_its_own_mask_sized_array():
+    """#642 writes a boolean mask straight into the one preallocated snapshot. A copy of the source or a second
+    result array would double the peak, which #642's audit entry measured at 16 MiB for a 4096 x 4096 mask."""
+    import tracemalloc
+
+    mask = np.zeros((2, 512, 1024), dtype=np.bool_)
+    mask[1, 7, 9] = True
+    tracemalloc.start()
+    try:
+        values = uncertainty_artifacts._binary_mask_snapshot(mask, mask.shape)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    assert not np.shares_memory(values, mask)
+    np.testing.assert_array_equal(values, mask)
+    assert mask.nbytes <= peak < 1.5 * mask.nbytes
