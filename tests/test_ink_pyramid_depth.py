@@ -1237,3 +1237,68 @@ def test_zero_float_columns_are_counted_once_and_only_for_lost_signal():
     coarse[-1, 1, 1] = 1
     report = content_agreement(fine, coarse, 2)
     assert report["empty_column_mismatches"] == 1
+
+
+def test_model_window_distinguishes_a_prefix_from_the_native_center(tmp_path, capsys):
+    root = tmp_path / "prefix.zarr"
+    fine = np.broadcast_to(
+        np.arange(65, dtype=np.uint8)[:, None, None], (65, 8, 8)
+    ).copy()
+    coarse = fine[:33, ::2, ::2]
+    _write_arrays(root, [("0", fine, [1, 1, 1]), ("1", coarse, [1, 2, 2])])
+    args = [
+        str(root),
+        "--compare",
+        "1",
+        "--origin",
+        "0",
+        "0",
+        "--size",
+        "8",
+        "8",
+        "--model-depth",
+        "17",
+    ]
+    assert main([*args, "--json"]) == 1
+    content = json.loads(capsys.readouterr().out)["content"]
+    assert content["model_window"] == {
+        "coarse_start": 8,
+        "reference_start": 24,
+        "depth": 17,
+        "mae_same_index": 0.0,
+        "mae_reference_center": 16.0,
+    }
+    assert main(args) == 1
+    assert "coarse [8,25) level 0 [24,41)" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("depth", [0, -1, 5, True, 1.5])
+def test_model_window_needs_a_complete_crop(tmp_path, depth):
+    root = tmp_path / "short.zarr"
+    _write_headers(root, [("0", [8, 16, 16], [1, 1, 1]), ("1", [4, 8, 8], [1, 2, 2])])
+    with pytest.raises(ValueError, match="fitting both"):
+        assess(root, compare=("1", 0, 0, 16, 16), model_depth=depth)
+
+
+def test_model_window_requires_compare_and_unchanged_z(tmp_path):
+    root = tmp_path / "pooled.zarr"
+    _write_headers(root, [("0", [8, 16, 16], [1, 1, 1]), ("1", [4, 8, 8], [2, 2, 2])])
+    with pytest.raises(ValueError, match="requires --compare"):
+        assess(root, model_depth=3)
+    with pytest.raises(ValueError, match="unchanged Z"):
+        assess(root, compare=("1", 0, 0, 16, 16), model_depth=3)
+
+
+def test_model_window_uses_upper_center_and_includes_background(tmp_path):
+    root = tmp_path / "even.zarr"
+    fine = np.zeros((8, 8, 8), np.uint8)
+    fine[3, :2, :2] = 8
+    coarse = np.zeros((8, 4, 4), np.uint8)
+    _write_arrays(root, [("0", fine, [1, 1, 1]), ("1", coarse, [1, 2, 2])])
+    compare = ("1", 0, 0, 8, 8)
+    default = assess(root, compare)
+    report = assess(root, compare, model_depth=3)
+    w = report["content"].pop("model_window")
+    assert report == default
+    assert w["coarse_start"] == w["reference_start"] == 3
+    assert w["mae_same_index"] == w["mae_reference_center"] == 8 / 48
