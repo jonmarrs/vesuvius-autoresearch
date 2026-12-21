@@ -254,26 +254,26 @@ print(json.dumps({{k: r[k] for k in ("placements", "main_joins", "spliced")}}))
 
 
 def test_erl_rounding_requires_one_shared_coverage():
-    score = dict(
-        erl=100.01,
-        erl_covered=200,
-        erl_merge_penalized=50,
-        erl_merge_penalized_covered=100,
-        coverage=0.5,
-    )
+    score = {
+        "erl": 100.01,
+        "erl_covered": 200,
+        "erl_merge_penalized": 50,
+        "erl_merge_penalized_covered": 100,
+        "coverage": 0.5,
+    }
     assert line._consistent_erl(score)
     # Each pair permits displayed coverage 0.5000, on opposite sides of 0.5.
     assert not line._consistent_erl(dict(score, erl_merge_penalized=49.99))
 
 
 def test_erl_penalty_cannot_increase_either_score():
-    score = dict(
-        erl=0,
-        erl_covered=100,
-        erl_merge_penalized=0,
-        erl_merge_penalized_covered=99,
-        coverage=0,
-    )
+    score = {
+        "erl": 0,
+        "erl_covered": 100,
+        "erl_merge_penalized": 0,
+        "erl_merge_penalized_covered": 99,
+        "coverage": 0,
+    }
     # A tiny nonzero coverage may round to zero.
     assert line._consistent_erl(score)
     assert not line._consistent_erl(dict(score, erl_merge_penalized_covered=101))
@@ -284,13 +284,13 @@ def test_erl_penalty_cannot_increase_either_score():
 
 @pytest.mark.parametrize("value", [True, None, -1, float("nan"), float("inf")])
 def test_erl_rejects_invalid_components(value):
-    score = dict(
-        erl=0,
-        erl_covered=0,
-        erl_merge_penalized=0,
-        erl_merge_penalized_covered=0,
-        coverage=0,
-    )
+    score = {
+        "erl": 0,
+        "erl_covered": 0,
+        "erl_merge_penalized": 0,
+        "erl_merge_penalized_covered": 0,
+        "coverage": 0,
+    }
     assert line._consistent_erl(score)
     for field in score:
         assert not line._consistent_erl({**score, field: value})
