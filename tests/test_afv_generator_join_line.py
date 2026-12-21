@@ -253,6 +253,49 @@ print(json.dumps({{k: r[k] for k in ("placements", "main_joins", "spliced")}}))
     )
 
 
+def test_erl_rounding_requires_one_shared_coverage():
+    score = dict(
+        erl=100.01,
+        erl_covered=200,
+        erl_merge_penalized=50,
+        erl_merge_penalized_covered=100,
+        coverage=0.5,
+    )
+    assert line._consistent_erl(score)
+    # Each pair permits displayed coverage 0.5000, on opposite sides of 0.5.
+    assert not line._consistent_erl(dict(score, erl_merge_penalized=49.99))
+
+
+def test_erl_penalty_cannot_increase_either_score():
+    score = dict(
+        erl=0,
+        erl_covered=100,
+        erl_merge_penalized=0,
+        erl_merge_penalized_covered=99,
+        coverage=0,
+    )
+    # A tiny nonzero coverage may round to zero.
+    assert line._consistent_erl(score)
+    assert not line._consistent_erl(dict(score, erl_merge_penalized_covered=101))
+    assert not line._consistent_erl(
+        dict(score, coverage=1.0001, erl=100, erl_merge_penalized=99)
+    )
+
+
+@pytest.mark.parametrize("value", [True, None, -1, float("nan"), float("inf")])
+def test_erl_rejects_invalid_components(value):
+    score = dict(
+        erl=0,
+        erl_covered=0,
+        erl_merge_penalized=0,
+        erl_merge_penalized_covered=0,
+        coverage=0,
+    )
+    assert line._consistent_erl(score)
+    for field in score:
+        assert not line._consistent_erl({**score, field: value})
+
+
 @pytest.fixture
 def saved_run(tmp_path):
     """Reconstruct the input directories in scratch space from the published rows."""
@@ -303,6 +346,9 @@ def test_record_preserves_published_join_line_results(saved_run):
         ("zone", ("rows", "line", "cube", "tol2", "scoring_version"), 2),
         ("scroll3", ("rows", "line", "tol4"), None),
         ("confirm", ("rows", "line", "tol4", "erl_merge_penalized"), float("inf")),
+        ("scroll3", ("rows", "line", "tol4", "erl_merge_penalized"), 999.0),
+        ("confirm", ("rows", "line", "tol2", "coverage"), 0.0),
+        ("zone", ("rows", "line", "cube", "tol4", "erl_covered"), 0.0),
         ("confirm", ("checks", "line", "main_identical"), False),
         ("zone", ("rows", "main", "zone", "duplicated_share"), 0.5),
         ("zone", ("seconds", "line"), 1.0),
@@ -394,10 +440,11 @@ def test_discarded_trims_must_return_main(saved_run):
     assert any("discarded trims" in problem for problem in record["problems"])
 
 
-def test_record_requires_matched_gate_scores(saved_run):
+@pytest.mark.parametrize("field", ["n_gt_fibers", "erl_merge_penalized_covered"])
+def test_record_requires_matched_gate_scores(saved_run, field):
     reference = json.loads(saved_run.a9.read_text())
     cube = next(iter(reference["cubes"]["scroll3"].values()))
-    cube["rows"]["gate"]["tol4"]["n_gt_fibers"] += 1
+    cube["rows"]["gate"]["tol4"][field] += 1
     saved_run.a9 = saved_run.out / "changed-gate.json"
     saved_run.a9.write_text(json.dumps(reference))
     line.record(saved_run)
