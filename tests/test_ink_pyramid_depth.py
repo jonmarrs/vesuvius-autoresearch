@@ -18,6 +18,7 @@ from repro.sota_data.pyramid_depth import (
     assess_levels,
     content_agreement,
     main,
+    nonzero_ct_mask,
     pooling_factor,
     successive_half_depth,
 )
@@ -1299,6 +1300,8 @@ def test_model_window_uses_upper_center_and_includes_background(tmp_path):
     default = assess(root, compare)
     report = assess(root, compare, model_depth=3)
     w = report["content"].pop("model_window")
+    assert report["content"].pop("nonzero_ct_columns") == 0
+    assert report["content"].pop("total_columns") == 16
     assert report == default
     assert w["coarse_start"] == w["reference_start"] == 3
     assert w["mae_same_index"] == w["mae_reference_center"] == 8 / 48
@@ -1395,3 +1398,56 @@ def test_padding_is_explicit_and_does_not_change_an_exact_fit(tmp_path):
     default = assess(root, compare, model_depth=9)
     assert "pad_before" not in default["content"]["model_window"]
     assert assess(root, compare, model_depth=9, allow_depth_padding=True) == default
+
+
+def test_model_window_reports_ct_support_beyond_selected_planes(tmp_path, capsys):
+    root = tmp_path / "coverage.zarr"
+    fine = np.full((9, 12, 16), 25, dtype=np.uint8)
+    coarse = fine[:5, ::2, ::2].copy()
+    # None of these zeros touches either central three-plane window.
+    fine[8, 3, 4] = 0
+    coarse[0, 3, 5] = 0
+    fine[0, 6, 11] = 0  # Same footprint as the coarse zero.
+    _write_arrays(root, [("0", fine, [1, 1, 1]), ("1", coarse, [1, 2, 2])])
+    roi = ("1", 2, 4, 6, 8)
+    report = assess(root, roi, model_depth=3)
+    assert not report["ok"]
+    content = report["content"]
+    assert content["model_window"]["mae_reference_center"] == 0
+    assert content["nonzero_ct_columns"] == 10
+    assert content["total_columns"] == 12
+    assert "nonzero_ct_columns" not in assess(root, roi)["content"]
+    assert (
+        main(
+            [
+                str(root),
+                "--compare",
+                "1",
+                "--origin",
+                "2",
+                "4",
+                "--size",
+                "6",
+                "8",
+                "--model-depth",
+                "3",
+            ]
+        )
+        == 1
+    )
+    assert "full-stack nonzero CT columns=10/12" in capsys.readouterr().out
+
+
+def test_nonzero_ct_mask_preserves_xy_and_rejects_nonfinite_samples():
+    fine = np.full((5, 4, 6), -1.0)
+    coarse = np.ones((2, 2, 3))
+    fine[4, 1, 2] = 0
+    fine[0, 2, 5] = np.nan
+    coarse[1, 1, 0] = np.inf
+    mask = nonzero_ct_mask(fine, coarse, 2)
+    assert mask.dtype == np.bool_
+    np.testing.assert_array_equal(mask, [[True, False, True], [False, True, False]])
+    with pytest.raises(ValueError, match="nonempty"):
+        nonzero_ct_mask(fine[:0], coarse, 2)
+    with pytest.raises(ValueError, match="height and width"):
+        nonzero_ct_mask(fine, coarse, 1)
