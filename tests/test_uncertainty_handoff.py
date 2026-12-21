@@ -671,3 +671,39 @@ def test_a_value_changed_after_conversion_is_still_validated_as_converted(
     assert converted == [1]
     np.testing.assert_array_equal(zarr.open(str(path), mode="r")[:], original[None])
     assert list(tmp_path.iterdir()) == [path]
+
+
+# --- review of #636: large maps keep the threshold, and only contiguous float32 H/W maps take the blocks ---
+@pytest.mark.parametrize(
+    "shape,dtype,threshold",
+    [
+        ((513, 512), torch.float32, 0.05),
+        ((513, 512), torch.float32, 0.6),
+        ((2, 513, 512), torch.float32, 0.2),
+        ((513, 512), torch.float16, 0.2),
+    ],
+)
+def test_large_uncertainty_maps_score_as_the_general_path(shape, dtype, threshold):
+    """Each map exceeds one block. A float32 H/W map is scored in blocks and must keep the caller's threshold; a
+    C/H/W map averages its channels and a float16 map is promoted, so neither may take the blocks."""
+    generator = torch.Generator().manual_seed(11)
+    probabilities = torch.rand(shape, generator=generator).to(dtype)
+    # Reversing the last two axes twice gives a strided copy, which only the general path accepts.
+    strided = probabilities.transpose(-1, -2).contiguous().transpose(-1, -2)
+    expected = identify_uncertain_patches(strided, threshold=threshold)
+
+    actual = identify_uncertain_patches(probabilities, threshold=threshold)
+
+    assert actual.shape == shape[-2:]
+    assert 0 < int(expected.sum()) < expected.numel()
+    torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+
+
+def test_entropy_is_scaled_to_one_bit_and_averaged_over_channels():
+    """Scaled by ln 2, p = 0.03 scores 0.194 and p = 0.04 scores 0.242, either side of 0.2; unscaled, both fall
+    below it. Channels of 0.5 and 0 average to 0.5, below 0.6, though one of them alone would exceed it."""
+    pair = identify_uncertain_patches(torch.tensor([[0.03, 0.04]]), threshold=0.2)
+    torch.testing.assert_close(pair, torch.tensor([[0.0, 1.0]]), rtol=0, atol=0)
+    channels = torch.tensor([[[0.5]], [[0.0]]])
+    assert identify_uncertain_patches(channels, threshold=0.6).tolist() == [[0.0]]
+    assert identify_uncertain_patches(channels, threshold=0.4).tolist() == [[1.0]]
