@@ -11,8 +11,9 @@ The header check reads a local Zarr v2 group (``.zattrs`` and each level's
 ``.zarray``). It does not fetch the public ink bucket. ``--compare`` reads
 one XY window through the full depth of level 0 and of one coarser level and
 reports whether those pixels are slice-indexed copies or a depth pool.
-For a full-depth XY downsample, flat coarse slices must also agree with
-the level-0 XY means, allowing one intensity step for integer rounding.
+For a full-depth XY downsample, flat coarse slices and all-zero depth
+columns must also agree with the level-0 XY means, allowing less than
+one intensity step of error for integer rounding.
 For sparse windows, the paired mean absolute errors compare both layouts
 in intensity units on complete depth bins. Only voxels where the observation
 and both predictions are zero are excluded. Interpret these errors only on
@@ -319,7 +320,8 @@ def content_agreement(
     ``depth_factor`` consecutive level-0 slices (``factor`` when not given,
     an isotropic pool). A window whose slices do not vary along depth cannot
     separate the two and is ``ambiguous``. At equal depth, a flat slice
-    incompatible with the XY mean also prevents a slice-indexed verdict.
+    or all-zero column incompatible with the XY mean also prevents a
+    slice-indexed verdict.
     """
     level0 = np.asarray(level0)
     coarse = np.asarray(coarse)
@@ -351,8 +353,19 @@ def content_agreement(
     pool_scores: list[float] = []
     fine_depth = int(level0.shape[0])
     coarse_depth = int(coarse.shape[0])
+    # A fill-valued tile in an otherwise populated rebuild can leave
+    # every slice non-flat and the median correlation high.
+    empty = ~np.any(coarse, axis=0) if coarse_depth == fine_depth else None
+    mismatched = np.zeros(
+        np.count_nonzero(empty) if empty is not None else 0, dtype=bool
+    )
     for index in range(min(coarse_depth, fine_depth)):
         expected = _xy_pool(level0[index], factor)
+        if empty is not None and mismatched.size:
+            if np.issubdtype(coarse.dtype, np.integer):
+                mismatched |= ~(np.abs(expected[empty]) < 1)
+            else:
+                mismatched |= ~np.isclose(expected[empty], 0)
         # A flat slice has no Pearson correlation. Dropping it from the
         # median alone can hide a zero-padded stack with a valid prefix.
         plane = coarse[index]
@@ -384,11 +397,13 @@ def content_agreement(
                 pool_scores.append(score)
     slice_median = _median(slice_scores)
     pool_median = _median(pool_scores)
+    empty_mismatches = int(np.count_nonzero(mismatched)) if empty is not None else None
     verdict = "ambiguous"
     if (
         slice_median is not None
         and pool_median is not None
         and not flat_mismatches
+        and not empty_mismatches
         and slice_median >= CONTENT_HIGH
         and pool_median <= CONTENT_LOW
     ):
@@ -410,6 +425,7 @@ def content_agreement(
         "factor": factor,
         "depth_factor": depth_factor,
         "flat_slice_mismatches": flat_mismatches,
+        "empty_column_mismatches": empty_mismatches,
         "slices_scored_slice_indexed": len(slice_scores),
         "slices_scored_depth_pooled": len(pool_scores),
         "median_r_slice_indexed": slice_median,
@@ -789,6 +805,11 @@ def format_report(report: Mapping[str, object]) -> str:
                 f"  paired voxels={content['paired_voxels']} "
                 f"slice-index MAE={content['mae_slice_indexed']} "
                 f"depth-pool MAE={content['mae_depth_pooled']}"
+            )
+        if content.get("empty_column_mismatches"):
+            lines.append(
+                f"  {content['empty_column_mismatches']} empty coarse column(s) "
+                "disagree with the corresponding level-0 XY means"
             )
         if content.get("flat_slice_mismatches"):
             lines.append(
