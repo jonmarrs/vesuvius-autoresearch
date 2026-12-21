@@ -253,6 +253,48 @@ print(json.dumps({{k: r[k] for k in ("placements", "main_joins", "spliced")}}))
     )
 
 
+def test_duplicate_bounds_count_each_path_origin():
+    # Two copies and a distant path with a fractional unsampled tail.
+    a = np.array([[0, 0, 0], [10.2, 0, 0]])
+    fibers = [a, a.copy(), a + [0, 5, 0]]
+    length = sum(line.bs.dense(f)[1][-1] for f in fibers)
+    share = line.bs.duplicated_share(fibers, [0, 0, 0])
+    row = {"written": 3, "length": float(length), "duplicated_share": round(share, 4)}
+    assert line.duplicate_sample_bounds(row) == (63, 42, 42)
+
+
+def test_duplicate_bounds_allow_rounding_ties_and_empty_exports():
+    row = {"written": 2, "length": 9999, "duplicated_share": 0.5}
+    assert line.duplicate_sample_bounds(row) == (20000, 9999, 10001)
+    assert line.duplicate_sample_bounds(dict(row, duplicated_share=1)) == (
+        20000,
+        19999,
+        20000,
+    )
+    empty = {"written": 0, "length": 0, "duplicated_share": 0}
+    assert line.duplicate_sample_bounds(empty) == (0, 0, 0)
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("written", True),
+        ("written", 1),
+        ("length", float("inf")),
+        ("length", -1),
+        ("duplicated_share", False),
+        ("duplicated_share", None),
+        ("duplicated_share", 0.33333),
+        ("duplicated_share", 0.3333),
+        ("duplicated_share", 0.1),  # One hit cannot be reciprocal.
+    ],
+)
+def test_duplicate_bounds_reject_invalid_or_impossible_rows(key, value):
+    row = {"written": 2, "length": 4, "duplicated_share": 0.5}
+    with pytest.raises(ValueError):
+        line.duplicate_sample_bounds({**row, key: value})
+
+
 def test_erl_rounding_requires_one_shared_coverage():
     score = {
         "erl": 100.01,
@@ -351,6 +393,9 @@ def test_record_preserves_published_join_line_results(saved_run):
         ("zone", ("rows", "line", "cube", "tol4", "erl_covered"), 0.0),
         ("confirm", ("checks", "line", "main_identical"), False),
         ("zone", ("rows", "main", "zone", "duplicated_share"), 0.5),
+        ("zone", ("rows", "line", "zone", "duplicated_share"), 1.01),
+        ("scroll3", ("rows", "line", "length"), 10.25),
+        ("confirm", ("rows", "line", "written"), 0),
         ("zone", ("seconds", "line"), 1.0),
         ("zone", ("checks", "line", "seconds", "trim_zone"), 468.6),
         ("zone", ("checks", "line", "seconds", "fit_stitch_and_write"), -1),
@@ -438,6 +483,18 @@ def test_discarded_trims_must_return_main(saved_run):
     record = json.loads(saved_run.record.read_text())
     assert record["verdict"] == "DOES_NOT_RUN"
     assert any("discarded trims" in problem for problem in record["problems"])
+
+
+def test_record_requires_full_zone_overlap_for_prior_gate(saved_run):
+    reference = json.loads(saved_run.a9.read_text())
+    del reference["zone"]["rows"]["gate"]["zone"]["length"]
+    saved_run.a9 = saved_run.out / "incomplete-gate.json"
+    saved_run.a9.write_text(json.dumps(reference))
+    line.record(saved_run)
+    record = json.loads(saved_run.record.read_text())
+    assert record["verdict"] == "DOES_NOT_RUN"
+    assert any("invalid gate overlap" in problem for problem in record["problems"])
+    assert record["zone"] is None
 
 
 @pytest.mark.parametrize("field", ["n_gt_fibers", "erl_merge_penalized_covered"])

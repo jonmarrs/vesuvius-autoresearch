@@ -9963,3 +9963,29 @@ actual input patches and layer indices. The 64-pixel border works for
 this aligned example. Other strides, end-aligned final patches or
 occupancy filtering can change the required context. The depth check
 does not verify this spatial alignment.
+
+## Recover overlap counts before interpreting the #2711 share
+
+At `2c32515b`, changing the default-zone candidate's duplicated share
+to 1.01 in a scratch record still produced `LINE_KEEPS_THE_GAIN`.
+A quarter-voxel length in a Scroll 3 row and zero paths with positive
+length in a confirmation row also passed. A smaller share alone can
+reflect a larger denominator.
+
+The [sampler](../scripts/afv_generator_block_seams.py) includes position
+zero on each path and steps by half a voxel. The [full-path rows](../scripts/afv_generator_seam_repair.py)
+sum the last sampled positions, so the exact sample count is
+`2 * length + written`. A hit is a sample within 1.5 voxels of any
+sample from another path in the same family. A single close pair
+contributes in both directions.
+
+Use [duplicate_sample_bounds](../scripts/afv_generator_join_line.py)
+on each complete cube row or the whole zone. It returns the total and
+integer bounds on hits consistent with a four-place share, allowing
+both rounding ties. The clipped inner cube lacks the required length.
+To establish fewer hits, require the candidate upper bound to fall
+below the baseline lower bound. Overlapping intervals alone cannot
+establish a change. The [replay tests](../tests/test_afv_generator_join_line.py)
+retain the published record and reject inconsistent comparison rows.
+These counts cannot identify distinct physical fibers or establish
+an improvement in surface fitting.

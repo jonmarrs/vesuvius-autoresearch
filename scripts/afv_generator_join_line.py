@@ -338,12 +338,62 @@ def _consistent_erl(score: dict) -> bool:
     return low <= high
 
 
+def duplicate_sample_bounds(row: dict) -> tuple[int, int, int]:
+    """Return total samples and conservative low/high overlap counts for full paths.
+
+    Only use rows recording the sum of last half-voxel sample positions.
+    The default zone's clipped inner cube lacks that denominator.
+    """
+    written = row.get("written")
+    length = row.get("length")
+    share = row.get("duplicated_share")
+    if type(written) is not int or written < 0:
+        raise ValueError("invalid written count")
+    if type(length) not in (int, float) or not 0 <= length < math.inf:
+        raise ValueError("invalid sampled length")
+    steps = 2 * Fraction(length)
+    if steps.denominator != 1 or (not written and steps):
+        raise ValueError("length inconsistent with half-voxel paths")
+    if (
+        type(share) not in (int, float)
+        or not 0 <= share <= 1
+        or round(share, 4) != share
+    ):
+        raise ValueError("invalid four-place duplicate share")
+    if written < 2 and share:
+        raise ValueError("overlap requires two paths")
+
+    # dense() includes the initial sample of each path. Allow both rounding ties.
+    total = int(steps) + written
+    center = Fraction(str(share))
+    half = Fraction(1, 20000)
+    low = max(0, math.ceil(total * (center - half)))
+    high = min(total, math.floor(total * (center + half))) if written >= 2 else 0
+    # A same-family pair within the radius contributes in both directions.
+    if low == 1:
+        low = 2
+    if high == 1:
+        high = 0
+    if low > high:
+        raise ValueError("no possible overlap count matches the share")
+    return total, low, high
+
+
 def _paired_score_problem(rows: dict, reference: dict, *, zone: bool) -> str | None:
     """Require one scoring protocol and annotated target across both tolerances."""
     target = None
     for arm, source in (("main", rows), ("line", rows), ("gate", reference)):
         row = source.get(arm)
-        if zone and isinstance(row, dict):
+        if not isinstance(row, dict):
+            return f"missing {arm} scores"
+        full = row.get("zone") if zone else row
+        if not isinstance(full, dict):
+            return f"missing {arm} zone"
+        try:
+            duplicate_sample_bounds(full)
+        except ValueError as exc:
+            return f"invalid {arm} overlap: {exc}"
+        if zone:
             row = row.get("cube")
         if not isinstance(row, dict):
             return f"missing {arm} scores"
