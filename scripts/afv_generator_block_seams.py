@@ -248,7 +248,7 @@ def crossings(
     return out
 
 
-def _crossing_hits(xs, fibers, families):
+def _crossing_hits(xs, fibers, families, *, reciprocal=False):
     from scipy.spatial import cKDTree
 
     if len(fibers) != len(families):
@@ -258,13 +258,19 @@ def _crossing_hits(xs, fibers, families):
         if not len(win):
             raise ValueError("expected a nonempty crossing window")
         candidates = []
+        reference = cKDTree(win) if reciprocal else None
         cover = np.zeros(len(win), bool)
         for i, (tree, family) in enumerate(zip(trees, families, strict=True)):
             if family == fam:
                 hit = tree.query(win)[0] <= 2.0
                 cover |= hit
-                if hit.mean() >= 0.95:
-                    candidates.append(i)
+                if hit.mean() < 0.95:
+                    continue
+                if reference is not None:
+                    reverse = reference.query(tree.data)[0] <= 2.0
+                    if reverse.mean() < 0.95:
+                        continue
+                candidates.append(i)
         yield candidates, cover
 
 
@@ -276,18 +282,23 @@ def crossing_kinds(xs, fibers, families) -> dict:
     return dict(k)
 
 
-def crossing_matches(xs, fibers, families) -> dict:
+def crossing_matches(xs, fibers, families, *, reciprocal: bool = False) -> dict:
     """Count how many distinct reference windows can each claim a different written path.
 
     Use one sampled window per reference in the same voxel frame. Candidate
     lists contain zero-based output indices meeting the crossing_kinds whole
-    criterion. Maximum matching gives an upper bound on separate recovery,
+    criterion. For full traces of comparable extent, reciprocal=True also
+    requires 95% of each path's half-voxel samples within two voxels of
+    the supplied reference samples. Leave it off for short crossing windows
+    inside longer paths. Maximum matching gives an upper bound on recovery,
     without inferring identity from proximity or choosing between tied matches.
     """
     from scipy.sparse import csr_matrix
     from scipy.sparse.csgraph import maximum_bipartite_matching
 
-    candidates = [ids for ids, _ in _crossing_hits(xs, fibers, families)]
+    candidates = [
+        ids for ids, _ in _crossing_hits(xs, fibers, families, reciprocal=reciprocal)
+    ]
     indices = [i for row in candidates for i in row]
     distinct = 0
     if indices:
