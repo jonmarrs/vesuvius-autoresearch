@@ -121,6 +121,59 @@ def dense(points: np.ndarray, step: float = 0.5) -> tuple[np.ndarray, np.ndarray
     return np.column_stack([np.interp(t, s, points[:, k]) for k in range(3)]), t
 
 
+def _polyline(line: np.ndarray) -> np.ndarray:
+    points = np.asarray(line, dtype=float)
+    if (
+        points.ndim != 2
+        or points.shape[1] != 3
+        or len(points) < 2
+        or not np.isfinite(points).all()
+        or not np.any(points != points[0])
+    ):
+        raise ValueError("expected a finite nonconstant N x 3 polyline")
+    return points
+
+
+def interior_neighbor_span(
+    path: np.ndarray, assigned: np.ndarray, neighbor: np.ndarray
+) -> float | None:
+    """Longest interior run near a neighbor, in voxels, for an endpoint-assigned path.
+
+    Supply ordered XYZ polylines in one voxel frame. Exclude ten voxels
+    at each end. Return None if a ten-voxel run cannot fit. A run spans
+    its first to last sample within two voxels of the neighbor and at
+    least half a voxel nearer to it. This measures proximity only.
+    """
+    from scipy.spatial import cKDTree
+
+    step, end_window, min_span = 0.5, 10.0, 10.0
+
+    def sample(line: np.ndarray, *, interior: bool = False) -> np.ndarray:
+        points = _polyline(line)
+        arc = np.r_[0.0, np.linalg.norm(np.diff(points, axis=0), axis=1).cumsum()]
+        length = arc[-1]
+        if interior:
+            # Center a half-voxel grid so reversing the path keeps its samples.
+            available = length - 2 * end_window
+            if available < min_span:
+                return np.empty((0, 3))
+            intervals = int(np.floor(available / step))
+            at = length / 2 + (np.arange(intervals + 1) - intervals / 2) * step
+        else:
+            # Both reference endpoints are included, at most 0.5 apart in arc.
+            at = np.linspace(0, length, int(np.ceil(length / step)) + 1)
+        return np.column_stack([np.interp(at, arc, column) for column in points.T])
+
+    own, other = sample(assigned), sample(neighbor)
+    middle = sample(path, interior=True)
+    if not len(middle):
+        return None
+    near = cKDTree(other).query(middle)[0]
+    hit = (near <= 2.0) & (near + 0.5 <= cKDTree(own).query(middle)[0])
+    edges = np.flatnonzero(np.diff(np.r_[False, hit, False]))
+    return float((edges[1::2] - edges[::2] - 1).max(initial=0)) * step
+
+
 def pair_overlap(
     a: np.ndarray, b: np.ndarray, *, radius: float = DUPLICATE
 ) -> tuple[dict[str, int | float], dict[str, int | float]]:
@@ -136,18 +189,6 @@ def pair_overlap(
     if not np.isfinite(radius) or radius < 0:
         raise ValueError("radius must be finite and nonnegative")
 
-    def samples(line):
-        points = np.asarray(line, dtype=float)
-        if (
-            points.ndim != 2
-            or points.shape[1] != 3
-            or len(points) < 2
-            or not np.isfinite(points).all()
-            or not np.any(points != points[0])
-        ):
-            raise ValueError("expected a finite nonconstant N x 3 polyline")
-        return dense(points)
-
     def direction(source, target):
         points, arc = source
         hit = cKDTree(target[0]).query(points)[0] <= radius
@@ -160,7 +201,7 @@ def pair_overlap(
             "longest_span": float(spans.max(initial=0)),
         }
 
-    first, second = samples(a), samples(b)
+    first, second = dense(_polyline(a)), dense(_polyline(b))
     return direction(first, second), direction(second, first)
 
 

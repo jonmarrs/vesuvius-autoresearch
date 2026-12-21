@@ -9869,3 +9869,32 @@ zero throughout. These are patch counts before batching. Record the
 parent shape, ROI, patch size, stride, blend mode and actual scheduled
 count when comparing cost. Measure time separately. The depth check
 itself does not introduce this extra work.
+
+## Check the interior of a matched fiber after seam trimming
+
+The distinct-output check at `f3c11fba` leaves a gap in the Villa
+#2711 comparison. Take two parallel references two voxels apart.
+One output follows the first reference except for a 20-voxel stretch
+where it runs 1.5 voxels toward the second. The other follows the
+second throughout. Both outputs cover their assigned references and
+have the expected endpoints. The first path still spends 20 voxels
+closer to its neighbor.
+
+After matching distinct paths and checking their ends, use
+[interior_neighbor_span](../scripts/afv_generator_block_seams.py) on
+each path with its assigned reference and the other trace in the same
+XYZ voxel frame. Reserve ten voxels at each end. Sample the interior
+every half voxel. Count a run only while the neighbor is within two
+voxels and at least half a voxel closer than the assigned trace.
+Reference samples are at most half a voxel apart, so even a point
+halfway between samples is at most a quarter voxel along the curve
+from a sample. Ties interrupt the run.
+
+Report the longest span from first to last qualifying sample.
+A path shorter than 30 voxels returns `None` because it cannot support
+a ten-voxel interior run. Keep such cases separate from measured zeroes.
+The [synthetic controls](../tests/test_afv_generator_block_seams.py)
+cover the excursion, a tie, interrupted runs and threshold equality.
+A long span warrants inspection. Proximity alone cannot establish
+fiber identity or sheet membership. Retain the original coverage,
+endpoint and timing comparisons alongside this check.
