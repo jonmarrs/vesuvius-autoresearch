@@ -340,3 +340,15 @@ def test_crossing_matches_requires_one_path_to_cover_the_window():
     }
     with pytest.raises(ValueError, match="famil"):
         bs.crossing_matches(windows, [along_x(0, 100)], [])
+
+
+def test_crossing_matches_observes_two_voxels_and_95_percent_inclusively():
+    path = along_x(0, 20)
+    window = path[:20].copy()
+    window[:, 1] += 2.0
+    window[-1, 1] += 0.01
+    assert bs.crossing_matches([(0, window)], [path], [0])["distinct"] == 1
+    window[-2, 1] += 0.01
+    assert bs.crossing_matches([(0, window)], [path], [0])["distinct"] == 0
+    with pytest.raises(ValueError, match="nonempty"):
+        bs.crossing_matches([(0, window[:0])], [path], [0])

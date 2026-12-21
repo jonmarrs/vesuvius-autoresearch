@@ -214,6 +214,8 @@ def _crossing_hits(xs, fibers, families):
         raise ValueError("expected one family per written fiber")
     trees = [cKDTree(dense(f)[0]) for f in fibers]
     for fam, win in xs:
+        if not len(win):
+            raise ValueError("expected a nonempty crossing window")
         candidates = []
         cover = np.zeros(len(win), bool)
         for i, (tree, family) in enumerate(zip(trees, families, strict=True)):
