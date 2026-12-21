@@ -426,6 +426,41 @@ def test_regional_releases_host_export_arrays_before_metadata(
 
 
 @pytest.mark.parametrize("mode", ["single", "ensemble"])
+def test_regional_records_each_planes_own_statistics(tmp_path, monkeypatch, mode):
+    # The fixture's heads are equal; shifting the fiber logits tells the two records apart.
+    run, argv, _, _, _ = setup_prediction(tmp_path, monkeypatch, mode)
+    argv.extend(["--artifact_stem", "region", "--disable_tta"])
+    module = single if mode == "single" else ensemble
+    factory = "build_prediction_model" if mode == "single" else "build_inference_model"
+    build = getattr(module, factory)
+
+    def distinct_heads(*args, **kwargs):
+        model = build(*args, **kwargs)
+        forward = model.forward
+
+        def shifted(x, **options):
+            ink, fiber, *rest = forward(x, **options)
+            return (ink, fiber + 1.0, *rest)
+
+        monkeypatch.setattr(model, "forward", shifted)
+        return model
+
+    monkeypatch.setattr(module, factory, distinct_heads)
+    run()
+
+    output = tmp_path / "out"
+    record = json.loads((output / "region_meta.json").read_text())
+    planes = {task: np.load(output / f"region_{task}.npy") for task in ("ink", "fiber")}
+    assert planes["fiber"].mean() > planes["ink"].mean()
+    for task, plane in planes.items():
+        assert record[f"{task}_stats"] == {
+            "mean": float(plane.mean()),
+            "std": float(plane.std()),
+            "max": float(plane.max()),
+        }
+
+
+@pytest.mark.parametrize("mode", ["single", "ensemble"])
 @pytest.mark.parametrize("shard", [False, True])
 def test_regional_blend_buffer_lifetime_before_preview(
     tmp_path, monkeypatch, mode, shard
