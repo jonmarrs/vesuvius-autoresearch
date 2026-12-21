@@ -726,3 +726,15 @@ def test_interior_block_rejects_stale_edge_or_wrong_layout(shape):
         xd.checked_field(
             1, low, low + [192, 8, 4], ct, lambda: np.zeros(shape, np.uint8)
         )
+
+
+def test_cached_field_checks_byte_encoding_without_copying_the_map(tmp_path):
+    ct = np.zeros((2, 3, 4), np.uint8)
+    low, high = np.zeros(3, int), np.array([4, 3, 2])
+    path = tmp_path / "prob.npy"
+    np.save(path, np.full((*ct.shape, 3), 255, np.uint8))
+    field = np.load(path, mmap_mode="r")
+    reads = iter([field])
+    assert xd.checked_field(2, low, high, ct, lambda: next(reads)) is field
+    with pytest.raises(ValueError, match="block 2: prediction dtype int8"):
+        xd.checked_field(2, low, high, ct, lambda: field.view(np.int8))
