@@ -9792,3 +9792,21 @@ at different resolutions.
 This measures a proposed inspection strategy. It cannot establish which
 areas people inspect or whether they find more ink. Measure label coverage
 and yield separately. A refused group has no prediction to rank.
+
+## Bound the effect of missing ink labels on inspection yield
+
+In the Villa #2933 inspection study, two equal-area selections can
+have different label coverage. In a [four-pixel example](../tests/test_ink_review_tiles.py)
+the new area has one known ink pixel and three known bare pixels.
+The previous area has two known bare pixels and two unknowns. Counting
+only documented ink gives a gain of 25 percentage points. If both
+unknowns contain ink, the true change is a loss of 25 points.
+
+Use [paired_ink_bounds](../repro/sota_data/ink_review_tiles.py) with
+the original fixed area and an explicit coverage mask. Stack checkpoint
+selections from the same region before bounding the difference. A pixel
+visited equally often on both sides cancels even if different checkpoints
+select it. Bound different regions separately. Retain the observed yield,
+coverage, matched reconstruction and spatial controls. These limits
+address missing binary labels only. They leave annotation errors,
+generalization and actual reader behavior unresolved.

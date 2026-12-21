@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from repro.sota_data.ink_review_tiles import review_tiles
+from repro.sota_data.ink_review_tiles import paired_ink_bounds, review_tiles
 
 
 def test_equal_pixel_changes_can_redirect_none_or_all_of_the_budget():
@@ -62,3 +62,70 @@ def test_invalid_grid_or_budget(divisions, budget):
 def test_refuse_implicit_pixel_conversion_or_hidden_data(image):
     with pytest.raises(ValueError):
         review_tiles(image, divisions=2, budget=1)
+
+
+def test_unlabeled_area_can_reverse_a_known_ink_gain():
+    before = np.array([[[True, False]]])
+    known = np.array([[0, 0, 1, 1], [1, 1, 1, 1]], bool)
+    ink = np.array([[0, 0, 1, 0], [0, 0, 0, 0]], bool)
+    result = paired_ink_bounds(before, ~before, ink=ink, known=known)
+    assert result.observed == 0.25
+    assert (result.lower, result.upper) == (-0.25, 0.25)
+    assert paired_ink_bounds(before, ~before, ink=ink | ~known, known=known) == result
+
+
+def test_shared_unknowns_cancel_even_when_checkpoints_swap_choices():
+    before = np.array([[[True, False]], [[False, True]]])
+    empty = np.zeros((2, 4), bool)
+    assert paired_ink_bounds(before, before[::-1], ink=empty, known=empty) == (0, 0, 0)
+
+
+def test_bounds_match_all_completions_with_repeated_visits():
+    from itertools import product
+
+    before = np.array([[[1, 0], [1, 0]], [[1, 0], [0, 1]]], bool)
+    after = np.array([[[0, 1], [1, 0]], [[0, 1], [1, 0]]], bool)
+    ink = np.eye(4, dtype=bool)
+    known = np.ones_like(ink)
+    known[::2, :] = False
+    result = paired_ink_bounds(before, after, ink=ink, known=known)
+    changes = []
+    for labels in product((False, True), repeat=np.count_nonzero(~known)):
+        ink[~known] = labels
+
+        def fraction(picks):
+            mask = picks.repeat(2, 1).repeat(2, 2)
+            return np.count_nonzero(mask & ink) / np.count_nonzero(mask)
+
+        changes.append(fraction(after) - fraction(before))
+    assert result.observed == changes[0]
+    assert (result.lower, result.upper) == (min(changes), max(changes))
+
+
+@pytest.mark.parametrize(
+    "bad",
+    ["empty", "different", "varying", "rank", "partial", "labels", "dtype", "masked"],
+)
+def test_require_aligned_boolean_grids_and_fixed_positive_budget(bad):
+    before = np.array([[[1, 0]], [[1, 0]]], bool)
+    after = ~before
+    ink = np.ones((2, 4), bool)
+    known = ink.copy()
+    if bad == "empty":
+        before[:] = after[:] = False
+    elif bad == "different":
+        after = after[:1]
+    elif bad == "varying":
+        before[0] = after[0] = True
+    elif bad == "rank":
+        before, after = before[0], after[0]
+    elif bad == "partial":
+        ink, known = ink[:, :3], known[:, :3]
+    elif bad == "labels":
+        known = known[:1]
+    elif bad == "dtype":
+        ink = ink.astype(np.uint8)
+    else:
+        before = np.ma.masked_array(before, mask=True)
+    with pytest.raises(ValueError):
+        paired_ink_bounds(before, after, ink=ink, known=known)
