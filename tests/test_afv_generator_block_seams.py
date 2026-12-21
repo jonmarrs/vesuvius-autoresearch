@@ -307,3 +307,36 @@ def test_pair_overlap_requires_a_finite_nonnegative_radius(radius):
 def test_pair_overlap_requires_ordered_geometry(bad):
     with pytest.raises(ValueError, match="polyline"):
         bs.pair_overlap(along_x(0, 5), bad)
+
+
+def test_two_nearby_crossings_cannot_claim_the_same_output():
+    windows = [(0, along_x(0, 100, y=y)) for y in (48, 51)]
+    shared = along_x(0, 100, y=49.5)
+    assert bs.crossing_kinds(windows, [shared], [0])["whole"] == 2
+    result = bs.crossing_matches(windows, [shared], [0])
+    assert result == {"candidates": [[0], [0]], "distinct": 1}
+
+
+def test_crossing_matches_can_reassign_a_shared_candidate():
+    windows = [(0, along_x(0, 100, y=y)) for y in (48, 51)]
+    shared = along_x(0, 100, y=49.5)
+    single = along_x(0, 100, y=46)
+    # Only the first reference can use single. Taking shared first would strand the second.
+    result = bs.crossing_matches(windows, [shared, single, single], [0, 0, 1])
+    assert result == {"candidates": [[0, 1], [0]], "distinct": 2}
+    assert bs.crossing_matches(windows[::-1], [single, shared], [0, 0])["distinct"] == 2
+
+
+def test_crossing_matches_requires_one_path_to_cover_the_window():
+    windows = [(0, along_x(0, 100))]
+    assert bs.crossing_matches(windows, [along_x(0, 50), along_x(50, 100)], [0, 0]) == {
+        "candidates": [[]],
+        "distinct": 0,
+    }
+    assert bs.crossing_matches(windows, [], []) == {"candidates": [[]], "distinct": 0}
+    assert bs.crossing_matches([], [along_x(0, 100)], [0]) == {
+        "candidates": [],
+        "distinct": 0,
+    }
+    with pytest.raises(ValueError, match="famil"):
+        bs.crossing_matches(windows, [along_x(0, 100)], [])

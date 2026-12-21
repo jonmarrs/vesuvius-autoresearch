@@ -9739,3 +9739,20 @@ Compare those flags on the same placement. Preserve the narrower
 exercise all four outcomes at equal counts. A flag describes the
 nearest traces at the ends of at least one written path. It cannot
 establish physical fiber identity or the frequency of real switches.
+
+## Check whether neighboring reference fibers have distinct outputs
+
+In the #2711 seam study, a whole crossing measures coverage of a
+window. On `2996888d`, a single path halfway between two parallel
+references three voxels apart scored two whole crossings. That is
+correct for coverage but cannot demonstrate two separate recoveries.
+
+Use [crossing_matches](../scripts/afv_generator_block_seams.py) when
+testing one window per distinct reference in the same frame. It
+lists paths of the same family within two voxels of at least 95%
+of each window's samples, then finds the maximum number of matches
+without reusing a path. The [tests](../tests/test_afv_generator_block_seams.py)
+cover a shared path, reassignment and fragmented output. Retain the
+original crossing counts for historical comparisons. Check endpoint
+identity separately. Even a complete matching cannot exclude a switch
+between nearby traces or establish a physical sheet assignment.
