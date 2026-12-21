@@ -425,3 +425,39 @@ def test_interior_neighbor_span_breaks_on_a_tie_and_marks_short_paths():
     assert bs.interior_neighbor_span(b[:60], a, b) is None
     with pytest.raises(ValueError, match="polyline"):
         bs.interior_neighbor_span(a, b, np.zeros((2, 3)))
+
+
+def test_ordered_match_rejects_backtracking_despite_full_reciprocal_coverage():
+    ref = along_x(0, 100)
+    other = along_x(0, 100, y=58)
+    path = np.vstack([ref[:101], ref[80:100][::-1], ref[81:]])
+    match = bs.crossing_matches([(0, ref)], [path], [0], reciprocal=True)
+    assert match["distinct"] == 1
+    assert bs.interior_neighbor_span(path, ref, other) == 0
+    assert not bs.ordered_trace_match(ref, path)
+    assert not bs.ordered_trace_match(ref, path[::-1])
+
+    # The reference can wait halfway through a four-voxel reversal.
+    for steps, expected in [(8, True), (9, False)]:
+        turn = np.vstack([ref[:101], ref[100 - steps : 100][::-1], ref[101 - steps :]])
+        assert bs.ordered_trace_match(ref, turn) is expected
+
+
+def test_ordered_match_allows_either_direction_and_the_two_voxel_boundary():
+    ref = along_x(0, 10)
+    assert bs.ordered_trace_match(ref, ref[::-1])
+    assert bs.ordered_trace_match(ref, along_x(0, 10, y=50))
+    assert not bs.ordered_trace_match(ref, along_x(0, 10, y=50.001))
+    # A coupling can advance along just one path, including at either end.
+    assert bs.ordered_trace_match(ref, ref[4:-4])
+    assert bs.ordered_trace_match(ref[4:-4], ref)
+    assert not bs.ordered_trace_match(ref, ref[5:])
+
+
+def test_ordered_match_requires_two_finite_nonconstant_paths():
+    ref = along_x(0, 10)
+    for bad in (ref[:1], ref[:, :2], np.zeros_like(ref), ref * np.nan):
+        with pytest.raises(ValueError):
+            bs.ordered_trace_match(ref, bad)
+        with pytest.raises(ValueError):
+            bs.ordered_trace_match(bad, ref)

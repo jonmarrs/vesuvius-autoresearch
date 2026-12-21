@@ -134,6 +134,35 @@ def _polyline(line: np.ndarray) -> np.ndarray:
     return points
 
 
+def ordered_trace_match(reference: np.ndarray, path: np.ndarray) -> bool:
+    """Test discrete Fréchet distance <= 2 voxels in either orientation.
+
+    Supply two complete ordered XYZ sample sequences in the same voxel
+    frame, including their endpoints. This compares the supplied samples
+    directly without interpolation. Both endpoint pairs must be within range.
+    """
+    from scipy.spatial import cKDTree
+
+    ref, points = _polyline(reference), _polyline(path)
+    tree = cKDTree(points)
+
+    def matches(samples: np.ndarray) -> bool:
+        # Reachable pairs advance in either sequence or both. Only retain
+        # the previous row and visit nearby path indices in increasing order.
+        previous = {-1}
+        for sample in samples:
+            current: set[int] = set()
+            for j in tree.query_ball_point(sample, 2.0, return_sorted=True):
+                if j in previous or j - 1 in previous or j - 1 in current:
+                    current.add(j)
+            if not current:
+                return False
+            previous = current
+        return len(points) - 1 in previous
+
+    return matches(ref) or matches(ref[::-1])
+
+
 def interior_neighbor_span(
     path: np.ndarray, assigned: np.ndarray, neighbor: np.ndarray
 ) -> float | None:

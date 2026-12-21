@@ -10049,3 +10049,30 @@ check both positions and valid extents, including inputs smaller than
 a patch. Keep the original group when possible. A standalone extract
 bypasses the group depth check and may schedule patches the parent
 occupancy mask skipped. Verify those inputs separately.
+
+## Check traversal order on full fiber paths
+
+At `a0fe0a95`, a path following a straight reference from 0 to 50,
+returning to 40 and continuing to 100 passed reciprocal coverage. Every
+point lay on the trace. It also passed the interior neighbor check with
+a parallel trace ten voxels away. The extra traversal therefore earned
+the same recovery credit as a single pass.
+
+For a stricter comparison of complete paths, apply
+[ordered_trace_match](../scripts/afv_generator_block_seams.py) to each
+assigned pair. Supply ordered XYZ samples in a common voxel frame,
+including both endpoints. Sample both polylines at intervals of at
+most half a voxel for the paired seam replay. The function tests the
+supplied points directly. It accepts either orientation if a traversal
+can start at the first pair and finish at the last pair while staying
+within two voxels. Each step advances one sequence or both by one
+sample. This is a discrete Fréchet distance threshold.
+
+Keep the earlier reciprocal counts alongside this result. Requiring
+every sample and both ends can reject incomplete paths even when
+order is correct. To isolate order, separately check whether every
+sample has a counterpart within two voxels in both directions.
+The [controls](../tests/test_afv_generator_block_seams.py) include
+a four-voxel reversal that still passes because the reference can wait
+at its midpoint. This check cannot establish physical sheet identity
+or show that an automatic surface link improved.
