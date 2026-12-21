@@ -21,12 +21,14 @@ def test_equal_pixel_changes_can_redirect_none_or_all_of_the_budget():
 
 
 def test_native_and_coarse_use_the_same_locations_without_rounding_or_wrap():
-    image = np.full((128, 128), 254, dtype=np.uint8)
-    image[-1, -1] += 1
+    # Adjacent sums of 65,535 and 65,536 must not wrap or round to a tie.
+    image = np.zeros((128, 128), dtype=np.uint8)
+    image[:32, :64] = 64
+    image[0, 0] -= 1
     for scale in (1, 4):
         enlarged = image.repeat(scale, 0).repeat(scale, 1)
         chosen, tied = review_tiles(enlarged, divisions=4, budget=1)
-        assert not tied and chosen.sum() == 1 and chosen[3, 3]
+        assert not tied and chosen.sum() == 1 and chosen[0, 1]
 
 
 def test_cutoff_ties_are_reported_and_resolved_in_row_major_order():
