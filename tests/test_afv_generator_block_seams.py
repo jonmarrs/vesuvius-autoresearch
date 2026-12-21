@@ -352,3 +352,43 @@ def test_crossing_matches_observes_two_voxels_and_95_percent_inclusively():
     assert bs.crossing_matches([(0, window)], [path], [0])["distinct"] == 0
     with pytest.raises(ValueError, match="nonempty"):
         bs.crossing_matches([(0, window[:0])], [path], [0])
+
+
+def test_distinct_paths_and_correct_ends_can_hide_an_interior_excursion():
+    a, b = along_x(0, 100, y=0), along_x(0, 100, y=2)
+    path = np.array(
+        [
+            [0, 0, 48],
+            [40, 0, 48],
+            [40, 1.5, 48],
+            [60, 1.5, 48],
+            [60, 0, 48],
+            [100, 0, 48],
+        ]
+    )
+    windows = [(0, a), (0, b)]
+    assert bs.crossing_matches(windows, [path, b], [0, 0])["distinct"] == 2
+    np.testing.assert_array_equal(path[[0, -1]], a[[0, -1]])
+    assert bs.interior_neighbor_span(path, a, b) == 20
+    assert bs.interior_neighbor_span(path[::-1], a, b[::-1]) == 20
+    assert bs.interior_neighbor_span(a, a, b) == 0
+
+
+@pytest.mark.parametrize(
+    ("y", "expected"),
+    [(1, 0), (1.24, 0), (1.25, 10), (4, 10), (4.01, 0)],
+)
+def test_interior_neighbor_span_respects_margin_radius_and_end_windows(y, expected):
+    a, b = along_x(0, 30, y=0), along_x(0, 30, y=2)
+    assert bs.interior_neighbor_span(along_x(0, 30, y=y), a, b) == expected
+
+
+def test_interior_neighbor_span_breaks_on_a_tie_and_marks_short_paths():
+    a, b = along_x(0, 40, y=0), along_x(0, 40, y=2)
+    split = np.array(
+        [[0, 2, 48], [18, 2, 48], [18, 1, 48], [22, 1, 48], [22, 2, 48], [40, 2, 48]]
+    )
+    assert bs.interior_neighbor_span(split, a, b) == 8.5
+    assert bs.interior_neighbor_span(b[:60], a, b) is None
+    with pytest.raises(ValueError, match="polyline"):
+        bs.interior_neighbor_span(a, b, np.zeros((2, 3)))
