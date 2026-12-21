@@ -429,6 +429,18 @@ w053 holds 41.7% of that zone inside Studio's slab, parallel to it, and 57.7% of
 geometry only). It is the second awarded surface our fit reached (finding 119 on PHerc. 211). Whether Studio drew
 ink there, and where the look-first order put those windows, is the next registration.
 
+**At that place, Studio's map of our band read drew the winners' ink, and the look-first order put it 19th of 886
+(December 20).** Carried onto the winners' zone, Studio's map agrees with their Reader V3 map at r 0.55, against
+controls of 0.12 (slid) and 0.02 (their reversed-depth map). Agreement is highest on the letters: 0.67 on the sign
+boxes and 0.71 on the read line (`STUDIO_AGREES`; I predicted `STUDIO_DISAGREES`;
+[report](../reports/first_letters_0358_studio_vs_winners.md), finding 149). The best window holding the place ranks
+19th of 886 in the glyph order (`TRIAGE_RANKS_THE_TEXT_HIGH`; I predicted a miss).
+- **The rank:** inside the first 5%, and outside the first ten that the look page shows each band.
+- **Legibility:** in the carried view no letter is legible in Studio's map alone.
+
+So a band read like ours can carry real text into the right places. A look at only the first ten windows would have
+missed this one, while the first 5% would have held it.
+
 **The twice-denser snap reads the same as the fit's own grid at the known place (November 21).** At PHerc. 211's
 winner surface, finding 121's four windings subdivided twice before the snap give r 0.8168 against 0.8267 for the
 same route on the fit's grid (`DENSE_READS_SAME`, as predicted; change −0.0099, margin 0.02;
