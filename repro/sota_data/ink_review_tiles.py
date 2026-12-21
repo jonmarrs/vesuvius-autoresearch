@@ -1,6 +1,7 @@
 """Measure where a fixed inspection budget goes on a flat ink prediction."""
 
 from numbers import Integral
+from typing import NamedTuple
 
 import numpy as np
 
@@ -43,3 +44,64 @@ def review_tiles(
     chosen[order[:k]] = True
     tied = k < sums.size and sums[order[k - 1]] == sums[order[k]]
     return chosen.reshape(n, n), bool(tied)
+
+
+class InkBounds(NamedTuple):
+    """Change in ink fraction over a fixed inspection area."""
+
+    observed: float
+    lower: float
+    upper: float
+
+
+def paired_ink_bounds(
+    before: np.ndarray, after: np.ndarray, *, ink: np.ndarray, known: np.ndarray
+) -> InkBounds:
+    """Bound after minus before for every way to fill missing binary labels.
+
+    Stack equal-budget tile masks as (repeat, tile_y, tile_x) on one
+    physical region. Each tile covers an equal rectangle of the aligned
+    2D label grid. All inputs are boolean. Only ink[known] is observed.
+    The denominator includes every visit, even to an unlabeled location.
+    These are possible extremes, not statistical confidence limits.
+    """
+    for mask in (before, after, ink, known):
+        if (
+            not isinstance(mask, np.ndarray)
+            or np.ma.isMaskedArray(mask)
+            or mask.dtype != np.bool_
+            or not mask.size
+        ):
+            raise ValueError("expected nonempty unmasked boolean arrays")
+    # Preserve the explicit mask rejection above, then use ndarray reshape
+    # and elementwise arithmetic even for views such as numpy.matrix.
+    before, after, ink, known = map(np.asarray, (before, after, ink, known))
+    if before.ndim != 3 or before.shape != after.shape:
+        raise ValueError("expected matching stacks of tile selections")
+    if ink.ndim != 2 or ink.shape != known.shape:
+        raise ValueError("expected aligned 2D ink and coverage masks")
+    repeats, rows, cols = before.shape
+    h, w = ink.shape
+    if h % rows or w % cols:
+        raise ValueError("tiles must divide the label grid exactly")
+    budget = np.count_nonzero(before[0])
+    for picks in (before, after):
+        if not budget or np.any(picks.sum(axis=(1, 2)) != budget):
+            raise ValueError("each selection must spend the same positive budget")
+
+    def counts(mask: np.ndarray) -> np.ndarray:
+        return mask.reshape(rows, h // rows, cols, w // cols).sum(
+            axis=(1, 3), dtype=np.int64
+        )
+
+    # Each location has one label across all repeats. Cancel shared visits
+    # before assigning unknown ink to net losses or gains, respectively.
+    visits = after.sum(axis=0, dtype=np.int64) - before.sum(axis=0, dtype=np.int64)
+    observed = int((visits * counts(ink & known)).sum())
+    missing = visits * counts(~known)
+    total = repeats * budget * (h // rows) * (w // cols)
+    return InkBounds(
+        observed / total,
+        (observed + int(np.minimum(missing, 0).sum())) / total,
+        (observed + int(np.maximum(missing, 0).sum())) / total,
+    )
