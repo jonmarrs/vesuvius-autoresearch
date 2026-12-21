@@ -10143,3 +10143,36 @@ Derive the window from the intended source and model. Two stale maps
 can agree with each other. The check compares recorded fields and raises
 `ValueError` on disagreement. It cannot verify file freshness, weights,
 input contents or the frequency of mixed pairs in production.
+
+## Keep short turns when checking #2711 seam paths
+
+The [ordered comparison](#check-traversal-order-on-full-fiber-paths)
+at `f1fe76d3` tests the supplied samples. Even a uniform grid with
+both endpoints and spacing below half a voxel can miss a turn between
+samples. On the [synthetic regression](../tests/test_afv_generator_block_seams.py),
+a path runs 1.95 voxels from a straight reference from x = 0 to 10.
+Between x = 4.9 and 5.1 it reaches 2.05 at x = 5. A uniform grid
+of 21 equal intervals misses the peak and passes the two-voxel test.
+
+For ordered recovery, start with both original polylines in the same
+XYZ voxel frame. [Subdivide each edge](../scripts/afv_generator_block_seams.py)
+before checking the discrete traversal.
+
+```python
+ref = bs.sample_trace_vertices(reference_xyz)
+path = bs.sample_trace_vertices(output_xyz)
+matched = bs.ordered_trace_match(ref, path)
+```
+
+This retains the peak, so the example fails in either orientation.
+Subdividing cannot recover corners already discarded by an earlier
+resampling step. Keep the uniform result for comparison. The new
+samples have unequal spacing, so counting them as equal lengths
+would bias coverage toward short edges. Existing coverage and ERL
+calculations are unchanged.
+
+If one block misses one of two neighboring fibers, score the fiber
+present in both blocks separately. Require both ends to agree with
+its reference and check the full path. Count opposite-end assignments
+on all outputs, including failures. Recovery of the intact trace does
+not establish recovery of its neighbor or a correct sheet assignment.

@@ -134,6 +134,28 @@ def _polyline(line: np.ndarray) -> np.ndarray:
     return points
 
 
+def sample_trace_vertices(line: np.ndarray) -> np.ndarray:
+    """Subdivide each XYZ edge into steps of at most half a voxel.
+
+    Retain every turn and both ends for ordered_trace_match. Consecutive
+    duplicates add no step. The resulting spacing varies between edges,
+    so sample counts are unsuitable for length-weighted coverage.
+    """
+    points = _polyline(line)
+    with np.errstate(over="ignore"):
+        delta = np.diff(points, axis=0)
+        steps = np.ceil(2 * np.hypot.reduce(delta, axis=1))
+    # Bound the expanded array before allocating any per-sample indices.
+    if steps.sum() > 1_000_000:
+        raise ValueError("trace requires more than one million steps")
+    counts = steps.astype(np.intp)
+    edges = np.repeat(np.arange(len(counts)), counts)
+    starts = np.cumsum(counts) - counts
+    fraction = (np.arange(len(edges)) - starts[edges]) / counts[edges]
+    samples = points[edges] + delta[edges] * fraction[:, None]
+    return np.vstack((samples, points[-1]))
+
+
 def ordered_trace_match(reference: np.ndarray, path: np.ndarray) -> bool:
     """Test discrete Fréchet distance <= 2 voxels in either orientation.
 

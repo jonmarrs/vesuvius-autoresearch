@@ -461,3 +461,30 @@ def test_ordered_match_requires_two_finite_nonconstant_paths():
             bs.ordered_trace_match(ref, bad)
         with pytest.raises(ValueError):
             bs.ordered_trace_match(bad, ref)
+
+
+def test_vertex_samples_expose_a_short_excursion_between_uniform_samples():
+    ref = along_x(0, 10, y=0, z=0)
+    path = np.array(
+        [[0, 1.95, 0], [4.9, 1.95, 0], [5, 2.05, 0], [5.1, 1.95, 0], [10, 1.95, 0]]
+    )
+    arc = np.r_[0, np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))]
+    at = np.linspace(0, arc[-1], int(np.ceil(2 * arc[-1])) + 1)
+    uniform = np.column_stack([np.interp(at, arc, c) for c in path.T])
+    assert bs.ordered_trace_match(ref, uniform)
+    assert not bs.ordered_trace_match(ref, bs.sample_trace_vertices(path))
+
+
+def test_vertex_samples_preserve_corners_and_bound_the_step_in_either_direction():
+    path = np.array([[0, 0, 0], [1.1, 0, 0], [1.1, 0, 0], [1.1, 0.1, 0], [1.1, 0.1, 1]])
+    samples = bs.sample_trace_vertices(path)
+    np.testing.assert_array_equal(samples[[0, 3, 4, 6]], path[[0, 1, 3, 4]])
+    assert np.all(np.linalg.norm(np.diff(samples, axis=0), axis=1) <= 0.5)
+    np.testing.assert_allclose(samples, bs.sample_trace_vertices(path[::-1])[::-1])
+
+
+def test_vertex_samples_reject_invalid_or_excessive_paths():
+    with pytest.raises(ValueError, match="nonconstant"):
+        bs.sample_trace_vertices(np.zeros((2, 3)))
+    with pytest.raises(ValueError, match="million"):
+        bs.sample_trace_vertices(np.array([[0, 0, 0], [1e25, 0, 0]]))
