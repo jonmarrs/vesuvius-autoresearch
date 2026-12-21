@@ -549,6 +549,35 @@ def test_the_recorded_digest_is_computed_from_the_captured_bytes(tmp_path, monke
     assert result["checkpoint_size_bytes"] == len(original)
 
 
+def test_a_linked_checkpoint_is_reported_by_the_file_whose_bytes_were_hashed(
+    tmp_path, monkeypatch
+):
+    # The link moves once its target is captured; the record names the captured file.
+    _, argv, _ = production_fixture(tmp_path, monkeypatch)
+    checkpoint = Path(argv[argv.index("--checkpoint") + 1])
+    other = tmp_path / "other.pt"
+    other.write_bytes(checkpoint.read_bytes() + b"\0")
+    link = tmp_path / "selected.pt"
+    link.symlink_to(checkpoint)
+    _set(argv, "--checkpoint", link)
+    capture = production.capture_stream
+
+    @contextmanager
+    def repoint_after_capture(*args):
+        with capture(*args) as captured:
+            link.unlink()
+            link.symlink_to(other)
+            yield captured
+
+    monkeypatch.setattr(production, "capture_stream", repoint_after_capture)
+    result = production.production_predict([*argv[1:], "--dry-run"])
+    assert result["checkpoint_path"] == str(checkpoint.resolve())
+    assert (
+        result["checkpoint_sha256"]
+        == hashlib.sha256(checkpoint.read_bytes()).hexdigest()
+    )
+
+
 def test_the_run_reads_the_array_its_plan_protected(tmp_path, monkeypatch):
     # The plan protects the resolved level-0 array. Repointing the group's level
     # link after planning must not redirect the read to an array it never checked.
