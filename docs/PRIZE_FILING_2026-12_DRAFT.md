@@ -110,6 +110,14 @@ No nudges. Move it to the merge list only once it merges, with its date.
     standalone array skips the depth check because the [loader](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/volume_io.py#L93-L156)
     cannot compare it with the reference. If the group rejects the coarse level, select level 0 or
     rebuild the pyramid from the full stack. The check does not restore missing slices.
+  * **Retrying with `--folder`.** A [matching TIFF](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L1556-L1587)
+    in `preds/` skips that direction before the depth check. Changing `--resolution` or rebuilding
+    the input under the same name can leave the old prediction in place. Keep it for comparison.
+    Give each retry an unused `--output-prefix` ([options](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L1650-L1655)),
+    for example `--output-prefix native01` with `--resolution 0`. Express `--roi` bounds in pixels at the
+    requested resolution to cover the same area. Check `segments_ran` and `segments_skipped` in
+    the completion log and look for the new TIFF. For an ROI run, verify `input_resolution`
+    and `layer_indices` in the new [ROI sidecar](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L1461-L1470).
   * Even with `--resolution 0`, flat inference on a group [checks occupancy](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L411-L437)
     to decide which patches to run. It prefers [level 3](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L56).
     In a partial local copy, a missing scan chunk can read as zero. If the log shows zero patches on a

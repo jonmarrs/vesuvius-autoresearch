@@ -421,6 +421,20 @@ def test_2933_names_the_group_required_for_the_depth_check():
     assert "verified level-0 array directly" in entry
 
 
+def test_2933_folder_retry_requires_a_fresh_output_and_verification():
+    section = _section("Open, recommended for merging by villa's review")
+    entry = " ".join(section.split("* [villa #2933]", 1)[1].split("\n* ", 1)[0].split())
+    head = PRS[2933]["headRefOid"]
+    source = f"https://github.com/ScrollPrize/villa/blob/{head}/vesuvius/src/vesuvius/ink_detection/inference/infer.py"
+    assert f"({source}#L1556-L1587)" in entry
+    assert f"({source}#L1650-L1655)" in entry
+    assert f"({source}#L1461-L1470)" in entry
+    assert "`--folder`" in entry and "before the depth check" in entry
+    assert "unused `--output-prefix`" in entry and "`--roi` bounds" in entry
+    assert "`segments_ran`" in entry and "`segments_skipped`" in entry
+    assert "`input_resolution`" in entry and "`layer_indices`" in entry
+
+
 def test_2933_s_case_is_the_community_test_the_record_holds():
     """#2933's figures are the community member's test of the same change on #2501, as recorded."""
     section = " ".join(
