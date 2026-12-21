@@ -131,6 +131,16 @@ def test_the_order_reads_only_the_cells_outside_the_zones_widened_box(
     assert _order(tmp, monkeypatch)["order"] == "reverse"
 
 
+def test_a_point_beyond_any_one_side_of_the_box_is_outside():
+    lo, hi = np.zeros(3), np.full(3, 10.0)
+    points = np.array(
+        [[5, 5, 5], [0, 10, 5], [-1, 5, 5], [5, 5, -1], [5, 11, 5], [np.nan, 5, 5]]
+    )
+    ok = np.array([True, True, True, True, True, False])
+    got = v3m.outside_box(points, ok, lo, hi)
+    assert got.tolist() == [False, False, True, True, True, False]
+
+
 def test_v3_drawing_their_map_beside_a_noisy_studio_is_closer(tmp_path, monkeypatch):
     tmp = _setup(tmp_path)
     (tmp / "out").mkdir()
@@ -178,6 +188,13 @@ def test_the_look_is_measured_on_each_window_and_needs_three(tmp_path, monkeypat
         ({"r": 0.70, "slid": 0.10, "rev": 0.02, "other": 0.40}, 0.55, "V3_NOT_CLEAR"),
         ({"r": 0.45, "slid": 0.10, "rev": 0.02, "other": 0.01}, 0.55, "V3_FARTHER"),
         ({"r": None, "slid": 0.10, "rev": 0.02, "other": 0.01}, 0.55, "DOES_NOT_RUN"),
+        # a control counts by its size, whatever its sign
+        ({"r": 0.70, "slid": 0.10, "rev": -0.40, "other": 0.01}, 0.55, "V3_NOT_CLEAR"),
+        ({"r": 0.50, "slid": 0.10, "rev": 0.02, "other": 0.01}, 0.55, "V3_LIKE_STUDIO"),
+        ({"r": 0.70, "slid": 0.10, "rev": None, "other": 0.01}, 0.55, "DOES_NOT_RUN"),
+        # on the lines themselves
+        ({"r": 0.60, "slid": 0.10, "rev": 0.02, "other": 0.01}, 0.50, "V3_CLOSER"),
+        ({"r": 0.40, "slid": 0.10, "rev": 0.02, "other": 0.01}, 0.50, "V3_FARTHER"),
     ],
 )
 def test_the_registered_table(v3, studio_r, expected):
@@ -190,6 +207,118 @@ def test_the_order_rule_falls_back_to_the_convention_within_the_margin():
     assert v3m.choose_order({"reverse": 0.20, "forward": 0.21})[0] == "reverse"
     assert v3m.choose_order({"reverse": 0.10, "forward": 0.13})[0] == "forward"
     assert v3m.choose_order({"reverse": 0.13, "forward": 0.10})[0] == "reverse"
+
+
+PLACE_ROWS = (
+    40,
+    100,
+)  # the part of the synthetic place question 2's tests keep, in map pixels
+PAGE_COLUMNS = (
+    (40, 140),
+    (140, 240),
+    (240, 360),
+)  # three windows' worth of its columns, in map pixels
+
+
+def _three_windows(tmp: Path, monkeypatch, turn: dict, bright: int) -> dict:
+    """look() on three windows of w001 that hold the place, with V3 bright on it in the first BRIGHT of them only.
+    The page is the map turned by TURN; the third window's place lies half off the surface."""
+    import argparse
+
+    import cv2
+
+    monkeypatch.setattr(v3m.sv.wc, "X5C_VALID_NODES", f149.ROWS * f149.COLS)
+    p = v3m.sv.place(
+        tmp / "X5c.tifxyz",
+        tmp / "zone.json",
+        tmp / "finals",
+        tmp / "renders",
+        tmp / "maps",
+    )
+    rows, cols = v3m.ex.cell_pixels(p["cell"], p["sides"][0]["ok"].shape[1])
+    p["carried"] = p["carried"] & (rows >= PLACE_ROWS[0]) & (rows < PLACE_ROWS[1])
+    h, w = p["sides"][0]["canvas"]
+    place = np.zeros((h, w), bool)
+    for r, c in zip(rows[p["carried"]], cols[p["carried"]], strict=True):
+        place[r : r + 4, c : c + 4] = True
+    values = np.random.default_rng(0).integers(0, 60, (h, w)).astype(np.uint8)
+    for k, (a, b) in enumerate(PAGE_COLUMNS):
+        inside = place.copy()
+        inside[:, :a] = inside[:, b:] = False
+        values[inside] = 200 if k < bright else 0
+    surface = np.ones((h, w), bool)
+    surface[: sum(PLACE_ROWS) // 2, PAGE_COLUMNS[2][0] :] = False
+
+    def turned(a: np.ndarray) -> np.ndarray:
+        a = a[::-1] if turn["flip_ud"] else a
+        return a[:, ::-1] if turn["flip_lr"] else a
+
+    for d in v3m.DEPTHS:
+        cv2.imwrite(str(v3m.v3_path(tmp / "v3", "w001", d, "reverse")), values)
+    summary = tmp / "summary"
+    grey = np.where(turned(surface), 128, 0).astype(np.uint8)
+    cv2.imwrite(str(summary / "images_reading" / "w001.png"), grey)
+    (summary / "orientation.json").write_text(json.dumps({"w001": turn}))
+    columns = [[w - b, w - a] if turn["flip_lr"] else [a, b] for a, b in PAGE_COLUMNS]
+    order = [
+        {"rank": k + 1, "winding": "w001", "x0": k, "columns_in_reading_image": c}
+        for k, c in enumerate(columns)
+    ]
+    (summary / "look_first.json").write_text(
+        json.dumps({"first": 10, "windows": 3, "order": order})
+    )
+    held = [{"winding": "w001", "x0": k} for k in range(3)]
+    monkeypatch.setattr(
+        v3m.sv, "place_summary", lambda p: {"windows_holding_the_place": held}
+    )
+    out = tmp / "look"
+    out.mkdir(exist_ok=True)
+    got = v3m.look(
+        p,
+        argparse.Namespace(summary=summary, v3=tmp / "v3", out=out / "run.json"),
+        "reverse",
+    )
+    got["expected_shares"] = [
+        round(float((place & surface)[:, a:b].sum() / surface[:, a:b].sum()), 4)
+        for a, b in PAGE_COLUMNS
+    ]
+    return got
+
+
+@pytest.mark.parametrize("flip_ud", [False, True])
+@pytest.mark.parametrize("flip_lr", [False, True])
+def test_the_look_finds_the_place_on_a_turned_page(
+    tmp_path, monkeypatch, flip_ud, flip_lr
+):
+    turn = {"flip_ud": flip_ud, "flip_lr": flip_lr}
+    got = _three_windows(_setup(tmp_path), monkeypatch, turn, bright=3)
+    for w, share in zip(got["windows"], got["expected_shares"], strict=True):
+        assert w["v3"]["place_share_of_surface"] == share  # only its surface counts
+        assert w["v3"]["place_share_of_brightest"] == 1.0  # to the pixel
+    assert got["v3_windows_at_or_above"] == 3
+
+
+@pytest.mark.parametrize(
+    "bright, expected",
+    [
+        (1, "V3_PLACE_DOES_NOT_STAND_OUT"),
+        (2, "V3_PLACE_STANDS_OUT"),
+        (3, "V3_PLACE_STANDS_OUT"),
+    ],
+)
+def test_the_place_stands_out_in_two_of_three_windows(
+    tmp_path, monkeypatch, bright, expected
+):
+    turn = {"flip_ud": False, "flip_lr": True}
+    tmp = _setup(tmp_path)
+    got = _three_windows(tmp, monkeypatch, turn, bright)
+    assert (got["v3_windows_at_or_above"], got["verdict"]) == (bright, expected)
+    # a window exactly on the line counts
+    monkeypatch.setattr(
+        v3m, "STANDS_OUT", min(w["v3"]["ratio"] for w in got["windows"][:bright])
+    )
+    again = _three_windows(tmp, monkeypatch, turn, bright)
+    assert again["v3_windows_at_or_above"] == bright
 
 
 def test_map_names_and_layer_windows_match_the_run_script():

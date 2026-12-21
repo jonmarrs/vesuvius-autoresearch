@@ -92,6 +92,19 @@ against 0.0275).
 
 The 306B team's network does not rank V3's place windows higher.
 
+**The orientation of V3's pages, checked after the record.** Only V3's crops pass through the script's turns, so the
+saved images were compared with Studio's look-page images (Pearson r over the surface, background removed at sigma 64
+px). As made: 0.452, 0.490 and 0.488 for ranks 19, 29 and 32. Mirrored left to right, upside down or both: between
+−0.122 and 0.023. The crops are the right way round.
+
+**Two registered checks are recorded but not enforced by the script; both held on this run.**
+- **The same cells as Studio:** `same_cells_as_studio` is written to the record, but the verdict does not read it. It
+  is true here.
+- **The order step:** with fewer than 1,000 cells it writes a null order, and the later steps would then read the
+  forward maps instead of stopping. Here 5.07 million cells qualified and the order is `reverse`.
+
+The script is pinned by the registration, so it is left as run. Any reuse should add both guards first.
+
 ## Predictions
 
 1. **`V3_CLOSER` (about 55%): held.** +0.1681, with every control under 0.12.
@@ -129,10 +142,15 @@ area predicts. In w053's two windows they lie elsewhere, and the place holds few
 
 ## What this means
 
-**On our own geometry and render, the reader is a large part of the gap at this place.** With Reader V3 in Studio's
-place, our band read agrees with the winners' map at 0.72, against 0.55: 0.85 on the line they read, and 0.78 on all
-their sign boxes. Every window and cell is unchanged from finding 149. Most of what separated Studio's map from
-theirs was the reader, not where our surface lies.
+**On our own geometry and render, changing the reader closes part of the gap at this place.** With Reader V3 in
+Studio's place, our band read agrees with the winners' map at 0.72, against 0.55: 0.85 on the line they read, and 0.78
+on all their sign boxes. Every window and cell is unchanged from finding 149, so the rise is the reader's. How much of
+what remains is our surface or render is not measured. That needs a ceiling: Reader V3 on the winners' own surface,
+through our renderer. V3 is also favoured here, because it made the map it is compared with.
+
+*Corrected after the merge of #1154:* this paragraph said that most of what separated Studio's map from theirs was the
+reader, not where our surface lies. The run does not show that. The rise is 0.17 of the 0.45 between Studio's r and full
+agreement, and full agreement may not be reachable from our surface. No verdict changes.
 
 **On the page, the place is still not plain.** In w054's window V3 draws letter-like strokes on the read line, and
 they are the window's sharpest features. In w053's two windows, which the look-first order put in front of w054's,
@@ -143,6 +161,7 @@ What it does not show:
 - that a person would read a letter on a V3 page;
 - that V3 would draw letters on the six eligible bands;
 - anything about other places: this is one place on one scroll, compared against a map made by the same reader.
+- how the rest of the gap divides between our surface, our render and the map's own noise.
 
 ## Next
 
