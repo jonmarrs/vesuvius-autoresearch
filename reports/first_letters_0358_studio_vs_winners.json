@@ -1,0 +1,826 @@
+{
+ "finding": 149,
+ "recorded": "2026-12-20",
+ "registration": "docs/preregistration/2026-12-20_first_letters_0358_studio_vs_winners.md",
+ "registration_commit": "2c46827a",
+ "questions": {
+  "1": "over the winners' X5c letter-zone cells our read windings carry (finding 110's transfer, 4 voxels), does Studio's band-read map agree with the winners' Reader V3 map (cons_rv3tta), by finding 118's r?",
+  "2": "where does finding 138's rule rank the best window holding the place in our glyph (look-first) order?"
+ },
+ "lines": {
+  "q1": {
+   "agrees": 0.3,
+   "partly": 0.15,
+   "ratio": 2.0,
+   "min_cells": 1000
+  },
+  "q2": {
+   "first": 10,
+   "high": 45
+  },
+  "accept_voxels": 4.0,
+  "slide_voxels": 64,
+  "highpass_sigma_voxels": 64
+ },
+ "place": {
+  "reproduction": {
+   "x5c_valid_nodes": 562147,
+   "x5c_valid_nodes_expected": 562147,
+   "zone_nodes": 281373,
+   "zone_cm2_from_nodes": 3.9458,
+   "zone_cm2_nominal_on_mesh": 3.9344,
+   "passed": true
+  },
+  "read_windings": 111,
+  "missing": {},
+  "near_the_zone": [
+   "w050",
+   "w051",
+   "w052",
+   "w053",
+   "w054",
+   "w055",
+   "w056",
+   "w057",
+   "w058",
+   "w059"
+  ],
+  "zone_nodes": 281373,
+  "carried_cells": 135252,
+  "carried_share_of_zone": 0.4807,
+  "carried_by_winding": {
+   "w051": 583,
+   "w052": 9387,
+   "w053": 59467,
+   "w054": 40435,
+   "w055": 19512,
+   "w056": 4908,
+   "w057": 782,
+   "w058": 154,
+   "w059": 24
+  },
+  "transfer_distance_voxels_p50_p95": [
+   2.43,
+   3.81
+  ],
+  "min_place_cells": 1000,
+  "windows_holding_the_place": [
+   {
+    "winding": "w052",
+    "x0": 0
+   },
+   {
+    "winding": "w052",
+    "x0": 1300
+   },
+   {
+    "winding": "w052",
+    "x0": 5200
+   },
+   {
+    "winding": "w052",
+    "x0": 6500
+   },
+   {
+    "winding": "w052",
+    "x0": 6900
+   },
+   {
+    "winding": "w053",
+    "x0": 0
+   },
+   {
+    "winding": "w053",
+    "x0": 1300
+   },
+   {
+    "winding": "w053",
+    "x0": 5200
+   },
+   {
+    "winding": "w053",
+    "x0": 6500
+   },
+   {
+    "winding": "w053",
+    "x0": 7080
+   },
+   {
+    "winding": "w054",
+    "x0": 0
+   },
+   {
+    "winding": "w054",
+    "x0": 1300
+   },
+   {
+    "winding": "w055",
+    "x0": 0
+   },
+   {
+    "winding": "w055",
+    "x0": 1300
+   },
+   {
+    "winding": "w056",
+    "x0": 0
+   },
+   {
+    "winding": "w056",
+    "x0": 1300
+   }
+  ]
+ },
+ "question_1": {
+  "chart": {
+   "chart_shape": [
+    3881,
+    5413
+   ],
+   "chart_shape_expected": [
+    3881,
+    5413
+   ],
+   "zone_nodes_on_the_chart_surface": 1.0,
+   "passed": true
+  },
+  "cells": 135041,
+  "cell_share_of_zone": 0.4799,
+  "registered": {
+   "r": 0.5478,
+   "control_slid": {
+    "down": 0.0707,
+    "up": 0.0406,
+    "right": 0.0493,
+    "left": 0.1244,
+    "largest_absolute": 0.1244
+   },
+   "control_reversed_depth": 0.0199
+  },
+  "verdict": "STUDIO_AGREES",
+  "described": {
+   "overlap": 0.4859,
+   "control_overlap_slid": {
+    "down": 0.2688,
+    "up": 0.2158,
+    "right": 0.2203,
+    "left": 0.1378,
+    "largest": 0.2688
+   },
+   "winners_ink_cells": 12127,
+   "r_with_background": 0.6193,
+   "their_map_against_their_reversed_control": 0.0264,
+   "by_winding": {
+    "w051": {
+     "cells": 580,
+     "r": null
+    },
+    "w052": {
+     "cells": 9353,
+     "r": 0.4678
+    },
+    "w053": {
+     "cells": 59429,
+     "r": 0.5459
+    },
+    "w054": {
+     "cells": 40363,
+     "r": 0.6078
+    },
+    "w055": {
+     "cells": 19455,
+     "r": 0.4848
+    },
+    "w056": {
+     "cells": 4901,
+     "r": 0.0554
+    },
+    "w057": {
+     "cells": 782,
+     "r": null
+    },
+    "w058": {
+     "cells": 154,
+     "r": null
+    },
+    "w059": {
+     "cells": 24,
+     "r": null
+    }
+   },
+   "by_sign_row": {
+    "row2": {
+     "cells": 19540,
+     "r": 0.7054
+    },
+    "row3": {
+     "cells": 12705,
+     "r": 0.6487
+    },
+    "row4": {
+     "cells": 8923,
+     "r": 0.6008
+    }
+   },
+   "sign_boxes": {
+    "cells": 41168,
+    "r": 0.669
+   },
+   "outside_sign_boxes": {
+    "cells": 93873,
+    "r": 0.4294
+   },
+   "against_their_other_maps": {
+    "cons_rv3tta_FORWARD": 0.0199,
+    "geo4": 0.5621,
+    "min5_rv3": 0.5072,
+    "rv3_op00_forward": 0.0214,
+    "rv3_op00_forward_r90": 0.0256,
+    "rv3_op00_reverse": 0.5478,
+    "rv3_op00_reverse_r90": 0.5449,
+    "rv3_op00_reverse_shuffle": 0.1414,
+    "rv3_op02_forward": 0.0139,
+    "rv3_op02_reverse": 0.5345,
+    "rv3_op04_reverse": 0.5067,
+    "rv3_om02_forward": 0.0111,
+    "rv3_om02_reverse": 0.5351,
+    "rv3_om04_reverse": 0.4976,
+    "trace_op00_forward": 0.0419,
+    "trace_op00_reverse": 0.4951,
+    "tube_op00_forward": -0.0039,
+    "tube_op00_reverse": 0.5165,
+    "u3d_op00_forward": 0.0357,
+    "u3d_op00_reverse": 0.5249
+   },
+   "transfer_distance_voxels_p50_p95": [
+    2.43,
+    3.81
+   ],
+   "winners_face_in_our_render": {
+    "cells": 135041,
+    "along_render_normal_q5_25_50_75_95": [
+     -3.68,
+     -2.35,
+     -0.97,
+     0.76,
+     3.09
+    ],
+    "share_inside_studio_planes_0_to_15": 0.9969
+   }
+  }
+ },
+ "question_2": {
+  "registered": {
+   "windows": 886,
+   "place_windows": 16,
+   "place_windows_scored": 16,
+   "best_place_rank": 19,
+   "lines": {
+    "first": 10,
+    "high": 45
+   }
+  },
+  "verdict": "TRIAGE_RANKS_THE_TEXT_HIGH",
+  "described": {
+   "best_place_rank_by_rows": 11,
+   "windows_with_a_row_score": 886,
+   "place_windows": [
+    {
+     "winding": "w053",
+     "x0": 1300,
+     "glyph": 13.109,
+     "rows": -0.079,
+     "rank": 19
+    },
+    {
+     "winding": "w053",
+     "x0": 0,
+     "glyph": 12.898,
+     "rows": 0.502,
+     "rank": 29
+    },
+    {
+     "winding": "w054",
+     "x0": 1300,
+     "glyph": 12.781,
+     "rows": 8.369,
+     "rank": 32
+    },
+    {
+     "winding": "w054",
+     "x0": 0,
+     "glyph": 12.547,
+     "rows": 5.271,
+     "rank": 46
+    },
+    {
+     "winding": "w056",
+     "x0": 1300,
+     "glyph": 12.445,
+     "rows": 0.317,
+     "rank": 51
+    },
+    {
+     "winding": "w052",
+     "x0": 6900,
+     "glyph": 12.172,
+     "rows": 0.674,
+     "rank": 75
+    },
+    {
+     "winding": "w052",
+     "x0": 6500,
+     "glyph": 12.156,
+     "rows": 3.181,
+     "rank": 76
+    },
+    {
+     "winding": "w055",
+     "x0": 0,
+     "glyph": 11.797,
+     "rows": 0.333,
+     "rank": 118
+    },
+    {
+     "winding": "w055",
+     "x0": 1300,
+     "glyph": 11.648,
+     "rows": 7.292,
+     "rank": 148
+    },
+    {
+     "winding": "w053",
+     "x0": 7080,
+     "glyph": 11.602,
+     "rows": 0.971,
+     "rank": 162
+    },
+    {
+     "winding": "w053",
+     "x0": 6500,
+     "glyph": 11.547,
+     "rows": 0.419,
+     "rank": 169
+    },
+    {
+     "winding": "w053",
+     "x0": 5200,
+     "glyph": 11.336,
+     "rows": 0.373,
+     "rank": 212
+    },
+    {
+     "winding": "w056",
+     "x0": 0,
+     "glyph": 11.273,
+     "rows": -0.363,
+     "rank": 226
+    },
+    {
+     "winding": "w052",
+     "x0": 1300,
+     "glyph": 11.141,
+     "rows": 1.172,
+     "rank": 262
+    },
+    {
+     "winding": "w052",
+     "x0": 5200,
+     "glyph": 10.953,
+     "rows": 0.347,
+     "rank": 304
+    },
+    {
+     "winding": "w052",
+     "x0": 0,
+     "glyph": 8.586,
+     "rows": -1.685,
+     "rank": 726
+    }
+   ],
+   "top": [
+    {
+     "rank": 1,
+     "winding": "w061",
+     "x0": 3900,
+     "on_sheet": 0.5373,
+     "glyph": 14.062,
+     "rows": 4.376
+    },
+    {
+     "rank": 2,
+     "winding": "w058",
+     "x0": 6500,
+     "on_sheet": 0.6486,
+     "glyph": 13.898,
+     "rows": 0.422
+    },
+    {
+     "rank": 3,
+     "winding": "w115",
+     "x0": 5200,
+     "on_sheet": 0.6902,
+     "glyph": 13.852,
+     "rows": -1.112
+    },
+    {
+     "rank": 4,
+     "winding": "w058",
+     "x0": 5200,
+     "on_sheet": 0.5961,
+     "glyph": 13.797,
+     "rows": 2.358
+    },
+    {
+     "rank": 5,
+     "winding": "w098",
+     "x0": 11700,
+     "on_sheet": 0.5596,
+     "glyph": 13.789,
+     "rows": 0.781
+    },
+    {
+     "rank": 6,
+     "winding": "w098",
+     "x0": 12580,
+     "on_sheet": 0.336,
+     "glyph": 13.75,
+     "rows": -1.028
+    },
+    {
+     "rank": 7,
+     "winding": "w061",
+     "x0": 5200,
+     "on_sheet": 0.5575,
+     "glyph": 13.711,
+     "rows": 2.027
+    },
+    {
+     "rank": 8,
+     "winding": "w047",
+     "x0": 2600,
+     "on_sheet": 0.5395,
+     "glyph": 13.703,
+     "rows": 4.129
+    },
+    {
+     "rank": 9,
+     "winding": "w094",
+     "x0": 2600,
+     "on_sheet": 0.7494,
+     "glyph": 13.609,
+     "rows": 0.826
+    },
+    {
+     "rank": 10,
+     "winding": "w047",
+     "x0": 1300,
+     "on_sheet": 0.657,
+     "glyph": 13.602,
+     "rows": 1.885
+    },
+    {
+     "rank": 11,
+     "winding": "w073",
+     "x0": 2600,
+     "on_sheet": 0.6664,
+     "glyph": 13.461,
+     "rows": 1.216
+    },
+    {
+     "rank": 12,
+     "winding": "w058",
+     "x0": 1300,
+     "on_sheet": 0.6989,
+     "glyph": 13.453,
+     "rows": 0.025
+    },
+    {
+     "rank": 13,
+     "winding": "w063",
+     "x0": 8600,
+     "on_sheet": 0.3294,
+     "glyph": 13.398,
+     "rows": 3.859
+    },
+    {
+     "rank": 14,
+     "winding": "w122",
+     "x0": 2600,
+     "on_sheet": 0.7538,
+     "glyph": 13.297,
+     "rows": 1.59
+    },
+    {
+     "rank": 15,
+     "winding": "w115",
+     "x0": 6500,
+     "on_sheet": 0.6203,
+     "glyph": 13.266,
+     "rows": -1.131
+    },
+    {
+     "rank": 16,
+     "winding": "w062",
+     "x0": 6500,
+     "on_sheet": 0.6189,
+     "glyph": 13.25,
+     "rows": -0.474
+    },
+    {
+     "rank": 17,
+     "winding": "w058",
+     "x0": 2600,
+     "on_sheet": 0.6437,
+     "glyph": 13.211,
+     "rows": -1.31
+    },
+    {
+     "rank": 18,
+     "winding": "w095",
+     "x0": 5200,
+     "on_sheet": 0.6257,
+     "glyph": 13.125,
+     "rows": -0.2
+    },
+    {
+     "rank": 19,
+     "winding": "w053",
+     "x0": 1300,
+     "on_sheet": 0.6772,
+     "glyph": 13.109,
+     "rows": -0.079
+    },
+    {
+     "rank": 20,
+     "winding": "w094",
+     "x0": 1300,
+     "on_sheet": 0.6402,
+     "glyph": 13.109,
+     "rows": -0.448
+    }
+   ],
+   "windings_by_best_window": [
+    "w061",
+    "w058",
+    "w115",
+    "w098",
+    "w047",
+    "w094",
+    "w073",
+    "w063",
+    "w122",
+    "w062",
+    "w095",
+    "w053",
+    "w111",
+    "w123",
+    "w121",
+    "w074",
+    "w129",
+    "w044",
+    "w090",
+    "w054",
+    "w065",
+    "w128",
+    "w099",
+    "w100",
+    "w069",
+    "w112",
+    "w039",
+    "w045",
+    "w107",
+    "w056",
+    "w109",
+    "w057",
+    "w117",
+    "w072",
+    "w082",
+    "w037",
+    "w066",
+    "w091",
+    "w052",
+    "w059",
+    "w110",
+    "w050",
+    "w119",
+    "w108",
+    "w041",
+    "w114",
+    "w079",
+    "w083",
+    "w064",
+    "w084",
+    "w087",
+    "w068",
+    "w088",
+    "w126",
+    "w116",
+    "w071",
+    "w055",
+    "w076",
+    "w104",
+    "w048",
+    "w028",
+    "w092",
+    "w106",
+    "w070",
+    "w103",
+    "w025",
+    "w046",
+    "w113",
+    "w049",
+    "w078",
+    "w036",
+    "w097",
+    "w101",
+    "w089",
+    "w093",
+    "w105",
+    "w080",
+    "w085",
+    "w096",
+    "w016",
+    "w051",
+    "w118",
+    "w033",
+    "w127",
+    "w075",
+    "w081",
+    "w034",
+    "w035",
+    "w021",
+    "w086",
+    "w125",
+    "w030",
+    "w040",
+    "w023",
+    "w077",
+    "w120",
+    "w027",
+    "w124",
+    "w067",
+    "w024",
+    "w102",
+    "w017",
+    "w020",
+    "w029",
+    "w026",
+    "w012",
+    "w013",
+    "w031",
+    "w019",
+    "w014",
+    "w018"
+   ],
+   "place_windings_rank_by_best_window": {
+    "w052": 39,
+    "w053": 12,
+    "w054": 20,
+    "w055": 57,
+    "w056": 30
+   },
+   "share_of_windows_above_their_p99": 0.7551,
+   "glyph_quantiles": {
+    "p50": 10.402,
+    "p90": 12.02,
+    "p99": 13.603,
+    "max": 14.062
+   },
+   "missing_maps": [],
+   "look_first_order_is_the_glyph_order": true
+  }
+ },
+ "predictions": [
+  {
+   "n": 1,
+   "stated": "STUDIO_DISAGREES",
+   "observed": "STUDIO_AGREES",
+   "held": false
+  },
+  {
+   "n": 2,
+   "stated": "TRIAGE_MISSES_THE_TEXT",
+   "observed": "TRIAGE_RANKS_THE_TEXT_HIGH",
+   "held": false
+  },
+  {
+   "n": 3,
+   "stated": "r on the sign boxes exceeds r outside them by at least 0.05 (question 1 PARTLY or better)",
+   "observed": {
+    "sign_boxes": 0.669,
+    "outside": 0.4294
+   },
+   "held": true
+  }
+ ],
+ "chance_baseline_q2": {
+  "place_windows": 16,
+  "windows": 886,
+  "p_first_10_if_independent": 0.167,
+  "p_first_45_if_independent": 0.569
+ },
+ "inputs": {
+  "winners_maps_sha256": "e12443c97e49e858c4ee4c4ca44fd77526686848a091e11f078bb5953e777ae5",
+  "winners_maps_source": "github.com/l-pommeret/PHerc0358-first-letters @ 30375c2e46e6e355eb1838dfa915671218f57b49, submissions/04_2026-11-13_X5c/extra/regen/inputs/PHerc0358_X5c_reader_maps_whole_chart_uint8.npz (MIT)",
+  "x5c_zone_signs": "finding 148's inputs (its manifest.json)",
+  "glyph_sha256": "39eb4f86e67a7c883d888e847db166d4849885b61e18a5ca79f5c18d27dd5aae",
+  "look_first_sha256": "9466e9699a176fe3f0bbc313ffc2aec02ab6af6c80dc753678289564a6281ec1",
+  "orient_sha256": "623c51919897a4ac342372640b180ee8667a1852f418be108ebaa7507c294204",
+  "studio_maps_set_sha256": "96850b6824cddf8be9a1e114ed2c7caba73914d155a822fb788356bb07c66220",
+  "near_renders_set_sha256": "6495618a8ccba6574ec7e31b65d5f467b804f8a53e4a15f45539afeac73fb848",
+  "read_windings_set_sha256": "4c1ca7736b11a8c81d8dc48ceffcd094219672319e5cdfa15652222c76663440"
+ },
+ "scripts_sha256": {
+  "repro/first_letters/pherc0358_winner/studio_vs_winners.py": "f0604afe76efe3ae36f6eded2fd1f92478bde576b490f222333348f152d6568e",
+  "repro/first_letters/pherc0358_winner/winner_coverage.py": "4dcbbe5832ae0f78811505f129c2ea1ded7da44d88b95bfe52825c130d8057be",
+  "repro/first_letters/pherc0358_winner/posthoc_rows.py": "96e88788db92a3fdd952f6baf55186209176fc3c0adf1eceb9b040b1d25c3f94",
+  "repro/first_letters/pherc343/mesh_step/mesh_step_analysis.py": "e3217e1df523a2f005e16c774a318b9639d1ce69a9bbae3f8998a5f7c5dccad1",
+  "repro/first_letters/pherc0211_control/band_triage.py": "8f123c88c16006542c365a44159900249ef9cb9ae48f62f8fa7e99eed7c2e182",
+  "repro/first_letters/pherc0211_control/studio_e2e.py": "788c49ed84e23b43c0f649c9a230bf811cf8def123ecf54280769057cbea86e8",
+  "repro/first_letters/pherc0211_control/compare_readers.py": "921257a09acb1a2d5c27c899df4f3c7fa2ebe680ddc2db26fefc17cce1f5288b",
+  "repro/first_letters/pherc0211_control/compare.py": "784f3c0dbc50939297ae514b6d9859ca5a0e268e462ca38fb96ddff3d8cba7e8",
+  "repro/first_letters/pherc0211_control/end_to_end.py": "ea349afd6201f83f80468e8c251faf3512eeea8ce36815779969f9ee4b0e8c30",
+  "repro/first_letters/triage/glyph.py": "5fa37d7415672b8099b085dc27f78ebb23d8a14797a7418821083d01831fb633",
+  "repro/first_letters/pherc0358_winner/posthoc_image.py": "7d4959ce9a2a1d5acd5154a95c5a81b3513fe35e834c1278ba64e2837fc40b68",
+  "repro/first_letters/pherc0358_winner/posthoc_example.py": "15e8fd73c7beefbe9b24074eadf37019fd28e34336411c7c828e1a8766662d4e"
+ },
+ "run": {
+  "where": "FL_ROOT/pherc0358_winner_f149 (studio_vs_winners.json, studio_vs_winners_place.json, studio_vs_winners.png, reach.json, posthoc_tone.png)",
+  "wall": "4:04.57",
+  "max_rss_kb": 1302136,
+  "exit": 0,
+  "cpu_only": true
+ },
+ "reach_matches_run": {
+  "near_the_zone": true,
+  "carried_cells": true,
+  "carried_by_winding": true,
+  "windows_holding_the_place": true
+ },
+ "deviations": [],
+ "posthoc": {
+  "image": "posthoc_tone.png (posthoc_image.py): the raw maps on the carried cells in the winners' tone (Studio's matched by quantile, 0.0588 to 0.8631), and the winners' map over the whole zone",
+  "look": "Studio's map is dark over most letter positions of the read line and over the strokes at the left and middle of row 4, where the winners' map is dark; it is also dark over blank papyrus in the right half of the zone, with a checked texture there. No letter can be recognised in Studio's panel alone.",
+  "look_page": {
+   "script": "repro/first_letters/pherc0358_winner/posthoc_example.py",
+   "where": "FL_ROOT/pherc0358_winner_f149/example (example.html, example.json, the PNGs)",
+   "windows_in_band": 886,
+   "first_5pct": 45,
+   "windows_shown": [
+    {
+     "rank": 19,
+     "winding": "w053",
+     "x0": 1300,
+     "columns_in_reading_image": [
+      5780,
+      8380
+     ],
+     "text_line_angle_degrees": 31.5,
+     "pixels_per_voxel_along_lines": 1.212,
+     "affine_rms_pixels": 122.9,
+     "place_share_of_surface": 0.0275,
+     "place_share_of_brightest_5pct": 0.0311,
+     "place_cells_in_window": 11055,
+     "place_columns_in_window": 1004,
+     "image_follows_studio_spearman": -1.0
+    },
+    {
+     "rank": 29,
+     "winding": "w053",
+     "x0": 0,
+     "columns_in_reading_image": [
+      7080,
+      9680
+     ],
+     "text_line_angle_degrees": 16.7,
+     "pixels_per_voxel_along_lines": 1.009,
+     "affine_rms_pixels": 150.9,
+     "place_share_of_surface": 0.0585,
+     "place_share_of_brightest_5pct": 0.05,
+     "place_cells_in_window": 14671,
+     "place_columns_in_window": 1640,
+     "image_follows_studio_spearman": -1.0
+    },
+    {
+     "rank": 32,
+     "winding": "w054",
+     "x0": 1300,
+     "columns_in_reading_image": [
+      5940,
+      8540
+     ],
+     "text_line_angle_degrees": 24.5,
+     "pixels_per_voxel_along_lines": 1.042,
+     "affine_rms_pixels": 96.4,
+     "place_share_of_surface": 0.0759,
+     "place_share_of_brightest_5pct": 0.19,
+     "place_cells_in_window": 30239,
+     "place_columns_in_window": 1200,
+     "image_follows_studio_spearman": -1.0
+    }
+   ],
+   "look": "On the look page's own pixels (ink bright) the place does not stand out from the window: Studio draws the same thick bright blobs inside and outside it. Told where to look, two of Studio's brightest blobs in w054's window sit on the first two strokes of the read line; no letter is resolved. Text lines run 17 to 32 degrees to the image rows."
+  }
+ }
+}
