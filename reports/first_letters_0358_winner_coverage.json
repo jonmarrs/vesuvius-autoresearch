@@ -1,0 +1,482 @@
+{
+ "finding": 148,
+ "recorded": "2026-12-20",
+ "registration": "docs/preregistration/2026-12-20_first_letters_0358_winner_coverage.md",
+ "registration_commit": "3d2c2ee0",
+ "question": "did a read winding of finding 126's PHerc. 0358 band hold the Greek Library Team's letter zone (X5c) inside Studio's slab, parallel to it?",
+ "measure": "per zone node of X5c, finding 110's distance (nearest node of the winding, along its normal, uncovered beyond 30 voxels sideways); seen = within 8 voxels and normals within 30 degrees; shares of ALL zone nodes; primary = best single read winding",
+ "reproduction": {
+  "x5c_valid_nodes": 562147,
+  "x5c_valid_nodes_expected": 562147,
+  "zone_nodes": 281373,
+  "zone_cm2_from_nodes": 3.9458,
+  "zone_cm2_nominal_on_mesh": 3.9344,
+  "passed": true
+ },
+ "zone": {
+  "nodes": 281373,
+  "z_min": 8923.2,
+  "z_max": 10876.7,
+  "share_inside_band_z": 0.859,
+  "sign_box_nodes": 94526
+ },
+ "verdict": "READ_REACHED_PART",
+ "prediction": "READ_MISSED_THE_LETTERS",
+ "prediction_held": false,
+ "predictions": [
+  {
+   "n": 1,
+   "stated": "READ_MISSED_THE_LETTERS",
+   "observed": "READ_REACHED_PART",
+   "held": false
+  },
+  {
+   "n": 2,
+   "stated": "union of read windings sees at least 0.10 more than the best single one",
+   "observed": {
+    "union_seen": 0.7505,
+    "best_seen": 0.4172
+   },
+   "held": true
+  },
+  {
+   "n": 3,
+   "stated": "the shifted copies' union is within 0.10 of the true zone's",
+   "observed": {
+    "true": 0.7505,
+    "shifted": {
+     "-24": 0.6397,
+     "-16": 0.6809,
+     "+16": 0.679,
+     "+24": 0.7098
+    }
+   },
+   "held": false,
+   "note": "within 0.10 at -16, +16 and +24 voxels; 0.1108 below at -24"
+  },
+  {
+   "n": 4,
+   "stated": "the raw fit's best single winding is within 0.05 of the read's",
+   "observed": {
+    "fit_best": "w053",
+    "fit_best_seen": 0.3852,
+    "read_best_seen": 0.4172
+   },
+   "held": true
+  }
+ ],
+ "read": {
+  "nodes": 281373,
+  "windings": 111,
+  "best": "w053",
+  "best_seen": 0.4172,
+  "top5": [
+   {
+    "winding": "w053",
+    "seen": 0.4172,
+    "within_slab_any_angle": 0.4408,
+    "on_sheet": 0.1325,
+    "covered": 0.8444,
+    "median_covered": 7.42
+   },
+   {
+    "winding": "w054",
+    "seen": 0.2905,
+    "within_slab_any_angle": 0.3107,
+    "on_sheet": 0.095,
+    "covered": 0.8469,
+    "median_covered": 11.95
+   },
+   {
+    "winding": "w055",
+    "seen": 0.1473,
+    "within_slab_any_angle": 0.1637,
+    "on_sheet": 0.0492,
+    "covered": 0.8475,
+    "median_covered": 21.36
+   },
+   {
+    "winding": "w052",
+    "seen": 0.1149,
+    "within_slab_any_angle": 0.1303,
+    "on_sheet": 0.0227,
+    "covered": 0.8312,
+    "median_covered": 18.09
+   },
+   {
+    "winding": "w056",
+    "seen": 0.0398,
+    "within_slab_any_angle": 0.0509,
+    "on_sheet": 0.0121,
+    "covered": 0.8406,
+    "median_covered": 33.59
+   }
+  ],
+  "union_seen": 0.7505,
+  "union_on_sheet": 0.296,
+  "nearest_overall": {
+   "seen": 0.7372,
+   "within_slab_any_angle": 0.7977,
+   "on_sheet": 0.296,
+   "covered": 0.9442,
+   "median_covered": 3.36
+  },
+  "per_winding_seen": {
+   "w012": 0.0,
+   "w013": 0.0,
+   "w014": 0.0,
+   "w016": 0.0,
+   "w017": 0.0,
+   "w018": 0.0,
+   "w019": 0.0,
+   "w020": 0.0,
+   "w021": 0.0,
+   "w023": 0.0,
+   "w024": 0.0,
+   "w025": 0.0,
+   "w026": 0.0,
+   "w027": 0.0,
+   "w028": 0.0,
+   "w029": 0.0,
+   "w030": 0.0,
+   "w031": 0.0,
+   "w033": 0.0,
+   "w034": 0.0,
+   "w035": 0.0,
+   "w036": 0.0,
+   "w037": 0.0,
+   "w039": 0.0,
+   "w040": 0.0,
+   "w041": 0.0,
+   "w044": 0.0,
+   "w045": 0.0,
+   "w046": 0.0,
+   "w047": 0.0,
+   "w048": 0.0,
+   "w049": 0.0,
+   "w050": 0.0002,
+   "w051": 0.006,
+   "w052": 0.1149,
+   "w053": 0.4172,
+   "w054": 0.2905,
+   "w055": 0.1473,
+   "w056": 0.0398,
+   "w057": 0.0063,
+   "w058": 0.0006,
+   "w059": 0.0,
+   "w061": 0.0,
+   "w062": 0.0,
+   "w063": 0.0,
+   "w064": 0.0,
+   "w065": 0.0,
+   "w066": 0.0,
+   "w067": 0.0,
+   "w068": 0.0,
+   "w069": 0.0,
+   "w070": 0.0,
+   "w071": 0.0,
+   "w072": 0.0,
+   "w073": 0.0,
+   "w074": 0.0,
+   "w075": 0.0,
+   "w076": 0.0,
+   "w077": 0.0,
+   "w078": 0.0,
+   "w079": 0.0,
+   "w080": 0.0,
+   "w081": 0.0,
+   "w082": 0.0,
+   "w083": 0.0,
+   "w084": 0.0,
+   "w085": 0.0,
+   "w086": 0.0,
+   "w087": 0.0,
+   "w088": 0.0,
+   "w089": 0.0,
+   "w090": 0.0,
+   "w091": 0.0,
+   "w092": 0.0,
+   "w093": 0.0,
+   "w094": 0.0,
+   "w095": 0.0,
+   "w096": 0.0,
+   "w097": 0.0,
+   "w098": 0.0,
+   "w099": 0.0,
+   "w100": 0.0,
+   "w101": 0.0,
+   "w102": 0.0,
+   "w103": 0.0,
+   "w104": 0.0,
+   "w105": 0.0,
+   "w106": 0.0,
+   "w107": 0.0,
+   "w108": 0.0,
+   "w109": 0.0,
+   "w110": 0.0,
+   "w111": 0.0,
+   "w112": 0.0,
+   "w113": 0.0,
+   "w114": 0.0,
+   "w115": 0.0,
+   "w116": 0.0,
+   "w117": 0.0,
+   "w118": 0.0,
+   "w119": 0.0,
+   "w120": 0.0,
+   "w121": 0.0,
+   "w122": 0.0,
+   "w123": 0.0,
+   "w124": 0.0,
+   "w125": 0.0,
+   "w126": 0.0,
+   "w127": 0.0,
+   "w128": 0.0,
+   "w129": 0.0
+  }
+ },
+ "read_sign_boxes": {
+  "nodes": 94526,
+  "windings": 111,
+  "best": "w053",
+  "best_seen": 0.4189,
+  "top5": [
+   {
+    "winding": "w053",
+    "seen": 0.4189,
+    "within_slab_any_angle": 0.438,
+    "on_sheet": 0.1061,
+    "covered": 0.8283,
+    "median_covered": 7.34
+   },
+   {
+    "winding": "w054",
+    "seen": 0.249,
+    "within_slab_any_angle": 0.2623,
+    "on_sheet": 0.0914,
+    "covered": 0.8251,
+    "median_covered": 13.96
+   },
+   {
+    "winding": "w055",
+    "seen": 0.1213,
+    "within_slab_any_angle": 0.1289,
+    "on_sheet": 0.0619,
+    "covered": 0.8194,
+    "median_covered": 25.66
+   },
+   {
+    "winding": "w052",
+    "seen": 0.1008,
+    "within_slab_any_angle": 0.1165,
+    "on_sheet": 0.0153,
+    "covered": 0.822,
+    "median_covered": 18.35
+   },
+   {
+    "winding": "w056",
+    "seen": 0.0186,
+    "within_slab_any_angle": 0.0213,
+    "on_sheet": 0.006,
+    "covered": 0.8004,
+    "median_covered": 40.14
+   }
+  ],
+  "union_seen": 0.7287,
+  "union_on_sheet": 0.2689,
+  "nearest_overall": {
+   "seen": 0.7197,
+   "within_slab_any_angle": 0.7645,
+   "on_sheet": 0.2689,
+   "covered": 0.9031,
+   "median_covered": 3.59
+  }
+ },
+ "fit": {
+  "nodes": 281373,
+  "windings": 120,
+  "best": "w053",
+  "best_seen": 0.3852,
+  "top5": [
+   {
+    "winding": "w053",
+    "seen": 0.3852,
+    "within_slab_any_angle": 0.411,
+    "on_sheet": 0.1076,
+    "covered": 0.7497,
+    "median_covered": 7.08
+   },
+   {
+    "winding": "w054",
+    "seen": 0.2489,
+    "within_slab_any_angle": 0.2765,
+    "on_sheet": 0.0654,
+    "covered": 0.7598,
+    "median_covered": 11.33
+   },
+   {
+    "winding": "w052",
+    "seen": 0.1351,
+    "within_slab_any_angle": 0.1476,
+    "on_sheet": 0.0238,
+    "covered": 0.71,
+    "median_covered": 16.29
+   },
+   {
+    "winding": "w055",
+    "seen": 0.1072,
+    "within_slab_any_angle": 0.1265,
+    "on_sheet": 0.0402,
+    "covered": 0.7602,
+    "median_covered": 20.94
+   },
+   {
+    "winding": "w056",
+    "seen": 0.0249,
+    "within_slab_any_angle": 0.0327,
+    "on_sheet": 0.0071,
+    "covered": 0.7487,
+    "median_covered": 32.96
+   }
+  ],
+  "union_seen": 0.6699,
+  "union_on_sheet": 0.2397,
+  "nearest_overall": {
+   "seen": 0.6584,
+   "within_slab_any_angle": 0.7247,
+   "on_sheet": 0.2397,
+   "covered": 0.9351,
+   "median_covered": 3.98
+  }
+ },
+ "shifted_read": {
+  "-24": {
+   "nodes": 281088,
+   "best": "w051",
+   "best_seen": 0.275,
+   "union_seen": 0.6397
+  },
+  "-16": {
+   "nodes": 281088,
+   "best": "w052",
+   "best_seen": 0.3636,
+   "union_seen": 0.6809
+  },
+  "+16": {
+   "nodes": 281088,
+   "best": "w054",
+   "best_seen": 0.3214,
+   "union_seen": 0.679
+  },
+  "+24": {
+   "nodes": 281088,
+   "best": "w055",
+   "best_seen": 0.3333,
+   "union_seen": 0.7098
+  }
+ },
+ "lines": {
+  "slab_voxels": 8.0,
+  "parallel_deg": 30.0,
+  "on_sheet_voxels": 2.0,
+  "reached": 0.5,
+  "part": 0.25,
+  "lateral_max_voxels": 30.0,
+  "band_z": [
+   8872,
+   10372
+  ]
+ },
+ "post_hoc_not_registered": {
+  "what": "named read windings per letter row (sign boxes by row) and signed offsets of the nodes they see; computed after the verdict",
+  "script": "repro/first_letters/pherc0358_winner/posthoc_rows.py",
+  "windings": {
+   "w053": {
+    "seen_share": 0.4172,
+    "by_sign_row": {
+     "row2": {
+      "sign_nodes": 37176,
+      "seen_share": 0.5768
+     },
+     "row3": {
+      "sign_nodes": 33665,
+      "seen_share": 0.5169
+     },
+     "row4": {
+      "sign_nodes": 23685,
+      "seen_share": 0.0304
+     }
+    },
+    "signed_along_of_seen_q5_25_50_75_95": [
+     -6.53,
+     -0.92,
+     1.99,
+     4.25,
+     6.77
+    ],
+    "seen_share_with_along_in_minus7_plus8": 0.4029,
+    "seen_share_with_along_in_minus8_plus7": 0.4007
+   },
+   "w054": {
+    "seen_share": 0.2905,
+    "by_sign_row": {
+     "row2": {
+      "sign_nodes": 37176,
+      "seen_share": 0.4255
+     },
+     "row3": {
+      "sign_nodes": 33665,
+      "seen_share": 0.1585
+     },
+     "row4": {
+      "sign_nodes": 23685,
+      "seen_share": 0.0989
+     }
+    },
+    "signed_along_of_seen_q5_25_50_75_95": [
+     -6.03,
+     -0.69,
+     2.1,
+     4.48,
+     7.14
+    ],
+    "seen_share_with_along_in_minus7_plus8": 0.283,
+    "seen_share_with_along_in_minus8_plus7": 0.2735
+   }
+  }
+ },
+ "scripts_sha256": {
+  "repro/first_letters/pherc0358_winner/winner_coverage.py": "4dcbbe5832ae0f78811505f129c2ea1ded7da44d88b95bfe52825c130d8057be",
+  "repro/first_letters/pherc343/mesh_step/mesh_step_analysis.py": "e3217e1df523a2f005e16c774a318b9639d1ce69a9bbae3f8998a5f7c5dccad1",
+  "repro/first_letters/pherc0358_winner/posthoc_rows.py": "96e88788db92a3fdd952f6baf55186209176fc3c0adf1eceb9b040b1d25c3f94"
+ },
+ "inputs": {
+  "winners_repository": "https://github.com/l-pommeret/PHerc0358-first-letters",
+  "winners_commit": "30375c2e46e6e355eb1838dfa915671218f57b49",
+  "winners_license": "MIT (repository LICENSE)",
+  "winners_files_sha256": {
+   "PHerc0358_siteB_X5_signdef.json": "22bd91deb75767dc13d7cf6e0e06d79d1a7cb4cd98bf537585c1785fb2ae5cb2",
+   "PHerc0358_siteB_X5_signs_zone.json": "6881801cb38c6936ab5e7bb89c01f445c6a865545ccaf21549c297074024b153",
+   "PHerc0358_siteB_X5c.tifxyz/meta.json": "594a2bf31984d43103f65ff90e47c7c80f548aaae2527de6e8e86c1c1bc8b04c",
+   "PHerc0358_siteB_X5c.tifxyz/x.tif": "ab093d4b3418ec9da972555c9491677c8f6f64fe92f466285dbbc51749d24437",
+   "PHerc0358_siteB_X5c.tifxyz/y.tif": "12fd13d773e382d722536b1282a0e83f4dcb213d5d7d131b5b27f8a7dade44a0",
+   "PHerc0358_siteB_X5c.tifxyz/z.tif": "b718c6adeb239b397354c57b565a29aca67b3b567cf2a225987020d88dd7764c"
+  },
+  "ours_set_sha256": {
+   "final_fulldense (111 read windings)": "4c1ca7736b11a8c81d8dc48ceffcd094219672319e5cdfa15652222c76663440",
+   "fit_full fitted (120 raw windings)": "94bcaa0cebb6e0d3c08090e543746caf35dcf2db9334026838ae9cb07b96bcc9"
+  }
+ },
+ "outputs_sha256": {
+  "winner_coverage.json": "000b9107a512e1d7d5389eb8dd3b15dbbc8c689233810994e29d6ec2013bbc05",
+  "posthoc_rows.json": "7336b6c11f897e2945ef03fb2a5c5f58feeb7ba0c56dd50930e81258f3fed4b7",
+  "inputs/manifest.json": "0b66e1fda648a7f18a1d9a748a46ca897a8417e8f38f5dad5ef1224e70c9707f"
+ },
+ "run": {
+  "wall": "1:13:41",
+  "max_rss_kb": 762192,
+  "nice": 19,
+  "started": "2026-12-20 16:09 PST, after the registration commit (16:07)"
+ },
+ "run_dir": "FL_ROOT/pherc0358_winner_f148"
+}

@@ -210,3 +210,31 @@ def test_the_constants_are_the_registered_ones():
     assert wc.SHIFTS == (-24.0, -16.0, 16.0, 24.0)
     assert wc.X5C_VALID_NODES == 562147 and wc.AREA_TOLERANCE == 0.02
     assert wc.analysis.LATERAL_MAX == 30.0 and wc.PX_PER_NODE == 4
+
+
+def test_posthoc_rows_splits_the_seen_share_by_letter_row_with_signed_offsets(tmp_path):
+    import posthoc_rows
+
+    root = tmp_path / "fl"
+    inputs = root / "pherc0358_winner_f148" / "inputs"
+    ref, rv = _plane(50, 50, 4.0, 9000.0)
+    _write(inputs / "PHerc0358_siteB_X5c.tifxyz", ref, rv)
+    poly = [[-0.5, -0.5], [-0.5, 199.0], [199.0, 199.0], [199.0, -0.5]]
+    (inputs / "PHerc0358_siteB_X5_signs_zone.json").write_text(
+        json.dumps({"zone": {"vertices_yx": poly}})
+    )
+    # row 2 on the left half, row 3 on the right half
+    signs = [{"n": 1, "row": 2, "box": [0, 196, 0, 96]}, {"n": 2, "row": 3, "box": [0, 196, 100, 196]}]  # fmt: skip
+    (inputs / "PHerc0358_siteB_X5_signdef.json").write_text(json.dumps(signs))
+    read = root / "pherc0358_band" / "work" / "final_fulldense"
+    w, v = _plane(
+        12, 6, 20.0, 8997.0
+    )  # covers x 2000..2100 only: the left half, 3 voxels below
+    _write(read / "w053.tifxyz", w, v)
+    out = tmp_path / "rows.json"
+    assert posthoc_rows.main([str(root), str(out), "w053"]) == 0
+    r = json.loads(out.read_text())["w053"]
+    assert r["by_sign_row"]["row2"]["seen_share"] > 0.9
+    # row 3 is reached only within 30 voxels sideways of the winding's last column with a normal: 3 of 25 columns
+    assert r["by_sign_row"]["row3"]["seen_share"] < 0.2
+    assert abs(abs(r["signed_along_of_seen_q5_25_50_75_95"][2]) - 3.0) < 1e-6

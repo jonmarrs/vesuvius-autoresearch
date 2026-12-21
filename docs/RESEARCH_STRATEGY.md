@@ -422,6 +422,13 @@ are stacked, all inside w037; and the rendered share within 2 voxels of the pred
 inner third of radii to 0.71 at the outer. That fits finding 130, though another scroll is not a controlled
 comparison. No automatic verdict was registered: the images stay on this machine and the owner reads them.
 
+**Our PHerc. 0358 read reached part of the face where the winners found letters (December 20).** PHerc. 358 was
+awarded to another team on December 17, and their awarded surface and 4 cm² letter zone are public. Read winding
+w053 holds 41.7% of that zone inside Studio's slab, parallel to it, and 57.7% of the sign area of the line they read
+(`READ_REACHED_PART`; I predicted a miss; [report](../reports/first_letters_0358_winner_coverage.md), finding 148,
+geometry only). It is the second awarded surface our fit reached (finding 119 on PHerc. 211). Whether Studio drew
+ink there, and where the look-first order put those windows, is the next registration.
+
 **The twice-denser snap reads the same as the fit's own grid at the known place (November 21).** At PHerc. 211's
 winner surface, finding 121's four windings subdivided twice before the snap give r 0.8168 against 0.8267 for the
 same route on the fit's grid (`DENSE_READS_SAME`, as predicted; change −0.0099, margin 0.02;
