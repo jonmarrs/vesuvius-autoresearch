@@ -1192,3 +1192,37 @@ def test_nonfinite_pair_withholds_both_errors():
     assert content["mae_slice_indexed"] is None
     assert content["mae_depth_pooled"] is None
     json.dumps(content, allow_nan=False)
+
+
+def test_cli_reports_a_local_hole_despite_high_slice_correlation(tmp_path, capsys):
+    root = tmp_path / "hole.zarr"
+    fine = np.random.default_rng(42).integers(0, 200, (65, 64, 64), dtype=np.uint8)
+    coarse = np.rint(_xy_pool(fine, 4)).astype(np.uint8)
+    coarse[:, 5:7, 6:8] = 0
+    _write_arrays(root, [("0", fine, [1, 1, 1]), ("2", coarse, [1, 4, 4])])
+    args = [str(root), "--compare", "2", "--origin", "0", "0", "--size", "64", "64"]
+    assert main(args) == 1
+    assert "4 empty" in capsys.readouterr().out
+    assert main([*args, "--json"]) == 1
+    content = json.loads(capsys.readouterr().out)["content"]
+    assert content["median_r_slice_indexed"] > 0.7
+    assert content["flat_slice_mismatches"] == 0
+    assert content["empty_column_mismatches"] == 4
+    assert content["verdict"] == "ambiguous"
+
+
+def test_empty_column_check_respects_rounding_and_uses_every_slice():
+    fine = (
+        np.random.default_rng(0)
+        .integers(20, 200, (17, 16, 16), dtype=np.uint8)
+        .repeat(4, 1)
+        .repeat(4, 2)
+    )
+    fine[:, :4, :8] = 0
+    fine[-1, 0, 0] = 15
+    fine[-1, 0, 4] = 16
+    coarse = _xy_pool(fine, 4).astype(np.uint8)
+    assert content_agreement(fine, coarse, 4)["verdict"] == "slice_indexed"
+    coarse[-1, 0, 1] = 0
+    assert content_agreement(fine, coarse, 4)["empty_column_mismatches"] == 1
+    assert content_agreement(fine, coarse[:5], 4)["empty_column_mismatches"] is None
