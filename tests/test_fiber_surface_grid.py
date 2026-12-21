@@ -10,6 +10,7 @@ from scripts.fiber_surface_grid import (
     check_quad_support,
     plane_band_area,
     read_surface_grid,
+    read_surface_grid_chunks,
 )
 
 HEADER = b"width: 3\nheight: 2\ndim: 3\nordered: true\ntype: double\nversion: 1\n<>\n"
@@ -197,3 +198,39 @@ def test_reject_misaligned_quad_masks(shape):
 def test_reject_numeric_masks():
     with pytest.raises(ValueError, match="boolean"):
         check_quad_support(np.ones((2, 3)), np.ones((3, 4), bool))
+
+
+def streamed(grid, chunks, **overrides):
+    path, meta, _ = grid
+    kwargs = dict(
+        surface_id="surface-A",
+        volume_id="scan-A",
+        size_bytes=path.stat().st_size,
+        sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+    )
+    return read_surface_grid_chunks(chunks, meta, **(kwargs | overrides))
+
+
+def test_every_two_chunk_boundary_and_bytewise_stream(grid):
+    path, meta, _ = grid
+    raw = path.read_bytes()
+    expected = read(path, meta)
+    for i in range(len(raw) + 1):
+        got = streamed(grid, iter([raw[:i], b"", raw[i:]]))
+        np.testing.assert_array_equal(got, expected)
+        assert got.dtype == np.float32
+    np.testing.assert_array_equal(streamed(grid, map(bytes, zip(raw))), expected)
+
+
+def test_stream_must_finish_and_match_manifest(grid):
+    raw = grid[0].read_bytes()
+    with pytest.raises(ValueError, match="length"):
+        streamed(grid, [raw[:-1]])
+    with pytest.raises(ValueError, match="length"):
+        streamed(grid, [raw, b"!"])
+    with pytest.raises(ValueError, match="digest"):
+        streamed(grid, [raw[:-1], b"X"])
+    with pytest.raises(ValueError, match="length"):
+        streamed(grid, [raw.replace(b"width: 3", b"width: 300000000")[:100]])
+    with pytest.raises(ValueError, match="volume"):
+        streamed(grid, [], volume_id="scan-B")
