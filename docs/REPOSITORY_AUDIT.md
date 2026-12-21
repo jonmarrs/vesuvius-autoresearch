@@ -9706,3 +9706,19 @@ both stored shapes before reading chunks. [Tests](../tests/test_ink_pyramid_dept
 cover each spatial axis and an 8 × 8 ROI inside a 65 × 68 × 68 array.
 Ordinary pixel comparisons still use the declared axes. This staging
 check cannot establish that a native fallback improves label agreement.
+
+## Reconcile AFV export totals before scoring fiber changes
+
+On `e20c687e`, deleting a fiber, all its blocks and their spatial
+entries from a scratch file passed the [index check](../scripts/afv_to_labels.py).
+The writer still declared two fibers and 14 points. Only one seven-point
+path remained. Losing an entire path this way could distort the #2711
+comparison even when all remaining geometry is intact.
+
+Use `--verify-block-index` to check any exported fiber and point totals
+before regional selection. The reader counts a shared block endpoint
+once per path. [Tests](../tests/test_afv_to_labels.py) cover an omitted
+path outside the requested region, malformed totals and an empty export.
+Files without totals retain the previous geometry checks. Keep the
+original ordered paths for comparison since matching totals cannot
+detect substitutions or coordinated changes to the metadata.
