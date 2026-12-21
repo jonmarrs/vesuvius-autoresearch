@@ -110,6 +110,15 @@ The runner launches pytest from its own checkout and hides CUDA by default.
 test run. A selected subset is not the full suite; include the selection and
 pytest arguments in the PR's test report. See [validation usage](README.md#-validation).
 
+## Claude Code
+
+The [project settings](.claude/settings.json) use Claude Code's
+[`opusplan` mode](https://code.claude.com/docs/en/model-config).
+Plan mode uses Opus 5.6 and implementation uses Sonnet 5.6.
+Run `claude --model opus` or `claude --model sonnet` to use one model
+for a session. For a persistent personal override, set `model` in the
+ignored `.claude/settings.local.json`.
+
 ## Pull requests
 
 Every meaningful PR includes a test report. The structure is in
