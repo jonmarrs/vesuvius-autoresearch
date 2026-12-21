@@ -9592,3 +9592,18 @@ the 3D area inside the band, including partial faces. [Tests](../tests/test_fibe
 cover unequal faces, coplanar boundaries and degenerate triangles.
 Agreement with an existing grid used for contact selection cannot
 establish newly fitted area, independent sheet accuracy or labor saved.
+
+## Check the actual grid vertices used in a cross-patch fit
+
+The downstream #2711 check needs to exclude reference vertices from
+both training patches. Comparing only the upper-left corner of each
+sampled quad with the reference mask missed two shared vertices in a
+one-by-two grid of quads on `e7b22614`. Bilinear sampling of the first
+quad can use both vertices on the boundary with the second.
+
+Run [check_quad_support](../scripts/fiber_surface_grid.py) on each final
+quad mask and the allowed vertices in that same ordered grid. [Tests](../tests/test_fiber_surface_grid.py)
+cover all four corners and shared edges. Zero support means no usable
+samples. Apply masks before contact discovery as well. Withholding a
+strip from one grid provides a continuity control only. Independent
+sheet validation still needs separately sourced labels.
