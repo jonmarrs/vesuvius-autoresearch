@@ -451,14 +451,27 @@ winners' reader here, Reader V3, draws letters at this place; whether it does on
 place still does not stand out on the page (December 21).** Over the same cells as finding 149, the winners' reader
 run on our renders gives 0.7159, and 0.849 on the line they read. The controls are under 0.12 (`V3_CLOSER`, as
 predicted; [report](../reports/first_letters_0358_v3_vs_winners.md), finding 150). So at this place changing the reader
-closes part of the gap to their map. How much of the rest is our geometry is not measured: that needs V3 on the
-winners' own surface through our renderer.
+closes part of the gap to their map. This run does not measure how much of the rest is our geometry; finding 151,
+below, does.
 - **On the look page's windows:** the place's share of V3's brightest 5% reaches twice its area in one window of three,
   as with Studio (`V3_PLACE_DOES_NOT_STAND_OUT`; I gave standing out 45%).
 - **w054's window:** V3 draws letter-like strokes on the read line.
 - **w053's two windows,** which the look-first order ranked higher: it does not.
 
 As registered, no band is re-read with V3 on this result. The weak step is the look itself.
+
+**At that place, our surface is what costs us: on the winners' surface, our renderer and Reader V3 agree with their map
+at r 0.95, against 0.72 on ours (December 22).** The same reader and call, on X5c rendered by our renderer, give 0.9463
+on the same cells (difference 0.23, 95% interval 0.17 to 0.31; `OUR_SURFACE_COSTS`, as predicted;
+[report](../reports/first_letters_0358_v3_on_winner_surface.md), finding 151). On X5c our own pipeline draws letter
+shapes, and on our surface it draws fragments.
+- **Little of it is depth or the page's layout.** Our surface's depth costs 0.02. Our renders reach the reader mirrored
+  and turned by up to 23°, which costs up to 0.05 (post hoc) and needs no new surface to fix.
+- **Partly tilt and the surroundings.** Our r is 0.79 within 5° of X5c and 0.42 beyond 20°. About 0.15 is not explained.
+- **The place is a fold.** Pieces of nine of our windings cover the one sheet, and reach 48% of the zone.
+
+The proposal, not yet registered: at windows the look-first order ranks high, trace the sheet locally from the CT alone
+instead of relying on the band fit, tested first on this awarded scroll with X5c as the reference.
 
 **The twice-denser snap reads the same as the fit's own grid at the known place (November 21).** At PHerc. 211's
 winner surface, finding 121's four windings subdivided twice before the snap give r 0.8168 against 0.8267 for the
