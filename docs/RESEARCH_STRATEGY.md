@@ -450,8 +450,9 @@ winners' reader here, Reader V3, draws letters at this place; whether it does on
 **Reader V3 on our own PHerc. 0358 render agrees with the winners' map at r 0.72, against Studio's 0.55, but the
 place still does not stand out on the page (December 21).** Over the same cells as finding 149, the winners' reader
 run on our renders gives 0.7159, and 0.849 on the line they read. The controls are under 0.12 (`V3_CLOSER`, as
-predicted; [report](../reports/first_letters_0358_v3_vs_winners.md), finding 150). So at this place the reader, not
-our geometry, accounts for most of the gap to their map.
+predicted; [report](../reports/first_letters_0358_v3_vs_winners.md), finding 150). So at this place changing the reader
+closes part of the gap to their map. How much of the rest is our geometry is not measured: that needs V3 on the
+winners' own surface through our renderer.
 - **On the look page's windows:** the place's share of V3's brightest 5% reaches twice its area in one window of three,
   as with Studio (`V3_PLACE_DOES_NOT_STAND_OUT`; I gave standing out 45%).
 - **w054's window:** V3 draws letter-like strokes on the read line.
