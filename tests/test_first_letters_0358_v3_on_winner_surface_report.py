@@ -143,6 +143,17 @@ def test_the_report_states_the_post_hoc_numbers_and_the_mirrored_pages():
     assert "That was wrong" in FLAT and RECORD["deviations"]
 
 
+def test_the_bands_whose_pages_reached_the_reader_mirrored():
+    bands = POST["how_each_bands_pages_reached_the_reader"]
+    mirrored = {n for n, b in bands.items() if b["mirrored"] == b["windings"]}
+    down = {n for n, b in bands.items() if b["upside_down"] == b["windings"]}
+    assert mirrored == {"PHerc. 0358", "PHerc. 0826"}
+    assert len(down) == 5 and mirrored | down == set(bands)
+    assert f"all {bands['PHerc. 0358']['windings']} of PHerc. 0358's pages" in FLAT
+    n = bands["PHerc. 0826"]["windings"]
+    assert f"only PHerc. 0826's did ({n} of {n})" in FLAT
+
+
 def test_the_strategy_records_the_finding():
     assert "[report](../reports/first_letters_0358_v3_on_winner_surface.md), finding 151" in STRATEGY  # fmt: skip
     assert "`OUR_SURFACE_COSTS`" in STRATEGY and "r 0.95" in STRATEGY

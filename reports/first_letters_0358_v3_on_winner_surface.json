@@ -756,6 +756,57 @@
   "scripts_sha256": {
    "repro/first_letters/pherc0358_winner/posthoc_turned_x5c.py": "ace5b225d51db730556b2851f816b6cff162df6c76c7bc14aecc92c66d451edf",
    "repro/first_letters/pherc0358_winner/posthoc_v3_surroundings.py": "08a118da96e7acd051ee13327b300c6834d1141e326a3309dfa1f69219c232ce"
+  },
+  "how_each_bands_pages_reached_the_reader": {
+   "PHerc. 0358": {
+    "windings": 111,
+    "mirrored": 111,
+    "upside_down": 0,
+    "upright": 0,
+    "orientation_sha256": "ebe4f55bddad0b8d46800340a41be47ec2f46e48753ccf4d38db7ed87fafad12"
+   },
+   "PHerc. 0826": {
+    "windings": 70,
+    "mirrored": 70,
+    "upside_down": 0,
+    "upright": 0,
+    "orientation_sha256": "9555a6f332befed8dfeb4e52ef237f3c3dda77a30dfed3721c0e5fd2c5533f07"
+   },
+   "PHerc. 0125": {
+    "windings": 98,
+    "mirrored": 0,
+    "upside_down": 98,
+    "upright": 0,
+    "orientation_sha256": "c0c37363b9828809f85be83234fc0e3d89f67531bbdbdd1074eabd8eecac0067"
+   },
+   "PHerc. 0191": {
+    "windings": 115,
+    "mirrored": 0,
+    "upside_down": 115,
+    "upright": 0,
+    "orientation_sha256": "18cacaf8041fd53d1b4f50e704f9232c4abe1a1ec2ebb2c103cd3bbde41e79ec"
+   },
+   "PHerc. 0257": {
+    "windings": 104,
+    "mirrored": 0,
+    "upside_down": 104,
+    "upright": 0,
+    "orientation_sha256": "87eac2a3ea15908c08036f1f2ea14642f984abd2e3e22a2278913db560a1cdb4"
+   },
+   "PHerc. 0800": {
+    "windings": 90,
+    "mirrored": 0,
+    "upside_down": 90,
+    "upright": 0,
+    "orientation_sha256": "401365510aa2cd5ec8ccd96bc4b8ba996871a1c589f1e930437e672fe0a320b3"
+   },
+   "PHerc. 0813": {
+    "windings": 110,
+    "mirrored": 0,
+    "upside_down": 110,
+    "upright": 0,
+    "orientation_sha256": "6b98f583f082dfc735d85e3a122964aa5e8bc03e1ccd91620ce16b603cec5cae"
+   }
   }
  }
 }

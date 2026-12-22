@@ -139,6 +139,10 @@ own directions before reading could recover up to 0.05 of r at this place, and n
 less: the winners' map was read in X5c's own layout, so part of that cost may be a different map and not a worse one.
 Whether it helps on other scrolls is not measured.
 
+By the turns recorded for the look pages, all 111 of PHerc. 0358's pages reached the reader mirrored. Of the six
+eligible bands, only PHerc. 0826's did (70 of 70). The other five bands' pages reached it upside down, not mirrored.
+Those bands were read with Studio, whose response to either was not tested.
+
 **The larger one.** As registered, the surface is worth work at this place before the reader or the render. I would
 propose, as its own registration, a test on this awarded scroll with X5c as the reference:
 1. from the windows our look-first order ranks high, trace the sheet locally from the CT alone, instead of relying on
