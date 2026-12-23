@@ -1,0 +1,37 @@
+# vc-render:local plus villa's patch tools built from source at TRACER_SHA, under /opt/vctracer (finding 152):
+# vc_grow_seg_from_seed (patches), vc_seg_add_overlap and vc_grow_seg_from_segments (one surface where patches agree).
+#
+# Why: the tools in our render images are the ones of villa's published runtime image, built 2026-05-13, which
+# record no commit and cannot stream normal grids. Only vc_render_tifxyz was built from source there
+# (repro/spiral_render/Dockerfile.sampler_src, whose steps this follows). This one is villa's at the commit that renderer
+# was built from. Our later submodule pin needs SQLite headers this builder image lacks; between the two the tracer
+# changes in error reporting, a thread cap, umbilicus loading, segment ids and the normal-grid cache (which villa's
+# comments call transparent).
+#
+#   docker build --cpu-quota 300000 -f Dockerfile.tracer -t vc-render:tracer-75c79ac5f .
+ARG TRACER_SHA=75c79ac5f506d4b9a89bcfbef8e8c0f2f0c3acb3
+
+FROM ghcr.io/scrollprize/villa/volume-cartographer:builder-ubuntu-24.04 AS vcbuild
+ARG TRACER_SHA
+RUN git clone --filter=blob:none --sparse https://github.com/ScrollPrize/villa.git /src \
+ && cd /src && git sparse-checkout set volume-cartographer \
+ && git checkout ${TRACER_SHA} && [ "$(git rev-parse HEAD)" = "${TRACER_SHA}" ]
+RUN cmake -S /src/volume-cartographer -B /build -DCMAKE_BUILD_TYPE=Release \
+      -DVC_BUILD_APPS=ON -DVC_BUILD_UI_TRACER=OFF -DVC_BUILD_FLATBOI=OFF \
+      -DVC_BUILD_PYTHON=OFF -DVC_TESTING=OFF
+# libbacktrace first: a target-only build does not declare it (see Dockerfile.sampler_src).
+RUN T=$(cmake --build /build --target help | grep -oiE '[A-Za-z0-9_.-]*backtrace[A-Za-z0-9_.-]*' | sort -u) \
+ && echo "prebuilding: $T" \
+ && for t in $T; do cmake --build /build --target "$t" -j3 || exit 1; done \
+ && cmake --build /build --target vc_grow_seg_from_seed vc_seg_add_overlap vc_grow_seg_from_segments -j3
+RUN mkdir -p /out/bin /out/lib \
+ && cp /build/bin/vc_grow_seg_from_seed /build/bin/vc_seg_add_overlap /build/bin/vc_grow_seg_from_segments /out/bin/ \
+ && find /build -name '*.so*' -type f -not -path '*/_deps/*' -exec cp {} /out/lib/ \; \
+ && echo "${TRACER_SHA}" > /out/TRACER_SHA
+
+FROM vc-render:local
+COPY --from=vcbuild /out/ /opt/vctracer/
+RUN if LD_LIBRARY_PATH=/opt/vctracer/lib ldd /opt/vctracer/bin/* | grep "not found"; \
+    then echo "FATAL: unresolved libs"; exit 1; fi
+RUN LD_LIBRARY_PATH=/opt/vctracer/lib /opt/vctracer/bin/vc_grow_seg_from_seed --help > /tmp/help.txt \
+ && grep -q -- '--segment-name' /tmp/help.txt && rm /tmp/help.txt

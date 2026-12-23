@@ -470,8 +470,17 @@ shapes, and on our surface it draws fragments.
 - **Partly tilt and the surroundings.** Our r is 0.79 within 5° of X5c and 0.42 beyond 20°. About 0.15 is not explained.
 - **The place is a fold.** Pieces of nine of our windings cover the one sheet, and reach 48% of the zone.
 
-The proposal, not yet registered: at windows the look-first order ranks high, trace the sheet locally from the CT alone
-instead of relying on the band fit, tested first on this awarded scroll with X5c as the reference.
+The proposal was to trace the sheet locally from the CT alone, at windows the look-first order ranks high, instead of
+relying on the band fit, tested first on this awarded scroll with X5c as the reference. Its pilot is next.
+
+**Traced without hand correction, villa's tracers jump between PHerc. 0358's sheets or stop short, so the local-tracing
+run was not registered (December 22).** On a window away from the letters, surfaces joined from short patches reached
+4.24 million square voxels, but the worst pair lay a sheet apart on 28% of what it shared
+([report](../reports/first_letters_0358_local_trace_pilot.md), finding 152). Leaving out patches that contradict each
+other removed the jumps between random halves (0 of 31 pairs, against 39 of 48), and the largest surface then stopped at
+1.79 million square voxels, below the 2.5 set for going on. The letters' zone is about 4.5.
+- **Not tested:** the letters' place itself, and tracing with a person correcting it, as the winners' surface was.
+- **The place is probably no easier:** its predicted sheets lie as close together as the pilot window's.
 
 **The twice-denser snap reads the same as the fit's own grid at the known place (November 21).** At PHerc. 211's
 winner surface, finding 121's four windings subdivided twice before the snap give r 0.8168 against 0.8267 for the
