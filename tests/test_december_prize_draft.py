@@ -20,8 +20,8 @@ VILLA = json.loads(
 PRS = {pr["number"]: pr for pr in VILLA["prs"]}
 PACIFIC = ZoneInfo("America/Los_Angeles")
 OPENED = "6d96303ad"  # villa #2858's merge, the rollover
-# Still-eligible First Letters scrolls (PHerc. 211 and 846 have been awarded): nothing made from them is claimed.
-ELIGIBLE = ("0125", "0175", "0191", "0257", "0268", "0358", "0483", "0490", "0800", "0813", "0826", "1203", "1218", "1545")  # fmt: skip
+# Still-eligible First Letters scrolls (PHerc. 211, 846 and 0358 have been awarded): nothing made from them is claimed.
+ELIGIBLE = ("0125", "0175", "0191", "0257", "0268", "0483", "0490", "0800", "0813", "0826", "1203", "1218", "1545")  # fmt: skip
 
 
 def _utc(stamp: str) -> dt.datetime:
@@ -677,3 +677,47 @@ def test_the_builder_defect_s_four_seeds_are_the_protocol_4_record_s():
     repro = ROOT / run["repro_dir"]
     for name, digest in run["repro_sha256"].items():
         assert hashlib.sha256((repro / name).read_bytes()).hexdigest() == digest, name
+
+
+def test_the_criteria_change_is_the_record_s():
+    """villa #3012 changed what the Progress section favours after the round opened; the draft quotes old and new."""
+    change = _record("evidence/december_criteria_change_2026-12-23")
+    section = " ".join(_section("The criteria changed on December 14").split())
+    assert "criteria have not changed" not in TEXT
+    assert change["commit"].startswith("e1fc3e432") and "`e1fc3e432`" in section
+    assert _pacific_day(change["committed_at"]) == "2026-12-14"
+    assert (
+        f"[villa #{change['pr']}](https://github.com/ScrollPrize/villa/pull/{change['pr']})"
+        in section
+    )
+    added, removed, kept = (
+        " ".join(change[k]).replace("*", "") for k in ("added", "removed", "bug_fixes")
+    )
+    for quote in (
+        "Show side-by-side comparisons with existing methods",
+        "on diverse real data, not just on one cherry-picked region",
+    ):
+        assert (
+            f'"{quote}"' in section and quote in added and quote not in removed + kept
+        )
+    assert (
+        '"quantitatively and/or qualitatively"' in section
+        and "quantitatively and/or qualitatively" in removed
+    )
+    assert "Improve results quantitatively on real data" in added
+    assert '"before/after screenshots, logs, etc."' in section
+    assert "before/after screenshots, logs, etc." in kept
+
+
+def test_the_0358_figures_are_their_records_and_are_not_claimed():
+    v3 = _record("first_letters_0358_v3_on_winner_surface")
+    traced = _record("first_letters_0358_corrected_trace")
+    pilot = _record("first_letters_0358_local_trace_pilot")
+    assert (v3["finding"], pilot["finding"], traced["finding"]) == (151, 152, 153)
+    entry = TEXT.split("**Not filed: what limits reading at PHerc. 0358's letters**")[1].split("**Not filed:")[0]  # fmt: skip
+    r = v3["registered"]
+    assert f"at r {r['r']} on the winners' surface and {r['our_surface_r_same_cells']} on ours" in entry  # fmt: skip
+    z = traced["corrected"]["registered"]
+    assert f"Z {z['Z']} against {z['our_windings_Z']} for our windings" in entry
+    claimed = _section('"What is your contribution?"') + "\n".join(_url_field())
+    assert "0358" not in claimed and not re.search(r"finding 15[123]", claimed)
