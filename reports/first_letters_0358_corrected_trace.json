@@ -1,0 +1,764 @@
+{
+ "finding": 153,
+ "registration": "docs/preregistration/2026-12-22_first_letters_0358_corrected_trace.md",
+ "registration_commit": "0da41522",
+ "freeze_commit": "78dd79ed",
+ "trace_B_not_made_commit": "206d64c2",
+ "verdict": "TRACE_DOES_NOT_HELP",
+ "trace_A": {
+  "rounds": 8,
+  "passes": 9,
+  "looks": 38,
+  "numbers": 32,
+  "places": 74,
+  "points": 352,
+  "cut_outs": 1,
+  "began": "2026-12-22T23:12:12",
+  "frozen": "2026-12-23T00:13:49",
+  "nodes": 18769,
+  "kept": 6177,
+  "sha256": {
+   "x": "da94b9c0cba0cc996b07a18e21da5c6f4295e258795003a93d42596fdcb43ad2",
+   "y": "270928b7a417340449d58b5dcf2c4cc4f084d87a7ae4023ff264b0dc6235d589",
+   "z": "13a5562089baf5ed1b9a7699460473d2fdded4f982064b7881eacc49483b8722"
+  }
+ },
+ "checks": {
+  "finding_148_reproduction": true,
+  "chart": true,
+  "finding_150_cells": true
+ },
+ "corrected": {
+  "verdict": "TRACE_DOES_NOT_HELP",
+  "registered": {
+   "Z": 0.2832,
+   "our_windings_Z": 0.4639,
+   "x5c_Z": 0.9502,
+   "halfway": 0.707,
+   "gain": -0.1807,
+   "gain_bootstrap_95": {
+    "blocks": 93,
+    "low": -0.3244,
+    "high": -0.0781
+   },
+   "controls": {
+    "slid": 0.1093,
+    "reversed_depth": -0.0111,
+    "other_order": -0.0144
+   }
+  },
+  "reach": {
+   "cells": 20118,
+   "reached": 0.0716,
+   "page": true,
+   "sheet": {
+    "beside": 0.1277,
+    "on": 0.0816,
+    "on_over_beside": 0.6394
+   }
+  },
+  "r_where_it_reaches": 0.7977,
+  "on_cells_both_reach": {
+   "cells": 12438,
+   "trace": 0.8166,
+   "our_windings": 0.7913
+  },
+  "by_sign_row": {
+   "row2": {
+    "trace": 0.4557,
+    "our_windings": 0.5942
+   },
+   "row3": {
+    "trace": null,
+    "our_windings": 0.4142
+   },
+   "row4": {
+    "trace": null,
+    "our_windings": 0.4587
+   }
+  },
+  "sign_boxes": {
+   "trace": 0.3053,
+   "our_windings": 0.511
+  },
+  "share_of_their_strokes_reached": 0.1263
+ },
+ "uncorrected_twin": {
+  "verdict": "TRACE_DOES_NOT_HELP",
+  "registered": {
+   "Z": 0.2832,
+   "our_windings_Z": 0.4639,
+   "x5c_Z": 0.9502,
+   "halfway": 0.707,
+   "gain": -0.1807,
+   "gain_bootstrap_95": {
+    "blocks": 93,
+    "low": -0.319,
+    "high": -0.0698
+   },
+   "controls": {
+    "slid": 0.0976,
+    "reversed_depth": 0.0111,
+    "other_order": 0.0205
+   }
+  },
+  "reach": {
+   "cells": 33668,
+   "reached": 0.1198,
+   "page": true,
+   "sheet": {
+    "beside": 0.5604,
+    "on": 0.1231,
+    "on_over_beside": 0.2198
+   }
+  },
+  "r_where_it_reaches": 0.7093,
+  "on_cells_both_reach": {
+   "cells": 20908,
+   "trace": 0.756,
+   "our_windings": 0.7399
+  },
+  "by_sign_row": {
+   "row2": {
+    "trace": 0.4836,
+    "our_windings": 0.5942
+   },
+   "row3": {
+    "trace": 0.069,
+    "our_windings": 0.4142
+   },
+   "row4": {
+    "trace": null,
+    "our_windings": 0.4587
+   }
+  },
+  "sign_boxes": {
+   "trace": 0.3203,
+   "our_windings": 0.511
+  },
+  "share_of_their_strokes_reached": 0.1597
+ },
+ "posthoc": {
+  "cells_both_reach": {
+   "cells": 17341,
+   "corrected": 0.8012,
+   "twins": 0.8375
+  },
+  "zone_about_the_trace": {
+   "beside_the_kept_part": {
+    "share": 0.107,
+    "median_offset": 2.4,
+    "within_4": 0.71
+   },
+   "beside_a_part_left_out": {
+    "share": 0.16,
+    "median_offset": 16.2,
+    "within_4": 0.14
+   },
+   "not_beside_the_trace": {
+    "share": 0.732,
+    "of_it_nearest_the_left_edge": 0.7,
+    "median_distance": 552
+   }
+  },
+  "corrections_against_the_winners_surface": {
+   "s002": {
+    "places": 10,
+    "graded": 10,
+    "closer": 0,
+    "same": 3,
+    "further": 7,
+    "median_before": 4.0,
+    "median_after": 10.9,
+    "each": [
+     {
+      "at": [
+       20,
+       6
+      ],
+      "before": 4.5,
+      "after": 3.5,
+      "grade": "same"
+     },
+     {
+      "at": [
+       26,
+       4
+      ],
+      "before": 4.5,
+      "after": 19.2,
+      "grade": "further"
+     },
+     {
+      "at": [
+       26,
+       6
+      ],
+      "before": 6.8,
+      "after": 13.6,
+      "grade": "further"
+     },
+     {
+      "at": [
+       26,
+       8
+      ],
+      "before": 5.6,
+      "after": 9.6,
+      "grade": "further"
+     },
+     {
+      "at": [
+       27,
+       10
+      ],
+      "before": 2.9,
+      "after": 17.0,
+      "grade": "further"
+     },
+     {
+      "at": [
+       30,
+       12
+      ],
+      "before": 1.3,
+      "after": 12.0,
+      "grade": "further"
+     },
+     {
+      "at": [
+       25,
+       15
+      ],
+      "before": 7.3,
+      "after": 12.7,
+      "grade": "further"
+     },
+     {
+      "at": [
+       27,
+       24
+      ],
+      "before": 2.5,
+      "after": 9.9,
+      "grade": "further"
+     },
+     {
+      "at": [
+       16,
+       32
+      ],
+      "before": 3.1,
+      "after": 4.6,
+      "grade": "same"
+     },
+     {
+      "at": [
+       15,
+       34
+      ],
+      "before": 3.6,
+      "after": 3.4,
+      "grade": "same"
+     }
+    ]
+   },
+   "s004": {
+    "places": 5,
+    "graded": 5,
+    "closer": 0,
+    "same": 0,
+    "further": 5,
+    "median_before": 4.5,
+    "median_after": 16.8,
+    "each": [
+     {
+      "at": [
+       29,
+       5
+      ],
+      "before": 4.5,
+      "after": 19.6,
+      "grade": "further"
+     },
+     {
+      "at": [
+       30,
+       8
+      ],
+      "before": 5.3,
+      "after": 21.1,
+      "grade": "further"
+     },
+     {
+      "at": [
+       31,
+       11
+      ],
+      "before": 5.4,
+      "after": 15.5,
+      "grade": "further"
+     },
+     {
+      "at": [
+       35,
+       14
+      ],
+      "before": 4.4,
+      "after": 16.8,
+      "grade": "further"
+     },
+     {
+      "at": [
+       29,
+       31
+      ],
+      "before": 3.9,
+      "after": 9.9,
+      "grade": "further"
+     }
+    ]
+   },
+   "s007": {
+    "places": 3,
+    "graded": 3,
+    "closer": 3,
+    "same": 0,
+    "further": 0,
+    "median_before": 8.9,
+    "median_after": 1.4,
+    "each": [
+     {
+      "at": [
+       17,
+       4
+      ],
+      "before": 12.5,
+      "after": 1.4,
+      "grade": "closer"
+     },
+     {
+      "at": [
+       17,
+       6
+      ],
+      "before": 8.9,
+      "after": 1.4,
+      "grade": "closer"
+     },
+     {
+      "at": [
+       15,
+       8
+      ],
+      "before": 8.2,
+      "after": 1.7,
+      "grade": "closer"
+     }
+    ]
+   },
+   "s009": {
+    "places": 10,
+    "graded": 3,
+    "closer": 0,
+    "same": 3,
+    "further": 0,
+    "median_before": 22.3,
+    "median_after": 21.4,
+    "each": [
+     {
+      "at": [
+       10,
+       50
+      ],
+      "before": 22.3,
+      "after": 21.4,
+      "grade": "same"
+     },
+     {
+      "at": [
+       5,
+       29
+      ],
+      "before": 20.0,
+      "after": 18.0,
+      "grade": "same"
+     },
+     {
+      "at": [
+       10,
+       53
+      ],
+      "before": 35.0,
+      "after": 35.2,
+      "grade": "same"
+     }
+    ]
+   },
+   "s010": {
+    "places": 7,
+    "graded": 7,
+    "closer": 7,
+    "same": 0,
+    "further": 0,
+    "median_before": 11.8,
+    "median_after": 0.9,
+    "each": [
+     {
+      "at": [
+       22,
+       15
+      ],
+      "before": 5.4,
+      "after": 0.4,
+      "grade": "closer"
+     },
+     {
+      "at": [
+       26,
+       15
+      ],
+      "before": 13.5,
+      "after": 1.1,
+      "grade": "closer"
+     },
+     {
+      "at": [
+       30,
+       14
+      ],
+      "before": 9.1,
+      "after": 0.9,
+      "grade": "closer"
+     },
+     {
+      "at": [
+       34,
+       14
+      ],
+      "before": 11.1,
+      "after": 0.3,
+      "grade": "closer"
+     },
+     {
+      "at": [
+       38,
+       16
+      ],
+      "before": 14.9,
+      "after": 0.7,
+      "grade": "closer"
+     },
+     {
+      "at": [
+       42,
+       17
+      ],
+      "before": 11.8,
+      "after": 3.0,
+      "grade": "closer"
+     },
+     {
+      "at": [
+       46,
+       20
+      ],
+      "before": 18.1,
+      "after": 5.8,
+      "grade": "closer"
+     }
+    ]
+   },
+   "s012": {
+    "places": 11,
+    "graded": 11,
+    "closer": 10,
+    "same": 1,
+    "further": 0,
+    "median_before": 9.5,
+    "median_after": 1.8,
+    "each": [
+     {
+      "at": [
+       30,
+       20
+      ],
+      "before": 8.3,
+      "after": 2.2,
+      "grade": "closer"
+     },
+     {
+      "at": [
+       34,
+       20
+      ],
+      "before": 9.2,
+      "after": 1.8,
+      "grade": "closer"
+     },
+     {
+      "at": [
+       37,
+       20
+      ],
+      "before": 11.1,
+      "after": 1.5,
+      "grade": "closer"
+     },
+     {
+      "at": [
+       40,
+       20
+      ],
+      "before": 11.9,
+      "after": 1.1,
+      "grade": "closer"
+     },
+     {
+      "at": [
+       43,
+       20
+      ],
+      "before": 6.6,
+      "after": 1.0,
+      "grade": "closer"
+     },
+     {
+      "at": [
+       46,
+       20
+      ],
+      "before": 5.1,
+      "after": 1.0,
+      "grade": "closer"
+     },
+     {
+      "at": [
+       49,
+       20
+      ],
+      "before": 5.4,
+      "after": 1.5,
+      "grade": "closer"
+     },
+     {
+      "at": [
+       44,
+       104
+      ],
+      "before": 9.5,
+      "after": 5.5,
+      "grade": "closer"
+     },
+     {
+      "at": [
+       48,
+       104
+      ],
+      "before": 21.7,
+      "after": 19.8,
+      "grade": "same"
+     },
+     {
+      "at": [
+       52,
+       96
+      ],
+      "before": 29.7,
+      "after": 22.6,
+      "grade": "closer"
+     },
+     {
+      "at": [
+       56,
+       94
+      ],
+      "before": 27.6,
+      "after": 17.9,
+      "grade": "closer"
+     }
+    ]
+   },
+   "s013": {
+    "places": 9,
+    "graded": 2,
+    "closer": 0,
+    "same": 0,
+    "further": 2,
+    "median_before": 34.1,
+    "median_after": 40.6,
+    "each": [
+     {
+      "at": [
+       14,
+       70
+      ],
+      "before": 34.1,
+      "after": 43.3,
+      "grade": "further"
+     },
+     {
+      "at": [
+       11,
+       78
+      ],
+      "before": 34.1,
+      "after": 38.0,
+      "grade": "further"
+     }
+    ]
+   },
+   "s015": {
+    "places": 8,
+    "graded": 5,
+    "closer": 4,
+    "same": 1,
+    "further": 0,
+    "median_before": 32.0,
+    "median_after": 24.8,
+    "each": [
+     {
+      "at": [
+       61,
+       116
+      ],
+      "before": 40.4,
+      "after": 27.7,
+      "grade": "closer"
+     },
+     {
+      "at": [
+       59,
+       120
+      ],
+      "before": 32.7,
+      "after": 21.1,
+      "grade": "closer"
+     },
+     {
+      "at": [
+       54,
+       124
+      ],
+      "before": 25.8,
+      "after": 5.2,
+      "grade": "closer"
+     },
+     {
+      "at": [
+       58,
+       118
+      ],
+      "before": 32.0,
+      "after": 25.2,
+      "grade": "closer"
+     },
+     {
+      "at": [
+       62,
+       114
+      ],
+      "before": 26.7,
+      "after": 24.8,
+      "grade": "same"
+     }
+    ]
+   },
+   "s016": {
+    "places": 11,
+    "graded": 8,
+    "closer": 0,
+    "same": 2,
+    "further": 6,
+    "median_before": 4.0,
+    "median_after": 7.6,
+    "each": [
+     {
+      "at": [
+       46,
+       52
+      ],
+      "before": 4.5,
+      "after": 9.1,
+      "grade": "further"
+     },
+     {
+      "at": [
+       46,
+       54
+      ],
+      "before": 3.1,
+      "after": 3.1,
+      "grade": "same"
+     },
+     {
+      "at": [
+       44,
+       50
+      ],
+      "before": 4.4,
+      "after": 10.9,
+      "grade": "further"
+     },
+     {
+      "at": [
+       42,
+       68
+      ],
+      "before": 11.7,
+      "after": 16.7,
+      "grade": "further"
+     },
+     {
+      "at": [
+       38,
+       72
+      ],
+      "before": 14.4,
+      "after": 21.9,
+      "grade": "further"
+     },
+     {
+      "at": [
+       50,
+       104
+      ],
+      "before": 3.5,
+      "after": 3.6,
+      "grade": "same"
+     },
+     {
+      "at": [
+       49,
+       110
+      ],
+      "before": 3.1,
+      "after": 5.5,
+      "grade": "further"
+     },
+     {
+      "at": [
+       49,
+       98
+      ],
+      "before": 0.7,
+      "after": 6.1,
+      "grade": "further"
+     }
+    ]
+   }
+  }
+ },
+ "scripts_sha256": {
+  "corrected_trace.py": "077c1dd0b0740661b9e6e5d0bbde72805f2ba270a05bb196bf9a9070b964aec9",
+  "run_corrected_trace.sh": "ecba6b2d6896ee7ee7cac8357af015110184822fcd6d35bd5062bb24a7ee889f",
+  "trace_pages.py": "e77ad8dd7b008b0cc4718e4460b71a0345117c1ccfe1a45af9a68aa39bd370c7",
+  "trace_vs_winners.py": "a77e104257976f40ea96502089a74989e9acc67571521c8fd806d276a642c9b5",
+  "run_render_page.sh": "e37d316c8c5902f732a7667b42b67829cf58415107b5e783936fcdabcb1b9759",
+  "run_reader_v3_band.sh": "4490d171d513c243deecddb509b3995e69504c5f0d77010e21f66b0597fed32b",
+  "trace_seeds.py": "a58febcc8f3b87e24fe08256d8ad680bf378f68b95434eadd1521ad787537098",
+  "section_numbers.py": "cb339071c4f708c65393636187b795710470297a09604265db514197524923a4",
+  "offset_map.py": "f63051b9c743a5b97af8b28229cae4f8c51771df540c305e47b97f26acd5a51c",
+  "posthoc_corrected_trace.py": "6b2c13153dc24a94e296fe30214e945fd8d01b2be24b97b06a16160d4a1c358d"
+ }
+}
