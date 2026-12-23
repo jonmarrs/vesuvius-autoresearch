@@ -31,9 +31,22 @@ def _confusion_at(p, y, t):
 def segmentation_metrics(prob, label, mask, thresholds=None):
     if thresholds is None:
         thresholds = np.linspace(0.05, 0.95, 19)
-    sel = np.asarray(mask).astype(bool)
-    p = np.asarray(prob)[sel].astype(np.float64)
-    y = (np.asarray(label)[sel] > 0.5).astype(np.uint8)
+    thresholds = np.asarray(thresholds, dtype=np.float64)
+    if (
+        thresholds.ndim != 1
+        or not thresholds.size
+        or not np.isfinite(thresholds).all()
+        or np.any((thresholds < 0) | (thresholds > 1))
+    ):
+        # An empty sweep would leak the -1 sentinel as val_f1, and a nan
+        # threshold would be recorded as best_threshold.
+        raise ValueError("thresholds must be a nonempty set of values in [0, 1]")
+    prob, label, mask = np.asarray(prob), np.asarray(label), np.asarray(mask)
+    if prob.shape != label.shape or prob.shape != mask.shape:
+        raise ValueError("probability, label, and mask shapes must match")
+    sel = mask.astype(bool)
+    p = prob[sel].astype(np.float64)
+    y = (label[sel] > 0.5).astype(np.uint8)
     n = int(y.size)
     pos = int(y.sum())
     positive_rate = pos / n if n else float("nan")
