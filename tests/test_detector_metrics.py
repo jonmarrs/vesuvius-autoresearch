@@ -56,3 +56,28 @@ def test_metrics_by_threshold_length():
     prob = lab.astype(np.float32)
     m = segmentation_metrics(prob, lab, mask, thresholds=np.linspace(0.1, 0.9, 9))
     assert len(m["metrics_by_threshold"]) == 9
+
+
+def test_empty_or_invalid_thresholds_are_refused():
+    """An empty sweep leaked the -1 sentinel as val_f1; a nan threshold was
+    recorded as best_threshold."""
+    import pytest
+
+    lab = _label()
+    mask = np.ones((64, 64), bool)
+    prob = lab.astype(np.float32)
+    for thresholds in ([], [float("nan")], [float("inf")], [-0.1], [1.1], [[0.5]]):
+        with pytest.raises(ValueError, match="thresholds must be"):
+            segmentation_metrics(prob, lab, mask, thresholds=thresholds)
+
+
+def test_mismatched_shapes_are_refused():
+    import pytest
+
+    lab = _label()
+    mask = np.ones((64, 64), bool)
+    prob = lab.astype(np.float32)
+    with pytest.raises(ValueError, match="shapes must match"):
+        segmentation_metrics(prob, lab[:, :32], mask)
+    with pytest.raises(ValueError, match="shapes must match"):
+        segmentation_metrics(prob, lab, mask[:32])
