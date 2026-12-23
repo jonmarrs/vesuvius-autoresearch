@@ -124,7 +124,7 @@ def main() -> int:
         "zero": v["zero"],
     }
 
-    if F > Fraction(str(F_MAX)):
+    if Fraction(str(F_MAX)) < F:
         print(f"\nVERDICT: REDESIGN FAILED  (F = {_pct(F)} > {F_MAX:.1%})")
         print("  Removing the flatten did not buy a tight floor, so vc_render itself")
         print("  is noisy. F is the finding. IN/OUT are NOT interpreted at n=1.")
