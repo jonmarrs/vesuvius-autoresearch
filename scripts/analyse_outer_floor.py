@@ -72,7 +72,21 @@ def cv(values: list[float]) -> float:
         raise SystemExit(
             f"only {len(values)} arm(s); a CV of 0 from one value would be a fabrication"
         )
-    return statistics.stdev(values) / statistics.mean(values)
+    if any(
+        type(v) not in (int, float) or not math.isfinite(v) or v < 0 for v in values
+    ):
+        # A negative mean gives a negative CV, whose floor interval sits below
+        # every observation and falls through rule() to REVERSES; nan/inf crash
+        # inside statistics. These metrics are counts and scores: refuse them
+        # here, as analyse_seed_spread.spread() already does.
+        raise SystemExit("a CV needs finite nonnegative values")
+    mean = statistics.fmean(values)
+    if mean <= 0:
+        raise SystemExit(
+            "every pooled value is zero; a relative spread is undefined and "
+            "no verdict can be reported"
+        )
+    return statistics.stdev(values) / mean
 
 
 def cv_interval(point: float, n: int) -> tuple[float, float]:
@@ -84,6 +98,16 @@ def cv_interval(point: float, n: int) -> tuple[float, float]:
     and at df=3 the approximation was 16% out in the lower tail, widening the
     interval to 4.07x the point estimate against a true 3.73x. Being wrong in the
     conservative direction is still being wrong."""
+    if (
+        type(point) not in (int, float)
+        or not math.isfinite(point)
+        or point < 0
+        or type(n) is not int
+        or n < 2
+    ):
+        raise SystemExit(
+            f"no CV interval can be reported for point {point!r} at n={n!r}"
+        )
     df = n - 1
     tail = (1 - CI) / 2
     lo = point * math.sqrt(df / chi2.ppf(1 - tail, df))
@@ -102,6 +126,10 @@ def quality_gate(rows: list[dict]) -> list[dict]:
     if len(sats) != len(rows) or len(sats) < 2:
         print("quality gate: not all arms carried a satisfaction json, gate SKIPPED")
         return rows
+    if any(type(s) not in (int, float) or not math.isfinite(s) or s < 0 for s in sats):
+        # A nan spread compares false against the band and a nan centre keeps
+        # nobody, emptying the pool under a misleading message.
+        raise SystemExit("the quality gate needs finite nonnegative satisfied areas")
     spread = max(sats) - min(sats)
     if spread <= QUALITY_BAND:
         print(
@@ -122,6 +150,15 @@ def quality_gate(rows: list[dict]) -> list[dict]:
 
 def rule(metric: str, floor: float, n: int, cv_point: float) -> tuple[str, str]:
     """The registered consequence. Returns (verdict_tag, sentence)."""
+    if any(
+        type(v) not in (int, float) or not math.isfinite(v) or v < 0
+        for v in (floor, cv_point)
+    ):
+        # A nan or negative floor is neither unresolved nor above the
+        # observation, so it would fall through to REVERSES below.
+        raise SystemExit(
+            f"no verdict can be reported for floor {floor!r} from CV {cv_point!r}"
+        )
     observed = abs(OBSERVED[metric])
     cv_lo, cv_hi = cv_interval(cv_point, n)
     floor_lo, floor_hi = 2 * cv_lo, 2 * cv_hi
@@ -194,6 +231,11 @@ def main():
             row["satisfied_area_fraction"] = json.loads(Path(sp).read_text())[
                 "summary"
             ]["satisfied_area_fraction"]
+        for metric, value in row.items():
+            if metric == "tag":
+                continue
+            if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
+                raise SystemExit(f"{tag} needs a finite nonnegative {metric}")
         rows.append(row)
 
     tags = [r["tag"] for r in rows]
