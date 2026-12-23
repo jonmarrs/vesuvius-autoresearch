@@ -20,6 +20,7 @@ and says so.
 
 import argparse
 import json
+import math
 import statistics
 from itertools import combinations
 from pathlib import Path
@@ -43,6 +44,11 @@ def load_arm(tag: str, metrics_json: Path, satisfaction_json: Path | None) -> di
     if satisfaction_json is not None:
         s = json.loads(Path(satisfaction_json).read_text())["summary"]
         row["satisfied_area_fraction"] = s["satisfied_area_fraction"]
+    for metric, value in row.items():
+        if metric == "tag":
+            continue
+        if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
+            raise SystemExit(f"{tag} needs a finite nonnegative {metric}")
     return row
 
 
@@ -58,14 +64,26 @@ def spread(values: list[float]) -> dict:
             f"only {len(values)} fit(s) left to pool; a spread cannot be computed from that "
             "and a CV of 0 would be a fabrication, not a measurement"
         )
+    if any(
+        type(v) not in (int, float) or not math.isfinite(v) or v < 0 for v in values
+    ):
+        raise SystemExit("a spread needs finite nonnegative values")
     mean = statistics.fmean(values)
+    if mean <= 0:
+        # Every fit at zero: pairwise relative differences and the CV are
+        # 0/0, and a CV of nan would fall through verdict() to a substantive
+        # "intermediate spread" claim the data cannot carry.
+        raise SystemExit(
+            "every pooled value is zero; a relative spread is undefined and "
+            "no verdict can be reported"
+        )
     sd = statistics.stdev(values)
     pair = [abs(a - b) / ((a + b) / 2) for a, b in combinations(values, 2)]
     return {
         "n": len(values),
         "mean": mean,
         "sd": sd,
-        "cv": (sd / mean) if mean else float("nan"),
+        "cv": sd / mean,
         "pairwise_rel": sorted(pair),
         "pair_min": min(pair) if pair else float("nan"),
         "pair_median": statistics.median(pair) if pair else float("nan"),
@@ -75,6 +93,8 @@ def spread(values: list[float]) -> dict:
 
 def verdict(cv: float) -> str:
     """The consequences fixed in the pre-registration, not chosen afterwards."""
+    if type(cv) not in (int, float) or not math.isfinite(cv) or cv < 0:
+        raise SystemExit(f"no verdict can be reported for CV {cv!r}")
     if cv <= CV_FLOOR_OVERSTATED:
         return (
             "CV <= 0.05: the single 18.93% pair OVERSTATED the floor. Fit-to-fit comparison is "

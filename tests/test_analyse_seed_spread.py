@@ -148,6 +148,27 @@ def test_a_single_survivor_is_refused_not_reported_as_zero_spread(tmp_path):
     assert "CV = 0.0000" not in out
 
 
+def test_all_zero_fits_are_refused_not_given_an_intermediate_verdict(tmp_path):
+    """Every fit at zero ink makes the CV 0/0. It used to crash on the
+    pairwise division, and a nan CV would fall through verdict() to a
+    substantive "0.05 < CV < 0.10" claim the data cannot carry."""
+    specs = [write_arm(tmp_path, f"s{i}", 0.0, 0.84) for i in range(3)]
+    out = run_expect_fail(*specs)
+    assert "every pooled value is zero" in out
+    assert "intermediate spread" not in out
+
+
+def test_nonfinite_or_negative_metrics_are_refused(tmp_path):
+    for bad in (float("nan"), float("inf"), -100.0):
+        specs = [
+            write_arm(tmp_path, "a", bad, 0.84),
+            write_arm(tmp_path, "b", 100.0, 0.84),
+            write_arm(tmp_path, "c", 110.0, 0.84),
+        ]
+        out = run_expect_fail(*specs)
+        assert "finite nonnegative total_fg_pixels" in out
+
+
 def test_two_pooled_fits_warn_that_the_sample_is_undersized(tmp_path):
     """n=2 is computable but below the registered design of four, and a CV from two
     points carries uncertainty comparable to itself. It must say so."""
