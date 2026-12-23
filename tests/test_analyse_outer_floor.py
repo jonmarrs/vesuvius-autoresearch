@@ -34,6 +34,66 @@ def test_a_single_arm_is_refused_rather_than_called_zero_spread():
         mod.cv([1_700_000.0])
 
 
+@pytest.mark.parametrize(
+    "values",
+    [
+        [0.0, 0.0, 0.0, 0.0],
+        [-1.0e6, -1.1e6, -0.9e6, -1.05e6],
+        [float("nan")] * 4,
+        [float("inf"), 1.0, 2.0, 3.0],
+        [True, 1.0, 2.0, 3.0],
+        ["1", 1.0, 2.0, 3.0],
+    ],
+)
+def test_invalid_arm_values_are_refused_rather_than_reversing(values):
+    """A negative mean gave a negative CV and rule() fell through to REVERSES;
+    all-zero crashed on 0/0 and nan/inf crashed inside statistics. Corrupt
+    metrics must refuse, never carry a verdict."""
+    with pytest.raises(SystemExit):
+        mod.cv(values)
+
+
+@pytest.mark.parametrize(
+    "floor,cv_point",
+    [(float("nan"), 0.01), (-0.02, -0.01), (float("inf"), 0.01), (0.02, float("nan"))],
+)
+def test_an_invalid_floor_is_refused_rather_than_reversing(floor, cv_point):
+    with pytest.raises(SystemExit):
+        mod.rule("total_fg_pixels", floor, 4, cv_point)
+
+
+@pytest.mark.parametrize(
+    "point,n", [(float("nan"), 4), (-0.01, 4), (0.10, 1), (0.10, True)]
+)
+def test_an_invalid_cv_interval_is_refused(point, n):
+    with pytest.raises(SystemExit):
+        mod.cv_interval(point, n)
+
+
+def test_a_corrupt_metrics_file_is_refused_end_to_end(tmp_path):
+    """JSON happily parses NaN; the load must refuse it by name."""
+    sys.argv = [
+        "analyse_outer_floor.py",
+        f"baseline01={_metrics_file(tmp_path, 'a', float('nan'))}",
+        f"seed02={_metrics_file(tmp_path, 'b', 1_700_000)}",
+    ]
+    with pytest.raises(SystemExit) as e:
+        mod.main()
+    assert "baseline01" in str(e.value)
+    assert "total_fg_pixels" in str(e.value)
+
+
+def test_a_nonfinite_satisfied_area_is_refused_by_the_quality_gate():
+    rows = [
+        {"tag": t, "satisfied_area_fraction": s}
+        for t, s in zip(
+            mod.REGISTERED_ARMS, [0.84, float("nan"), 0.84, 0.84], strict=True
+        )
+    ]
+    with pytest.raises(SystemExit):
+        mod.quality_gate(rows)
+
+
 def test_the_observed_deltas_are_constants_not_arguments():
     """They are already published. If they were arguments the rule could be
     re-aimed after seeing the floor."""
