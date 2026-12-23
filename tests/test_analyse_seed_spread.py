@@ -169,6 +169,84 @@ def test_nonfinite_or_negative_metrics_are_refused(tmp_path):
         assert "finite nonnegative total_fg_pixels" in out
 
 
+def test_percent_scale_fractions_are_refused_not_pooled(tmp_path):
+    """Equal percent-scale satisfied areas (84.0 for 0.84) have spread 0, so
+    the quality gate pooled them and issued a verdict on corrupt input.
+    overall_fg_fraction above 1 is the same corruption in a metric."""
+    specs = [write_arm(tmp_path, f"s{i}", 100.0 + i, 84.0) for i in range(3)]
+    out = run_expect_fail(*specs)
+    assert "satisfied_area_fraction 84.0 is not a fraction in [0, 1]" in out
+    assert "HEADLINE" not in out
+
+    m = tmp_path / "fg_metrics.json"
+    m.write_text(
+        json.dumps(
+            {
+                "summary": {
+                    "total_fg_pixels": 100.0,
+                    "overall_fg_fraction": 2.5,
+                    "overall_line_score": 0.4,
+                    "overall_column_score": 0.2,
+                }
+            }
+        )
+    )
+    out = run_expect_fail(
+        f"a={m}",
+        write_arm(tmp_path, "b", 101.0, 0.84),
+        write_arm(tmp_path, "c", 102.0, 0.84),
+    )
+    assert "overall_fg_fraction 2.5 is not a fraction in [0, 1]" in out
+
+
+def test_a_duplicate_arm_is_refused_not_a_zero_spread(tmp_path):
+    """The same fit passed three times pooled as n=3 with CV 0.0000 and the
+    'floor OVERSTATED' verdict, a fabrication from one fit."""
+    spec = write_arm(tmp_path, "a", 100.0, 0.84)
+    out = run_expect_fail(spec, spec, spec)
+    assert "an arm was passed twice" in out
+    assert "CV = 0.0000" not in out
+
+
+def test_extreme_magnitudes_are_refused_or_reported_not_tracebacks(tmp_path):
+    """A 400-digit JSON integer crashed math.isfinite with OverflowError
+    instead of a named refusal; finite values near 1e308 overflowed
+    fmean/stdev in spread() the same way."""
+    huge = tmp_path / "huge_metrics.json"
+    huge.write_text(
+        json.dumps(
+            {
+                "summary": {
+                    "total_fg_pixels": 10**400,
+                    "overall_fg_fraction": 0.1,
+                    "overall_line_score": 0.4,
+                    "overall_column_score": 0.2,
+                }
+            }
+        )
+    )
+    specs = [
+        f"a={huge}",
+        write_arm(tmp_path, "b", 100.0, 0.84),
+        write_arm(tmp_path, "c", 110.0, 0.84),
+    ]
+    out = run_expect_fail(*specs)
+    assert "finite nonnegative total_fg_pixels" in out
+    assert "Traceback" not in out
+
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("seed_spread", SCRIPT)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    got = mod.spread([1e308, 1e308, 5e307])
+    assert abs(got["cv"] - 0.3464101615137755) < 1e-12
+    assert got["pair_max"] > 0.6
+    # Identical zeros among a nonzero fit: relative difference 0, not 0/0.
+    got = mod.spread([0.0, 0.0, 100.0])
+    assert got["pair_min"] == 0.0 and got["pair_max"] == 2.0
+
+
 def test_two_pooled_fits_warn_that_the_sample_is_undersized(tmp_path):
     """n=2 is computable but below the registered design of four, and a CV from two
     points carries uncertainty comparable to itself. It must say so."""
