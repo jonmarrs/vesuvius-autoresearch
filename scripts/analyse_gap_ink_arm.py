@@ -30,6 +30,18 @@ METRICS = (
 )
 PRIMARY = "total_fg_pixels"
 
+# Fractions/scores in [0, 1], not percents: 35.0 for a 0.35 line score (or
+# 84.0 for a 0.84 satisfied area) is corrupt input. Percent-scale satisfied
+# areas all equal pool straight through the quality gate, whose spread is 0
+# either way, and a percent-scale score mixed with fraction-scale siblings
+# fabricates an arm difference in the secondary metrics.
+FRACTION_METRICS = (
+    "overall_fg_fraction",
+    "overall_line_score",
+    "overall_column_score",
+    "satisfied_area_fraction",
+)
+
 BASE_ARMS = ("baseline01", "seed02", "seed03", "seed04")
 GAP_ARMS = ("gap133", "gap133s2", "gap133s3")
 
@@ -106,7 +118,18 @@ def quality_gate(rows: list[dict], arm: str) -> list[dict]:
     sats = [
         r["satisfied_area_fraction"] for r in rows if "satisfied_area_fraction" in r
     ]
-    if len(sats) != len(rows) or len(sats) < 2:
+    if sats and len(sats) != len(rows):
+        # Partial satisfaction used to skip the gate for the whole arm, so
+        # one missing json pooled an outlier the supplied jsons would have
+        # dropped. No satisfaction at all is the registered optional case
+        # and still skips; some-but-not-all is a broken input set.
+        missing = [r["tag"] for r in rows if "satisfied_area_fraction" not in r]
+        raise SystemExit(
+            f"{arm}: satisfaction json supplied for only part of the arm "
+            f"(missing {', '.join(missing)}); refusing to pool with the "
+            "quality gate disabled"
+        )
+    if len(sats) < 2:
         print(
             f"  {arm}: quality gate SKIPPED, not every fit carried a satisfaction json"
         )
@@ -140,8 +163,17 @@ def load(spec: str) -> dict:
     for metric, value in row.items():
         if metric == "tag":
             continue
-        if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
+        # math.isfinite() raises OverflowError on an int beyond ~1.8e308,
+        # and JSON parses a 400-digit integer literal as exactly that:
+        # corrupt input must be refused by name, not crash the analysis.
+        try:
+            finite = type(value) in (int, float) and math.isfinite(value)
+        except OverflowError:
+            finite = False
+        if not finite or value < 0:
             raise SystemExit(f"{tag} needs a finite nonnegative {metric}")
+        if metric in FRACTION_METRICS and value > 1:
+            raise SystemExit(f"{tag} {metric} {value!r} is not a fraction in [0, 1]")
     return row
 
 
