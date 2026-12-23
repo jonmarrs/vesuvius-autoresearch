@@ -336,3 +336,70 @@ def test_first_look_uses_its_own_threshold(tmp_path, monkeypatch):
     ]
     assert 0.0294 < ink["p"] < 0.05
     assert ink["verdict"] == "REDUCES"
+
+
+def test_partial_satisfaction_refuses_instead_of_skipping_the_gate():
+    """One missing satisfaction json used to disable the gate for the whole
+    arm, pooling an outlier (0.50 against 0.84) the supplied jsons would
+    have dropped. Some-but-not-all is a broken input set, not the
+    registered no-satisfaction case."""
+    rows = [
+        {"tag": "baseline01", "satisfied_area_fraction": 0.84},
+        {"tag": "seed02", "satisfied_area_fraction": 0.50},
+        {"tag": "seed03"},
+    ]
+    with pytest.raises(SystemExit, match="seed03"):
+        mod.quality_gate(rows, "BASE")
+
+
+def test_no_satisfaction_at_all_still_skips_the_gate(capsys):
+    rows = [{"tag": t} for t in mod.GAP_ARMS]
+    assert mod.quality_gate(rows, "GAP") == rows
+    assert "SKIPPED" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "metric,value",
+    [
+        ("overall_fg_fraction", 1.5),
+        ("overall_line_score", 35.0),
+        ("overall_column_score", 20.0),
+        ("satisfied_area_fraction", 84.0),
+    ],
+)
+def test_percent_scale_fractions_and_scores_are_refused(tmp_path, metric, value):
+    """35.0 for a 0.35 line score passed as a finite nonnegative number;
+    equal percent-scale satisfied areas pooled through the gate (spread 0),
+    and a percent-scale score among fraction-scale siblings fabricates an
+    arm difference."""
+    summary = {
+        "total_fg_pixels": 100,
+        "overall_fg_fraction": 0.005,
+        "overall_line_score": 0.35,
+        "overall_column_score": 0.20,
+    }
+    sat = 0.84
+    if metric == "satisfied_area_fraction":
+        sat = value
+    else:
+        summary[metric] = value
+    mp = tmp_path / "m.json"
+    mp.write_text(json.dumps({"summary": summary}))
+    sp = tmp_path / "s.json"
+    sp.write_text(json.dumps({"summary": {"satisfied_area_fraction": sat}}))
+    with pytest.raises(SystemExit, match="not a fraction"):
+        mod.load(f"baseline01={mp},{sp}")
+
+
+def test_a_huge_integer_metric_is_refused_by_name_not_a_crash(tmp_path):
+    """math.isfinite() raises OverflowError on a 400-digit JSON integer;
+    corrupt input must be refused, not crash the analysis."""
+    mp = tmp_path / "m.json"
+    mp.write_text(
+        '{"summary": {"total_fg_pixels": 1'
+        + "0" * 400
+        + ', "overall_fg_fraction": 0.005, "overall_line_score": 0.35,'
+        ' "overall_column_score": 0.2}}'
+    )
+    with pytest.raises(SystemExit, match="finite nonnegative total_fg_pixels"):
+        mod.load(f"baseline01={mp}")
