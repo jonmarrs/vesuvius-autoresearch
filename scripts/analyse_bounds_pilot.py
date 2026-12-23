@@ -17,8 +17,10 @@ deliberate manipulation has to beat.
 
 import argparse
 import json
+import math
 import statistics as st
 import sys
+from fractions import Fraction
 from pathlib import Path
 
 SPIRAL_OUT = "/home/jon/openclaw-workspace/Neo-VM/spiral_out"
@@ -31,14 +33,64 @@ REFERENCE = tuple(f"curbase_s{i}" for i in range(1, 10))
 GO, MARGINAL = 0.15, 0.06
 
 
+def _finite_number(v) -> bool:
+    """int/float (not bool) within float range. math.isfinite() itself raises
+    OverflowError on an int beyond ~1.8e308, and JSON parses a 400-digit
+    integer literal as exactly that, so the validators must not call it
+    unguarded or corrupt input crashes instead of being refused by name."""
+    if type(v) not in (int, float):
+        return False
+    try:
+        return math.isfinite(v)
+    except OverflowError:
+        return False
+
+
 def area_of(root: str, tag: str) -> float | None:
     p = Path(root) / f"outer_{tag}" / "ink_metric" / "metrics.json"
     if not p.exists():
         return None
-    return float(json.loads(p.read_text())["summary"]["total_pixels"])
+    # A present-but-corrupt metrics file is not a missing arm: refusing by
+    # name keeps it from being silently dropped (reference arms) or pooled
+    # into a verdict. total_pixels is a pixel count, so it must be a
+    # positive finite number -- zero or negative area is a broken render,
+    # and delta against it is >= 2, which read as GO; nan/inf fell through
+    # verdict() to NO GO; a bool or a numeric string is not a count either.
+    try:
+        value = json.loads(p.read_text())["summary"]["total_pixels"]
+    except (OSError, ValueError, KeyError, TypeError, RecursionError) as exc:
+        raise SystemExit(f"{tag}: cannot read total_pixels from {p}: {exc}") from exc
+    if not _finite_number(value) or value <= 0:
+        raise SystemExit(
+            f"{tag}: total_pixels {value!r} is not a positive finite count; "
+            "no verdict can be reported"
+        )
+    return float(value)
+
+
+def relative_delta(lo: float, hi: float) -> float:
+    """|hi-lo| over the mean, computed exactly.
+
+    Finite areas near 1e308 overflow (hi+lo)/2 to inf in float arithmetic,
+    and the quotient then collapses to 0 -- a fabricated NO GO. Exact
+    Fraction arithmetic avoids that without the rounding a rescaled float
+    computation introduces at the registered boundaries: 388M vs 412M is
+    exactly the 6% MARGINAL line, and dividing through by the peak first
+    landed 1 ulp below it, flipping the verdict to NO GO.
+    """
+    if not (_finite_number(lo) and _finite_number(hi)) or lo <= 0 or hi <= 0:
+        raise SystemExit(
+            f"no relative delta can be reported for areas {lo!r} and {hi!r}"
+        )
+    a, b = Fraction(lo), Fraction(hi)
+    return float(abs(b - a) / ((a + b) / 2))
 
 
 def verdict(delta: float) -> tuple[str, str]:
+    if not _finite_number(delta) or delta < 0:
+        # A nan delta is neither >= GO nor >= MARGINAL, so it fell through
+        # to NO GO below -- a verdict, not a refusal.
+        raise SystemExit(f"no verdict can be reported for delta {delta!r}")
     if delta >= GO:
         return "GO", (
             f"{delta:.1%} is about {delta / SEED_AREA_CV:.0f}x the seed-noise CV and more than "
@@ -75,7 +127,7 @@ def main() -> int:
         print(f"{t:<14}{RADIUS[t]:>8}{areas[t]:>16,.0f}")
 
     lo, hi = areas["bounds_lo"], areas["bounds_hi"]
-    delta = abs(hi - lo) / ((hi + lo) / 2)
+    delta = relative_delta(lo, hi)
     print(f"\n|delta area| = {delta:.2%}   (seed-noise CV {SEED_AREA_CV:.2%})")
     print(f"  ratio to seed noise: {delta / SEED_AREA_CV:.1f}x")
 
