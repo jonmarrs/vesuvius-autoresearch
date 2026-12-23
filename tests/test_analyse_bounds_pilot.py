@@ -107,7 +107,8 @@ def test_a_corrupt_metrics_file_is_refused_by_name(tmp_path, monkeypatch):
 
 def test_an_invalid_reference_area_is_refused_not_dropped(tmp_path, monkeypatch):
     """Reference arms are optional when missing, not when corrupt: a nan
-    reference area previously printed a nan live-check CV."""
+    reference area previously crashed inside statistics with a traceback
+    instead of refusing by name."""
     _arm(tmp_path, "bounds_lo", 4.0e8)
     _arm(tmp_path, "bounds_hi", 4.8e8)
     for i in range(1, 4):
@@ -146,3 +147,17 @@ def test_a_huge_integer_area_is_refused_not_a_crash(tmp_path, monkeypatch):
     with pytest.raises(SystemExit) as e:
         abp.main()
     assert "bounds_hi" in str(e.value)
+
+
+@pytest.mark.parametrize(
+    "lo,hi,expected",
+    [
+        (388_000_000, 412_000_000, "MARGINAL"),  # delta exactly 0.06
+        (370_000_000, 430_000_000, "GO"),  # delta exactly 0.15
+    ],
+)
+def test_registered_boundaries_hold_through_relative_delta(lo, hi, expected):
+    """Areas landing exactly on a registered boundary must take that
+    boundary's verdict: a rescaled-float delta landed 1 ulp below 0.06
+    for 388M/412M and flipped MARGINAL to NO GO."""
+    assert abp.verdict(abp.relative_delta(lo, hi))[0] == expected

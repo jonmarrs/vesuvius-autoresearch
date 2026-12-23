@@ -20,6 +20,7 @@ import json
 import math
 import statistics as st
 import sys
+from fractions import Fraction
 from pathlib import Path
 
 SPIRAL_OUT = "/home/jon/openclaw-workspace/Neo-VM/spiral_out"
@@ -57,7 +58,7 @@ def area_of(root: str, tag: str) -> float | None:
     # verdict() to NO GO; a bool or a numeric string is not a count either.
     try:
         value = json.loads(p.read_text())["summary"]["total_pixels"]
-    except (OSError, ValueError, KeyError, TypeError) as exc:
+    except (OSError, ValueError, KeyError, TypeError, RecursionError) as exc:
         raise SystemExit(f"{tag}: cannot read total_pixels from {p}: {exc}") from exc
     if not _finite_number(value) or value <= 0:
         raise SystemExit(
@@ -68,19 +69,21 @@ def area_of(root: str, tag: str) -> float | None:
 
 
 def relative_delta(lo: float, hi: float) -> float:
-    """|hi-lo| over the mean, computed scale-invariantly.
+    """|hi-lo| over the mean, computed exactly.
 
-    Finite areas near 1e308 overflow (hi+lo)/2 to inf, and the quotient
-    then collapses to 0 -- a fabricated NO GO. Dividing through by the
-    peak first keeps every intermediate in [0, 1].
+    Finite areas near 1e308 overflow (hi+lo)/2 to inf in float arithmetic,
+    and the quotient then collapses to 0 -- a fabricated NO GO. Exact
+    Fraction arithmetic avoids that without the rounding a rescaled float
+    computation introduces at the registered boundaries: 388M vs 412M is
+    exactly the 6% MARGINAL line, and dividing through by the peak first
+    landed 1 ulp below it, flipping the verdict to NO GO.
     """
     if not (_finite_number(lo) and _finite_number(hi)) or lo <= 0 or hi <= 0:
         raise SystemExit(
             f"no relative delta can be reported for areas {lo!r} and {hi!r}"
         )
-    peak = max(lo, hi)
-    a, b = lo / peak, hi / peak
-    return abs(b - a) / ((a + b) / 2)
+    a, b = Fraction(lo), Fraction(hi)
+    return float(abs(b - a) / ((a + b) / 2))
 
 
 def verdict(delta: float) -> tuple[str, str]:
@@ -129,12 +132,7 @@ def main() -> int:
     print(f"  ratio to seed noise: {delta / SEED_AREA_CV:.1f}x")
 
     if len(ref) >= 3:
-        # Scale-invariant for the same reason as relative_delta: reference
-        # areas near 1e308 overflow stdev/mean ("intermediate overflow in
-        # fsum") and crashed instead of printing the live check.
-        peak = max(ref)
-        scaled = [v / peak for v in ref]
-        cv = st.stdev(scaled) / st.mean(scaled)
+        cv = st.stdev(ref) / st.mean(ref)
         print(f"  reference curbase area CV over {len(ref)} seed-only arms: {cv:.2%}")
         print(
             "    (the registered floor came from a different set; this is a live check)"
