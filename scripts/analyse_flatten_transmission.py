@@ -16,7 +16,9 @@ T = 0: the flatten put the displaced input back where it was.
 
 import argparse
 import json
+import math
 import sys
+from numbers import Real
 from pathlib import Path
 
 import numpy as np
@@ -43,26 +45,64 @@ def radial_shift(P: np.ndarray, m: np.ndarray, axis, delta: float) -> np.ndarray
     return Q
 
 
+def _finite(name: str, value: float) -> float:
+    # NaN comparisons are all False, so a non-finite T fell through every
+    # registered band to PARTIAL, and +inf read as TRANSMITS. A corrupt
+    # measurement must be refused by name, never verdicted.
+    if isinstance(value, bool) or not isinstance(value, Real):
+        raise ValueError(f"{name} must be a finite number, got {value!r}")
+    try:
+        result = float(value)
+    except OverflowError:
+        raise ValueError(f"{name} must be a finite number, got {value!r}") from None
+    if not math.isfinite(result):
+        raise ValueError(f"{name} must be a finite number, got {value!r}")
+    return result
+
+
 def transmission(PA, mA, Pin, mIn, Pout, mOut, axis, delta, frac=1.0):
+    delta = _finite("delta", delta)
+    if delta <= 0:
+        raise ValueError(f"delta must be positive, got {delta!r}")
+    frac = _finite("frac", frac)
+    if not 0 < frac <= 1:
+        raise ValueError(f"frac must be in (0, 1], got {frac!r}")
+
     def d(PB, mB):
         return normal_offset(PA, mA, PB, mB, frac=frac, axis=axis)
 
-    ref_in = d(radial_shift(PA, mA, axis, -delta), mA)["normal_outward_median"]
-    ref_out = d(radial_shift(PA, mA, axis, delta), mA)["normal_outward_median"]
+    ref_in = _finite(
+        "ref_in", d(radial_shift(PA, mA, axis, -delta), mA)["normal_outward_median"]
+    )
+    ref_out = _finite(
+        "ref_out", d(radial_shift(PA, mA, axis, delta), mA)["normal_outward_median"]
+    )
+    # The self-calibration only means anything if the inward reference moved
+    # inward and the outward one outward; a zero or wrong-sign reference
+    # makes T a division by noise (or by zero).
+    if ref_in >= 0 or ref_out <= 0:
+        raise ValueError(
+            f"reference offsets must straddle zero, got ref_in={ref_in!r} "
+            f"ref_out={ref_out!r}"
+        )
     a_in, a_out = d(Pin, mIn), d(Pout, mOut)
+    arm_in = _finite("arm_in", a_in["normal_outward_median"])
+    arm_out = _finite("arm_out", a_out["normal_outward_median"])
     return {
         "ref_in": ref_in,
         "ref_out": ref_out,
-        "arm_in": a_in["normal_outward_median"],
-        "arm_out": a_out["normal_outward_median"],
-        "in_plane_in": a_in["in_plane_p50"],
-        "in_plane_out": a_out["in_plane_p50"],
-        "T_in": a_in["normal_outward_median"] / ref_in,
-        "T_out": a_out["normal_outward_median"] / ref_out,
+        "arm_in": arm_in,
+        "arm_out": arm_out,
+        "in_plane_in": _finite("in_plane_in", a_in["in_plane_p50"]),
+        "in_plane_out": _finite("in_plane_out", a_out["in_plane_p50"]),
+        "T_in": _finite("T_in", arm_in / ref_in),
+        "T_out": _finite("T_out", arm_out / ref_out),
     }
 
 
 def verdict(t_in: float, t_out: float) -> tuple[str, str]:
+    t_in = _finite("T_in", t_in)
+    t_out = _finite("T_out", t_out)
     if t_in >= HI and t_out >= HI:
         return "TRANSMITS", (
             "A mesh offset reaches the flattened surface; an offset lever, if the sweep "
@@ -133,7 +173,11 @@ def main() -> int:
     PA, mA = load_grid(str(so / REF / FLAT))
     Pin, mIn = load_grid(str(so / IN / FLAT))
     Pout, mOut = load_grid(str(so / OUT / FLAT))
-    t = transmission(PA, mA, Pin, mIn, Pout, mOut, axis, DELTA, frac=a.frac)
+    try:
+        t = transmission(PA, mA, Pin, mIn, Pout, mOut, axis, DELTA, frac=a.frac)
+    except ValueError as exc:
+        print(f"\nVERDICT: VOID -- corrupt measurement ({exc}); refused, not reported.")
+        return 1
     print(
         f"  mesh axis {axis[0]:.1f}, {axis[1]:.1f}; mesh offsets -{DELTA:g} / +{DELTA:g} vx\n"
     )
@@ -156,7 +200,8 @@ def main() -> int:
     )
     if a.json:
         Path(a.json).write_text(
-            json.dumps(t | {"verdict": v, "axis": axis}, indent=1) + "\n"
+            json.dumps(t | {"verdict": v, "axis": axis}, indent=1, allow_nan=False)
+            + "\n"
         )
         print(f"\nwrote {a.json}")
     return 0

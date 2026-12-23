@@ -6,10 +6,12 @@ mesh offset through untouched", with no assumed angle between the radial
 direction and the surface normal.
 """
 
+import math
 import sys
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from analyse_flatten_transmission import (  # noqa: E402
@@ -75,3 +77,36 @@ def test_verdict_bands():
     assert verdict(0.05, -0.1)[0] == "ABSORBED"
     assert verdict(0.5, 0.6)[0] == "PARTIAL"
     assert verdict(0.9, 0.1)[0] == "ASYMMETRIC"
+
+
+@pytest.mark.parametrize(
+    "t_in,t_out",
+    [
+        (math.nan, math.nan),
+        (math.nan, 0.9),
+        (0.9, math.nan),
+        (math.inf, math.inf),
+        (-math.inf, -math.inf),
+        (True, True),
+        ("0.9", 0.9),
+        (None, 0.9),
+    ],
+)
+def test_corrupt_transmission_is_refused_not_verdicted(t_in, t_out):
+    # NaN fell through every band to PARTIAL and +inf read as TRANSMITS.
+    with pytest.raises(ValueError, match="finite"):
+        verdict(t_in, t_out)
+
+
+def test_transmission_refuses_nonpositive_delta():
+    P, m = cylinder()
+    with pytest.raises(ValueError, match="delta"):
+        transmission(P, m, P, m, P, m, AXIS, 0.0)
+
+
+@pytest.mark.parametrize("frac", [0.0, -0.5, 1.5, math.nan, math.inf])
+def test_transmission_refuses_out_of_range_frac(frac):
+    # frac <= 0 silently sampled a single point and still verdicted.
+    P, m = cylinder()
+    with pytest.raises(ValueError, match="frac"):
+        transmission(P, m, P, m, P, m, AXIS, 4.0, frac=frac)
