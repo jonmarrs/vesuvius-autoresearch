@@ -13,12 +13,13 @@ script says so rather than softening it.
 
 import argparse
 import json
+import math
 import re
 import sys
+from numbers import Real
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from measure_flatten_divergence import nn_distance  # noqa: E402
 
 STOCK_NN = 7.151  # reports/the_flatten_lands_on_different_surfaces.md, outer pair
 STOCK_ITS = 155.0  # median stock stage0 it/s across rad0/rad0b at matched steps
@@ -42,13 +43,67 @@ def median_its(log: Path) -> float | None:
         m = ITS_RX.search(line)
         if m and int(m.group(1)) >= 900:
             try:
-                vals.append(float(m.group(2)))
+                value = float(m.group(2))
             except ValueError:
-                pass
+                continue
+            # float() accepts nan/inf spellings; one corrupt rate must not
+            # poison the median (or read as a negative speed).
+            if math.isfinite(value) and value > 0:
+                vals.append(value)
     if not vals:
         return None
     vals.sort()
     return vals[len(vals) // 2]
+
+
+def band_for(mean: float, warns: list[str]) -> tuple[str, str]:
+    # NaN comparisons are all False, so a corrupt mean fell through every
+    # registered band to ATTRIBUTION WRONG, and a negative mean read as
+    # WHOLE CAUSE. A corrupt measurement is refused, never banded.
+    if isinstance(mean, bool) or not isinstance(mean, Real):
+        raise ValueError(f"mean NN distance must be a finite number, got {mean!r}")
+    try:
+        mean = float(mean)
+    except OverflowError:
+        raise ValueError(f"mean NN distance must be finite, got {mean!r}") from None
+    if not math.isfinite(mean) or mean < 0:
+        raise ValueError(
+            f"mean NN distance must be finite and non-negative, got {mean!r}"
+        )
+    if mean < 0.01:
+        return (
+            "WHOLE CAUSE",
+            (
+                "Reduction order is the whole cause. The flatten is reproducible when asked; "
+                "the 3.04% floor becomes optional for every study, including fit comparisons, "
+                "at the speed cost above."
+            ),
+        )
+    if mean < 1.0:
+        return (
+            "MOSTLY",
+            (
+                "Determinism mode removes most of it; a residual source exists"
+                + (
+                    " -- the escaped ops above."
+                    if warns
+                    else " -- plausibly the fused Triton kernel, outside torch's determinism scope."
+                )
+            ),
+        )
+    if warns:
+        return (
+            "RESIDUAL NAMED",
+            "The escaped ops named in the warnings are the residual source.",
+        )
+    return (
+        "ATTRIBUTION WRONG",
+        (
+            "Determinism mode did not act on the sources that matter, and nothing escaped. "
+            "The mechanism attribution in the_flatten_has_no_seed_to_set.md is wrong or "
+            "incomplete. Reported as such."
+        ),
+    )
 
 
 def main() -> int:
@@ -59,10 +114,19 @@ def main() -> int:
     ap.add_argument("--json", default=None)
     args = ap.parse_args()
 
+    # Deferred: measure_flatten_divergence pulls tifffile/scipy, which the
+    # pure band/median logic above must not need to be testable.
+    from measure_flatten_divergence import nn_distance
+
     d = nn_distance(args.a, args.b)
-    mean = float(d.mean())
+    mean = float(d.mean()) if len(d) else float("nan")
     warns = warnings_in(Path(args.log))
     its = median_its(Path(args.log))
+    try:
+        band, read = band_for(mean, warns)
+    except ValueError as exc:
+        print(f"\nBAND: VOID -- corrupt measurement ({exc}); refused, not reported.")
+        return 1
 
     print("DETERMINISTIC FLATTEN: two runs of one mesh set under deterministic mode\n")
     import numpy as np
@@ -81,41 +145,6 @@ def main() -> int:
             f"  stage0 it/s        {its:.1f}  vs stock ~{STOCK_ITS:.0f}  -> {STOCK_ITS / its:.1f}x slower"
         )
 
-    if mean < 0.01:
-        band, read = (
-            "WHOLE CAUSE",
-            (
-                "Reduction order is the whole cause. The flatten is reproducible when asked; "
-                "the 3.04% floor becomes optional for every study, including fit comparisons, "
-                "at the speed cost above."
-            ),
-        )
-    elif mean < 1.0:
-        band, read = (
-            "MOSTLY",
-            (
-                "Determinism mode removes most of it; a residual source exists"
-                + (
-                    " -- the escaped ops above."
-                    if warns
-                    else " -- plausibly the fused Triton kernel, outside torch's determinism scope."
-                )
-            ),
-        )
-    elif warns:
-        band, read = (
-            "RESIDUAL NAMED",
-            "The escaped ops named in the warnings are the residual source.",
-        )
-    else:
-        band, read = (
-            "ATTRIBUTION WRONG",
-            (
-                "Determinism mode did not act on the sources that matter, and nothing escaped. "
-                "The mechanism attribution in the_flatten_has_no_seed_to_set.md is wrong or "
-                "incomplete. Reported as such."
-            ),
-        )
     print(f"\nBAND: {band}\n  {read}")
     print(
         f"\nregistered prediction: MOSTLY (0.01-1 vx)  -> "
@@ -134,6 +163,7 @@ def main() -> int:
                     "prediction_met": band == "MOSTLY",
                 },
                 indent=1,
+                allow_nan=False,
             )
             + "\n"
         )
