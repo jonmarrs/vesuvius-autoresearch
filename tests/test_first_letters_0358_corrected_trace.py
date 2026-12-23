@@ -289,3 +289,38 @@ def test_the_map_gives_the_nearest_sheet_and_the_bends():
     n[..., 2] = 1
     n[:, 2] = [1, 0, 0]
     assert om.bends(n, np.ones((2, 3), bool))[0].round().tolist() == [0, 90, 90]
+
+
+# --- the grades given afterwards
+
+
+def test_a_correction_is_graded_by_where_the_winners_surface_is(tmp_path):
+    pc = _load("posthoc_corrected_trace")
+    xyz, valid = cylinder()
+    n, ok = ct.analysis.grid_normals(xyz, valid)
+    theirs = np.where(ok[..., None], xyz + 8 * n, xyz), ok
+    tp.write_tifxyz(tmp_path / "s000", xyz, valid, "s000")
+    towards, away = [[[10, 10, 8], [10, 11, 8]]], [[[10, 10, -9], [10, 11, -9]]]
+    near, beyond = [[[10, 10, 1], [10, 11, 1]]], [[[1, 1, 5]]]
+    log = [{"step": "start"}, {"step": "correct", "of": "s000", "surface": "s001", "points": towards + away + near}]  # fmt: skip
+    g = pc.grades(tmp_path, log, theirs)["s001"]
+    assert [p["grade"] for p in g["each"]] == ["closer", "further", "same"]
+    assert (g["closer"], g["same"], g["further"], g["graded"]) == (1, 1, 1, 3)
+    assert g["each"][0]["before"] == 8.0 and g["each"][0]["after"] == 0.0
+    far = theirs[0] + [0, 0, 3000.0], ok  # nothing alongside: not graded
+    log[1]["points"] = beyond
+    assert pc.grades(tmp_path, log, far)["s001"]["graded"] == 0
+
+
+def test_what_lies_beside_the_kept_part_and_what_beside_nothing():
+    pc = _load("posthoc_corrected_trace")
+    xyz, valid = cylinder(30, 30)
+    n, _ = ct.analysis.grid_normals(xyz, valid)
+    kept = valid.copy()
+    kept[:, 15:] = False
+    here = xyz[5:25, 5:12].reshape(-1, 3)
+    out = xyz[5:25, 18:25].reshape(-1, 3) + 20 * n[5:25, 18:25].reshape(-1, 3)
+    gone = here + [0, 0, 4000.0]
+    z = pc.place(np.concatenate([here, out, gone, gone]), (xyz, valid), kept)
+    assert (z["beside_the_kept_part"]["share"], z["beside_a_part_left_out"]["share"], z["not_beside_the_trace"]["share"]) == (0.25, 0.25, 0.5)  # fmt: skip
+    assert z["beside_the_kept_part"]["within_4"] == 1.0 and z["beside_a_part_left_out"]["median_offset"] == 20.0  # fmt: skip

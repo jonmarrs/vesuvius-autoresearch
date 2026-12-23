@@ -482,6 +482,14 @@ other removed the jumps between random halves (0 of 31 pairs, against 39 of 48),
 - **Not tested:** the letters' place itself, and tracing with a person correcting it, as the winners' surface was.
 - **The place is probably no easier:** its predicted sheets lie as close together as the pilot window's.
 
+**Correcting the trace by eye did not help either (December 23).** From one start on our own winding, with Claude reading CT
+sections and giving the tracer 352 points over 8 rounds, the trace reaches 7% of the letters' zone and scores Z 0.2832, against
+0.4639 for our windings (`TRACE_DOES_NOT_HELP`, as predicted; [report](../reports/first_letters_0358_corrected_trace.md), finding 153).
+On the cells both reach, it reads worse than the same trace uncorrected (0.8012 against 0.8375).
+- **The corrections were right where sheets have open gaps and wrong at creases.** Graded afterwards against the winners' surface, all
+  17 along the left edge brought the trace closer, and all 9 at a crease moved it off.
+- **It was on the winners' sheet, but most of the letters lie past a torn fold** that it did not cross.
+
 **The twice-denser snap reads the same as the fit's own grid at the known place (November 21).** At PHerc. 211's
 winner surface, finding 121's four windings subdivided twice before the snap give r 0.8168 against 0.8267 for the
 same route on the fit's grid (`DENSE_READS_SAME`, as predicted; change −0.0099, margin 0.02;
