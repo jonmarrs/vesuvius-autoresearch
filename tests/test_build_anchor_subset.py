@@ -75,6 +75,29 @@ def test_selection_is_deterministic():
     assert len(set(ids)) == 1
 
 
+def test_crowded_refuses_when_the_largest_plane_cannot_supply_keep():
+    """Slicing the largest plane would silently keep 5 of the 10 asked for,
+    so the count manipulation would not be the one registered."""
+    a = _anchors({100: 5, 200: 4, 300: 4})
+    with pytest.raises(ValueError, match="largest z-plane carries 5"):
+        mod.select(a, 10, "crowded")
+
+
+@pytest.mark.parametrize("keep", [0, -1, True, 2.5])
+def test_keep_must_be_a_positive_integer(keep):
+    a = _anchors({100: 5, 200: 5})
+    with pytest.raises(ValueError, match="keep must be a positive integer"):
+        mod.select(a, keep, "crowded")
+
+
+def test_unknown_strategy_and_empty_pool_are_refused():
+    a = _anchors({100: 3})
+    with pytest.raises(ValueError, match="unknown strategy"):
+        mod.select(a, 99, "bogus")
+    with pytest.raises(ValueError, match="no anchors"):
+        mod.select([], 1, "crowded")
+
+
 def test_keeping_more_than_exists_returns_everything():
     a = _anchors({100: 3})
     assert len(mod.select(a, 99, "coverage")) == 3
