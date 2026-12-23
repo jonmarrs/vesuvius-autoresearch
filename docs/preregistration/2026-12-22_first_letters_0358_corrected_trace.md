@@ -161,6 +161,10 @@ Written after trace A was frozen and before any reach or score was computed.
 - **The looks after a growth were not quite the pattern.** Rows were at most 5 nodes apart throughout. Columns were up to 6
   apart in rounds 6 and 8 and up to 8 in round 7. From round 6 on I did not look at the new rows below the fold at the
   bottom; all of them are left out.
+- **Trace B is not made, although A reaches less than a tenth of the zone.** B's start lies 0.5 voxels from trace A's kept surface,
+  at its node (54, 89), 6.6 voxels from that node: at this place w053 and w054 are the same sheet. B would trace A's sheet again from
+  23 nodes away, and could not change the verdict. I found this from the two starts and A's own geometry, after the one bit and
+  before reading any reach. The plan should have checked that its two starts lay on two sheets.
 
 **Trace A, frozen** 2026-12-23 00:13 local time: 8 rounds, 9 passes, 74 places, 352 points, 38 looks. 18,769 nodes were grown and
 6,177 kept (2.47 million square voxels). Its log and my notes are `reports/first_letters_0358_corrected_trace_A_log.json` and
