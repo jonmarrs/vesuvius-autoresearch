@@ -135,4 +135,21 @@ run_atlas_traces.sh score
 
 ## Deviations
 
-None yet.
+None in the growth: one session of 3 h 22 min, no surface interrupted, no setting changed.
+
+## The freeze
+
+Written after the surfaces were frozen and before any was compared with the winners'.
+
+- **Nine surfaces were grown and 14 starts skipped,** each because it lay within 4 voxels of a surface already grown. Every surface
+  reached the limit of 1,300 cubes, at 5.21 to 5.61 million square voxels: 49.1 million together, in 3.4 hours of growing.
+- **The frozen files:** `reports/first_letters_0358_winding_surface_frozen.json` lists the SHA-256 of all 63. Its own is
+  `d127a44d3e4bd8d5d182263c54e595d37241ff767a7b7f121430577affff5660`.
+- **Not registered: the nine do not agree with each other.** By the pilot's measure, all 36 pairs lie beside each other somewhere.
+  None keeps to one sheet throughout. 15 share a sheet in one part and lie on different sheets in another, so in each of those
+  at least one of the two jumped. The other 21 share under a tenth of what lies alongside. This uses the frozen files only.
+  Script `atlas_pairs.py`; record `reports/first_letters_0358_winding_surface_pairs.json`.
+- **The record builder,** `atlas_record.py`, was written while the surfaces grew and committed before this note.
+
+**What I expect now.** The registered predictions stand and are what will be scored. Having seen the pairs, I would put
+`TRACE_DOES_NOT_HELP` at about 65%, and prediction 3 (the best surface lies on at least half of the zone beside it) at about 35%.

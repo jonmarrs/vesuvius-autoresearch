@@ -61,6 +61,16 @@ def test_the_pilot_s_record(ap, folders):
     assert d["surfaces"]["eight/a"]["seconds"] == 9.5 and "tiles" not in d["surfaces"]["eight/a"]  # fmt: skip
 
 
+def test_the_letters_pairs_use_the_pilot_s_measure(ap, folders):
+    import atlas_pairs
+
+    out = folders / "pairs.json"
+    assert atlas_pairs.main([str(out), str(folders / "eight/thinned"), "--umbilicus", str(folders / "axis.json")]) == 0  # fmt: skip
+    d = json.loads(out.read_text())
+    assert (d["surfaces"], d["pairs_possible"], d["pairs"]) == (3, 3, 3)
+    assert (d["one_sheet"], d["part_one_sheet_part_apart"], d["other"]) == (1, 2, 0)
+
+
 ROOT = STUDY.parents[2]
 PLAN = (ROOT / "docs/preregistration/2026-12-23_first_letters_0358_winding_surface.md").read_text()  # fmt: skip
 
@@ -89,3 +99,16 @@ def test_the_registration_states_the_pilot_s_record():
     assert f"on {min(c['within_2'] for c in same):.0%} to {max(c['within_2'] for c in same):.0%} of what they share and beyond 10 on at most {max(c['beyond_10'] for c in same):.0%}" in flat  # fmt: skip
     middle = [c for p, c in older.items() if p.startswith("eight/w029_r060_c140")]
     assert middle and all(c["beyond_10"] > 0.5 for c in middle)
+
+
+def test_the_freeze_note_states_the_frozen_files_and_the_pairs():
+    flat = " ".join(PLAN.split())
+    raw = (ROOT / "reports/first_letters_0358_winding_surface_frozen.json").read_bytes()
+    assert hashlib.sha256(raw).hexdigest() in PLAN and f"of all {len(json.loads(raw))}" in flat  # fmt: skip
+    d = json.loads((ROOT / "reports/first_letters_0358_winding_surface_pairs.json").read_text())  # fmt: skip
+    assert d["surfaces"] == 9 and d["pairs"] == d["pairs_possible"] == 36
+    assert d["one_sheet"] == 0
+    assert f"{d['part_one_sheet_part_apart']} share a sheet in one part" in flat
+    assert f"The other {d['other']} share under a tenth" in flat
+    # "both" needs a tenth on the same sheet, so with a tenth or more apart "other" is under one; the record rounds to 0.01.
+    assert all(c["within_2"] <= 0.1 and c["beyond_10"] >= 0.5 for c in d["each"].values() if c["kind"] == "other")  # fmt: skip
