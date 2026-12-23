@@ -150,4 +150,27 @@ run_corrected_trace.sh score
 
 ## Deviations
 
-None yet.
+Written after trace A was frozen and before any reach or score was computed.
+
+- **The outlines were also read as numbers and as a map** (`section_numbers.py`, 32 times; `offset_map.py`, in round 8). Two sections
+  had given me different offsets for one place. Both scripts print what the sections draw, the published prediction, and
+  nothing of ink, the winners or reach. I also enlarged and tiled the section images to read them.
+- **A cut-out does not do what I planned.** The tracer fills holes in the present rectangle before it grows outward, and
+  points inside a cut-out do not hold what is grown there later. The one cut-out, in round 2, cost most of round 3's
+  growth, and its correction had to be made again. After that I used none.
+- **The looks after a growth were not quite the pattern.** Rows were at most 5 nodes apart throughout. Columns were up to 6
+  apart in rounds 6 and 8 and up to 8 in round 7. From round 6 on I did not look at the new rows below the fold at the
+  bottom; all of them are left out.
+
+**Trace A, frozen** 2026-12-23 00:13 local time: 8 rounds, 9 passes, 74 places, 352 points, 38 looks. 18,769 nodes were grown and
+6,177 kept (2.47 million square voxels). Its log and my notes are `reports/first_letters_0358_corrected_trace_A_log.json` and
+`reports/first_letters_0358_corrected_trace_A_notes.md`. SHA-256 of the frozen files:
+
+| file | SHA-256 |
+|---|---|
+| `x.tif` | `da94b9c0cba0cc996b07a18e21da5c6f4295e258795003a93d42596fdcb43ad2` |
+| `y.tif` | `270928b7a417340449d58b5dcf2c4cc4f084d87a7ae4023ff264b0dc6235d589` |
+| `z.tif` | `13a5562089baf5ed1b9a7699460473d2fdded4f982064b7881eacc49483b8722` |
+
+My confidence at the freeze: that what is kept lies on one sheet over most of its area, about 80%; that this is the
+winners' sheet, about 45%.

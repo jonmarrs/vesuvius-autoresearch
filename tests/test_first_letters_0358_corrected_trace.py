@@ -260,3 +260,32 @@ def test_the_start_is_the_middle_of_the_winding_where_the_prediction_is_on(tmp_p
     assert ct.start_point(tmp_path, "w053:30", off) == [int(v) for v in np.rint(xyz[19, 30])]  # fmt: skip
     with pytest.raises(SystemExit):
         ct.start_point(tmp_path, "w053:30", lambda p: 0)
+
+
+# --- the two reading aids (deviations from the registration)
+
+
+def test_the_numbers_are_the_middles_of_the_outlines():
+    sn = _load("section_numbers")
+    on = np.zeros(2 * ct.HALF + 1, bool)
+    on[[ct.HALF - 10, ct.HALF - 9, ct.HALF - 8]] = True
+    on[ct.HALF + 5 : ct.HALF + 8] = True
+    assert sn.runs(on) == [-9, 6]
+    assert sn.runs(np.zeros(9, bool), 4) == []
+
+
+def test_the_map_gives_the_nearest_sheet_and_the_bends():
+    om = _load("offset_map")
+    on = np.zeros((1, 4, 25), bool)
+    on[0, 0, 12] = on[0, 1, 15] = on[0, 2, 2] = True
+    d = om.nearest(on)
+    assert d.tolist() == [[0, 3, 10, 99]]
+    ok = np.ones((1, 4), bool)
+    assert om.letters(d, np.zeros((1, 4)), ok) == [".oxX"]
+    assert om.letters(d, np.array([[0, 40, 0, 0]]), ok) == [".#xX"]
+    ok[0, 3] = False
+    assert om.letters(d, np.zeros((1, 4)), ok) == [".ox "]
+    n = np.zeros((2, 3, 3))
+    n[..., 2] = 1
+    n[:, 2] = [1, 0, 0]
+    assert om.bends(n, np.ones((2, 3), bool))[0].round().tolist() == [0, 90, 90]
