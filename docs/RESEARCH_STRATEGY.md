@@ -490,6 +490,14 @@ On the cells both reach, it reads worse than the same trace uncorrected (0.8012 
   17 along the left edge brought the trace closer, and all 9 at a crease moved it off.
 - **It was on the winners' sheet, but most of the letters lie past a torn fold** that it did not cross.
 
+**villa's new winding surface model grows large enough surfaces there, but they jump sheets (December 23).** From 23 starts fixed
+beforehand it grew nine surfaces of 5.2 to 5.6 million square voxels with no correction. The one that reaches the most of the letters'
+zone reaches 15% and scores Z 0.2337; all nine together score 0.3599, against 0.4639 for our windings (`TRACE_DOES_NOT_HELP`, as
+predicted; [report](../reports/first_letters_0358_winding_surface.md), finding 154). As registered, we stop here with this model.
+- **No two of the nine keep to one sheet together,** which needs no answer key to see. 48% of the zone is beside a surface but on none.
+- **Two things found afterwards:** one surface lies along 82% of the zone, about one sheet off, so the damage can be crossed. And the
+  rule for skipping starts left out three of the four that lay on the winners' sheet.
+
 **The twice-denser snap reads the same as the fit's own grid at the known place (November 21).** At PHerc. 211's
 winner surface, finding 121's four windings subdivided twice before the snap give r 0.8168 against 0.8267 for the
 same route on the fit's grid (`DENSE_READS_SAME`, as predicted; change −0.0099, margin 0.02;
