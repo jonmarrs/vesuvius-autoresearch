@@ -594,7 +594,10 @@ def test_the_contribution_claims_only_december_s_merges():
     )
     right = f141["long"]["registered"]["right"]
     assert (f"at r {along['r']:.4f} along the crush and r {across['r']:.4f} across it, against r {right['r']:.4f} "
-            "with the published axis (finding 141)") in claim  # fmt: skip
+            "with the published axis (finding 141). It covers less of the text: "
+            f"{along['cell_share']:.4f} and {across['cell_share']:.4f} of the mask cells, against "
+            f"{right['cell_share']:.4f}.") in claim  # fmt: skip
+    assert "within about 15 sheets, the one offset tested" in claim
     assert "#2711" not in _contribution_part(3) + _contribution_part(1)
     assert "#2933" not in _contribution_part(3) + _contribution_part(1)
 

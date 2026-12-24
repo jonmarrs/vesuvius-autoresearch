@@ -233,8 +233,9 @@ All of it on one RTX 4090, on a 4-core, 31 GB host.
   show a good surface.
 * **Supporting, done here:** at the place PHerc. 211's prize was won, a band fit on the published axis moved 15 sheets
   still reads the winner's map, at r 0.8161 along the crush and r 0.8362 across it, against r 0.8247 with the
-  published axis (finding 141). So a band of a scroll with no published axis can be fitted on villa's estimated
-  axis, with the windings near the axis marked unreliable in advance.
+  published axis (finding 141). It covers less of the text: 0.7552 and 0.6496 of the mask cells, against 0.8309. So a
+  band of a scroll with no published axis can be fitted on villa's estimated axis where that estimate is within about
+  15 sheets, the one offset tested, with the windings near the axis marked unreliable in advance.
 * **Supporting, used by others:** ScrollGT, our benchmark, received its first leaderboard submission from outside this
   project on 2026-12-17, on its 21 fiber cubes: Loomline, a fiber tracer whose author says an AI agent prepared it
   ([issue #19](https://github.com/jonmarrs/scrollgt/issues/19)). Its unmodified code gave the submitted scores here on
@@ -245,7 +246,7 @@ All of it on one RTX 4090, on a 4-core, 31 GB host.
 **(3) What it enables that was not possible before.**
 * Running villa's `init_snap.json` from VC3D's Lasagna panel or `fit.py`: before #2880 it never got past load. On
   villa's published data it now runs two of its three stages; given a `pred_dt` channel, it writes a surface.
-* Fitting a band of a scroll with no published axis on villa's estimated axis.
+* Fitting a band of a scroll with no published axis on villa's estimated axis, within the limits in (2).
 
 **(4) Evidence.**
 * villa #2880: villa's review reproduced the error on main and recommended merging on 2026-12-13 Pacific. In our run
