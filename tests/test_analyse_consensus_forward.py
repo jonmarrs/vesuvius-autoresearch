@@ -53,10 +53,18 @@ def test_the_two_triplets_share_no_arm():
         (-0.9, "REFUTED"),
         (0.8551, "PARTIAL"),
         (-1.0 - 1e-12, "REFUTED"),
+        (1.0 + 1e-12, "BETTER THAN PREDICTED"),
     ],
 )
 def test_the_decision_rule_matches_the_registration(r, expected):
     assert mod.verdict(r)[0] == expected
+
+
+@pytest.mark.parametrize("r", [1.0 + 1e-12, -1.0 - 1e-12])
+def test_float_noise_outside_the_unit_interval_is_not_clamped(r):
+    """A clamp to [-1, 1] would still verdict these, but the recorded
+    correlation must be the measured value."""
+    assert mod._finite_correlation("consensus correlation", r) == r
 
 
 def test_a_refutation_says_withdraw_not_qualify():
@@ -97,6 +105,28 @@ def test_main_still_confirms_a_finite_in_band_correlation(
     assert mod.main() == 0
     assert json.loads(report.read_text())["verdict"] == "CONFIRMED"
     assert "VERDICT: CONFIRMED" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "r,expected",
+    [
+        (1.0 + 1e-12, "BETTER THAN PREDICTED"),
+        (-1.0 - 1e-12, "REFUTED"),
+    ],
+)
+def test_main_records_the_unclamped_consensus_correlation(
+    tmp_path, monkeypatch, r, expected
+):
+    report = tmp_path / "verdict.json"
+    _gate_maps(monkeypatch, [0.70] * 9 + [r])
+    monkeypatch.setattr(
+        sys, "argv", ["x", "--spiral-out", str(tmp_path), "--json", str(report)]
+    )
+    assert mod.main() == 0
+    recorded = json.loads(report.read_text())
+    assert recorded["verdict"] == expected
+    assert recorded["r_consensus"] == r
+    assert recorded["r_consensus"] != max(-1.0, min(1.0, r))
 
 
 @pytest.mark.parametrize(
