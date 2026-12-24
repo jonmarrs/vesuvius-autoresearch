@@ -756,10 +756,16 @@ def test_the_scrollgt_submission_is_the_record_s_and_is_not_claimed():
 
 
 def test_the_claim_says_what_2880_s_surface_does_not_show():
-    near = _record("evidence/villa_2880_init_snap_pred_dt_2026-12-18")["run2"]
-    median = near["after_vs_winner"]["median_distance_vx"]
-    assert (f"that surface is a median {median:.0f} voxels from the winner's, so the fix lets the config run; it does "
-            "not show a good surface.") in _contribution_part(2)  # fmt: skip
+    """Every seed run with villa's own pred_dt channel counts: protocol 2's and protocol 4's four."""
+    first = _record("evidence/villa_2880_init_snap_pred_dt_2026-12-18")["run2"]
+    more = _record("evidence/villa_2880_init_snap_pred_dt_seeds_2026-12-19")["seeds"]
+    medians = [first["after_vs_winner"]["median_distance_vx"]] + [
+        r["villa"]["median_distance_vx"] for r in more.values()
+    ]
+    assert len(medians) == 5
+    assert (f"From the five seeds tried with that channel, the surfaces are a median {min(medians):.0f} to "
+            f"{max(medians):.0f} voxels from the winner's, so the fix lets the config run; it does not show a good "
+            "surface.") in _contribution_part(2)  # fmt: skip
     before = _record("evidence/villa_2880_init_snap_real_data_2026-12-18")["steps"]["before"]  # fmt: skip
     error = before["last_error"].removeprefix("ValueError: ")
     assert f"the log ends in `{error}`, with no stage completed" in _contribution_part(4)  # fmt: skip

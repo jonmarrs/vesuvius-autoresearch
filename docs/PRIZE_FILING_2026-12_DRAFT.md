@@ -219,7 +219,7 @@ it out; the #2880 section above names it.
 * villa's lasagna config `init_snap.json`, before and after #2880.
 * Scrolls 1, 3 and 5, through ScrollGT's 21 fiber cubes, for the outside submission in (2).
 * For finding 141: our band fit of PHerc. 211's public CT, surface prediction, lasagna and spiral tracks, read by
-  Studio.
+  Studio, the ink reader that won there.
 
 All of it on one RTX 4090, on a 4-core, 31 GB host.
 
@@ -228,8 +228,9 @@ All of it on one RTX 4090, on a 4-core, 31 GB host.
   2026-12-16. `init_snap.json` is one of the lasagna configs that `fit.py` runs and VC3D's Lasagna panel offers. For
   215 days it stopped at load. On real data at PHerc. 211, before #2880 it stops in 2 s; after it, it runs its first
   two stages on villa's published data, and, given a `pred_dt` channel built with villa's builder from villa's
-  published surface prediction, all three, writing a surface in 209 s. At the one seed tried with that channel, that
-  surface is a median 68 voxels from the winner's, so the fix lets the config run; it does not show a good surface.
+  published surface prediction, all three, writing a surface in 209 s. From the five seeds tried with that
+  channel, the surfaces are a median 19 to 68 voxels from the winner's, so the fix lets the config run; it does not
+  show a good surface.
 * **Supporting, done here:** at the place PHerc. 211's prize was won, a band fit on the published axis moved 15 sheets
   still reads the winner's map, at r 0.8161 along the crush and r 0.8362 across it, against r 0.8247 with the
   published axis (finding 141). So a band of a scroll with no published axis can be fitted on villa's estimated
@@ -251,8 +252,8 @@ All of it on one RTX 4090, on a 4-core, 31 GB host.
   before the fix, the log ends in `stages_json: cylinder_seed missing required stage role(s): ['cyl_init']`, with no
   stage completed. Our runs before and after it on real data, each with its protocol written before it ran:
   `repro/villa_2880_init_snap/` and the records in `reports/evidence/` (`villa_2880_init_snap_real_data_2026-12-18.json`,
-  `villa_2880_init_snap_pred_dt_2026-12-18.json`, `villa_published_lasagna_channels_2026-12-18.json`,
-  `villa_init_snap_window_2026-12-18.json`).
+  `villa_2880_init_snap_pred_dt_2026-12-18.json`, `villa_2880_init_snap_pred_dt_seeds_2026-12-19.json`,
+  `villa_published_lasagna_channels_2026-12-18.json`, `villa_init_snap_window_2026-12-18.json`).
 * Finding 141, registered before either fit ran: `reports/first_letters_0211_axis_tolerance.md` and its record.
 * The ScrollGT submission: `reports/evidence/scrollgt_issue19_loomline_2026-12-24.json`, and ScrollGT's
   `baselines/BASELINES.md`, which also says what was not checked.
