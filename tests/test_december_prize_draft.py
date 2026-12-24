@@ -15,7 +15,7 @@ ROLLOVER = json.loads(
     (ROOT / "reports/evidence/december_form_rollover_2026-12-07.json").read_text()
 )
 VILLA = json.loads(
-    (ROOT / "reports/evidence/villa_open_prs_2026-12-21.json").read_text()
+    (ROOT / "reports/evidence/villa_open_prs_2026-12-24.json").read_text()
 )
 PRS = {pr["number"]: pr for pr in VILLA["prs"]}
 PACIFIC = ZoneInfo("America/Los_Angeles")
@@ -65,6 +65,16 @@ def test_the_round_s_deadline_and_form_are_the_rollover_s():
     assert "--month 2026-12 --filing docs/PRIZE_FILING_2026-12_DRAFT.md" in TEXT
 
 
+def test_the_form_was_checked_again_after_the_rules_last_changed():
+    again = _record("evidence/december_form_rollover_2026-12-24")
+    form = again["filing_form"]
+    assert form["url"] == ROLLOVER["filing_form"]["url"]
+    assert form["accepting_responses"] and again["filing_form_title_matches"]
+    at = _utc(again["checked_at_utc"])
+    assert (f"and again on {at:%Y-%m-%d} at {at:%H:%M} UTC "
+            "([record](../reports/evidence/december_form_rollover_2026-12-24.json))") in TEXT  # fmt: skip
+
+
 def test_the_url_field_is_exactly_the_december_merges():
     """Each merge in "Merged in December" is cited once in the URL field, with its Pacific date; with none, it says so."""
     section = " ".join(_section("Merged in December").split())
@@ -83,58 +93,40 @@ def test_the_url_field_is_exactly_the_december_merges():
         assert f"None as of {_utc(VILLA['checked_at_utc']):%Y-%m-%d}." in section
 
 
-def test_the_open_prs_and_their_time_limits_are_the_record_s():
+def test_no_pr_is_open_and_the_time_limits_are_the_record_s():
     lines = " ".join(VILLA["time_limits"]["lines"])
     assert '"0 0 * * *"' in lines and "14 days ago" in lines and "28 days ago" in lines
-    assert ("close a PR after 14 days without activity or once it is 28 days old, at a daily run scheduled for "
-            "midnight Pacific unless labelled `keep-open`") in TEXT  # fmt: skip
-    assert (
-        f"{VILLA['time_limits']['commit']}/{VILLA['time_limits']['path']}#L5-L6" in TEXT
-    )
-    assert "villa_open_prs_2026-12-21.json" in TEXT
     assert "keep-open" in lines
     assert f'timezone: "{PACIFIC.key}"' in lines
-    section = " ".join(
-        _section("Open, recommended for merging by villa's review").split()
-    )
-    number = 2933
-    pr = PRS[number]
+    section = " ".join(_section("Closed without merge").split())
+    assert ("close a PR after 14 days without activity or once it is 28 days old, at a daily run scheduled for "
+            "midnight Pacific unless labelled `keep-open`") in section  # fmt: skip
     assert (
-        pr["state"] == "OPEN"
-        and pr["mergedAt"] is None
-        and "keep-open" not in pr["labels"]
+        f"{VILLA['time_limits']['commit']}/{VILLA['time_limits']['path']}#L5-L6"
+        in section
     )
-    idle = _utc(pr["updatedAt"]) + dt.timedelta(days=14)
-    old = _utc(pr["createdAt"]) + dt.timedelta(days=28)
-    assert idle < old
-    local = idle.astimezone(PACIFIC)
-    midnight = local.replace(hour=0, minute=0, second=0, microsecond=0)
-    if midnight < local:
-        midnight += dt.timedelta(days=1)
-    assert f"#{number} on {midnight:%Y-%m-%d}" in section
-    assert (f"first daily run after {idle:%Y-%m-%d %H:%M} UTC (14 days idle), and in any case after "
-            f"{old:%Y-%m-%d %H:%M} UTC (28 days)") in section  # fmt: skip
-    # #2501 is named there only as what #2933 resubmits; #2880 has merged.
-    assert "villa #2501" not in section and "villa #2880" not in section
-    assert (
-        section.count("#2501") == 2
-    )  # what #2933 resubmits, and where the community test was posted
-    assert "It resubmits #2501 (above) with the same five files and lines" in section
+    assert "\n## Open" not in DRAFT
+    assert not [n for n, pr in PRS.items() if pr["state"] == "OPEN"]
+    checked = _pacific_day(VILLA["checked_at_utc"])
+    assert f"No villa PR of ours is open as of {checked}." in section
+    # The words that described #2933 as open, or as able to change the case, are gone.
+    for stale in ("unless it merges", "would change the case", "is open again"):
+        assert stale not in TEXT, stale
 
 
 def test_review_recommendations_are_distinct_from_current_pr_states():
-    opened = _section("Open, recommended for merging by villa's review")
     closed = _section("Closed without merge")
-    for body, state in ((opened, "OPEN"), (closed, "CLOSED")):
-        listed = [int(n) for n in re.findall(r"(?m)^\* \[villa #(\d+)\]", body)]
-        assert sorted(listed) == sorted(
-            n for n, pr in PRS.items() if pr["state"] == state
-        )
-    assert "#2711" not in opened and "#2711" not in _section("Merged in December")
+    listed = [int(n) for n in re.findall(r"(?m)^\* \[villa #(\d+)\]", closed)]
+    assert sorted(listed) == sorted(
+        n for n, pr in PRS.items() if pr["state"] == "CLOSED"
+    )
+    assert f"Villa closed {['three', 'four'][len(listed) - 3]} PRs" in closed
+    for number in listed:
+        assert f"#{number}" not in _section("Merged in December")
     heads = {2711: "a3ada154c", 2933: "56a19c6"}
     for number, head in heads.items():
         pr = PRS[number]
-        section = " ".join((opened if number == 2933 else closed).split())
+        section = " ".join(closed.split())
         latest = pr["villa_review_comments"][-1]
         assert any(
             s.startswith("I recommend merging") for s in latest["recommendation"]
@@ -311,6 +303,7 @@ def test_the_prs_the_time_limits_closed_are_the_record_s():
     for number, why, words in (
         (2711, "no activity for 14 days", "after 14 days without activity"),
         (2465, "no activity for 14 days", "after 14 days without activity"),
+        (2933, "no activity for 14 days", "after 14 days without activity"),
         (2501, "open for 28 days without being merged", "once it was 28 days old"),
     ):
         pr = PRS[number]
@@ -321,11 +314,12 @@ def test_the_prs_the_time_limits_closed_are_the_record_s():
             in closed
         )
         assert f"on {_pacific_day(pr['closedAt'])}, {words}" in closed
-    at = _utc(PRS[2711]["closedAt"]).astimezone(PACIFIC)
-    assert (
-        f"Villa closed it on {at:%Y-%m-%d}, after 14 days without activity ({at:%H:%M} Pacific"
-        in closed
-    )
+    for number in (2711, 2933):
+        at = _utc(PRS[number]["closedAt"]).astimezone(PACIFIC)
+        assert (
+            f"Villa closed it on {at:%Y-%m-%d}, after 14 days without activity ({at:%H:%M} Pacific"
+            in closed
+        )
     pr = PRS[2501]
     assert _utc(pr["closedAt"]) >= _utc(pr["createdAt"]) + dt.timedelta(days=28)
     assert (
@@ -339,7 +333,10 @@ def test_the_prs_the_time_limits_closed_are_the_record_s():
         and "against the real bucket" in test["body"]
     )
     assert f"a community member's test against the real bucket on {_pacific_day(test['at'])} found no false positives" in closed  # fmt: skip
-    assert "The same change is open again as villa #2933 (below)." in closed
+    assert (
+        "The same change was opened again as villa #2933 (below), which closed too."
+        in closed
+    )
 
 
 def test_the_2711_figures_are_finding_140_s():
@@ -403,7 +400,7 @@ def test_nothing_made_from_an_eligible_scroll_is_claimed_or_linked():
 
 
 def test_2933_names_the_group_required_for_the_depth_check():
-    section = _section("Open, recommended for merging by villa's review")
+    section = _section("Closed without merge")
     entry = " ".join(section.split("* [villa #2933]", 1)[1].split("\n* ", 1)[0].split())
     head = PRS[2933]["headRefOid"]
     source = f"https://github.com/ScrollPrize/villa/blob/{head}/vesuvius/src/vesuvius/ink_detection"
@@ -422,7 +419,7 @@ def test_2933_names_the_group_required_for_the_depth_check():
 
 
 def test_2933_folder_retry_requires_a_fresh_output_and_verification():
-    section = _section("Open, recommended for merging by villa's review")
+    section = _section("Closed without merge")
     entry = " ".join(section.split("* [villa #2933]", 1)[1].split("\n* ", 1)[0].split())
     head = PRS[2933]["headRefOid"]
     source = f"https://github.com/ScrollPrize/villa/blob/{head}/vesuvius/src/vesuvius/ink_detection/inference/infer.py"
@@ -436,7 +433,7 @@ def test_2933_folder_retry_requires_a_fresh_output_and_verification():
 
 
 def test_2933_native_fallback_cost_depends_on_the_parent_grid():
-    section = _section("Open, recommended for merging by villa's review")
+    section = _section("Closed without merge")
     entry = " ".join(section.split("* [villa #2933]", 1)[1].split("\n* ", 1)[0].split())
     head = PRS[2933]["headRefOid"]
     source = f"https://github.com/ScrollPrize/villa/blob/{head}/vesuvius/src/vesuvius/ink_detection/inference/infer.py"
@@ -460,7 +457,7 @@ def test_2933_native_fallback_cost_depends_on_the_parent_grid():
 
 
 def test_2933_aligned_crop_preserves_parent_patch_origins():
-    section = _section("Open, recommended for merging by villa's review")
+    section = _section("Closed without merge")
     entry = " ".join(section.split("* [villa #2933]", 1)[1].split("\n* ", 1)[0].split())
     example = entry.split("**Preserving patch context.**", 1)[1].split(" * ", 1)[0]
     examples = re.findall(r"`--roi (\d+) (\d+) (\d+) (\d+)`", example)
@@ -496,9 +493,7 @@ def test_2933_aligned_crop_preserves_parent_patch_origins():
 
 def test_2933_s_case_is_the_community_test_the_record_holds():
     """#2933's figures are the community member's test of the same change on #2501, as recorded."""
-    section = " ".join(
-        _section("Open, recommended for merging by villa's review").split()
-    )
+    section = " ".join(_section("Closed without merge").split())
     test = PRS[2501]["community_test"]
     body = test["body"]
     assert "opened all 32 current ink/ surface volumes" in body
@@ -599,7 +594,10 @@ def test_the_contribution_claims_only_december_s_merges():
     )
     right = f141["long"]["registered"]["right"]
     assert (f"at r {along['r']:.4f} along the crush and r {across['r']:.4f} across it, against r {right['r']:.4f} "
-            "with the published axis (finding 141)") in claim  # fmt: skip
+            "with the published axis (finding 141). It covers less of the text: "
+            f"{along['cell_share']:.4f} and {across['cell_share']:.4f} of the mask cells, against "
+            f"{right['cell_share']:.4f}.") in claim  # fmt: skip
+    assert "within about 15 sheets, the one offset tested" in claim
     assert "#2711" not in _contribution_part(3) + _contribution_part(1)
     assert "#2933" not in _contribution_part(3) + _contribution_part(1)
 
@@ -713,11 +711,65 @@ def test_the_0358_figures_are_their_records_and_are_not_claimed():
     v3 = _record("first_letters_0358_v3_on_winner_surface")
     traced = _record("first_letters_0358_corrected_trace")
     pilot = _record("first_letters_0358_local_trace_pilot")
+    grown = _record("first_letters_0358_winding_surface")
     assert (v3["finding"], pilot["finding"], traced["finding"]) == (151, 152, 153)
+    assert grown["finding"] == 154 and grown["verdict"] == "TRACE_DOES_NOT_HELP"
     entry = TEXT.split("**Not filed: what limits reading at PHerc. 0358's letters**")[1].split("**Not filed:")[0]  # fmt: skip
     r = v3["registered"]
     assert f"at r {r['r']} on the winners' surface and {r['our_surface_r_same_cells']} on ours" in entry  # fmt: skip
     z = traced["corrected"]["registered"]
     assert f"Z {z['Z']} against {z['our_windings_Z']} for our windings" in entry
+    g = grown["registered"]
+    assert g["our_windings_Z"] == z["our_windings_Z"]
+    assert f"the one that reaches the most scores Z {g['Z']} (finding 154," in entry
     claimed = _section('"What is your contribution?"') + "\n".join(_url_field())
-    assert "0358" not in claimed and not re.search(r"finding 15[123]", claimed)
+    assert "0358" not in claimed and not re.search(r"finding 15[1234]", claimed)
+
+
+def test_the_scrollgt_submission_is_the_record_s_and_is_not_claimed():
+    """One outside submission, AI-prepared, reproduced, and short of the bar: said as such, for its use by others."""
+    record = _record("evidence/scrollgt_issue19_loomline_2026-12-24")
+    issue, counts, cubes = record["issue"], record["counts"], record["cubes"]
+    outside = [x["number"] for x in record["issues_and_prs_by_others"] if not x["is_pr"]]  # fmt: skip
+    assert outside == [issue["number"]]  # so "first" holds
+    rows = list(cubes.values())
+    n = len(rows)
+    assert n == counts["cubes"] == counts["reproduced"] == 21
+    assert all(r["label_checks_pass"] and not r["card_fields_that_differ"] for r in rows)  # fmt: skip
+    up = sum(r["erl_merge_penalized"] > r["cc_erl_merge_penalized"] for r in rows)
+    down = sum(r["erl"] < r["cc_erl"] for r in rows)
+    assert (up, down) == (
+        counts["penalized_above_connected_components"],
+        counts["erl_below_connected_components"],
+    )
+    assert counts["above_on_both"] == 0
+    assert "AI agent" in record["submission"]["prepared_by"]
+    claim = _contribution_part(2)
+    assert (f"received its first leaderboard submission from outside this project on {_pacific_day(issue['created_at'])}, "
+            f"on its {n} fiber cubes: Loomline, a fiber tracer whose author says an AI agent prepared it "
+            f"([issue #{issue['number']}]({issue['url']})). Its unmodified code gave the submitted scores here on all "
+            f"{n} cubes") in claim  # fmt: skip
+    assert (f"merge-penalized expected run length is higher on {up} of {n} cubes and its raw one is lower on {down} of "
+            f"{n}, so it does not clear the benchmark's bar, which is both.") in claim  # fmt: skip
+    assert issue["url"] not in _url_field()
+    assert (
+        "ScrollGT, inkdelta and inkagree** are evaluation tools and are not claimed here."
+        in TEXT
+    )
+
+
+def test_the_claim_says_what_2880_s_surface_does_not_show():
+    """Every seed run with villa's own pred_dt channel counts: protocol 2's and protocol 4's four."""
+    first = _record("evidence/villa_2880_init_snap_pred_dt_2026-12-18")["run2"]
+    more = _record("evidence/villa_2880_init_snap_pred_dt_seeds_2026-12-19")["seeds"]
+    medians = [first["after_vs_winner"]["median_distance_vx"]] + [
+        r["villa"]["median_distance_vx"] for r in more.values()
+    ]
+    assert len(medians) == 5
+    assert (f"From the five seeds tried with that channel, the surfaces are a median {min(medians):.0f} to "
+            f"{max(medians):.0f} voxels from the winner's, so the fix lets the config run; it does not show a good "
+            "surface.") in _contribution_part(2)  # fmt: skip
+    before = _record("evidence/villa_2880_init_snap_real_data_2026-12-18")["steps"]["before"]  # fmt: skip
+    error = before["last_error"].removeprefix("ValueError: ")
+    assert f"the log ends in `{error}`, with no stage completed" in _contribution_part(4)  # fmt: skip
+    assert before["stages_completed"] == []

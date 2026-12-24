@@ -7,7 +7,8 @@
 
 `scripts/check_prize_form_rollover.py` passed on 2026-12-07 at 15:16 UTC: the form is titled “December 2026 Progress
 Prizes”, answers HTTP 200 and accepts responses
-([record](../reports/evidence/december_form_rollover_2026-12-07.json)). Read the same day, it asks what November's
+([record](../reports/evidence/december_form_rollover_2026-12-07.json)), and again on 2026-12-24 at 21:59 UTC
+([record](../reports/evidence/december_form_rollover_2026-12-24.json)). Read on both days, it asks what November's
 did: full name, team description, an optional Discord display name, the URL list (required), "What is your
 contribution?" with the same four parts (required), and the terms. These personal fields and consent are the owner's.
 
@@ -23,6 +24,9 @@ November's round opened with (villa `9c343a164`). Then [villa #3012](https://git
   on one cherry-picked region";
 * **changed:** results should improve "quantitatively" on real data, where it said "quantitatively and/or qualitatively";
 * **unchanged:** the line for bug fixes, which asks for "before/after screenshots, logs, etc."
+
+Read again on 2026-12-24, the Progress section is the text #3012 left. The page's one later change, villa #3041
+(2026-12-17), is to the number of First Letters prizes left.
 
 For what is claimed here: villa #2880 is a bug fix, so the unchanged line applies to it. Finding 141 is one place on one
 scroll and has no side-by-side images, so it is weak evidence by the new line.
@@ -74,14 +78,17 @@ It is not part of this round.
 
 ## Closed without merge
 
-Villa closed three PRs under its time limits. All three remain outside the December merge list.
+Villa closed four PRs under its time limits, which close a PR after 14 days without activity or once it is 28 days old,
+at a daily run scheduled for midnight Pacific unless labelled `keep-open`
+([workflow](https://github.com/ScrollPrize/villa/blob/de139a60576dc1912442a7add451f553fecb4eb9/.github/workflows/pr-time-limits.yml#L5-L6)).
+All four remain outside the December merge list. No villa PR of ours is open as of 2026-12-24.
 
 * [villa #2465](https://github.com/ScrollPrize/villa/pull/2465) (the instance-label dtype note)
   on 2026-12-05, after 14 days without activity.
 * [villa #2501](https://github.com/ScrollPrize/villa/pull/2501) (the ink detection check for a coarse pyramid level
   whose depth contradicts its declared Z scale, villa #2107) on 2026-12-09, once it was 28 days old. villa's review had recommended merging it on 2026-11-21 Pacific, and
   a community member's test against the real bucket on 2026-12-06 found no false positives. The same
-  change is open again as villa #2933 (below).
+  change was opened again as villa #2933 (below), which closed too.
 * [villa #2711](https://github.com/ScrollPrize/villa/pull/2711), recommended 2026-12-06 Pacific at head `a3ada154c`:
   the fiber generator's seam trim, so VC3D's **Generate automated fibers** joins copies of one fiber that a block
   border cut.
@@ -101,15 +108,6 @@ Villa closed three PRs under its time limits. All three remain outside the Decem
     [December 21 UTC snapshot](../reports/evidence/villa_open_prs_2026-12-21.json)).
     The [upstream stitcher at 728f25be](https://github.com/ScrollPrize/villa/blob/728f25be9a086c530cfaed82836b3da0036dc1db/vesuvius/src/vesuvius/fiber_spline_generator/extend/stitch.py)
     lacks the trim stage. These measurements describe the reviewed branch.
-
-## Open, recommended for merging by villa's review
-
-villa's PR time limits close a PR after 14 days without activity or once it is 28 days old, at a daily run scheduled
-for midnight Pacific unless labelled `keep-open`. See the [workflow](https://github.com/ScrollPrize/villa/blob/de139a60576dc1912442a7add451f553fecb4eb9/.github/workflows/pr-time-limits.yml#L5-L6).
-With no further activity, the first scheduled idle check is for #2933 on 2026-12-24 Pacific.
-A delayed or manual run can change the actual timing. Recheck before filing.
-No nudges. Move it to the merge list only once it merges, with its date.
-
 * [villa #2933](https://github.com/ScrollPrize/villa/pull/2933), recommended 2026-12-09 Pacific at head `56a19c6`:
   when a pyramid group supplies the reference depth and declared Z scales, ink detection refuses a coarse
   level whose depth contradicts those scales (fixes villa #2107, reported by EhimenNathan). It resubmits #2501
@@ -160,8 +158,9 @@ No nudges. Move it to the merge list only once it merges, with its date.
     community member's test of the same change against the real bucket (on #2501, 2026-12-06) opened all 32 published
     `ink/` surface volumes: the 17 that still have #2107's defect are refused at levels 1 to 5 and open at level 0,
     and the other 15 open at every level. Those figures are the community member's.
-  * Without further activity it closes at the first daily run after 2026-12-24 07:52 UTC (14 days idle), and in any
-    case after 2027-01-07 07:40 UTC (28 days), unless it merges.
+  * Villa closed it on 2026-12-24, after 14 days without activity (00:13 Pacific,
+    [December 24 snapshot](../reports/evidence/villa_open_prs_2026-12-24.json)). villa's main lacks the check: the
+    notes above describe the closed branch.
 
 ## Done here since the November filing, not in villa
 
@@ -173,7 +172,7 @@ No nudges. Move it to the merge list only once it merges, with its date.
   (`TOLERATES_15_SHEETS_PARTLY`). It is what lets a band of a scroll with no published axis be fitted on villa's
   estimated axis, with the windings near it marked unreliable in advance.
 
-**Not filed: what limits reading at PHerc. 0358's letters** (findings 148 to 153, 2026-12-20 to 2026-12-23). PHerc.
+**Not filed: what limits reading at PHerc. 0358's letters** (findings 148 to 154, 2026-12-20 to 2026-12-23). PHerc.
 0358's First Letters prize was awarded on 2026-12-17 (villa #3041), so work on it may be filed. At the winners' letters:
 * the community's Reader V3 agrees with the winners' map at r 0.9463 on the winners' surface and 0.7159 on ours, on the
   same cells (finding 151, [report](../reports/first_letters_0358_v3_on_winner_surface.md)), so our surface is what costs
@@ -181,7 +180,9 @@ No nudges. Move it to the merge list only once it merges, with its date.
 * villa's automatic tracers jumped between sheets or stopped short on a test window (finding 152,
   [report](../reports/first_letters_0358_local_trace_pilot.md));
 * correcting a trace by eye did not help: over the whole letter zone, with unreached cells counted as blank, it scores
-  Z 0.2832 against 0.4639 for our windings (finding 153, [report](../reports/first_letters_0358_corrected_trace.md)).
+  Z 0.2832 against 0.4639 for our windings (finding 153, [report](../reports/first_letters_0358_corrected_trace.md));
+* surfaces grown by villa's winding surface model did not help either: they jump between sheets, and the one that
+  reaches the most scores Z 0.2337 (finding 154, [report](../reports/first_letters_0358_winding_surface.md)).
 
 It says where the loss is, at one place, and gives no better surface. The criteria discourage analytic work that does not
 itself advance unwrapping, so the recommendation is to leave it out of (1) to (4).
@@ -201,24 +202,24 @@ their costs and geometry among them (finding 142, PHerc. 0257; finding 144, PHer
 ## "What is your contribution?"
 
 A draft for the owner's review; paste from this file, from **(1)** to the end of **(4)**. It claims only what merged
-in December, so far villa #2880. An open PR above moves in here only once it merges, with its date and the figures
-under its "Its case in practice". Every number below is one the sections above state from a record, and a test
+in December, villa #2880, and names two supporting items as such. Every number below comes from a record, and a test
 holds them to the same values.
 
-**For the owner, not for pasting.** As of 2026-12-23 December's case is thin. The criteria say fixes for issues that
+**For the owner, not for pasting.** As of 2026-12-24 December's case is thin. The criteria say fixes for issues that
 rarely cause problems are unlikely to be awarded, and how often #2880's error stopped anyone is not known. On villa's
-published data alone the config still writes no surface. Whether to file this month is the owner's decision; villa
-#2933 merging by the December 31 Pacific deadline would change the case. The `pred_dt` builder defect is reported, as villa
-#3069 on 2026-12-19, but as an issue, not a fix, so (1) to (4), which claim only what merged, leave it out; the
-#2880 section above names it.
+published data alone the config still writes no surface. Whether to file this month is the owner's decision. No villa
+PR of ours is open, so waiting for the deadline adds nothing already under way. The `pred_dt` builder defect is
+reported, as villa #3069 on 2026-12-19, but as an issue, not a fix, so (1) to (4), which claim only what merged, leave
+it out; the #2880 section above names it.
 
 **(1) Which scroll data.**
 * PHerc. 211, whose First Letters prize has been awarded, at the place it was won: villa's published lasagna
   prediction set, surface prediction and scroll axis for it, and the winner's published surface (CC BY-NC 4.0) as the
   reference.
 * villa's lasagna config `init_snap.json`, before and after #2880.
+* Scrolls 1, 3 and 5, through ScrollGT's 21 fiber cubes, for the outside submission in (2).
 * For finding 141: our band fit of PHerc. 211's public CT, surface prediction, lasagna and spiral tracks, read by
-  Studio.
+  Studio, the ink reader that won there.
 
 All of it on one RTX 4090, on a 4-core, 31 GB host.
 
@@ -227,24 +228,36 @@ All of it on one RTX 4090, on a 4-core, 31 GB host.
   2026-12-16. `init_snap.json` is one of the lasagna configs that `fit.py` runs and VC3D's Lasagna panel offers. For
   215 days it stopped at load. On real data at PHerc. 211, before #2880 it stops in 2 s; after it, it runs its first
   two stages on villa's published data, and, given a `pred_dt` channel built with villa's builder from villa's
-  published surface prediction, all three, writing a surface in 209 s.
+  published surface prediction, all three, writing a surface in 209 s. From the five seeds tried with that
+  channel, the surfaces are a median 19 to 68 voxels from the winner's, so the fix lets the config run; it does not
+  show a good surface.
 * **Supporting, done here:** at the place PHerc. 211's prize was won, a band fit on the published axis moved 15 sheets
   still reads the winner's map, at r 0.8161 along the crush and r 0.8362 across it, against r 0.8247 with the
-  published axis (finding 141). So a band of a scroll with no published axis can be fitted on villa's estimated
-  axis, with the windings near the axis marked unreliable in advance.
+  published axis (finding 141). It covers less of the text: 0.7552 and 0.6496 of the mask cells, against 0.8309. So a
+  band of a scroll with no published axis can be fitted on villa's estimated axis where that estimate is within about
+  15 sheets, the one offset tested, with the windings near the axis marked unreliable in advance.
+* **Supporting, used by others:** ScrollGT, our benchmark, received its first leaderboard submission from outside this
+  project on 2026-12-17, on its 21 fiber cubes: Loomline, a fiber tracer whose author says an AI agent prepared it
+  ([issue #19](https://github.com/jonmarrs/scrollgt/issues/19)). Its unmodified code gave the submitted scores here on
+  all 21 cubes, and its rows are now published beside villa's neural tracer and ours. Against connected components, its
+  merge-penalized expected run length is higher on 21 of 21 cubes and its raw one is lower on 21 of 21, so it does not
+  clear the benchmark's bar, which is both.
 
 **(3) What it enables that was not possible before.**
 * Running villa's `init_snap.json` from VC3D's Lasagna panel or `fit.py`: before #2880 it never got past load. On
   villa's published data it now runs two of its three stages; given a `pred_dt` channel, it writes a surface.
-* Fitting a band of a scroll with no published axis on villa's estimated axis.
+* Fitting a band of a scroll with no published axis on villa's estimated axis, within the limits in (2).
 
 **(4) Evidence.**
-* villa #2880: villa's review reproduced the error on main and recommended merging on 2026-12-13 Pacific. Our runs
-  before and after it on real data, each with its protocol written before it ran: `repro/villa_2880_init_snap/` and
-  the records in `reports/evidence/` (`villa_2880_init_snap_real_data_2026-12-18.json`,
-  `villa_2880_init_snap_pred_dt_2026-12-18.json`, `villa_published_lasagna_channels_2026-12-18.json`,
-  `villa_init_snap_window_2026-12-18.json`).
+* villa #2880: villa's review reproduced the error on main and recommended merging on 2026-12-13 Pacific. In our run
+  before the fix, the log ends in `stages_json: cylinder_seed missing required stage role(s): ['cyl_init']`, with no
+  stage completed. Our runs before and after it on real data, each with its protocol written before it ran:
+  `repro/villa_2880_init_snap/` and the records in `reports/evidence/` (`villa_2880_init_snap_real_data_2026-12-18.json`,
+  `villa_2880_init_snap_pred_dt_2026-12-18.json`, `villa_2880_init_snap_pred_dt_seeds_2026-12-19.json`,
+  `villa_published_lasagna_channels_2026-12-18.json`, `villa_init_snap_window_2026-12-18.json`).
 * Finding 141, registered before either fit ran: `reports/first_letters_0211_axis_tolerance.md` and its record.
+* The ScrollGT submission: `reports/evidence/scrollgt_issue19_loomline_2026-12-24.json`, and ScrollGT's
+  `baselines/BASELINES.md`, which also says what was not checked.
 * Every figure is bound by a test to the record that produced it:
   https://github.com/jonmarrs/vesuvius-autoresearch
 
@@ -254,12 +267,13 @@ All of it on one RTX 4090, on a 4-core, 31 GB host.
   * #2880 with a `pred_dt` channel (protocol 2): a median within the opt stage's 13.28 voxels of the winner's
     surface, predicted at about 50%, not held (67.56). Its other prediction, that a surface is written (about 65%),
     held;
-  * the fixed builder (protocol 3): a surface nearer the winner's than 67.56 voxels, predicted at about 75%, and a
+  * the same run with a defect in villa's `pred_dt` builder fixed (protocol 3; reported as villa #3069): a surface nearer the winner's than 67.56 voxels, predicted at about 75%, and a
     median within 13.28, about 50%, neither held (106.92);
   * finding 141: arm long `AXIS_READS_PARTLY` predicted, `AXIS_READS_ALIKE` found.
-* **Licences:** the winner's surface, and Studio's weights and outputs, are CC BY-NC 4.0, used with the owner's
-  approval.
-* **ScrollGT, inkdelta and inkagree** are evaluation tools and are not claimed here.
+* **Licences:** the winner's surface, and Studio's weights and outputs, are CC BY-NC 4.0 (non-commercial), and we use
+  them under that licence.
+* **ScrollGT, inkdelta and inkagree** are evaluation tools and are not claimed here. ScrollGT is named in (2) only for
+  its use by others.
 
 ## Filing-day checklist
 

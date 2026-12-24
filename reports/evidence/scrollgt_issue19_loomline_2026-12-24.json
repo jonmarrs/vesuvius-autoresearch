@@ -1,0 +1,259 @@
+{
+ "checked_at_utc": "2026-12-24T21:59:53+00:00",
+ "repository": "jonmarrs/scrollgt",
+ "issue": {
+  "number": 19,
+  "author": "a88132100",
+  "title": "leaderboard: Loomline on all 21 fiber connectivity cubes",
+  "created_at": "2026-12-17T23:50:09Z",
+  "state": "closed",
+  "closed_at": "2026-12-24T21:57:02Z",
+  "url": "https://github.com/jonmarrs/scrollgt/issues/19"
+ },
+ "issues_and_prs_by_others": [
+  {
+   "number": 19,
+   "author": "a88132100",
+   "title": "leaderboard: Loomline on all 21 fiber connectivity cubes",
+   "is_pr": false
+  },
+  {
+   "number": 1,
+   "author": "lukefinigan",
+   "title": "Fiber ERL/splits depend on the order edge rows are stored in",
+   "is_pr": true
+  }
+ ],
+ "rows_pr": {
+  "number": 21,
+  "merged_at": "2026-12-24T21:23:41Z",
+  "merge_commit": "cd496a298e277aeabfc3ede83304f8df869ecc76",
+  "url": "https://github.com/jonmarrs/scrollgt/pull/21"
+ },
+ "submission": {
+  "name": "Loomline",
+  "commit": "9a518a54b516c4d4e68ae9576ea5728948606b39",
+  "prepared_by": "OpenAI Codex, acting as an authorized AI agent for RowReceipt (the author's statement in the issue)"
+ },
+ "how": "The submission's unmodified code was run here in a container with no network, given only each cube's mask; its labels were scored with this project's scorer and compared with the submitted cards.",
+ "counts": {
+  "cubes": 21,
+  "reproduced": 21,
+  "erl_above_connected_components": 0,
+  "erl_below_connected_components": 21,
+  "penalized_above_connected_components": 21,
+  "above_on_both": 0
+ },
+ "cubes": {
+  "fibers_s1_00497_01497_03997_256": {
+   "split": "primary",
+   "card_fields_that_differ": 0,
+   "label_checks_pass": true,
+   "erl": 153.53,
+   "erl_merge_penalized": 103.11,
+   "cc_erl": 183.97,
+   "cc_erl_merge_penalized": 34.04,
+   "labels_sha256": "0020a29e9c77e492e55c190554cee0094e244a6e48494407883e7ce680bca807"
+  },
+  "fibers_s1_00497_02497_02997_256": {
+   "split": "primary",
+   "card_fields_that_differ": 0,
+   "label_checks_pass": true,
+   "erl": 143.71,
+   "erl_merge_penalized": 79.44,
+   "cc_erl": 160.98,
+   "cc_erl_merge_penalized": 37.19,
+   "labels_sha256": "feddf72f30a8d622f6658adf25828300f2efe475f972bdcee841a043ee53a49b"
+  },
+  "fibers_s1_00997_02497_02997_256": {
+   "split": "primary",
+   "card_fields_that_differ": 0,
+   "label_checks_pass": true,
+   "erl": 156.54,
+   "erl_merge_penalized": 101.1,
+   "cc_erl": 169.31,
+   "cc_erl_merge_penalized": 50.02,
+   "labels_sha256": "0639be27ee4f3dce168178a7ff65e4969fb93e1d9337dbaaca38b452926ae4f0"
+  },
+  "fibers_s1_08997_02997_02497_256": {
+   "split": "primary",
+   "card_fields_that_differ": 0,
+   "label_checks_pass": true,
+   "erl": 122.22,
+   "erl_merge_penalized": 69.13,
+   "cc_erl": 132.73,
+   "cc_erl_merge_penalized": 47.92,
+   "labels_sha256": "7ad63e79f43d10ce83c873453216e496acbe041f13b1fd0eb6b7ebc9922a8d0d"
+  },
+  "fibers_s1_10997_02997_02997_256": {
+   "split": "primary",
+   "card_fields_that_differ": 0,
+   "label_checks_pass": true,
+   "erl": 153.65,
+   "erl_merge_penalized": 121.8,
+   "cc_erl": 171.71,
+   "cc_erl_merge_penalized": 49.8,
+   "labels_sha256": "aca3af0d596841c1b5fa69e93061d8da9d18dab598700ec7b96e5e8fc5da0588"
+  },
+  "fibers_s3_00994_00494_01994_512": {
+   "split": "held_out",
+   "card_fields_that_differ": 0,
+   "label_checks_pass": true,
+   "erl": 139.12,
+   "erl_merge_penalized": 67.22,
+   "cc_erl": 187.41,
+   "cc_erl_merge_penalized": 15.26,
+   "labels_sha256": "ab560a5c0d194b8616311a9b8c23a76aee47fa765f0f2330254dc07d410e34c0"
+  },
+  "fibers_s3_00994_01994_00494_512": {
+   "split": "held_out",
+   "card_fields_that_differ": 0,
+   "label_checks_pass": true,
+   "erl": 152.57,
+   "erl_merge_penalized": 58.61,
+   "cc_erl": 200.48,
+   "cc_erl_merge_penalized": 23.81,
+   "labels_sha256": "283fdfc92df5647db1ce1efd0b43d8b44932db39a6daa390ca9e8d42acae963d"
+  },
+  "fibers_s3_00994_02494_01494_512": {
+   "split": "held_out",
+   "card_fields_that_differ": 0,
+   "label_checks_pass": true,
+   "erl": 113.14,
+   "erl_merge_penalized": 33.98,
+   "cc_erl": 175.8,
+   "cc_erl_merge_penalized": 6.24,
+   "labels_sha256": "d5f5e1808b2b024f5c7b80fd80f83c6f4e52322afcc7099cc0736d1d78b014ac"
+  },
+  "fibers_s3_01994_01494_00994_512": {
+   "split": "held_out",
+   "card_fields_that_differ": 0,
+   "label_checks_pass": true,
+   "erl": 135.0,
+   "erl_merge_penalized": 71.35,
+   "cc_erl": 195.64,
+   "cc_erl_merge_penalized": 15.48,
+   "labels_sha256": "a5927dd1dcdb0d838ffa31d5cad7b0c8e6361b83f1bfe8d1df5572c53d1fdc33"
+  },
+  "fibers_s3_01994_01994_01494_512": {
+   "split": "held_out",
+   "card_fields_that_differ": 0,
+   "label_checks_pass": true,
+   "erl": 132.05,
+   "erl_merge_penalized": 74.29,
+   "cc_erl": 192.39,
+   "cc_erl_merge_penalized": 12.99,
+   "labels_sha256": "567350a13b13f0f316747efaa172f85d13b80c5bec53f9874059dc27d79a9150"
+  },
+  "fibers_s3_02994_02494_01994_512": {
+   "split": "held_out",
+   "card_fields_that_differ": 0,
+   "label_checks_pass": true,
+   "erl": 215.2,
+   "erl_merge_penalized": 108.12,
+   "cc_erl": 266.75,
+   "cc_erl_merge_penalized": 14.83,
+   "labels_sha256": "aebb4c0bdda6bea7164d2d2ed6dc499a519f821e11bf07525cf535ebf5e9856f"
+  },
+  "fibers_s3_03494_01494_00494_512": {
+   "split": "held_out",
+   "card_fields_that_differ": 0,
+   "label_checks_pass": true,
+   "erl": 126.08,
+   "erl_merge_penalized": 39.25,
+   "cc_erl": 158.4,
+   "cc_erl_merge_penalized": 25.93,
+   "labels_sha256": "aa23cc5a8a29e95c5afe972edd1d33699d593db1d53fe24e72a4f0e372d8ee32"
+  },
+  "fibers_s3_04494_00994_01494_512": {
+   "split": "held_out",
+   "card_fields_that_differ": 0,
+   "label_checks_pass": true,
+   "erl": 148.44,
+   "erl_merge_penalized": 55.65,
+   "cc_erl": 212.27,
+   "cc_erl_merge_penalized": 8.58,
+   "labels_sha256": "e93dea0d3344e80da22d616423832ceb57430f462bf9110e8cd40b208cf546e4"
+  },
+  "fibers_s5_03997_01497_03997_256": {
+   "split": "cross_scroll",
+   "card_fields_that_differ": 0,
+   "label_checks_pass": true,
+   "erl": 146.82,
+   "erl_merge_penalized": 138.96,
+   "cc_erl": 157.94,
+   "cc_erl_merge_penalized": 46.95,
+   "labels_sha256": "4b7e5f9f8029d17d85ef71dac9ae453e1827c2ec86d56ebdfb9baed54faa2210"
+  },
+  "fibers_s5_06494_01994_03994_512": {
+   "split": "cross_scroll",
+   "card_fields_that_differ": 0,
+   "label_checks_pass": true,
+   "erl": 236.61,
+   "erl_merge_penalized": 131.78,
+   "cc_erl": 286.0,
+   "cc_erl_merge_penalized": 13.85,
+   "labels_sha256": "e2c06d10ae92463e69bc46c8b5256d31821f2f6f3bcf53e0e0cf1f39e7aaaded"
+  },
+  "fibers_s5_06994_00994_04994_512": {
+   "split": "cross_scroll",
+   "card_fields_that_differ": 0,
+   "label_checks_pass": true,
+   "erl": 150.21,
+   "erl_merge_penalized": 54.61,
+   "cc_erl": 199.38,
+   "cc_erl_merge_penalized": 8.57,
+   "labels_sha256": "338d91081aa59fe63e4395022cd183df54eb2b95c0718b2d133ae8f1d2a540d6"
+  },
+  "fibers_s5_07994_01994_05494_512": {
+   "split": "cross_scroll",
+   "card_fields_that_differ": 0,
+   "label_checks_pass": true,
+   "erl": 180.41,
+   "erl_merge_penalized": 91.02,
+   "cc_erl": 212.83,
+   "cc_erl_merge_penalized": 14.0,
+   "labels_sha256": "5246367e02e69411f0dc0c0031339bc7e1e5cbd654647415ff8261d9b9438af5"
+  },
+  "fibers_s5_07997_02997_05497_256": {
+   "split": "cross_scroll",
+   "card_fields_that_differ": 0,
+   "label_checks_pass": true,
+   "erl": 179.71,
+   "erl_merge_penalized": 144.08,
+   "cc_erl": 187.17,
+   "cc_erl_merge_penalized": 79.76,
+   "labels_sha256": "b537561284bd7e1ca96b927fc887e94c3a16f2c9beb30e83f111c7a1675eb37e"
+  },
+  "fibers_s5_13497_01497_02497_256": {
+   "split": "held_out",
+   "card_fields_that_differ": 0,
+   "label_checks_pass": true,
+   "erl": 38.57,
+   "erl_merge_penalized": 12.16,
+   "cc_erl": 53.29,
+   "cc_erl_merge_penalized": 4.73,
+   "labels_sha256": "fb2623a63d7069ed8bd1889ae3e350b390b839ea69747e4616392c15c2ec4dca"
+  },
+  "fibers_s5_14997_01497_01497_256": {
+   "split": "cross_scroll",
+   "card_fields_that_differ": 0,
+   "label_checks_pass": true,
+   "erl": 122.28,
+   "erl_merge_penalized": 51.07,
+   "cc_erl": 140.99,
+   "cc_erl_merge_penalized": 19.88,
+   "labels_sha256": "29b90320eec081d5be77a113e51b35061471cd5de11ccf41bc3d3483241a0265"
+  },
+  "fibers_s5_16997_03997_04497_256": {
+   "split": "held_out",
+   "card_fields_that_differ": 0,
+   "label_checks_pass": true,
+   "erl": 30.11,
+   "erl_merge_penalized": 10.02,
+   "cc_erl": 41.37,
+   "cc_erl_merge_penalized": 3.76,
+   "labels_sha256": "b26abef79c87368e1d70a813c6a18094dbf547726dae494247793eca082cf17f"
+  }
+ }
+}
