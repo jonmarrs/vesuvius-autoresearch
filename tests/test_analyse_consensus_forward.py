@@ -50,6 +50,9 @@ def test_the_two_triplets_share_no_arm():
         (0.80, "PARTIAL"),
         (0.79, "REFUTED"),
         (0.5, "REFUTED"),
+        (-0.9, "REFUTED"),
+        (0.8551, "PARTIAL"),
+        (-1.0 - 1e-12, "REFUTED"),
     ],
 )
 def test_the_decision_rule_matches_the_registration(r, expected):
@@ -83,7 +86,9 @@ def _gate_maps(monkeypatch, correlations):
     monkeypatch.setattr(mod, "corr", lambda a, b: next(results))
 
 
-def test_main_still_confirms_a_finite_in_band_correlation(tmp_path, monkeypatch, capsys):
+def test_main_still_confirms_a_finite_in_band_correlation(
+    tmp_path, monkeypatch, capsys
+):
     report = tmp_path / "verdict.json"
     _gate_maps(monkeypatch, [0.70] * 9 + [0.88])
     monkeypatch.setattr(
