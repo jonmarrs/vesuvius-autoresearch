@@ -34,6 +34,136 @@ def test_a_single_arm_is_refused_rather_than_called_zero_spread():
         mod.cv([1_700_000.0])
 
 
+@pytest.mark.parametrize(
+    "values",
+    [
+        [0.0, 0.0, 0.0, 0.0],
+        [-1.0e6, -1.1e6, -0.9e6, -1.05e6],
+        [float("nan")] * 4,
+        [float("inf"), 1.0, 2.0, 3.0],
+        [True, 1.0, 2.0, 3.0],
+        ["1", 1.0, 2.0, 3.0],
+    ],
+)
+def test_invalid_arm_values_are_refused_rather_than_reversing(values):
+    """A negative mean gave a negative CV and rule() fell through to REVERSES;
+    all-zero crashed on 0/0 and nan/inf crashed inside statistics. Corrupt
+    metrics must refuse, never carry a verdict."""
+    with pytest.raises(SystemExit):
+        mod.cv(values)
+
+
+@pytest.mark.parametrize(
+    "floor,cv_point",
+    [(float("nan"), 0.01), (-0.02, -0.01), (float("inf"), 0.01), (0.02, float("nan"))],
+)
+def test_an_invalid_floor_is_refused_rather_than_reversing(floor, cv_point):
+    with pytest.raises(SystemExit):
+        mod.rule("total_fg_pixels", floor, 4, cv_point)
+
+
+@pytest.mark.parametrize(
+    "point,n", [(float("nan"), 4), (-0.01, 4), (0.10, 1), (0.10, True)]
+)
+def test_an_invalid_cv_interval_is_refused(point, n):
+    with pytest.raises(SystemExit):
+        mod.cv_interval(point, n)
+
+
+def test_a_corrupt_metrics_file_is_refused_end_to_end(tmp_path):
+    """JSON happily parses NaN; the load must refuse it by name."""
+    sys.argv = [
+        "analyse_outer_floor.py",
+        f"baseline01={_metrics_file(tmp_path, 'a', float('nan'))}",
+        f"seed02={_metrics_file(tmp_path, 'b', 1_700_000)}",
+    ]
+    with pytest.raises(SystemExit) as e:
+        mod.main()
+    assert "baseline01" in str(e.value)
+    assert "total_fg_pixels" in str(e.value)
+
+
+def test_a_nonfinite_satisfied_area_is_refused_by_the_quality_gate():
+    rows = [
+        {"tag": t, "satisfied_area_fraction": s}
+        for t, s in zip(
+            mod.REGISTERED_ARMS, [0.84, float("nan"), 0.84, 0.84], strict=True
+        )
+    ]
+    with pytest.raises(SystemExit):
+        mod.quality_gate(rows)
+
+
+@pytest.mark.parametrize("sats", [[1.5] * 4, [84.0, 84.05, 83.98, 84.02]])
+def test_a_satisfied_area_above_one_is_refused_by_the_quality_gate(sats):
+    """Four equal 1.5s pooled silently; percent-scale values dropped three
+    arms as outliers under a misleading message instead of refusing."""
+    rows = [
+        {"tag": t, "satisfied_area_fraction": s}
+        for t, s in zip(mod.REGISTERED_ARMS, sats, strict=True)
+    ]
+    with pytest.raises(SystemExit):
+        mod.quality_gate(rows)
+
+
+def test_a_satisfied_area_above_one_is_refused_even_when_the_gate_skips(tmp_path):
+    """Only one arm carries a satisfaction json, so the gate skips; the
+    corrupt fraction must still be refused at load, not written to output."""
+    sys.argv = [
+        "analyse_outer_floor.py",
+        f"baseline01={_metrics_file(tmp_path, 'a', 1_700_000, sat=84.0)}",
+        f"seed02={_metrics_file(tmp_path, 'b', 1_700_000)}",
+    ]
+    with pytest.raises(SystemExit) as e:
+        mod.main()
+    assert "baseline01" in str(e.value)
+    assert "satisfied_area_fraction" in str(e.value)
+
+
+def test_extreme_magnitudes_do_not_overflow_the_cv():
+    """Finite values near 1e308 crashed fmean/stdev with OverflowError.
+    A CV is scale-invariant: the huge sample must give the scaled answer."""
+    huge = [1e308, 5e307, 1e308, 5e307]
+    assert mod.cv(huge) == pytest.approx(mod.cv([1.0, 0.5, 1.0, 0.5]))
+    assert mod.cv([1e308] * 4) == 0.0
+
+
+def test_an_overflowing_cv_interval_is_refused_rather_than_infinite():
+    """A finite enormous point estimate overflowed the upper tail to inf,
+    which formatted as a floor interval and carried a STANDS verdict."""
+    with pytest.raises(SystemExit):
+        mod.cv_interval(1e308, 4)
+    with pytest.raises(SystemExit):
+        mod.rule("total_fg_pixels", 1e308, 4, 5e307)
+
+
+def test_a_huge_json_integer_is_refused_rather_than_crashing(tmp_path):
+    """JSON parses a 400-digit integer as an int beyond float range, and
+    math.isfinite() raises OverflowError on it: every validator must refuse
+    by name instead of tracebacking."""
+    huge = 10**400
+    with pytest.raises(SystemExit):
+        mod.cv([huge, 1.0, 2.0, 3.0])
+    with pytest.raises(SystemExit):
+        mod.cv_interval(huge, 4)
+    with pytest.raises(SystemExit):
+        mod.rule("total_fg_pixels", huge, 4, 0.01)
+    rows = [
+        {"tag": t, "satisfied_area_fraction": s}
+        for t, s in zip(mod.REGISTERED_ARMS, [huge, 0.84, 0.84, 0.84], strict=True)
+    ]
+    with pytest.raises(SystemExit):
+        mod.quality_gate(rows)
+    sys.argv = [
+        "analyse_outer_floor.py",
+        f"baseline01={_metrics_file(tmp_path, 'a', huge)}",
+        f"seed02={_metrics_file(tmp_path, 'b', 1_700_000)}",
+    ]
+    with pytest.raises(SystemExit) as e:
+        mod.main()
+    assert "baseline01" in str(e.value)
+
+
 def test_the_observed_deltas_are_constants_not_arguments():
     """They are already published. If they were arguments the rule could be
     re-aimed after seeing the floor."""

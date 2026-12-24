@@ -57,6 +57,12 @@ def in_roi(anchors: list[dict], z0: float, z1: float) -> list[dict]:
 
 def select(anchors: list[dict], keep: int, strategy: str) -> list[dict]:
     """Pick `keep` anchors. Deterministic: no RNG, ties broken by input order."""
+    if type(keep) is not int or keep < 1:
+        raise ValueError(f"keep must be a positive integer, not {keep!r}")
+    if strategy not in ("coverage", "crowded"):
+        raise ValueError(f"unknown strategy {strategy!r}")
+    if not anchors:
+        raise ValueError("no anchors to select from")
     if keep >= len(anchors):
         return list(anchors)
     planes: dict[int, list[dict]] = defaultdict(list)
@@ -65,10 +71,14 @@ def select(anchors: list[dict], keep: int, strategy: str) -> list[dict]:
 
     if strategy == "crowded":
         biggest = max(planes.values(), key=len)
+        if len(biggest) < keep:
+            # Slicing would silently keep fewer anchors than asked for, so the
+            # dataset's count manipulation would not be the one registered.
+            raise ValueError(
+                f"the largest z-plane carries {len(biggest)} anchors but "
+                f"{keep} may be kept; 'crowded' cannot take {keep} from it"
+            )
         return biggest[:keep]
-
-    if strategy != "coverage":
-        raise ValueError(f"unknown strategy {strategy!r}")
 
     # One from every plane first, so spatial coverage survives the cut...
     chosen = [v[0] for v in planes.values()]

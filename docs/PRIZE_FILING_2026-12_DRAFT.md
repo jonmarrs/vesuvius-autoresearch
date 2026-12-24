@@ -13,11 +13,21 @@ contribution?" with the same four parts (required), and the terms. These persona
 
 **For pasting, open this file. Never copy from terminal output.**
 
-## The criteria have not changed since November
+## The criteria changed on December 14
 
-The rollover changed two lines of `scrollprize.org/docs/34_prizes.md`: the deadline and the form. The rest of the
-Progress section is the text November's round opened with (villa `9c343a164`), so villa #2450's sentences still
-apply:
+The rollover changed two lines of `scrollprize.org/docs/34_prizes.md`: the deadline and the form. The rest was the text
+November's round opened with (villa `9c343a164`). Then [villa #3012](https://github.com/ScrollPrize/villa/pull/3012)
+(merge `e1fc3e432`, 2026-12-14 Pacific) changed what villa favours
+([record](../reports/evidence/december_criteria_change_2026-12-23.json)):
+* **new:** "Show side-by-side comparisons with existing methods" on real data, as images, "on diverse real data, not just
+  on one cherry-picked region";
+* **changed:** results should improve "quantitatively" on real data, where it said "quantitatively and/or qualitatively";
+* **unchanged:** the line for bug fixes, which asks for "before/after screenshots, logs, etc."
+
+For what is claimed here: villa #2880 is a bug fix, so the unchanged line applies to it. Finding 141 is one place on one
+scroll and has no side-by-side images, so it is weak evidence by the new line.
+
+Villa #2450's sentences still apply:
 * standalone analytic, auditing or evaluation tools are discouraged; work that directly advances unwrapping or ink
   detection is encouraged;
 * fixes for issues that rarely or never cause problems in practice are unlikely to be awarded;
@@ -163,6 +173,19 @@ No nudges. Move it to the merge list only once it merges, with its date.
   (`TOLERATES_15_SHEETS_PARTLY`). It is what lets a band of a scroll with no published axis be fitted on villa's
   estimated axis, with the windings near it marked unreliable in advance.
 
+**Not filed: what limits reading at PHerc. 0358's letters** (findings 148 to 153, 2026-12-20 to 2026-12-23). PHerc.
+0358's First Letters prize was awarded on 2026-12-17 (villa #3041), so work on it may be filed. At the winners' letters:
+* the community's Reader V3 agrees with the winners' map at r 0.9463 on the winners' surface and 0.7159 on ours, on the
+  same cells (finding 151, [report](../reports/first_letters_0358_v3_on_winner_surface.md)), so our surface is what costs
+  us there;
+* villa's automatic tracers jumped between sheets or stopped short on a test window (finding 152,
+  [report](../reports/first_letters_0358_local_trace_pilot.md));
+* correcting a trace by eye did not help: over the whole letter zone, with unreached cells counted as blank, it scores
+  Z 0.2832 against 0.4639 for our windings (finding 153, [report](../reports/first_letters_0358_corrected_trace.md)).
+
+It says where the loss is, at one place, and gives no better surface. The criteria discourage analytic work that does not
+itself advance unwrapping, so the recommendation is to leave it out of (1) to (4).
+
 **Not filed: villa's 3D Ink Detection prize pilot** (finding 143, 2026-12-07;
 [report](../reports/ink3d_v3_student.md)). villa's `stos` 3D U-Net, fine-tuned at 9 µm on Reader V3's reading of
 PHerc. 0125's band, scores 0.588 mean AUC on villa #2877's public PHerc0841 benchmark at 9.366 µm, against 0.550 for
@@ -182,7 +205,7 @@ in December, so far villa #2880. An open PR above moves in here only once it mer
 under its "Its case in practice". Every number below is one the sections above state from a record, and a test
 holds them to the same values.
 
-**For the owner, not for pasting.** As of 2026-12-21 December's case is thin. The criteria say fixes for issues that
+**For the owner, not for pasting.** As of 2026-12-23 December's case is thin. The criteria say fixes for issues that
 rarely cause problems are unlikely to be awarded, and how often #2880's error stopped anyone is not known. On villa's
 published data alone the config still writes no surface. Whether to file this month is the owner's decision; villa
 #2933 merging by the December 31 Pacific deadline would change the case. The `pred_dt` builder defect is reported, as villa

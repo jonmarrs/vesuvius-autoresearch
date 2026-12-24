@@ -20,6 +20,7 @@ and says so.
 
 import argparse
 import json
+import math
 import statistics
 from itertools import combinations
 from pathlib import Path
@@ -36,6 +37,24 @@ METRICS = (
     "overall_column_score",
 )
 
+# Fractions, not percents: a value above 1 is corrupt (or percent-scale,
+# 84.0 for 0.84). Four equal 84.0 satisfied areas pooled silently through
+# the quality gate below, whose spread is 0 either way.
+FRACTION_METRICS = ("overall_fg_fraction", "satisfied_area_fraction")
+
+
+def _finite_number(v) -> bool:
+    """int/float (not bool) within float range. math.isfinite() itself raises
+    OverflowError on an int beyond ~1.8e308, and JSON parses a 400-digit
+    integer literal as exactly that, so the validators must not call it
+    unguarded or corrupt input crashes instead of being refused by name."""
+    if type(v) not in (int, float):
+        return False
+    try:
+        return math.isfinite(v)
+    except OverflowError:
+        return False
+
 
 def load_arm(tag: str, metrics_json: Path, satisfaction_json: Path | None) -> dict:
     m = json.loads(Path(metrics_json).read_text())["summary"]
@@ -43,6 +62,13 @@ def load_arm(tag: str, metrics_json: Path, satisfaction_json: Path | None) -> di
     if satisfaction_json is not None:
         s = json.loads(Path(satisfaction_json).read_text())["summary"]
         row["satisfied_area_fraction"] = s["satisfied_area_fraction"]
+    for metric, value in row.items():
+        if metric == "tag":
+            continue
+        if not _finite_number(value) or value < 0:
+            raise SystemExit(f"{tag} needs a finite nonnegative {metric}")
+        if metric in FRACTION_METRICS and value > 1:
+            raise SystemExit(f"{tag} {metric} {value!r} is not a fraction in [0, 1]")
     return row
 
 
@@ -58,14 +84,35 @@ def spread(values: list[float]) -> dict:
             f"only {len(values)} fit(s) left to pool; a spread cannot be computed from that "
             "and a CV of 0 would be a fabrication, not a measurement"
         )
-    mean = statistics.fmean(values)
-    sd = statistics.stdev(values)
-    pair = [abs(a - b) / ((a + b) / 2) for a, b in combinations(values, 2)]
+    if any(not _finite_number(v) or v < 0 for v in values):
+        raise SystemExit("a spread needs finite nonnegative values")
+    peak = max(values)
+    if peak <= 0:
+        # Every fit at zero: pairwise relative differences and the CV are
+        # 0/0, and a CV of nan would fall through verdict() to a substantive
+        # "intermediate spread" claim the data cannot carry.
+        raise SystemExit(
+            "every pooled value is zero; a relative spread is undefined and "
+            "no verdict can be reported"
+        )
+    # The CV and pairwise relative differences are scale-invariant, so
+    # divide through by the peak first: finite values near 1e308 overflow
+    # fmean/stdev ("intermediate overflow in fsum") and a+b in the pairwise
+    # term, crashing instead of reporting. Mean/sd are rescaled back.
+    scaled = [v / peak for v in values]
+    mean = statistics.fmean(scaled) * peak
+    sd = statistics.stdev(scaled) * peak
+    # A pair of identical zeros has relative difference 0, not 0/0: one
+    # nonzero fit among zeros crashed here before any verdict.
+    pair = [
+        0.0 if a == b == 0 else abs(a - b) / ((a + b) / 2)
+        for a, b in combinations(scaled, 2)
+    ]
     return {
         "n": len(values),
         "mean": mean,
         "sd": sd,
-        "cv": (sd / mean) if mean else float("nan"),
+        "cv": sd / mean,
         "pairwise_rel": sorted(pair),
         "pair_min": min(pair) if pair else float("nan"),
         "pair_median": statistics.median(pair) if pair else float("nan"),
@@ -75,6 +122,8 @@ def spread(values: list[float]) -> dict:
 
 def verdict(cv: float) -> str:
     """The consequences fixed in the pre-registration, not chosen afterwards."""
+    if not _finite_number(cv) or cv < 0:
+        raise SystemExit(f"no verdict can be reported for CV {cv!r}")
     if cv <= CV_FLOOR_OVERSTATED:
         return (
             "CV <= 0.05: the single 18.93% pair OVERSTATED the floor. Fit-to-fit comparison is "
@@ -101,6 +150,15 @@ def main():
         tag, _, paths = spec.partition("=")
         mp, _, sp = paths.partition(",")
         rows.append(load_arm(tag, Path(mp), Path(sp) if sp else None))
+
+    tags = [r["tag"] for r in rows]
+    if len(set(tags)) != len(tags):
+        # The same fit passed three times pooled as n=3 with CV 0.0000 and
+        # the "floor OVERSTATED" verdict: a duplicate shrinks the CV, and
+        # outlier removal below is by tag, so it would drop both copies.
+        raise SystemExit(
+            f"an arm was passed twice: {tags}. A duplicate shrinks the CV."
+        )
 
     print(
         f"{'fit':<14}{'sat_area':>10}{'total_fg':>11}{'fg_frac':>10}{'line':>8}{'col':>8}"

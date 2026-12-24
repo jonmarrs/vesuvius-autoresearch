@@ -83,3 +83,75 @@ def test_thresholds_match_the_registration():
     assert "F_MAX = 0.015" in src
     assert "MARGIN = 3.0" in src
     assert "IN_LO, IN_HI = 0.05, 0.15" in src
+
+
+def raw_arm(tmp: Path, name: str, text: str) -> str:
+    p = tmp / f"{name}.json"
+    p.write_text(text)
+    return f"{name}={p}"
+
+
+def test_corrupt_ink_is_refused_not_a_verdict(tmp_path):
+    """NaN comparisons are all False, so a NaN count used to fall through
+    the floor gate to DIFFERENT EFFECT with exit 0."""
+    for bad in (
+        '{"summary": {"total_fg_pixels": NaN}}',
+        '{"summary": {"total_fg_pixels": Infinity}}',
+        '{"summary": {"total_fg_pixels": 0}}',
+        '{"summary": {"total_fg_pixels": -5}}',
+        '{"summary": {"total_fg_pixels": true}}',
+        '{"summary": {"total_fg_pixels": "900000"}}',
+        '{"summary": {"total_fg_pixels": 900000.5}}',
+        '{"summary": {}}',
+        "not json",
+    ):
+        args = [
+            sys.executable,
+            str(SCRIPT),
+            arm(tmp_path, "rad0", BASE),
+            raw_arm(tmp_path, "zero", bad),
+            arm(tmp_path, "in", BASE * 0.9),
+            arm(tmp_path, "out", BASE),
+        ]
+        r = subprocess.run(args, capture_output=True, text=True)
+        assert r.returncode != 0, bad
+        assert "VERDICT" not in r.stdout, bad
+        assert "zero" in r.stderr, bad
+
+
+def test_exact_registered_boundaries(tmp_path):
+    """F exactly 1.5% is not above F_MAX; loss exactly 5% and 15% is in band."""
+    r = run(tmp_path, zero=1_015_000, inn=964_250, out=BASE)
+    assert "REDESIGN FAILED" not in r.stdout
+    assert "SUFFICIENT" in r.stdout
+    r = run(tmp_path, zero=BASE, inn=850_000, out=BASE)
+    assert "SUFFICIENT" in r.stdout
+    # One pixel past the floor ceiling fails the redesign gate.
+    r = run(tmp_path, zero=BASE + 15_001, inn=BASE * 0.9, out=BASE)
+    assert "REDESIGN FAILED" in r.stdout
+
+
+def test_duplicate_arm_is_refused(tmp_path):
+    args = [
+        sys.executable,
+        str(SCRIPT),
+        arm(tmp_path, "rad0", BASE),
+        arm(tmp_path, "zero", BASE),
+        arm(tmp_path, "zero", BASE * 2),
+    ]
+    r = subprocess.run(args, capture_output=True, text=True)
+    assert r.returncode != 0
+    assert "duplicate" in r.stderr
+
+
+def test_unknown_arm_is_refused(tmp_path):
+    args = [
+        sys.executable,
+        str(SCRIPT),
+        arm(tmp_path, "rad0", BASE),
+        arm(tmp_path, "zero", BASE),
+        arm(tmp_path, "bogus", BASE),
+    ]
+    r = subprocess.run(args, capture_output=True, text=True)
+    assert r.returncode != 0
+    assert "unknown arm" in r.stderr

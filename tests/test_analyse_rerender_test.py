@@ -103,6 +103,54 @@ def test_a_large_area_change_is_void(tmp_path, capsys):
     assert "VOID" in _run(tmp_path, capsys)
 
 
+def _raw_metrics(tmp_path, tag, summary_text):
+    d = tmp_path / f"outer_{tag}" / "ink_metric"
+    d.mkdir(parents=True)
+    (d / "metrics.json").write_text('{"summary": ' + summary_text + "}")
+
+
+_VALID = (
+    '{"total_fg_pixels": 2904520, "total_pixels": 403291800, '
+    '"overall_fg_fraction": 0.0072, "overall_line_score": 0.33, '
+    '"overall_column_score": 0.14}'
+)
+
+
+@pytest.mark.parametrize(
+    "summary_text",
+    [
+        _VALID.replace("2904520", "NaN"),
+        _VALID.replace("2904520", "Infinity"),
+        _VALID.replace("2904520", "true"),
+        _VALID.replace("2904520", "-5"),
+        _VALID.replace("2904520", "0"),
+        _VALID.replace("2904520", "403291801"),
+        _VALID.replace("403291800", "0"),
+        _VALID.replace("403291800", "-1"),
+        _VALID.replace("0.0072", "7.2"),
+        _VALID.replace("0.33", "NaN"),
+        _VALID.replace("0.33", "1" + "0" * 400),
+        _VALID.replace("0.0072", "1" + "0" * 400),
+        '{"total_fg_pixels": 2904520}',
+        "null",
+    ],
+)
+@pytest.mark.parametrize("corrupt_tag", ["curbase_s1", "curbase_s1rr"])
+def test_corrupt_metrics_are_refused_not_verdicted(
+    tmp_path, capsys, summary_text, corrupt_tag
+):
+    """NaN comparisons are all False, so an unvalidated NaN ink count fell
+    through the band into REMOVES INK; corrupt input must refuse by name."""
+    for tag in ("curbase_s1", "curbase_s1rr"):
+        _raw_metrics(tmp_path, tag, summary_text if tag == corrupt_tag else _VALID)
+    _sha(tmp_path, "curbase_s1rr", "d82e13edf")
+    sys.argv = ["x", "--spiral-out", str(tmp_path)]
+    with pytest.raises(SystemExit) as e:
+        mod.main()
+    assert corrupt_tag in str(e.value) and "refused" in str(e.value)
+    assert "VERDICT" not in capsys.readouterr().out
+
+
 def test_an_unscored_rerender_is_refused(tmp_path):
     _metrics(tmp_path, "curbase_s1", 2_904_520)
     sys.argv = ["x", "--spiral-out", str(tmp_path)]

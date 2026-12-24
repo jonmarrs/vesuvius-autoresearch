@@ -67,12 +67,43 @@ INNER_CV = {
 }
 
 
+def _finite_number(v) -> bool:
+    """int/float (not bool) within float range. math.isfinite() itself raises
+    OverflowError on an int beyond ~1.8e308, and JSON parses a 400-digit
+    integer literal as exactly that, so the validators must not call it
+    unguarded or corrupt input crashes instead of being refused by name."""
+    if type(v) not in (int, float):
+        return False
+    try:
+        return math.isfinite(v)
+    except OverflowError:
+        return False
+
+
 def cv(values: list[float]) -> float:
     if len(values) < 2:
         raise SystemExit(
             f"only {len(values)} arm(s); a CV of 0 from one value would be a fabrication"
         )
-    return statistics.stdev(values) / statistics.mean(values)
+    if any(
+        not _finite_number(v) or v < 0 for v in values
+    ):
+        # A negative mean gives a negative CV, whose floor interval sits below
+        # every observation and falls through rule() to REVERSES; nan/inf crash
+        # inside statistics. These metrics are counts and scores: refuse them
+        # here, as analyse_seed_spread.spread() already does.
+        raise SystemExit("a CV needs finite nonnegative values")
+    peak = max(values)
+    if peak <= 0:
+        raise SystemExit(
+            "every pooled value is zero; a relative spread is undefined and "
+            "no verdict can be reported"
+        )
+    # A CV is scale-invariant, so divide through by the peak first: finite
+    # values near 1e308 overflow fmean/stdev ("intermediate overflow in
+    # fsum") and crashed with a traceback instead of a verdict or a refusal.
+    scaled = [v / peak for v in values]
+    return statistics.stdev(scaled) / statistics.fmean(scaled)
 
 
 def cv_interval(point: float, n: int) -> tuple[float, float]:
@@ -84,10 +115,25 @@ def cv_interval(point: float, n: int) -> tuple[float, float]:
     and at df=3 the approximation was 16% out in the lower tail, widening the
     interval to 4.07x the point estimate against a true 3.73x. Being wrong in the
     conservative direction is still being wrong."""
+    if (
+        not _finite_number(point)
+        or point < 0
+        or type(n) is not int
+        or n < 2
+    ):
+        raise SystemExit(
+            f"no CV interval can be reported for point {point!r} at n={n!r}"
+        )
     df = n - 1
     tail = (1 - CI) / 2
     lo = point * math.sqrt(df / chi2.ppf(1 - tail, df))
     hi = point * math.sqrt(df / chi2.ppf(tail, df))
+    if not (math.isfinite(lo) and math.isfinite(hi)):
+        # A finite but enormous point estimate overflows the upper tail to
+        # inf, which then formats as a floor interval and carries a verdict.
+        raise SystemExit(
+            f"no CV interval can be reported for point {point!r} at n={n!r}"
+        )
     return lo, hi
 
 
@@ -102,6 +148,18 @@ def quality_gate(rows: list[dict]) -> list[dict]:
     if len(sats) != len(rows) or len(sats) < 2:
         print("quality gate: not all arms carried a satisfaction json, gate SKIPPED")
         return rows
+    if any(
+        not _finite_number(s) or s < 0 or s > 1
+        for s in sats
+    ):
+        # A nan spread compares false against the band and a nan centre keeps
+        # nobody, emptying the pool under a misleading message. A fraction
+        # above 1 is corrupt (or percent-scale, 84.0 for 0.84): four equal
+        # 1.5s pooled silently, and percent-scale values dropped three arms
+        # as outliers instead of being refused by name.
+        raise SystemExit(
+            "the quality gate needs satisfied areas that are fractions in [0, 1]"
+        )
     spread = max(sats) - min(sats)
     if spread <= QUALITY_BAND:
         print(
@@ -122,6 +180,15 @@ def quality_gate(rows: list[dict]) -> list[dict]:
 
 def rule(metric: str, floor: float, n: int, cv_point: float) -> tuple[str, str]:
     """The registered consequence. Returns (verdict_tag, sentence)."""
+    if any(
+        not _finite_number(v) or v < 0
+        for v in (floor, cv_point)
+    ):
+        # A nan or negative floor is neither unresolved nor above the
+        # observation, so it would fall through to REVERSES below.
+        raise SystemExit(
+            f"no verdict can be reported for floor {floor!r} from CV {cv_point!r}"
+        )
     observed = abs(OBSERVED[metric])
     cv_lo, cv_hi = cv_interval(cv_point, n)
     floor_lo, floor_hi = 2 * cv_lo, 2 * cv_hi
@@ -194,6 +261,18 @@ def main():
             row["satisfied_area_fraction"] = json.loads(Path(sp).read_text())[
                 "summary"
             ]["satisfied_area_fraction"]
+        for metric, value in row.items():
+            if metric == "tag":
+                continue
+            if not _finite_number(value) or value < 0:
+                raise SystemExit(f"{tag} needs a finite nonnegative {metric}")
+            if metric == "satisfied_area_fraction" and value > 1:
+                # Refuse even when the quality gate will be skipped (not every
+                # arm carried a satisfaction json): a fraction above 1 must
+                # not ride into the output as if it had been checked.
+                raise SystemExit(
+                    f"{tag} satisfied_area_fraction {value!r} is not a fraction in [0, 1]"
+                )
         rows.append(row)
 
     tags = [r["tag"] for r in rows]
