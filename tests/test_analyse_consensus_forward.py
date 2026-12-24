@@ -67,6 +67,14 @@ def test_float_noise_outside_the_unit_interval_is_not_clamped(r):
     assert mod._finite_correlation("consensus correlation", r) == r
 
 
+def test_a_full_precision_correlation_passes_through_unchanged():
+    """round(result, 12) leaves +/- (1.0 + 1e-12) unchanged, so the recorded
+    value must keep digits past the twelfth decimal."""
+    r = 0.8834567890123456
+    assert r != round(r, 12)
+    assert mod._finite_correlation("consensus correlation", r) == r
+
+
 def test_a_refutation_says_withdraw_not_qualify():
     why = mod.verdict(0.5)[1]
     assert "WITHDRAWN" in why and "not qualified" in why
@@ -127,6 +135,20 @@ def test_main_records_the_unclamped_consensus_correlation(
     assert recorded["verdict"] == expected
     assert recorded["r_consensus"] == r
     assert recorded["r_consensus"] != max(-1.0, min(1.0, r))
+
+
+def test_main_records_a_full_precision_consensus_correlation(tmp_path, monkeypatch):
+    r = 0.8834567890123456
+    report = tmp_path / "verdict.json"
+    _gate_maps(monkeypatch, [0.70] * 9 + [r])
+    monkeypatch.setattr(
+        sys, "argv", ["x", "--spiral-out", str(tmp_path), "--json", str(report)]
+    )
+    assert mod.main() == 0
+    recorded = json.loads(report.read_text())
+    assert recorded["verdict"] == "CONFIRMED"
+    assert recorded["r_consensus"] == r
+    assert recorded["r_consensus"] != round(r, 12)
 
 
 @pytest.mark.parametrize(
