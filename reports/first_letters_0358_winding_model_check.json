@@ -1,0 +1,597 @@
+{
+ "finding": 155,
+ "step": "zone check",
+ "rays": 3769,
+ "decision": "NO_GO",
+ "S": {
+  "0": {
+   "share": 0.6989,
+   "winding": 53.69,
+   "rays": 3769,
+   "p10_p90": [
+    53.21,
+    54.82
+   ]
+  },
+  "-12": {
+   "share": 0.0064,
+   "winding": 77.7,
+   "rays": 158,
+   "p10_p90": [
+    49.66,
+    81.41
+   ]
+  },
+  "-11": {
+   "share": 0.0252,
+   "winding": 51.86,
+   "rays": 437,
+   "p10_p90": [
+    50.13,
+    77.91
+   ]
+  },
+  "-10": {
+   "share": 0.0533,
+   "winding": 51.39,
+   "rays": 898,
+   "p10_p90": [
+    50.55,
+    75.28
+   ]
+  },
+  "-9": {
+   "share": 0.0836,
+   "winding": 53.29,
+   "rays": 1298,
+   "p10_p90": [
+    51.17,
+    73.38
+   ]
+  },
+  "-8": {
+   "share": 0.1534,
+   "winding": 53.29,
+   "rays": 1759,
+   "p10_p90": [
+    51.87,
+    71.25
+   ]
+  },
+  "-7": {
+   "share": 0.2261,
+   "winding": 53.69,
+   "rays": 2116,
+   "p10_p90": [
+    52.42,
+    68.73
+   ]
+  },
+  "-6": {
+   "share": 0.3067,
+   "winding": 53.92,
+   "rays": 2431,
+   "p10_p90": [
+    52.95,
+    65.84
+   ]
+  },
+  "-5": {
+   "share": 0.3462,
+   "winding": 53.92,
+   "rays": 2709,
+   "p10_p90": [
+    53.09,
+    63.59
+   ]
+  },
+  "-4": {
+   "share": 0.4388,
+   "winding": 53.85,
+   "rays": 2961,
+   "p10_p90": [
+    53.34,
+    61.29
+   ]
+  },
+  "-3": {
+   "share": 0.5283,
+   "winding": 53.81,
+   "rays": 3262,
+   "p10_p90": [
+    53.36,
+    59.12
+   ]
+  },
+  "-2": {
+   "share": 0.5824,
+   "winding": 53.69,
+   "rays": 3503,
+   "p10_p90": [
+    53.27,
+    57.06
+   ]
+  },
+  "-1": {
+   "share": 0.6195,
+   "winding": 53.74,
+   "rays": 3596,
+   "p10_p90": [
+    53.27,
+    55.26
+   ]
+  },
+  "1": {
+   "share": 0.6357,
+   "winding": 53.7,
+   "rays": 3670,
+   "p10_p90": [
+    52.95,
+    54.9
+   ]
+  },
+  "2": {
+   "share": 0.585,
+   "winding": 53.57,
+   "rays": 3663,
+   "p10_p90": [
+    52.91,
+    54.99
+   ]
+  },
+  "3": {
+   "share": 0.4736,
+   "winding": 53.44,
+   "rays": 3623,
+   "p10_p90": [
+    52.77,
+    55.05
+   ]
+  },
+  "4": {
+   "share": 0.4224,
+   "winding": 53.76,
+   "rays": 3548,
+   "p10_p90": [
+    52.83,
+    55.35
+   ]
+  },
+  "5": {
+   "share": 0.3821,
+   "winding": 54.26,
+   "rays": 3275,
+   "p10_p90": [
+    53.11,
+    55.91
+   ]
+  },
+  "6": {
+   "share": 0.3208,
+   "winding": 54.7,
+   "rays": 3015,
+   "p10_p90": [
+    53.46,
+    56.55
+   ]
+  },
+  "7": {
+   "share": 0.3149,
+   "winding": 55.03,
+   "rays": 2706,
+   "p10_p90": [
+    54.05,
+    57.82
+   ]
+  },
+  "8": {
+   "share": 0.3144,
+   "winding": 55.09,
+   "rays": 2410,
+   "p10_p90": [
+    54.43,
+    59.22
+   ]
+  },
+  "9": {
+   "share": 0.3009,
+   "winding": 54.99,
+   "rays": 2161,
+   "p10_p90": [
+    54.44,
+    59.9
+   ]
+  },
+  "10": {
+   "share": 0.2579,
+   "winding": 54.82,
+   "rays": 1933,
+   "p10_p90": [
+    54.3,
+    60.07
+   ]
+  },
+  "11": {
+   "share": 0.1825,
+   "winding": 54.77,
+   "rays": 1684,
+   "p10_p90": [
+    54.07,
+    60.55
+   ]
+  },
+  "12": {
+   "share": 0.112,
+   "winding": 54.89,
+   "rays": 1366,
+   "p10_p90": [
+    53.89,
+    61.54
+   ]
+  }
+ },
+ "plan": "# Check before a refit: does villa's winding model count sheets correctly through the damage at PHerc. 0358's letters?\n\nWritten 2026-12-24 about 14:45 Pacific, before the model was run anywhere on PHerc. 0358. A go/no-go check, with the answer in hand (it uses\nthe winners' surface). It gives no result about reading, and nothing from it goes into a refit.\n\nRays: through every 8th node each way of the winners' surface in their letter zone, along its normal (384 voxels, node in the middle).\npsi(x): our existing fit's winding number at x (continuous). On the winners' sheet it should be one number and is not.\nFor ray i and level k, the model's crossing q_i(k) lies k sheets from the winners' sheet, so W_i(k) = psi(q_i(k)) - k is an estimate of\nthat sheet's winding number. S(k) = share of the zone's rays with W_i(k) within 0.5 of the best single value (rays without a level k\ncount as misses). S(0) uses psi on the sheet itself.\n\n- GO (register the refit): on at least one side, S(k) for some |k| from 6 to 12 is at least 0.50 and at least S(0) + 0.20.\n- NO GO: S(k) stays below S(0) + 0.10 for all |k| up to 12, on both sides.\n- Otherwise: described, and I decide on the cost with the numbers shown.\n\nExpectation: GO about 35%, NO GO about 45%, between about 20%.\nKnown weakness: levels here are chosen after the fact among 14, so S(k) at its best k is a little flattering; all k are reported.\n",
+ "known_answer": {
+  "model_sha256": "805a868c5ef518e4edb567ac2ddc63dfbf870f21b1164ae1642baa1781ad8f02",
+  "volume": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHercParis4/volumes/20260411134726-2.400um-0.2m-78keV-masked.zarr/2",
+  "rays": 16,
+  "their_crossings": 152,
+  "matched_by_level": 1.0,
+  "rays_with_the_same_number": 16,
+  "apart_vx": {
+   "median": 0.2451,
+   "p95": 0.5162,
+   "max": 0.6608
+  },
+  "within_1_vx": 1.0
+ },
+ "not_registered": {
+  "rays_turned": 284,
+  "our_fit_on_the_sheet": {
+   "within_a_quarter": 0.4545,
+   "within_a_half": 0.6989,
+   "over_one": 0.143
+  },
+  "largest_share_of_rays_with_a_level_6_to_12_away": 0.7999,
+  "same_rays_as_run": {
+   "-12": {
+    "rays": 158,
+    "on_the_sheet": 0.4494,
+    "from_this_level": 0.1519,
+    "wrong_put_right": 0.125,
+    "right_kept": 0.0
+   },
+   "-11": {
+    "rays": 437,
+    "on_the_sheet": 0.6247,
+    "from_this_level": 0.2174,
+    "wrong_put_right": 0.0615,
+    "right_kept": 0.0504
+   },
+   "-10": {
+    "rays": 898,
+    "on_the_sheet": 0.6704,
+    "from_this_level": 0.2238,
+    "wrong_put_right": 0.103,
+    "right_kept": 0.1039
+   },
+   "-9": {
+    "rays": 1298,
+    "on_the_sheet": 0.6857,
+    "from_this_level": 0.2427,
+    "wrong_put_right": 0.1675,
+    "right_kept": 0.2032
+   },
+   "-8": {
+    "rays": 1759,
+    "on_the_sheet": 0.7032,
+    "from_this_level": 0.3286,
+    "wrong_put_right": 0.2252,
+    "right_kept": 0.3028
+   },
+   "-7": {
+    "rays": 2116,
+    "on_the_sheet": 0.7131,
+    "from_this_level": 0.4026,
+    "wrong_put_right": 0.2619,
+    "right_kept": 0.4566
+   },
+   "-6": {
+    "rays": 2431,
+    "on_the_sheet": 0.7133,
+    "from_this_level": 0.4755,
+    "wrong_put_right": 0.2539,
+    "right_kept": 0.5559
+   },
+   "-5": {
+    "rays": 2709,
+    "on_the_sheet": 0.7017,
+    "from_this_level": 0.4817,
+    "wrong_put_right": 0.2213,
+    "right_kept": 0.5595
+   },
+   "-4": {
+    "rays": 2961,
+    "on_the_sheet": 0.6991,
+    "from_this_level": 0.5586,
+    "wrong_put_right": 0.2346,
+    "right_kept": 0.6391
+   },
+   "-3": {
+    "rays": 3262,
+    "on_the_sheet": 0.7008,
+    "from_this_level": 0.6104,
+    "wrong_put_right": 0.2213,
+    "right_kept": 0.752
+   },
+   "-2": {
+    "rays": 3503,
+    "on_the_sheet": 0.7071,
+    "from_this_level": 0.6266,
+    "wrong_put_right": 0.2115,
+    "right_kept": 0.7977
+   },
+   "-1": {
+    "rays": 3596,
+    "on_the_sheet": 0.7077,
+    "from_this_level": 0.6493,
+    "wrong_put_right": 0.1817,
+    "right_kept": 0.8389
+   },
+   "1": {
+    "rays": 3670,
+    "on_the_sheet": 0.706,
+    "from_this_level": 0.6529,
+    "wrong_put_right": 0.1733,
+    "right_kept": 0.8452
+   },
+   "2": {
+    "rays": 3663,
+    "on_the_sheet": 0.7054,
+    "from_this_level": 0.602,
+    "wrong_put_right": 0.1974,
+    "right_kept": 0.7477
+   },
+   "3": {
+    "rays": 3623,
+    "on_the_sheet": 0.7066,
+    "from_this_level": 0.4927,
+    "wrong_put_right": 0.2032,
+    "right_kept": 0.5883
+   },
+   "4": {
+    "rays": 3548,
+    "on_the_sheet": 0.7103,
+    "from_this_level": 0.4487,
+    "wrong_put_right": 0.2305,
+    "right_kept": 0.5254
+   },
+   "5": {
+    "rays": 3275,
+    "on_the_sheet": 0.7041,
+    "from_this_level": 0.4397,
+    "wrong_put_right": 0.1959,
+    "right_kept": 0.3965
+   },
+   "6": {
+    "rays": 3015,
+    "on_the_sheet": 0.6968,
+    "from_this_level": 0.401,
+    "wrong_put_right": 0.1287,
+    "right_kept": 0.1964
+   },
+   "7": {
+    "rays": 2706,
+    "on_the_sheet": 0.6844,
+    "from_this_level": 0.4387,
+    "wrong_put_right": 0.0547,
+    "right_kept": 0.0883
+   },
+   "8": {
+    "rays": 2410,
+    "on_the_sheet": 0.6685,
+    "from_this_level": 0.4917,
+    "wrong_put_right": 0.0337,
+    "right_kept": 0.0485
+   },
+   "9": {
+    "rays": 2161,
+    "on_the_sheet": 0.6502,
+    "from_this_level": 0.5248,
+    "wrong_put_right": 0.0277,
+    "right_kept": 0.0542
+   },
+   "10": {
+    "rays": 1933,
+    "on_the_sheet": 0.6477,
+    "from_this_level": 0.5028,
+    "wrong_put_right": 0.0364,
+    "right_kept": 0.0803
+   },
+   "11": {
+    "rays": 1684,
+    "on_the_sheet": 0.6366,
+    "from_this_level": 0.4086,
+    "wrong_put_right": 0.0858,
+    "right_kept": 0.1482
+   },
+   "12": {
+    "rays": 1366,
+    "on_the_sheet": 0.6069,
+    "from_this_level": 0.3089,
+    "wrong_put_right": 0.0758,
+    "right_kept": 0.1855
+   }
+  },
+  "same_rays_turned_by_our_fit": {
+   "-12": {
+    "rays": 106,
+    "on_the_sheet": 0.566,
+    "from_this_level": 0.1981,
+    "wrong_put_right": 0.2222,
+    "right_kept": 0.0
+   },
+   "-11": {
+    "rays": 335,
+    "on_the_sheet": 0.7194,
+    "from_this_level": 0.2836,
+    "wrong_put_right": 0.1028,
+    "right_kept": 0.057
+   },
+   "-10": {
+    "rays": 736,
+    "on_the_sheet": 0.7378,
+    "from_this_level": 0.2731,
+    "wrong_put_right": 0.1542,
+    "right_kept": 0.1159
+   },
+   "-9": {
+    "rays": 1094,
+    "on_the_sheet": 0.734,
+    "from_this_level": 0.2916,
+    "wrong_put_right": 0.2339,
+    "right_kept": 0.2265
+   },
+   "-8": {
+    "rays": 1540,
+    "on_the_sheet": 0.7422,
+    "from_this_level": 0.3805,
+    "wrong_put_right": 0.3025,
+    "right_kept": 0.3316
+   },
+   "-7": {
+    "rays": 1920,
+    "on_the_sheet": 0.7406,
+    "from_this_level": 0.4562,
+    "wrong_put_right": 0.3427,
+    "right_kept": 0.4933
+   },
+   "-6": {
+    "rays": 2276,
+    "on_the_sheet": 0.7311,
+    "from_this_level": 0.5299,
+    "wrong_put_right": 0.3252,
+    "right_kept": 0.5938
+   },
+   "-5": {
+    "rays": 2573,
+    "on_the_sheet": 0.7132,
+    "from_this_level": 0.529,
+    "wrong_put_right": 0.2747,
+    "right_kept": 0.5949
+   },
+   "-4": {
+    "rays": 2860,
+    "on_the_sheet": 0.707,
+    "from_this_level": 0.6073,
+    "wrong_put_right": 0.2872,
+    "right_kept": 0.6749
+   },
+   "-3": {
+    "rays": 3200,
+    "on_the_sheet": 0.7037,
+    "from_this_level": 0.6603,
+    "wrong_put_right": 0.289,
+    "right_kept": 0.7909
+   },
+   "-2": {
+    "rays": 3473,
+    "on_the_sheet": 0.7089,
+    "from_this_level": 0.6669,
+    "wrong_put_right": 0.2582,
+    "right_kept": 0.8335
+   },
+   "-1": {
+    "rays": 3596,
+    "on_the_sheet": 0.7077,
+    "from_this_level": 0.6719,
+    "wrong_put_right": 0.1922,
+    "right_kept": 0.8668
+   },
+   "1": {
+    "rays": 3670,
+    "on_the_sheet": 0.706,
+    "from_this_level": 0.6896,
+    "wrong_put_right": 0.1983,
+    "right_kept": 0.8846
+   },
+   "2": {
+    "rays": 3693,
+    "on_the_sheet": 0.7038,
+    "from_this_level": 0.6412,
+    "wrong_put_right": 0.2486,
+    "right_kept": 0.778
+   },
+   "3": {
+    "rays": 3685,
+    "on_the_sheet": 0.7039,
+    "from_this_level": 0.5284,
+    "wrong_put_right": 0.2621,
+    "right_kept": 0.611
+   },
+   "4": {
+    "rays": 3649,
+    "on_the_sheet": 0.704,
+    "from_this_level": 0.4779,
+    "wrong_put_right": 0.2926,
+    "right_kept": 0.5453
+   },
+   "5": {
+    "rays": 3411,
+    "on_the_sheet": 0.6951,
+    "from_this_level": 0.4661,
+    "wrong_put_right": 0.25,
+    "right_kept": 0.418
+   },
+   "6": {
+    "rays": 3170,
+    "on_the_sheet": 0.6839,
+    "from_this_level": 0.4117,
+    "wrong_put_right": 0.1737,
+    "right_kept": 0.2136
+   },
+   "7": {
+    "rays": 2902,
+    "on_the_sheet": 0.6668,
+    "from_this_level": 0.4469,
+    "wrong_put_right": 0.0734,
+    "right_kept": 0.0935
+   },
+   "8": {
+    "rays": 2629,
+    "on_the_sheet": 0.6482,
+    "from_this_level": 0.4926,
+    "wrong_put_right": 0.0443,
+    "right_kept": 0.0481
+   },
+   "9": {
+    "rays": 2365,
+    "on_the_sheet": 0.63,
+    "from_this_level": 0.5268,
+    "wrong_put_right": 0.0354,
+    "right_kept": 0.0544
+   },
+   "10": {
+    "rays": 2095,
+    "on_the_sheet": 0.6263,
+    "from_this_level": 0.4993,
+    "wrong_put_right": 0.0496,
+    "right_kept": 0.0833
+   },
+   "11": {
+    "rays": 1786,
+    "on_the_sheet": 0.6176,
+    "from_this_level": 0.3998,
+    "wrong_put_right": 0.1072,
+    "right_kept": 0.1542
+   },
+   "12": {
+    "rays": 1418,
+    "on_the_sheet": 0.5917,
+    "from_this_level": 0.3018,
+    "wrong_put_right": 0.0961,
+    "right_kept": 0.1868
+   }
+  }
+ }
+}
