@@ -44,8 +44,28 @@ GATE_SINGLE = (0.65, 0.78)  # cross-triplet single-vs-single must land here
 GATE_INK = (2.70e6, 3.05e6)  # current-tier spread of total_fg_pixels
 
 
+def _finite_correlation(name: str, value: float) -> float:
+    """Refuse a correlation the registered bands cannot classify.
+
+    NaN comparisons are all False, so an undefined correlation fell through
+    every band to REFUTED and withdrew the k-seed projection. +inf read as
+    BETTER THAN PREDICTED. ``compare_ink_in_volume.corr`` returns NaN when
+    fewer than 50 bins are occupied. The later retest already refuses this.
+    """
+    if isinstance(value, bool):
+        raise ValueError(f"{name} must be a finite number, got {value!r}")
+    try:
+        result = float(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"{name} must be a finite number, got {value!r}") from None
+    if not np.isfinite(result):
+        raise ValueError(f"{name} must be a finite number, got {value!r}")
+    return result
+
+
 def verdict(r: float) -> tuple[str, str]:
     """The registered rule. Gate is applied separately and can override to VOID."""
+    r = _finite_correlation("consensus correlation", r)
     if r > CONFIRM[1]:
         return "BETTER THAN PREDICTED", (
             "the noise is more averageable than the model says; the ~12% excess is "
@@ -96,7 +116,16 @@ def main() -> int:
         print(f"{t:<16}{ink[t]:>14,.0f}")
 
     # ---- validity gate -------------------------------------------------
-    cross = [corr(maps[a], maps[b]) for a in TRIPLET_A for b in TRIPLET_B]
+    try:
+        cross = [
+            _finite_correlation(f"{a} vs {b}", corr(maps[a], maps[b]))
+            for a in TRIPLET_A
+            for b in TRIPLET_B
+        ]
+    except ValueError as exc:
+        raise SystemExit(
+            f"{exc}. An undefined comparison is refused, not reported."
+        ) from None
     mean_cross = float(np.mean(cross))
     gate = []
     if not (GATE_SINGLE[0] <= mean_cross <= GATE_SINGLE[1]):
@@ -120,7 +149,12 @@ def main() -> int:
     # ---- the forward comparison ----------------------------------------
     cons_a = np.mean([maps[t] for t in TRIPLET_A], axis=0)
     cons_b = np.mean([maps[t] for t in TRIPLET_B], axis=0)
-    r = corr(cons_a, cons_b)
+    try:
+        r = _finite_correlation("consensus vs consensus", corr(cons_a, cons_b))
+    except ValueError as exc:
+        raise SystemExit(
+            f"{exc}. An undefined comparison is refused, not reported."
+        ) from None
 
     print(f"\n{'quantity':<44}{'value':>9}")
     print(f"{'single vs single (cross-triplet, mean of 9)':<44}{mean_cross:>9.3f}")
