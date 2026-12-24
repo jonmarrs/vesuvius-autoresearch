@@ -79,9 +79,10 @@ def psi_cmd(a: argparse.Namespace) -> int:
     from transforms import SpiralAndTransform
     from umbilicus import json_umbilicus_z_to_yx
 
-    ck = torch.load(
-        a.fit, map_location="cpu", weights_only=False
-    )  # our own fit's checkpoint
+    # As data only: tensors, plain values and the one numpy array the fitter stores, its random state (uint32).
+    arrays = [np._core.multiarray._reconstruct, np.ndarray, np.dtype, np.dtypes.UInt32DType]  # fmt: skip
+    with torch.serialization.safe_globals(arrays):
+        ck = torch.load(a.fit, map_location="cpu", weights_only=True)
     cfg = dict(ck["cfg"])
     z0, z1 = int(ck["z_begin"]), int(ck["z_end"])
     z = np.arange(z0, z1)
