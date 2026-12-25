@@ -37,13 +37,45 @@ def review_tiles(
 
     # Equal areas make exact sums sufficient. Sort signed values so negation
     # orders zero below positive sums and stable sorting preserves tie order.
-    tiles = image.reshape(n, height // n, n, width // n)
+    tiles = np.asarray(image).reshape(n, height // n, n, width // n)
     sums = tiles.sum(axis=(1, 3), dtype=np.int64).ravel()
     order = np.argsort(-sums, kind="stable")
     chosen = np.zeros(n * n, dtype=bool)
     chosen[order[:k]] = True
     tied = k < sums.size and sums[order[k - 1]] == sums[order[k]]
     return chosen.reshape(n, n), bool(tied)
+
+
+def tile_displacement(
+    image: np.ndarray, *, divisions: int, budget: int, radius: int = 1
+) -> int:
+    """Maximum number of selected tiles replaced by bounded byte changes.
+
+    Each pixel may independently move up or down by at most radius levels,
+    clipped to [0, 255]. Keep review_tiles' row-major ordering at ties.
+    This is a worst case, not a model of how often a map changes.
+    """
+    if (
+        isinstance(radius, bool)
+        or not isinstance(radius, Integral)
+        or not 0 <= radius <= 255
+    ):
+        raise ValueError("radius must be an integer from 0 to 255")
+    chosen, _ = review_tiles(image, divisions=divisions, budget=budget)
+    if not radius or chosen.all():
+        return 0
+
+    # The tiles are disjoint. Lowering all winners and raising all others
+    # simultaneously maximizes the number of outsiders in the top budget.
+    n = int(divisions)
+    h, w = image.shape
+    tiles = np.asarray(image).reshape(n, h // n, n, w // n)
+    delta = np.where(chosen, -int(radius), int(radius)).astype(np.int16)
+    shifted = tiles + delta[:, None, :, None]
+    shifted.clip(0, 255, out=shifted)
+    extreme = shifted.astype(np.uint8).reshape(h, w)
+    after, _ = review_tiles(extreme, divisions=divisions, budget=budget)
+    return int(np.count_nonzero(after & ~chosen))
 
 
 class InkBounds(NamedTuple):

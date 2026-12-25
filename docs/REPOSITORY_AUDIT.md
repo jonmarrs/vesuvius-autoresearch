@@ -10289,3 +10289,41 @@ the matrix. The [swap and unchanged controls](../tests/test_afv_generator_block_
 use synthetic paths. No original cube has been shown to have a missing
 label. Actual transitions still require the original paths. A change in
 coverage cannot establish a correct fiber identity or a better sheet fit.
+
+## Check near ties in ink inspection choices
+
+At `a830c868`, the [fixed inspection check](#check-whether-an-ink-map-redirects-a-fixed-inspection-area)
+reported no cutoff tie for either of two synthetic maps. With one tile
+to inspect, a top pair of 101 and 100 can reverse if each byte changes
+by one level. A pair of 103 and 100 keeps its order. A matrix view of
+the same valid byte map also raised an axis error during ranking.
+The scorer now uses array semantics after rejecting masked inputs.
+
+For Villa #2933 comparisons, set the grid, budget and allowed change
+before scoring. Use complete byte maps aligned to the same physical
+area. The [sensitivity check](preregistration/2026-12-25_ink_tile_stability.md)
+allows each pixel to change independently within the chosen radius,
+clipped to the byte range. Because tiles do not overlap, lowering every
+selected tile and raising every other tile attains the maximum possible
+number of replacements. Keep row-major tie breaking.
+
+```python
+import numpy as np
+from repro.sota_data.ink_review_tiles import review_tiles, tile_displacement
+
+def replacement_range(before, after, divisions, budget):
+    grid = dict(divisions=divisions, budget=budget)
+    left, _ = review_tiles(before, **grid)
+    right, _ = review_tiles(after, **grid)
+    moved = int(np.count_nonzero(right & ~left))
+    slack = sum(tile_displacement(image, **grid, radius=1) for image in (before, after))
+    return max(0, moved - slack), moved, min(int(budget), moved + slack)
+```
+
+Each displaced tile in either map can change the paired count by at
+most one. The paired limits can be conservative. Compare the full
+rebuild with both the original and a matched prefix rebuild. Retain
+checkpoint controls. A refused group has no map to score. The
+[tests](../tests/test_ink_review_tiles.py) enumerate all 6,561 signed
+one-level adjustments on an eight-pixel fixture. This measures ranking
+stability only. It does not estimate model error or ink accuracy.
