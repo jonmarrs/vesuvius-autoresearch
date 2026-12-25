@@ -154,7 +154,9 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     in original pixels. Equal counts alone can hide a shifted grid.
     For other dense inputs, [dense_roi_crop](../repro/sota_data/ink_roi.py) gives the full patch
     extent and translated ROI. Keep the final patch aligned too. Ending an extract early can move
-    that patch even when the first patch and total count agree. Check occupancy separately.
+    that patch even when the first patch and total count agree. The sidecar's `parent_grid_retained`
+    refers to the input opened for that run. For an extract, [check the grid against the original scan](REPOSITORY_AUDIT.md#check-an-ink-extract-against-the-original-scan)
+    using its saved offset and local ROI. Check occupancy separately.
   * Even with `--resolution 0`, flat inference on a group [checks occupancy](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L411-L437)
     to decide which patches to run. It prefers [level 3](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L56).
     In a partial local copy, a missing scan chunk can read as zero. If the log shows zero patches on a
