@@ -6,6 +6,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import statistics
+from fractions import Fraction
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -2591,7 +2592,7 @@ def a10_cube_line(cube: str, r: dict, newly: int) -> str:
     def both(k):
         return " / ".join(", ".join(map(str, ck[a][k])) for a in ("gate", "line"))
 
-    same = a9_plain(rows["line"]) == a9_plain(rows["gate"])
+    same = rows["line"] == rows["gate"]
     dup = " / ".join(f"{rows[a]['duplicated_share']:.3f}" for a in A10)
     lost = " / ".join(str(rows[a]["crossings"]["lost"]) for a in A10)
     switching = " / ".join(str(rows[a]["switches"]) for a in A10)
@@ -2680,6 +2681,40 @@ def test_addendum_10_main_is_addendum_9s_row_switches_and_all():
             "main wrote main's fibers exactly") in addendum10()  # fmt: skip
 
 
+def test_addendum_10_switch_shares_use_each_arms_written_paths():
+    merged = a10_merged(line_record(), gate_record())
+    report = (ROOT / "reports/afv_generator_seam_cost.md").read_text()
+
+    def counts(row):
+        # The zone scorer clips only for the inner cube metrics.
+        return row["switches"], row.get("zone", row)["written"]
+
+    for label, cases in (
+        ("Scroll 3", merged["cubes"]["scroll3"].values()),
+        ("Scrolls 1 and 5", merged["cubes"]["confirm"].values()),
+        ("Default zone", [merged["zone"]]),
+    ):
+        totals = []
+        for arm in A10:
+            switches, written = zip(
+                *(counts(c["rows"][arm]) for c in cases), strict=True
+            )
+            n, d = sum(switches), sum(written)
+            totals.append(f"{n}/{d} ({100 * n / d:.3f}%)")
+
+        up = tied = down = unchanged = 0
+        for case in cases:
+            a = counts(case["rows"]["main"])
+            b = counts(case["rows"]["line"])
+            delta = Fraction(*b) - Fraction(*a)
+            up += delta > 0
+            tied += delta == 0
+            down += delta < 0
+            unchanged += delta > 0 and a[0] == b[0]
+        fields = [label, *totals, f"{up} / {tied} / {down}", str(unchanged)]
+        assert "| " + " | ".join(fields) + " |" in report
+
+
 def test_addendum_10_per_cube_table_and_zone_are_the_records():
     d, a9, d1, t = line_record(), gate_record(), identity_record(), addendum10()
     m = a10_merged(d, a9)
@@ -2731,9 +2766,7 @@ def a10_predictions(d: dict, a9: dict, d1: dict) -> list[tuple[str, str, bool]]:
     cubes = {c: r for cs in m["cubes"].values() for c, r in cs.items()}
     predicted = [c for c in cubes if not newly[c]]
     same = [
-        c
-        for c in predicted
-        if a9_plain(cubes[c]["rows"]["line"]) == a9_plain(cubes[c]["rows"]["gate"])
+        c for c in predicted if cubes[c]["rows"]["line"] == cubes[c]["rows"]["gate"]
     ]
     s3 = d["scroll3"]
     over = statistics.median(
@@ -2789,7 +2822,7 @@ def test_addendum_10_what_it_shows_is_the_record():
             f"{total(cf, 'gate')}), and the zone ({a9_restored(z, 'line')} against {a9_restored(z, 'gate')})") in t  # fmt: skip
     rest = [r for c, r in runs.items() if c not in acts]
     assert len(rest) == 8 and all(r["checks"]["line"]["restored_by_stitch"] == r["checks"]["gate"]["restored_by_stitch"] for r in rest)  # fmt: skip
-    assert all(a9_plain(r["rows"]["line"]) == a9_plain(r["rows"]["gate"]) for r in rest)
+    assert all(r["rows"]["line"] == r["rows"]["gate"] for r in rest)
     assert all(
         not any(r["checks"]["line"]["restored_by_stitch"][1:]) for r in runs.values()
     )
@@ -2798,7 +2831,7 @@ def test_addendum_10_what_it_shows_is_the_record():
     same = [
         c
         for c in acts - {"zone"}
-        if a9_plain(cubes[c]["rows"]["line"]) == a9_plain(cubes[c]["rows"]["gate"])
+        if cubes[c]["rows"]["line"] == cubes[c]["rows"]["gate"]
     ]
     assert (
         len(acts - {"zone"}) == 10
