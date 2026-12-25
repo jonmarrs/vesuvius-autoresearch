@@ -1,5 +1,13 @@
 # Research strategy: First Letters and biting fixes on one RTX 4090
 
+**December 25: the First Letters prize is closed.** villa archived it on December 24 Pacific, with up to four awards still unmade
+([villa #3133](https://github.com/ScrollPrize/villa/pull/3133), merge `54e1f07ad`; [record](../reports/evidence/first_letters_prize_closed_2026-12-25.json)). The change gives no reason.
+**This strategy's first rank was that prize, so the ranking below is out of date until the owner chooses a new one.** The dated records are left as they were written.
+- **Still open:** the 2027 Grand Prize (June 25, 2027), 3D Ink Detection (January 10, 2027; our route to it was closed on December 9), PHerc. Paris. 4's title (June 25, 2027), and the monthly Progress
+  Prizes, whose text did not change.
+- **The scrolls we read are still Grand Prize scrolls:** PHerc. 0125, 0191, 0257, 0800, 0813 and 0826. That prize asks for a whole scroll, unrolled and readable.
+- **Text found there still stays private.** villa asks that new text found while competing for the open prizes is not shared until it announces the prize. The rule below on renders, predictions and notes stands.
+
 **November 16 status and independent assessment:** [dated strategy review](STRATEGY_REVIEW_2026-11-16.md).
 PHerc. 211 has since received its First Letters award; the announcement says seven prizes remain.
 **December 20:** villa's site now records First Letters awards for PHerc. 211, 846A and 846B (November) and for
@@ -162,6 +170,7 @@ change trained models or revise frozen experiments. A larger-window study
 needs a separate explicit configuration, evidence contract and untouched
 validation regions. Check the current official rules again before filing.
 
+(Closed on December 24, 2026; see the top of this page. Kept as reviewed on November 10.)
 First Letters pays \$50,000 per scroll to the first team that shows 10 legible letters within a single 4 cm²
 area of an eligible volume, for at most 8 more scrolls, with a deadline of June 25, 2027 at 11:59 p.m. Pacific.
 A submission needs the tifxyz mesh with its flattening, one programmatically generated image with a 1 cm scale

@@ -7,7 +7,8 @@ one RTX 4090 (24 GB), the [research strategy](docs/RESEARCH_STRATEGY.md) for
 evidence and stop criteria, and the [October filing plan](docs/PRIZE_PLAN_2026-10_FINAL_WEEK.md)
 for completed contributions. The priorities are a First Letters campaign on
 unread scrolls with a published recipe, landing measured fiber fixes upstream,
-and fixing the tool defects that campaign hits. New research claims need
+and fixing the tool defects that campaign hits. (villa closed the First Letters prize on December 24, 2026, so
+the first of these is under review.) New research claims need
 measurements; internal tooling and merged PR counts alone do not establish impact.
 
 **November Progress Prize: entry filed** on November 29. The
