@@ -220,10 +220,6 @@ def zone(args) -> None:
     print(f"zone: {problems or 'reproduced'}", flush=True)
 
 
-def _plain(row: dict) -> dict:
-    return {k: v for k, v in row.items() if k != "switches"}
-
-
 def summary(results: dict, a9_cubes: dict) -> dict:
     """The line over main, with addendum 9's gate beside it, over one set's cubes."""
     g = {c: sr.gain(r["rows"]["line"], r["rows"]["main"]) for c, r in results.items()}
@@ -239,6 +235,8 @@ def summary(results: dict, a9_cubes: dict) -> dict:
         c: sum(r["checks"]["line"]["restored_by_stitch"]) for c, r in results.items()
     }
     gate_rows = {c: a9_cubes[c]["rows"]["gate"] for c in results}
+    # Both arms record switches. Prediction 4 compares the entire row.
+    same = sorted(c for c, r in results.items() if r["rows"]["line"] == gate_rows[c])
     return {
         "cubes": len(results),
         "up_tol4": sum(v > 0 for v in g.values()),
@@ -246,8 +244,8 @@ def summary(results: dict, a9_cubes: dict) -> dict:
         "gain_tol4_range": [round(min(g.values()), 4), round(max(g.values()), 4)],
         "median_gain_tol2": round(statistics.median(g2.values()), 4),
         "gate_median_gain_tol4": round(statistics.median(g_gate.values()), 4),
-        "same_as_gate": sum(_plain(r["rows"]["line"]) == _plain(gate_rows[c]) for c, r in results.items()),
-        "same_as_gate_cubes": sorted(c for c, r in results.items() if _plain(r["rows"]["line"]) == _plain(gate_rows[c])),
+        "same_as_gate": len(same),
+        "same_as_gate_cubes": same,
         "merges_tol2": {"main": sum(r["rows"]["main"]["tol2"]["merges"] for r in results.values()),
                         "gate": sum(v["tol2"]["merges"] for v in gate_rows.values()),
                         "line": sum(r["rows"]["line"]["tol2"]["merges"] for r in results.values())},
@@ -393,6 +391,11 @@ def _paired_score_problem(rows: dict, reference: dict, *, zone: bool) -> str | N
             duplicate_sample_bounds(full)
         except ValueError as exc:
             return f"invalid {arm} overlap: {exc}"
+        # Each written path can contribute at most one switch warning.
+        # On the zone, switches() sees full paths before clipping to the cube.
+        switches = row.get("switches")
+        if type(switches) is not int or not 0 <= switches <= full["written"]:
+            return f"invalid {arm} switch count"
         if zone:
             row = row.get("cube")
         if not isinstance(row, dict):
@@ -455,7 +458,10 @@ def saved_problems(
     problem = _paired_score_problem(rows, prior, zone=group is None)
     if problem:
         return [*problems, problem]
-    problems.extend(gated_problems(rows, checks, prior["main"]))
+    baseline = prior["main"]
+    if not isinstance(baseline, dict) or type(baseline.get("switches")) is not int:
+        return [*problems, "invalid prior main switch count"]
+    problems.extend(gated_problems(rows, checks, baseline))
     check = checks["line"]
     if not _valid_trim_history(check):
         problems.append("inconsistent trim history")
@@ -535,9 +541,7 @@ def record(args) -> None:
     if valid:
         zone_out = {k: zone_result[k] for k in ("rows", "kept", "checks", "seconds")}
         zone_out["gate_row"] = a9["zone"]["rows"]["gate"]
-        zone_out["same_as_gate"] = _plain(zone_result["rows"]["line"]) == _plain(
-            a9["zone"]["rows"]["gate"]
-        )
+        zone_out["same_as_gate"] = zone_out["rows"]["line"] == zone_out["gate_row"]
     out = {"finding": 140, "addendum": 10,
            "verdict": "DOES_NOT_RUN" if problems or missing or s3 is None else verdict(s3, anywhere),
            "problems": problems, "missing": missing, "not_kept_with_line_anywhere": anywhere, "scroll3": s3,

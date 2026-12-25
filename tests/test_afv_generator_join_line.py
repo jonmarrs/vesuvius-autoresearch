@@ -90,9 +90,12 @@ def test_the_summary_compares_the_line_with_addendum_9s_gate_rows():
         "c2": {"rows": {"gate": _row(103, 10)}},
     }
     s = line.summary(results, a9)
-    assert s["up_tol4"] == 2 and s["same_as_gate_cubes"] == [
-        "c1"
-    ]  # switch counts aside
+    assert s["up_tol4"] == 2
+    assert s["same_as_gate"] == 0 and s["same_as_gate_cubes"] == []
+    # Only the switch count differs on c1. Matching it restores exact equality.
+    a9["c1"]["rows"]["gate"]["switches"] = 0
+    matched = line.summary(results, a9)
+    assert matched["same_as_gate"] == 1 and matched["same_as_gate_cubes"] == ["c1"]
     assert s["median_gain_tol4"] == pytest.approx(0.03) and s[
         "gate_median_gain_tol4"
     ] == pytest.approx(0.035)
@@ -381,6 +384,11 @@ def test_record_preserves_published_join_line_results(saved_run):
 @pytest.mark.parametrize(
     ("group", "keys", "value"),
     [
+        ("scroll3", ("rows", "line", "switches"), -1),
+        ("scroll3", ("rows", "line", "switches"), 1.5),
+        ("confirm", ("rows", "line", "switches"), True),
+        ("confirm", ("rows", "line", "switches"), None),
+        ("zone", ("rows", "line", "switches"), 999999),
         ("scroll3", ("rows", "main", "switches"), -1),
         ("scroll3", ("rows", "line", "tol4", "tolerance"), 2.0),
         ("confirm", ("rows", "line", "tol2", "n_gt_fibers"), 99999),
@@ -437,6 +445,35 @@ def test_record_rechecks_saved_inputs(saved_run, group, keys, value):
     assert record["verdict"] == "DOES_NOT_RUN"
     assert any(group in error for error in record["problems"])
     assert all(record[key] is None for key in ("scroll3", "confirm", "zone"))
+
+
+@pytest.mark.parametrize("extra_switch", [0, 1])
+def test_zone_equality_requires_the_same_switch_count(saved_run, extra_switch):
+    prior = json.loads(saved_run.a9.read_text())
+    zone = json.loads((saved_run.out / "zone/result.json").read_text())
+    gate = zone["rows"]["line"]
+    gate["switches"] += extra_switch
+    prior["zone"]["rows"]["gate"] = gate
+    saved_run.a9 = saved_run.out / "prior.json"
+    saved_run.a9.write_text(json.dumps(prior))
+    line.record(saved_run)
+    record = json.loads(saved_run.record.read_text())
+    assert record["zone"]["same_as_gate"] is (extra_switch == 0)
+    assert record["verdict"] == "LINE_KEEPS_THE_GAIN"
+
+
+@pytest.mark.parametrize("arm", ["gate", "main"])
+def test_record_checks_prior_switch_counts(saved_run, arm):
+    prior = json.loads(saved_run.a9.read_text())
+    row = prior["zone"]["rows"][arm]
+    # Plain dict equality accepts an equal-valued float for an integer.
+    row["switches"] = float(row["switches"])
+    saved_run.a9 = saved_run.out / "prior.json"
+    saved_run.a9.write_text(json.dumps(prior))
+    line.record(saved_run)
+    result = json.loads(saved_run.record.read_text())
+    assert result["verdict"] == "DOES_NOT_RUN"
+    assert any("switch" in msg for msg in result["problems"])
 
 
 def test_record_rejects_an_extra_cube(saved_run):

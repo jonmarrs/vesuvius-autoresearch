@@ -10207,3 +10207,30 @@ the final patch against the boundary. It assumes an unscaled crop.
 Check occupancy, source planes and checkpoint separately. To test
 whether a change redirects a fixed inspection area, [rank tiles](#check-whether-an-ink-map-redirects-a-fixed-inspection-area)
 on the same physical ROI and keep unchanged selections in the count.
+
+## Count switching fibers against the paths written
+
+At `44628b64`, [addendum 10](preregistration/2026-11-27_afv_generator_seam_repair.md)
+prediction 4 asked which rows matched the earlier gate exactly. The
+summary and the report tests ignored switches. In the two-cube test,
+a row with zero switching paths matched one with five. The recorder
+also accepted a negative switch count in a saved line result.
+
+[The recorder](../scripts/afv_generator_join_line.py) now compares
+complete rows and requires integer switch counts between zero and the
+number of written paths. The registered verdict criteria are unchanged.
+Replaying the saved inputs reproduced the published record, including
+all four exact matches on Scroll 3 and six on Scrolls 1 and 5.
+
+The [switch shares](../reports/afv_generator_seam_cost.md#how-often-did-written-paths-switch)
+use each arm's own output count. On six Scroll 3 cubes the same
+number of flagged paths formed a larger fraction of a smaller output.
+Compare each input before rounding, and pool counts for the group.
+All recorded denominators are positive. An empty output has no defined
+share. A path can follow two annotations without switching physical sheets.
+
+Recheck the table and the original verdict from the repository root.
+
+```sh
+python -m pytest -q tests/test_afv_generator_seam_repair_report.py tests/test_afv_generator_join_line.py -k 'switch_shares or preserves_published_join_line_results'
+```

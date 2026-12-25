@@ -48,6 +48,33 @@ only one timing per arm per cube, with main first, rounded to 0.1 s.
   cannot identify individual repairs, distinct fibers or correct
   sheet assignments.
 
+## How often did written paths switch?
+
+The switch **count** rose on two Scroll 3 cubes. The **share** rose
+on all eight. On the other six, trimming wrote fewer paths while the
+number flagged stayed the same. The 15-sample rule above flags each
+path at most once. These shares describe the output a reviewer would
+receive. They cannot distinguish a new bad join from a change in how
+many pieces the generator writes.
+
+| Inputs | Untrimmed | Earlier gate (1.0) | Reviewed line (0.8) | Share up / tied / down | Up with unchanged count |
+|---|---:|---:|---:|---:|---:|
+| Scroll 3 | 77/5237 (1.470%) | 79/5138 (1.538%) | 79/5138 (1.538%) | 8 / 0 / 0 | 6 |
+| Scrolls 1 and 5 | 25/3018 (0.828%) | 26/2964 (0.877%) | 26/2964 (0.877%) | 7 / 3 / 0 | 6 |
+| Default zone | 14/5770 (0.243%) | 15/5685 (0.264%) | 15/5687 (0.264%) | 1 / 0 / 0 | 0 |
+
+The last two columns compare the reviewed line with untrimmed output
+using unrounded fractions on each input. All three ties had zero
+switches. The zone uses every path written across 1,024³, but only
+the inner cube supplies annotations. Keep it separate from the cubes.
+The two trimmed zone percentages round alike despite different totals.
+
+This [secondary check](../docs/preregistration/2026-12-25_seam_switches.md)
+also compared complete rows with the [earlier gate](afv_generator_join_identity_gate.json).
+Including switches preserved the original ten exact matches and the
+original verdict. Equal summary rows cannot establish path identity.
+See the [reproduction](../docs/REPOSITORY_AUDIT.md#count-switching-fibers-against-the-paths-written).
+
 ## Scope and reproduction
 
 Both [timers](../scripts/afv_generator_join_line.py) start from cached
@@ -58,6 +85,6 @@ That zone has no corresponding crossing count here. These ratios
 cannot estimate proofreading time or the effect on a fitted surface.
 
 Run `python repro/fibers/seam_cost.py` from the repository root to
-rebuild the table from the [frozen results](afv_generator_join_line.json).
+rebuild the timing table from the [frozen results](afv_generator_join_line.json).
 The calculation uses only the Python standard library. The original
 [study](afv_generator_seam_repair.md) and its verdict are unchanged.
