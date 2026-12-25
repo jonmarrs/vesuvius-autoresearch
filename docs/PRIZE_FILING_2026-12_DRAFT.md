@@ -106,6 +106,11 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     The 1,087.6 seconds include 468.7 seconds in the trim stage, which can repeat stitching.
     This comparison excludes model inference and final AFV export. The trim holds the zone's fitted
     splines in memory.
+  * **Cost and effect on the same inputs.** On the [eight Scroll 3 cubes](../reports/afv_generator_seam_cost.md),
+    cached processing took 936.8 seconds against 580.3. Whole crossings rose from 853 to 986
+    (2.68 extra seconds per net additional whole crossing). All eight cubes gained whole crossings,
+    but paths switching between hand traces rose from 77 to 79. A whole crossing measures how well
+    one path covers a window on a single-block prediction. We have no evidence of a better fitted surface.
   * Villa closed it on 2026-12-21, after 14 days without activity (00:16 Pacific,
     [December 21 UTC snapshot](../reports/evidence/villa_open_prs_2026-12-21.json)).
     The [upstream stitcher at 728f25be](https://github.com/ScrollPrize/villa/blob/728f25be9a086c530cfaed82836b3da0036dc1db/vesuvius/src/vesuvius/fiber_spline_generator/extend/stitch.py)
