@@ -15,6 +15,7 @@ import json
 import os
 import sys
 
+import numpy as np
 import pytest
 
 _REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -49,15 +50,133 @@ def test_the_two_triplets_share_no_arm():
         (0.80, "PARTIAL"),
         (0.79, "REFUTED"),
         (0.5, "REFUTED"),
+        (-0.9, "REFUTED"),
+        (0.8551, "PARTIAL"),
+        (-1.0 - 1e-12, "REFUTED"),
+        (1.0 + 1e-12, "BETTER THAN PREDICTED"),
     ],
 )
 def test_the_decision_rule_matches_the_registration(r, expected):
     assert mod.verdict(r)[0] == expected
 
 
+@pytest.mark.parametrize("r", [1.0 + 1e-12, -1.0 - 1e-12])
+def test_float_noise_outside_the_unit_interval_is_not_clamped(r):
+    """A clamp to [-1, 1] would still verdict these, but the recorded
+    correlation must be the measured value."""
+    assert mod._finite_correlation("consensus correlation", r) == r
+
+
+def test_a_full_precision_correlation_passes_through_unchanged():
+    """round(result, 12) leaves +/- (1.0 + 1e-12) unchanged, so the recorded
+    value must keep digits past the twelfth decimal."""
+    r = 0.8834567890123456
+    assert r != round(r, 12)
+    assert mod._finite_correlation("consensus correlation", r) == r
+
+
 def test_a_refutation_says_withdraw_not_qualify():
     why = mod.verdict(0.5)[1]
     assert "WITHDRAWN" in why and "not qualified" in why
+
+
+@pytest.mark.parametrize("r", [float("nan"), float("inf"), float("-inf"), True])
+def test_a_non_finite_correlation_is_not_verdicted(r):
+    """NaN fails every band comparison and used to fall through to REFUTED.
+    +inf used to read as BETTER THAN PREDICTED. Neither is a measurement."""
+    with pytest.raises(ValueError, match="finite"):
+        mod.verdict(r)
+
+
+def test_corr_is_undefined_when_too_few_bins_are_occupied():
+    empty = np.zeros(10)
+    assert not np.isfinite(vol.corr(empty, empty))
+
+
+def _gate_maps(monkeypatch, correlations):
+    histogram = np.full(16, 2_900_000 / 16)
+    monkeypatch.setattr(
+        mod, "volume_map", lambda path, axis: (histogram.copy(), (0.0, 0.0))
+    )
+    results = iter(correlations)
+    monkeypatch.setattr(mod, "corr", lambda a, b: next(results))
+
+
+def test_main_still_confirms_a_finite_in_band_correlation(
+    tmp_path, monkeypatch, capsys
+):
+    report = tmp_path / "verdict.json"
+    _gate_maps(monkeypatch, [0.70] * 9 + [0.88])
+    monkeypatch.setattr(
+        sys, "argv", ["x", "--spiral-out", str(tmp_path), "--json", str(report)]
+    )
+    assert mod.main() == 0
+    assert json.loads(report.read_text())["verdict"] == "CONFIRMED"
+    assert "VERDICT: CONFIRMED" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "r,expected",
+    [
+        (1.0 + 1e-12, "BETTER THAN PREDICTED"),
+        (-1.0 - 1e-12, "REFUTED"),
+    ],
+)
+def test_main_records_the_unclamped_consensus_correlation(
+    tmp_path, monkeypatch, r, expected
+):
+    report = tmp_path / "verdict.json"
+    _gate_maps(monkeypatch, [0.70] * 9 + [r])
+    monkeypatch.setattr(
+        sys, "argv", ["x", "--spiral-out", str(tmp_path), "--json", str(report)]
+    )
+    assert mod.main() == 0
+    recorded = json.loads(report.read_text())
+    assert recorded["verdict"] == expected
+    assert recorded["r_consensus"] == r
+    assert recorded["r_consensus"] != max(-1.0, min(1.0, r))
+
+
+def test_main_records_a_full_precision_consensus_correlation(tmp_path, monkeypatch):
+    r = 0.8834567890123456
+    report = tmp_path / "verdict.json"
+    _gate_maps(monkeypatch, [0.70] * 9 + [r])
+    monkeypatch.setattr(
+        sys, "argv", ["x", "--spiral-out", str(tmp_path), "--json", str(report)]
+    )
+    assert mod.main() == 0
+    recorded = json.loads(report.read_text())
+    assert recorded["verdict"] == "CONFIRMED"
+    assert recorded["r_consensus"] == r
+    assert recorded["r_consensus"] != round(r, 12)
+
+
+@pytest.mark.parametrize(
+    "correlations,needle",
+    [
+        ([0.70] * 9 + [float("nan")], "consensus vs consensus"),
+        ([0.70] * 9 + [float("inf")], "consensus vs consensus"),
+        ([float("nan")] + [0.70] * 8 + [0.88], "curbase_s1 vs curbase_s4"),
+    ],
+)
+def test_main_refuses_an_undefined_correlation_and_keeps_the_prior_report(
+    tmp_path, monkeypatch, capsys, correlations, needle
+):
+    report = tmp_path / "verdict.json"
+    report.write_text("prior\n")
+    _gate_maps(monkeypatch, correlations)
+    monkeypatch.setattr(
+        sys, "argv", ["x", "--spiral-out", str(tmp_path), "--json", str(report)]
+    )
+    with pytest.raises(SystemExit) as exc:
+        mod.main()
+    assert "refused" in str(exc.value)
+    assert needle in str(exc.value)
+    output = capsys.readouterr()
+    assert "VERDICT" not in output.out
+    assert "REFUTED" not in output.out
+    assert "BETTER THAN PREDICTED" not in output.out
+    assert report.read_text() == "prior\n"
 
 
 def test_the_gate_is_not_an_input_to_the_decision_rule():
