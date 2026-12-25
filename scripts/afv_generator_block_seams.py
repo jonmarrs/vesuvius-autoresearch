@@ -279,7 +279,7 @@ def crossings(
 ) -> list[tuple[int, np.ndarray]]:
     """(family, window) for each reference fiber crossing a mid plane with CROSSING_WINDOW voxels on both sides."""
     h, out = size / 2, []
-    for p, fam in zip(reference, ref_families, strict=False):
+    for p, fam in zip(reference, ref_families, strict=True):
         d, s = dense(p)
         for ax in range(3):
             side = np.where(
@@ -325,12 +325,36 @@ def _crossing_hits(xs, fibers, families, *, reciprocal=False):
         yield candidates, cover
 
 
+_KINDS = ("whole", "broken", "lost")
+
+
+def _crossing_labels(xs, fibers, families):
+    for candidates, cover in _crossing_hits(xs, fibers, families):
+        yield "whole" if candidates else ("broken" if cover.mean() >= 0.8 else "lost")
+
+
 def crossing_kinds(xs, fibers, families) -> dict:
     """Whole if one fiber covers 95% within two voxels, broken if pooled coverage reaches 80%."""
-    k = Counter({"whole": 0, "broken": 0, "lost": 0})
-    for candidates, cover in _crossing_hits(xs, fibers, families):
-        k["whole" if candidates else ("broken" if cover.mean() >= 0.8 else "lost")] += 1
-    return dict(k)
+    counts = Counter(_crossing_labels(xs, fibers, families))
+    return {kind: counts[kind] for kind in _KINDS}
+
+
+def crossing_transitions(
+    xs, main_fibers, main_families, line_fibers, line_families
+) -> dict:
+    """Count main (row) to line (column) changes on one shared set of reference windows.
+
+    Supply both sets of written paths in the reference voxel frame. Each
+    reference window contributes once, even if one path covers several.
+    """
+    windows = tuple(xs)
+    # Finish one arm before building the other arm's spatial indexes.
+    before = list(_crossing_labels(windows, main_fibers, main_families))
+    after = _crossing_labels(windows, line_fibers, line_families)
+    matrix = {kind: dict.fromkeys(_KINDS, 0) for kind in _KINDS}
+    for start, end in zip(before, after, strict=True):
+        matrix[start][end] += 1
+    return matrix
 
 
 def crossing_matches(xs, fibers, families, *, reciprocal: bool = False) -> dict:

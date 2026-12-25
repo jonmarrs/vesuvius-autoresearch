@@ -72,7 +72,7 @@ def summary(cubes: list[dict]) -> str:
     )
 
 
-def table(*, losses: bool = False) -> str:
+def _checked_groups():
     raw = SOURCE.read_bytes()
     if hashlib.sha256(raw).hexdigest() != SHA256:
         raise ValueError("expected the registered addendum 10 record")
@@ -83,17 +83,6 @@ def table(*, losses: bool = False) -> str:
     if hashlib.sha256(gate_raw).hexdigest() != GATE_SHA256:
         raise ValueError("expected the registered addendum 9 record")
     gate = json.loads(gate_raw, parse_float=Decimal)
-    lines = (
-        [
-            "| Scrolls, size | Windows | Broken | Net fewer lost | Fewer / tied / more lost | s/net fewer lost | Drop one (s) | Undefined drops |",
-            "|---|---:|---:|---:|---:|---:|---:|---:|",
-        ]
-        if losses
-        else [
-            "| Scrolls, size | Seconds | Whole | Lost | Switches | More whole | Also no more switches | s/net gain | Drop one (s) | Undefined drops |",
-            "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
-        ]
-    )
     for group, label, size, count in (
         ("scroll3", "3", 512, 8),
         ("confirm", "1 and 5", 512, 4),
@@ -121,10 +110,56 @@ def table(*, losses: bool = False) -> str:
                 raise ValueError(f"crossing count changed in {c['cube']}")
             if min(c["seconds"]["main"], c["seconds"]["line"]) <= 0:
                 raise ValueError(f"invalid timing in {c['cube']}")
+        yield f"{label}, {size}³", cubes
+
+
+def table(*, losses: bool = False) -> str:
+    lines = (
+        [
+            "| Scrolls, size | Windows | Broken | Net fewer lost | Fewer / tied / more lost | s/net fewer lost | Drop one (s) | Undefined drops |",
+            "|---|---:|---:|---:|---:|---:|---:|---:|",
+        ]
+        if losses
+        else [
+            "| Scrolls, size | Seconds | Whole | Lost | Switches | More whole | Also no more switches | s/net gain | Drop one (s) | Undefined drops |",
+            "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        ]
+    )
+    for label, cubes in _checked_groups():
         row = loss_summary(cubes) if losses else summary(cubes)
-        lines.append(f"| {label}, {size}³ | {row} |")
+        lines.append(f"| {label} | {row} |")
+    return "\n".join(lines)
+
+
+def transition_bounds(cubes: list[dict]) -> str:
+    """Bound each transition separately using validated counts within each cube."""
+    lows, highs = [0] * 4, [0] * 4
+    for cube in cubes:
+        main = cube["rows"]["main"]["crossings"]
+        line = cube["rows"]["line"]["crossings"]
+        n = sum(main.values())
+        pairs = (
+            (main["lost"], line["whole"]),
+            (main["broken"], line["whole"]),
+            (main["whole"], n - line["whole"]),
+            (n - main["lost"], line["lost"]),
+        )
+        for i, (a, b) in enumerate(pairs):
+            # Only n - a windows can supply b from outside the starting class.
+            lows[i] += max(0, a + b - n)
+            highs[i] += min(a, b)
+    return " | ".join(f"{lo}–{hi}" for lo, hi in zip(lows, highs, strict=True))
+
+
+def transition_table() -> str:
+    lines = [
+        "| Scrolls, size | Lost → whole | Broken → whole | No longer whole | Newly lost |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    for label, cubes in _checked_groups():
+        lines.append(f"| {label} | {transition_bounds(cubes)} |")
     return "\n".join(lines)
 
 
 if __name__ == "__main__":
-    print(table(), table(losses=True), sep="\n\n")
+    print(table(), table(losses=True), transition_table(), sep="\n\n")

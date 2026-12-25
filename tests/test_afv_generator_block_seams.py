@@ -488,3 +488,40 @@ def test_vertex_samples_reject_invalid_or_excessive_paths():
         bs.sample_trace_vertices(np.zeros((2, 3)))
     with pytest.raises(ValueError, match="million"):
         bs.sample_trace_vertices(np.array([[0, 0, 0], [1e25, 0, 0]]))
+
+
+@pytest.mark.parametrize("families", [[0], [0, 0, 0]])
+def test_crossings_require_one_label_per_reference(families):
+    with pytest.raises(ValueError):
+        bs.crossings([along_x(20, 236, y=y) for y in (48, 60)], families, 256)
+
+
+def test_crossing_transitions_detect_a_swap_hidden_by_equal_totals():
+    left, right = [along_x(20, 236, y=y) for y in (48, 60)]
+    windows = bs.crossings([left, right], [0, 0], 256)
+    assert len(windows) == 2
+    assert bs.crossing_kinds(windows, [left], [0]) == bs.crossing_kinds(
+        windows, [right], [0]
+    )
+    swapped = bs.crossing_transitions(iter(windows), [left], [0], [right], [0])
+    assert swapped["whole"]["lost"] == swapped["lost"]["whole"] == 1
+    assert sum(sum(row.values()) for row in swapped.values()) == 2
+    control = bs.crossing_transitions(windows, [left], [0], [left], [0])
+    assert control["whole"]["whole"] == control["lost"]["lost"] == 1
+    assert control["whole"]["lost"] == control["lost"]["whole"] == 0
+
+
+def test_transition_margins_reproduce_registered_crossing_counts():
+    refs = [along_x(20, 236, y=y) for y in (48, 60, 72)]
+    windows = bs.crossings(refs, [0, 0, 0], 256)
+    main = [refs[0], along_x(20, 160, y=60), refs[2]]
+    line = [along_x(20, 126), along_x(130, 236), refs[1]]
+    matrix = bs.crossing_transitions(windows, main, [0, 0, 1], line, [0, 0, 0])
+    assert matrix["whole"]["broken"] == matrix["broken"]["whole"] == 1
+    assert matrix["lost"]["lost"] == 1  # main's third path has the wrong family
+    assert {k: sum(v.values()) for k, v in matrix.items()} == bs.crossing_kinds(
+        windows, main, [0, 0, 1]
+    )
+    assert {
+        k: sum(row[k] for row in matrix.values()) for k in matrix
+    } == bs.crossing_kinds(windows, line, [0, 0, 0])
