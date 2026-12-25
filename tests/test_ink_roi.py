@@ -1,8 +1,10 @@
 """Check dense retry crops against explicit flat patch schedules."""
 
+from itertools import combinations, product
+
 import pytest
 
-from repro.sota_data.ink_roi import check_roi_pair, dense_roi_crop
+from repro.sota_data.ink_roi import check_roi_pair, dense_roi_crop, same_dense_roi_grid
 
 
 def test_keep_boundary_patch_even_when_the_count_and_first_start_match():
@@ -114,3 +116,74 @@ def test_folder_retry_refuses_inconsistent_directions(field, value):
 def test_folder_retry_requires_an_independent_source_window(layers):
     with pytest.raises(ValueError, match="expected_layers"):
         check_roi_pair(*_pair(), expected_layers=layers)
+
+
+@pytest.mark.parametrize(
+    "start, stop, expected",
+    [(0, 512, True), (64, 448, True), (96, 480, False), (128, 384, False)],
+)
+def test_same_requested_area_can_have_a_different_parent_grid(start, stop, expected):
+    assert (
+        same_dense_roi_grid(
+            (512, 512),
+            (128, 384) * 2,
+            extract=(start, stop) * 2,
+            local_roi=(128 - start, 384 - start) * 2,
+            patch_size=128,
+            stride=64,
+        )
+        is expected
+    )
+
+
+def test_extract_grid_matches_explicit_starts_including_the_last_patch():
+    def origins(lo, hi, start, stop):
+        last = max(lo, hi - patch)
+        return {
+            (x, min(x + patch, hi))
+            for x in [*range(lo, last, step), last]
+            if x < stop and x + patch > start
+        }
+
+    for n, patch in product(range(1, 9), range(1, 6)):
+        for step in range(1, patch + 1):
+            for lo, hi in combinations(range(n + 1), 2):
+                for start, stop in combinations(range(lo, hi + 1), 2):
+                    expected = origins(0, n, start, stop) == origins(
+                        lo, hi, start, stop
+                    )
+                    actual = same_dense_roi_grid(
+                        (n, 10),
+                        (start, stop, 2, 7),
+                        extract=(lo, hi, 0, 10),
+                        local_roi=(start - lo, stop - lo, 2, 7),
+                        patch_size=patch,
+                        stride=step,
+                    )
+                    assert actual is expected
+
+
+def test_same_patches_do_not_excuse_a_shifted_roi():
+    assert not same_dense_roi_grid(
+        (512, 512),
+        (130, 380, 130, 380),
+        extract=(64, 448, 64, 448),
+        local_roi=(66, 316, 67, 317),
+        patch_size=128,
+        stride=64,
+    )
+
+
+@pytest.mark.parametrize(
+    "extract", [(-1, 7, 0, 8), (0, 9, 0, 8), (False, 8, 0, 8), (0, 8, 0, 8.0)]
+)
+def test_extract_must_be_in_parent_pixels(extract):
+    with pytest.raises(ValueError):
+        same_dense_roi_grid(
+            (8, 8),
+            (1, 6, 1, 6),
+            extract=extract,
+            local_roi=(1, 6, 1, 6),
+            patch_size=4,
+            stride=2,
+        )

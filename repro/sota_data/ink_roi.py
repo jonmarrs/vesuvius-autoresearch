@@ -39,6 +39,40 @@ def dense_roi_crop(
     return (y0, y1, x0, x1), (top - y0, bottom - y0, left - x0, right - x0)
 
 
+def same_dense_roi_grid(
+    shape: tuple[int, int],
+    roi: Bounds,
+    *,
+    extract: Bounds,
+    local_roi: Bounds,
+    patch_size: int,
+    stride: int,
+) -> bool:
+    """Check a retry against the original ROI and contributing dense patches.
+
+    Give extract bounds in original pixels and local_roi in extract pixels.
+    Both runs must use the same resolution, patch size and stride. The Villa
+    sidecar's parent_grid_retained refers to the input of that run alone.
+    This comparison precedes occupancy filtering and does not check depth.
+    """
+    reference, target = dense_roi_crop(shape, roi, patch_size=patch_size, stride=stride)
+    if any(isinstance(v, bool) or not isinstance(v, Integral) for v in extract):
+        raise ValueError("expected integer extract bounds")
+    top, bottom, left, right = map(int, extract)
+    height, width = map(int, shape)
+    if not (0 <= top < bottom <= height and 0 <= left < right <= width):
+        raise ValueError("extract must be nonempty and within the parent shape")
+
+    extent, local = dense_roi_crop(
+        (bottom - top, right - left), local_roi, patch_size=patch_size, stride=stride
+    )
+    y0, y1, x0, x1 = extent
+    # Each axis starts at the first contributing patch and advances by
+    # stride until the last (possibly flush) patch. Thus matching extents
+    # fix every origin, including a shortened patch on a small input.
+    return local == target and (top + y0, top + y1, left + x0, left + x1) == reference
+
+
 def check_roi_pair(
     forward: Mapping[str, object],
     reverse: Mapping[str, object],

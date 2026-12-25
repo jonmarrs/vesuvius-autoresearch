@@ -10176,3 +10176,34 @@ present in both blocks separately. Require both ends to agree with
 its reference and check the full path. Count opposite-end assignments
 on all outputs, including failures. Recovery of the intact trace does
 not establish recovery of its neighbor or a correct sheet assignment.
+
+## Check an ink extract against the original scan
+
+The [flat inference sidecar](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L1451-L1470)
+can say `parent_grid_retained: true` for both the original scan and
+an extract that shares **zero** patch origins with it. Each run keeps
+the grid of the input it opened. In the [512-square example](#preserve-the-patch-grid-when-retrying-ink-inference)
+at `714e10d5`, both extracts below schedule 25 patches and cover the
+same physical ROI. Only the first reproduces the original grid.
+
+```python
+from repro.sota_data.ink_roi import same_dense_roi_grid
+
+for start in (64, 96):
+    print(same_dense_roi_grid(
+        (512, 512), (128, 384) * 2,
+        extract=(start, start + 384) * 2,
+        local_roi=(128 - start, 384 - start) * 2,
+        patch_size=128, stride=64,
+    ))  # True, then False
+```
+
+Save the extract bounds in the original frame. Verify its height
+and width against `parent_shape_yx` and pass the sidecar's
+`roi_row_start_stop_col_start_stop` as `local_roi`. Use the same
+resolution, patch size, stride and blend mode. The [comparison](../repro/sota_data/ink_roi.py)
+checks both the requested pixels and the dense patch grid, including
+the final patch against the boundary. It assumes an unscaled crop.
+Check occupancy, source planes and checkpoint separately. To test
+whether a change redirects a fixed inspection area, [rank tiles](#check-whether-an-ink-map-redirects-a-fixed-inspection-area)
+on the same physical ROI and keep unchanged selections in the count.
