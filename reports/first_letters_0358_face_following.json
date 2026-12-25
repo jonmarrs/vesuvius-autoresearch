@@ -1,0 +1,316 @@
+{
+ "finding": 156,
+ "registered": false,
+ "date": "2026-12-24",
+ "plan_as_written": "# Exploratory read of the face-following surfaces (written 2026-12-24 before any render)\nSurfaces: sgm2.py's \"follow\" for w051 to w056 as made (first settings, not tuned). Node every 20 voxels; a node is dropped where the surface tears (a 4-voxel step longer than 8).\nScored by finding 152's chain, unchanged: Z over the whole zone. Marks: our nine windings 0.4639, halfway 0.707, winners 0.9502. The one surface that reaches most is the comparison with one surface;\n\"all together, nearest first\" is the like-for-like comparison with our nine windings. Expect: all together Z above 0.4639 about 60%; r where reached above 0.72 about 65%; one surface above 0.4639 about 15%.\nNot a registered test: the method's idea came from the winners' own write-up on this place, and their surface was snapped to the same edge.\n2026-12-24T16:49:35-08:00\n\n# Second try, written before any score of it was seen\nThe first surfaces were 43-51% torn (largest reach 4.7%), so they were not rendered. Now one continuous surface per winding by a minimum cut (cut.py): nodes 8 voxels apart,\nheights +-16, neighbours at most K apart, alpha 0.3. K 4 is the main setting: it keeps more of the surface on an edge (0.795 against 0.714 at K 2) and neither tears. No answer was used to choose it.\nWindings w051 to w056. Controls on w053: the other side of the papyrus; starts 8 voxels off either way. Expectations: as above, but all together Z above 0.4639 about 55%.\n2026-12-24T17:08:06-08:00\n\n# After the first read (Z 0.3126 one surface, 0.3523 all): a layout fault, and a second read\nThe pages were never flattened: neighbouring nodes lay 11 to 51 voxels apart where the scorer and the reader assume 20 (our own final surfaces: 16 to 22). So the same six surfaces are flattened as the\nband's are (villa's lasagna, configs/flatten_fast_nofilter.json at 0fb38c45), then rendered, read and scored again. The surfaces are not changed. This is a second look, after a poor first score: both are reported.\nExpect: all together Z above 0.4639 about 50%.\n2026-12-24T17:57:30-08:00\n",
+ "settings": {
+  "REACH": 16,
+  "STEP_MAX": 4,
+  "SMOOTH": 0.3,
+  "PULL": 0.05,
+  "CAP": 4.0,
+  "FAR": 8,
+  "FINE": 4.0,
+  "AIR": 92,
+  "PAPYRUS": 100
+ },
+ "air_level_by_otsu": {
+  "together": 92,
+  "each": {
+   "w051": 93,
+   "w052": 92,
+   "w053": 92,
+   "w054": 91,
+   "w055": 91,
+   "w056": 91
+  }
+ },
+ "windings": [
+  "w051",
+  "w052",
+  "w053",
+  "w054",
+  "w055",
+  "w056"
+ ],
+ "cut": {
+  "w053": {
+   "on_an_edge": 0.795,
+   "seconds": 220
+  },
+  "w052": {
+   "on_an_edge": 0.731,
+   "seconds": 226
+  },
+  "w054": {
+   "on_an_edge": 0.782,
+   "seconds": 278
+  },
+  "w051": {
+   "on_an_edge": 0.799,
+   "seconds": 189
+  },
+  "w055": {
+   "on_an_edge": 0.75,
+   "seconds": 186
+  },
+  "w056": {
+   "on_an_edge": 0.711,
+   "seconds": 148
+  },
+  "ctl_other_side": {
+   "on_an_edge": 0.758,
+   "seconds": 155
+  },
+  "ctl_plus8": {
+   "on_an_edge": 0.773,
+   "seconds": 165
+  },
+  "ctl_minus8": {
+   "on_an_edge": 0.797,
+   "seconds": 177
+  }
+ },
+ "torn_first_try_reach": 0.047,
+ "geometry": {
+  "nodes": 15084,
+  "surfaces": {
+   "our_raw_w053": {
+    "within_2": 0.1267,
+    "patch_2": 0.0072,
+    "within_4": 0.2523,
+    "patch_4": 0.1034
+   },
+   "our_final_w053": {
+    "within_2": 0.1478,
+    "patch_2": 0.023,
+    "within_4": 0.288,
+    "patch_4": 0.1443
+   },
+   "w051": {
+    "within_2": 0.0003,
+    "patch_2": 0.0001,
+    "within_4": 0.0009,
+    "patch_4": 0.0002
+   },
+   "w052": {
+    "within_2": 0.1215,
+    "patch_2": 0.0869,
+    "within_4": 0.1384,
+    "patch_4": 0.092
+   },
+   "w053": {
+    "within_2": 0.3612,
+    "patch_2": 0.2957,
+    "within_4": 0.3929,
+    "patch_4": 0.3109
+   },
+   "w054": {
+    "within_2": 0.2063,
+    "patch_2": 0.0776,
+    "within_4": 0.2429,
+    "patch_4": 0.0914
+   },
+   "w055": {
+    "within_2": 0.0904,
+    "patch_2": 0.0538,
+    "within_4": 0.1087,
+    "patch_4": 0.0644
+   },
+   "w056": {
+    "within_2": 0.0175,
+    "patch_2": 0.0029,
+    "within_4": 0.0249,
+    "patch_4": 0.0065
+   },
+   "ctl_other_side": {
+    "within_2": 0.0392,
+    "patch_2": 0.0032,
+    "within_4": 0.1834,
+    "patch_4": 0.0169
+   },
+   "ctl_plus8": {
+    "within_2": 0.312,
+    "patch_2": 0.1156,
+    "within_4": 0.35,
+    "patch_4": 0.1491
+   },
+   "ctl_minus8": {
+    "within_2": 0.3203,
+    "patch_2": 0.2971,
+    "within_4": 0.342,
+    "patch_4": 0.3112
+   }
+  }
+ },
+ "first_read_not_flattened": {
+  "verdict_of_finding_152_s_rule": "TRACE_DOES_NOT_HELP",
+  "Z": 0.3126,
+  "our_windings_Z": 0.4639,
+  "x5c_Z": 0.9502,
+  "halfway": 0.707,
+  "gain": -0.1513,
+  "gain_bootstrap_95": {
+   "blocks": 93,
+   "low": -0.2968,
+   "high": -0.0159
+  },
+  "controls": {
+   "slid": 0.1181,
+   "reversed_depth": -0.0183,
+   "other_order": -0.0223
+  },
+  "all_together": {
+   "Z": 0.3523,
+   "reached": 0.4633,
+   "r_where_it_reaches": 0.5066,
+   "on_cells_both_reach": {
+    "cells": 79460,
+    "trace": 0.438,
+    "our_windings": 0.7328
+   }
+  }
+ },
+ "second_read_flattened": {
+  "verdict_of_finding_152_s_rule": "TRACE_DOES_NOT_HELP",
+  "Z": 0.4536,
+  "our_windings_Z": 0.4639,
+  "x5c_Z": 0.9502,
+  "halfway": 0.707,
+  "gain": -0.0103,
+  "gain_bootstrap_95": {
+   "blocks": 93,
+   "low": -0.1679,
+   "high": 0.1309
+  },
+  "controls": {
+   "slid": 0.1217,
+   "reversed_depth": -0.0208,
+   "other_order": -0.0672
+  },
+  "all_together": {
+   "Z": 0.5974,
+   "reached": 0.5595,
+   "r_where_it_reaches": 0.7659,
+   "on_cells_both_reach": {
+    "cells": 101809,
+    "trace": 0.7387,
+    "our_windings": 0.7239
+   }
+  }
+ },
+ "reads": {
+  "cells": 280942,
+  "read": [
+   "w053",
+   "w054",
+   "w052",
+   "w055",
+   "w056"
+  ],
+  "ours_together": [
+   "w050",
+   "w051",
+   "w052",
+   "w053",
+   "w054",
+   "w055",
+   "w056",
+   "w057",
+   "w058",
+   "w059"
+  ],
+  "together": {
+   "ours_Z": 0.4639,
+   "new_Z": 0.5974,
+   "gain_95": {
+    "blocks": 93,
+    "low": 0.0664,
+    "high": 0.2147
+   },
+   "reached": {
+    "ours": 0.4807,
+    "new": 0.5595
+   },
+   "controls": {
+    "slid": 0.0809,
+    "reversed_depth": 0.0014,
+    "other_order": -0.0584
+   },
+   "only_new": {
+    "share": 0.1971,
+    "r": 0.7702
+   },
+   "only_ours": {
+    "share": 0.1183,
+    "r": 0.5223
+   },
+   "both": {
+    "ours": {
+     "share": 0.3624,
+     "r": 0.7348
+    },
+    "new": {
+     "share": 0.3624,
+     "r": 0.7629
+    }
+   }
+  },
+  "one_surface": {
+   "new_Z": {
+    "w053": 0.4536,
+    "w054": 0.3445,
+    "w052": 0.24,
+    "w055": 0.2108,
+    "w056": 0.0109
+   },
+   "ours_Z": {
+    "w050": null,
+    "w051": 0.0043,
+    "w052": 0.0633,
+    "w053": 0.3011,
+    "w054": 0.3314,
+    "w055": 0.1577,
+    "w056": 0.0125,
+    "w057": 0.0036,
+    "w058": 0.001,
+    "w059": 0.0001
+   },
+   "same_winding": {
+    "winding": "w053",
+    "ours_Z": 0.3011,
+    "new_Z": 0.4536,
+    "gain_95": {
+     "blocks": 93,
+     "low": 0.0653,
+     "high": 0.2603
+    }
+   },
+   "our_best": {
+    "winding": "w054",
+    "ours_Z": 0.3314,
+    "new_Z": 0.4536,
+    "gain_95": {
+     "blocks": 93,
+     "low": -0.0843,
+     "high": 0.3084
+    }
+   }
+  }
+ },
+ "w051_reached": 0.0014,
+ "rewrite_gives_the_same_surface": [
+  "w052",
+  "w053",
+  "ctl_other_side",
+  "ctl_plus8"
+ ],
+ "surfaces_sha256": {
+  "w051": "fb9980711c564fb951875667cd088f6143e3ad4a5d06424ae135333d978b3f23",
+  "w052": "cd84f22c3c9e3548249c4d488e07b5f7bfba503071c0663bbfcd35e8ea77683b",
+  "w053": "81c275d0664b0f9ec33ee046085df84a6c3dea52333744d4cb4c66dbfe0361e0",
+  "w054": "3522ff107c81d0d510bf1fb20d556fe358d247333d57baf5460a53223c115b83",
+  "w055": "990f7c6ba0355621b827592f32bdb64aee99ffef83338434c2f23e9e9e31ec94",
+  "w056": "a3135e49f646d75efda54477667288ab6c6251bbcb27e68a899694375a76665f"
+ }
+}
