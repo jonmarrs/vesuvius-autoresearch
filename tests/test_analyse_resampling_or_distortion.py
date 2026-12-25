@@ -25,6 +25,8 @@ def test_verdict_bands():
     assert verdict(0.02)[0] == "DISTORTION REQUIRED"
     assert verdict(0.0002)[0] == "DISTORTION REQUIRED"
     assert verdict(0)[0] == "DISTORTION REQUIRED"
+    assert verdict(np.int64(0))[0] == "DISTORTION REQUIRED"
+    assert verdict(np.float32(0.05))[0] == "BOTH CONTRIBUTE"
 
 
 @pytest.mark.parametrize(
@@ -103,10 +105,26 @@ def test_main_refuses_a_corrupt_sd_and_keeps_the_prior_report(
     assert mod.main() == 1
     output = capsys.readouterr().out
     assert "VERDICT: VOID" in output
+    assert "rs_t005 sd" in output
+    assert "(rs_t005:" in output
     assert "BOTH CONTRIBUTE" not in output
     assert "RE-SAMPLING SUFFICES" not in output
     assert "DISTORTION REQUIRED" not in output
     assert report.read_text() == "prior\n"
+
+
+def test_main_lets_an_unexpected_sd_error_propagate(tmp_path, monkeypatch):
+    _study(tmp_path)
+    _stub_compare(monkeypatch)
+    monkeypatch.setattr(mod, "fg_columns", lambda *a, **k: np.ones(4096))
+
+    def _boom(*_a, **_k):
+        raise TypeError("aligned sd failed unexpectedly")
+
+    monkeypatch.setattr(mod, "aligned_block_sd", _boom)
+    monkeypatch.setattr(sys, "argv", ["x", "--spiral-out", str(tmp_path)])
+    with pytest.raises(TypeError, match="unexpectedly"):
+        mod.main()
 
 
 def test_main_degenerate_columns_void_not_crash(tmp_path, monkeypatch, capsys):
@@ -119,7 +137,9 @@ def test_main_degenerate_columns_void_not_crash(tmp_path, monkeypatch, capsys):
         sys, "argv", ["x", "--spiral-out", str(tmp_path), "--json", str(report)]
     )
     assert mod.main() == 1
-    assert "VERDICT: VOID" in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert "VERDICT: VOID" in output
+    assert "(rs_t005:" in output
     assert report.read_text() == "prior\n"
 
 
