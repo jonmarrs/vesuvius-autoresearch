@@ -1,4 +1,4 @@
-"""Rebuild the matched cost table for finding 140, addendum 10 (stdlib only)."""
+"""Rebuild the matched cost tables for finding 140, addendum 10 (stdlib only)."""
 
 import hashlib
 import json
@@ -6,11 +6,44 @@ from decimal import Decimal
 from pathlib import Path
 
 SOURCE = Path(__file__).resolve().parents[2] / "reports/afv_generator_join_line.json"
+GATE = SOURCE.with_name("afv_generator_join_identity_gate.json")
+GATE_SHA256 = "f74b60a1f86d23e73643f984bf2a2d62e3703e0add25e01d9dcb9147be43d7a9"
 SHA256 = "e0ed2abd846b872bbc9a606aced924b2786578fce023a7abc7e1153c5c6124a1"
 
 
 def cost(seconds: Decimal, gain: int) -> str:
     return f"{seconds / gain:.2f}" if gain > 0 else "undefined"
+
+
+def _cost_columns(cubes: list[dict], gains: list[int]) -> str:
+    """Pool paired differences, then omit the same cube from both sums."""
+    times = [c["seconds"]["line"] - c["seconds"]["main"] for c in cubes]
+    extra, gain = sum(times, Decimal(0)), sum(gains)
+    ratios = [
+        (extra - seconds) / (gain - delta)
+        for seconds, delta in zip(times, gains, strict=True)
+        if gain > delta
+    ]
+    span = f"{min(ratios):.2f}–{max(ratios):.2f}" if ratios else "—"
+    return f"{cost(extra, gain)} | {span} | {len(cubes) - len(ratios)}"
+
+
+def loss_summary(cubes: list[dict]) -> str:
+    windows = before = after = 0
+    reductions = []
+    for cube in cubes:
+        main = cube["rows"]["main"]["crossings"]
+        line = cube["rows"]["line"]["crossings"]
+        windows += sum(main.values())
+        before += main["broken"]
+        after += line["broken"]
+        reductions.append(main["lost"] - line["lost"])
+    fewer = sum(d > 0 for d in reductions)
+    more = sum(d < 0 for d in reductions)
+    return (
+        f"{windows} | {before} → {after} | {sum(reductions)} | "
+        f"{fewer} / {reductions.count(0)} / {more} | {_cost_columns(cubes, reductions)}"
+    )
 
 
 def summary(cubes: list[dict]) -> str:
@@ -23,37 +56,44 @@ def summary(cubes: list[dict]) -> str:
     switches = [
         sum(c["rows"][arm]["switches"] for c in cubes) for arm in ("main", "line")
     ]
-    extra, gain = times[1] - times[0], whole[1] - whole[0]
+    gains = []
     improved = no_more_switches = 0
-    ratios = []
     for cube in cubes:
         main, line = cube["rows"]["main"], cube["rows"]["line"]
         delta = line["crossings"]["whole"] - main["crossings"]["whole"]
+        gains.append(delta)
         if delta > 0:
             improved += 1
             no_more_switches += line["switches"] <= main["switches"]
-        if gain > delta:
-            omitted = cube["seconds"]["line"] - cube["seconds"]["main"]
-            ratios.append((extra - omitted) / (gain - delta))
-    span = f"{min(ratios):.2f}–{max(ratios):.2f}" if ratios else "—"
     pairs = " | ".join(f"{a} → {b}" for a, b in (times, whole, lost, switches))
     return (
         f"{pairs} | {improved}/{len(cubes)} | {no_more_switches}/{len(cubes)} | "
-        f"{cost(extra, gain)} | {span} | {len(cubes) - len(ratios)}"
+        f"{_cost_columns(cubes, gains)}"
     )
 
 
-def table() -> str:
+def table(*, losses: bool = False) -> str:
     raw = SOURCE.read_bytes()
     if hashlib.sha256(raw).hexdigest() != SHA256:
         raise ValueError("expected the registered addendum 10 record")
     data = json.loads(raw, parse_float=Decimal)
     if data["problems"] or data["missing"]:
         raise ValueError("incomplete study")
-    lines = [
-        "| Scrolls, size | Seconds | Whole | Lost | Switches | More whole | Also no more switches | s/net gain | Drop one (s) | Undefined drops |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
-    ]
+    gate_raw = GATE.read_bytes()
+    if hashlib.sha256(gate_raw).hexdigest() != GATE_SHA256:
+        raise ValueError("expected the registered addendum 9 record")
+    gate = json.loads(gate_raw, parse_float=Decimal)
+    lines = (
+        [
+            "| Scrolls, size | Windows | Broken | Net fewer lost | Fewer / tied / more lost | s/net fewer lost | Drop one (s) | Undefined drops |",
+            "|---|---:|---:|---:|---:|---:|---:|---:|",
+        ]
+        if losses
+        else [
+            "| Scrolls, size | Seconds | Whole | Lost | Switches | More whole | Also no more switches | s/net gain | Drop one (s) | Undefined drops |",
+            "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        ]
+    )
     for group, label, size, count in (
         ("scroll3", "3", 512, 8),
         ("confirm", "1 and 5", 512, 4),
@@ -66,13 +106,25 @@ def table() -> str:
             if not c["reproduced"] or not c["checks"]["line"]["main_identical"]:
                 raise ValueError(f"unmatched baseline in {c['cube']}")
             main, line = c["rows"]["main"], c["rows"]["line"]
-            if sum(main["crossings"].values()) != sum(line["crossings"].values()):
+            prior = gate["cubes"][group][c["cube"]]["rows"]
+            if main != prior["main"]:
+                raise ValueError(f"changed main in {c['cube']}")
+            totals = set()
+            for arm in (main, line, prior["gate"]):
+                counts = arm["crossings"]
+                if counts.keys() != {"whole", "broken", "lost"} or any(
+                    type(n) is not int or n < 0 for n in counts.values()
+                ):
+                    raise ValueError(f"invalid crossing counts in {c['cube']}")
+                totals.add(sum(counts.values()))
+            if len(totals) != 1:
                 raise ValueError(f"crossing count changed in {c['cube']}")
             if min(c["seconds"]["main"], c["seconds"]["line"]) <= 0:
                 raise ValueError(f"invalid timing in {c['cube']}")
-        lines.append(f"| {label}, {size}³ | {summary(cubes)} |")
+        row = loss_summary(cubes) if losses else summary(cubes)
+        lines.append(f"| {label}, {size}³ | {row} |")
     return "\n".join(lines)
 
 
 if __name__ == "__main__":
-    print(table())
+    print(table(), table(losses=True), sep="\n\n")

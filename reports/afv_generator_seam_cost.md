@@ -48,6 +48,29 @@ only one timing per arm per cube, with main first, rounded to 0.1 s.
   cannot identify individual repairs, distinct fibers or correct
   sheet assignments.
 
+## How much did lost crossings fall?
+
+On Scroll 3, 1,304 reference windows were scored in each arm.
+The net gain of 133 whole crossings balances 116 fewer broken windows
+and 17 fewer lost windows. The same extra 356.5 seconds therefore cost
+20.97 seconds per net reduction of one lost window. Do not add this
+to the cost per whole crossing. We cannot tell which windows changed
+category or how many previously covered windows became lost.
+
+| Scrolls, size | Windows | Broken | Net fewer lost | Fewer / tied / more lost | s/net fewer lost | Drop one (s) | Undefined drops |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 3, 512³ | 1304 | 279 → 163 | 17 | 8 / 0 / 0 | 20.97 | 20.09–22.21 | 0 |
+| 1 and 5, 512³ | 603 | 171 → 122 | 7 | 4 / 0 / 0 | 20.17 | 16.47–24.74 | 0 |
+| 1 and 5, 256³ | 307 | 82 → 68 | 1 | 1 / 5 / 0 | 54.10 | 40.10–49.00 | 1 |
+
+The [registered check](../docs/preregistration/2026-12-25_seam_losses.md)
+compares losses per cube. Both 512³ groups had fewer losses on every
+cube and retained a net reduction after every single omission. On
+256³ cubes, all six gained whole crossings but five tied on losses.
+Omitting the sole improving cube left no net reduction, so that ratio
+is undefined. The range includes only defined omissions. These single
+timings cannot establish a difference in efficiency between cube sizes.
+
 ## How often did written paths switch?
 
 The switch **count** rose on two Scroll 3 cubes. The **share** rose
@@ -85,6 +108,7 @@ That zone has no corresponding crossing count here. These ratios
 cannot estimate proofreading time or the effect on a fitted surface.
 
 Run `python repro/fibers/seam_cost.py` from the repository root to
-rebuild the timing table from the [frozen results](afv_generator_join_line.json).
+rebuild both cost tables from the [frozen results](afv_generator_join_line.json)
+and check the [earlier gate](afv_generator_join_identity_gate.json).
 The calculation uses only the Python standard library. The original
 [study](afv_generator_seam_repair.md) and its verdict are unchanged.

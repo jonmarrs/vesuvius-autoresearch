@@ -10234,3 +10234,27 @@ Recheck the table and the original verdict from the repository root.
 ```sh
 python -m pytest -q tests/test_afv_generator_seam_repair_report.py tests/test_afv_generator_join_line.py -k 'switch_shares or preserves_published_join_line_results'
 ```
+
+## Require matching reference windows for Villa #2711
+
+At `2129a88b`, a saved Scroll 3 row with −1 lost crossings still
+received `LINE_KEEPS_THE_GAIN`. Missing counts could crash the summary.
+The registered verdict compares lost crossings against main plus 18.
+It needs the same reference windows in both arms.
+
+The [recorder](../scripts/afv_generator_join_line.py) now requires
+nonnegative integers for exactly whole, broken and lost on each cube.
+Their sum must agree between main, its earlier copy, the gate and the
+line. The default zone has no single-block reference. Replaying the
+published records preserves the verdict. Matching totals cannot detect
+exchanged windows or prove a better surface fit.
+
+The [cost comparison](../reports/afv_generator_seam_cost.md#how-much-did-lost-crossings-fall)
+keeps the five smaller cubes with unchanged losses. Recovering individual
+transitions still needs paired window identities. Reproduce both tables
+and the saved-input checks from the repository root.
+
+```sh
+python repro/fibers/seam_cost.py
+python -m pytest -q tests/test_seam_cost.py tests/test_afv_generator_join_line.py
+```

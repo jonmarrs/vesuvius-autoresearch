@@ -377,6 +377,29 @@ def duplicate_sample_bounds(row: dict) -> tuple[int, int, int]:
     return total, low, high
 
 
+def _crossing_problem(rows: dict, prior: dict) -> str | None:
+    """Each cube arm partitions the same single-block reference windows."""
+    total = None
+    for arm, row in (
+        ("main", rows.get("main")),
+        ("line", rows.get("line")),
+        ("prior main", prior.get("main")),
+        ("gate", prior.get("gate")),
+    ):
+        counts = row.get("crossings") if isinstance(row, dict) else None
+        if (
+            not isinstance(counts, dict)
+            or counts.keys() != {"whole", "broken", "lost"}
+            or any(type(n) is not int or n < 0 for n in counts.values())
+        ):
+            return f"invalid {arm} crossing counts"
+        if total is None:
+            total = sum(counts.values())
+        elif sum(counts.values()) != total:
+            return f"{arm} crossing total differs from main"
+    return None
+
+
 def _paired_score_problem(rows: dict, reference: dict, *, zone: bool) -> str | None:
     """Require one scoring protocol and annotated target across both tolerances."""
     target = None
@@ -458,6 +481,10 @@ def saved_problems(
     problem = _paired_score_problem(rows, prior, zone=group is None)
     if problem:
         return [*problems, problem]
+    if group is not None:  # The zone has no single-block crossing reference.
+        problem = _crossing_problem(rows, prior)
+        if problem:
+            return [*problems, problem]
     baseline = prior["main"]
     if not isinstance(baseline, dict) or type(baseline.get("switches")) is not int:
         return [*problems, "invalid prior main switch count"]
