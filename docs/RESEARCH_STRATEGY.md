@@ -509,7 +509,9 @@ voxels onto the nearest place where air turns to papyrus, as one unbroken surfac
 (gain 0.0664 to 0.2147), and from 0.3011 to 0.4536 for one winding alone
 ([report](../reports/first_letters_0358_face_following.md), finding 156).
 - **It is not a confirmation.** The idea and the answer key both come from the winners of this place, and it took a second read after a layout fault of mine.
-- **It is not enough yet either.** Halfway to the winners' surface is 0.707. The frozen method is tested next at PHerc. 211 (finding 157, registered December 25).
+- **It did not hold at a second place.** Frozen and registered, the same method made our read worse at PHerc. 211: Z 0.7038 against 0.7669 (`FOLLOWING_HURTS`, interval of the change −0.0815 to −0.0440;
+  [report](../reports/first_letters_0211_face_following.md), finding 157). So it is not used, and no eligible band is read again because of it.
+- **The likely reason, not shown:** at PHerc. 0358 our surfaces scatter widely around the sheet and the method removes that. At PHerc. 211 they are already tight, and it only shifts them inward by about a voxel.
 
 **The twice-denser snap reads the same as the fit's own grid at the known place (November 21).** At PHerc. 211's
 winner surface, finding 121's four windings subdivided twice before the snap give r 0.8168 against 0.8267 for the

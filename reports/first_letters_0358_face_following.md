@@ -1,5 +1,8 @@
 Following the papyrus's edge in the CT from our own fit reads PHerc. 0358's letters better than our surfaces do, in an exploratory test at the place the idea came from (2026-12-24)
 
+**It did not hold at a second place, and the method is not used.** The registered test at PHerc. 211 (finding 157, `reports/first_letters_0211_face_following.md`) found that it makes our read worse there:
+Z 0.7038 against 0.7669 (`FOLLOWING_HURTS`). What follows is the exploratory result as it was measured at PHerc. 0358.
+
 Finding 156. Our surfaces miss the sheet at PHerc. 0358's letters by a few voxels (findings 151 and 155), and tracers that choose
 their own way jump to the next sheet (findings 152 to 154). This keeps our fit's winding and moves each part of it, by at most 16 voxels, onto
 the nearest place where air turns to papyrus in the CT. The result is one unbroken surface, found exactly and not step by step.
@@ -65,10 +68,10 @@ at most 4 voxels, and each voxel of difference costs 0.3. A minimum cut gives th
 - "Together, nearest first" picks each cell's surface with the winners' surface in hand. It does so for ours too, but a blind read cannot.
 - The surfaces were made only within 60 voxels of the winners' sheet. A blind read would follow whole windings.
 
-## What follows
+## What followed
 
-The same method, frozen, at a place whose answer key was not made this way: PHerc. 211, registered before it is read
-(`docs/preregistration/2026-12-25_first_letters_0211_face_following.md`, finding 157).
+The same method, frozen, was registered and read at a place whose answer key was not made this way, PHerc. 211 (finding 157). It hurt there. Finding 157 also measured that at PHerc. 0358 only about a quarter of
+what w053 gained within 2 voxels is a constant offset. The rest is less scatter around the winners' sheet.
 
 Scripts: `face_follow.py` and `compare_0358.py` in `repro/first_letters/face_follow/`, and finding 152's chain. Tests: `tests/test_first_letters_face_follow.py`,
 `tests/test_first_letters_0358_face_following_report.py`. The surfaces, renders and maps stay on this machine.

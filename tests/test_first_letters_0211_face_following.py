@@ -158,3 +158,34 @@ def test_a_failed_check_gives_no_verdict(tmp_path, monkeypatch, fault):
         assert c57.main(["before", str(tmp_path / "before.json"), *ARGS]) == 0
     got = compared(tmp_path, monkeypatch, ours, new, reproduced=fault != "f124")
     assert got["verdict"] == "DOES_NOT_RUN" and "registered" not in got
+
+
+def test_the_geometry_counts_the_winner_s_nodes_inside_the_band(tmp_path):
+    import geometry_0211 as g57
+    import tifffile
+
+    r, c = np.indices((30, 30))
+    sheet = np.stack([np.full(r.shape, 100.0), 20.0 * c + 10, 7000 + 20.0 * r], -1)
+    for name, xyz in (("winner", sheet), ("near", sheet + [3.0, 0, 0]), ("far", sheet + [11.0, 0, 0])):  # fmt: skip
+        (tmp_path / name).mkdir()
+        for i, axis in enumerate("xyz"):
+            tifffile.imwrite(tmp_path / name / f"{axis}.tif", xyz[..., i].astype(np.float32))  # fmt: skip
+    argv = [str(tmp_path / "g.json"), "--winner-mesh", str(tmp_path / "winner"), "--z", "7100", "7300"]  # fmt: skip
+    assert g57.main([*argv, "--surface", "near", str(tmp_path / "near"), "--surface", "far", str(tmp_path / "far")]) == 0  # fmt: skip
+    got = json.loads((tmp_path / "g.json").read_text())
+    assert got["nodes"] == 10 * 28  # rows 5 to 14; the outermost columns have no normal
+    assert got["surfaces"]["near"] == {"within_2": 0.0, "patch_2": 0.0, "within_4": 1.0, "patch_4": 1.0}  # fmt: skip
+    assert got["surfaces"]["far"]["within_4"] == 0.0
+
+
+def test_a_constant_offset_is_told_from_leaving_the_sheet():
+    import posthoc_offsets as ph
+
+    rng = np.random.default_rng(0)
+    ours = rng.uniform(-1, 1, 1000)
+    shifted, strayed = ours - 3.0, np.where(np.arange(1000) < 300, 10.0, ours)
+    s, t = ph.side_by_side(ours, shifted), ph.side_by_side(ours, strayed)
+    assert s["ours"]["within"]["2"] == 1.0 and s["new"]["within"]["2"] < 0.05
+    assert abs(s["new"]["offset"] + 3) < 0.1 and s["new"]["within_after_its_offset"]["2"] == 1.0  # fmt: skip
+    assert s["left_the_sheet"] == s["joined_the_sheet"] == 0.0
+    assert t["left_the_sheet"] == 0.3 and t["new"]["within_after_its_offset"]["2"] == 0.7  # fmt: skip
