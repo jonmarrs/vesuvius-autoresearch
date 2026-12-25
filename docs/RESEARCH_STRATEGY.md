@@ -504,6 +504,13 @@ than our fit already does, at every distance up to 12 sheets, so there is no ref
 [report](../reports/first_letters_0358_winding_model_check.md), finding 155). The check's premise was partly wrong, and the report says how.
 - **Our fit has the right winding on about 70% of the zone,** within half a winding. What we lose there is mostly the last few voxels to the sheet.
 
+**Moving our own fit onto the papyrus's edge in the CT reads those letters better, in an exploratory test (December 24).** Each winding is moved by at most 16
+voxels onto the nearest place where air turns to papyrus, as one unbroken surface found by a minimum cut. Z rises from 0.4639 to 0.5974 with all surfaces together
+(gain 0.0664 to 0.2147), and from 0.3011 to 0.4536 for one winding alone
+([report](../reports/first_letters_0358_face_following.md), finding 156).
+- **It is not a confirmation.** The idea and the answer key both come from the winners of this place, and it took a second read after a layout fault of mine.
+- **It is not enough yet either.** Halfway to the winners' surface is 0.707. The frozen method is tested next at PHerc. 211 (finding 157, registered December 25).
+
 **The twice-denser snap reads the same as the fit's own grid at the known place (November 21).** At PHerc. 211's
 winner surface, finding 121's four windings subdivided twice before the snap give r 0.8168 against 0.8267 for the
 same route on the fit's grid (`DENSE_READS_SAME`, as predicted; change −0.0099, margin 0.02;
