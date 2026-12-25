@@ -71,6 +71,33 @@ Omitting the sole improving cube left no net reduction, so that ratio
 is undefined. The range includes only defined omissions. These single
 timings cannot establish a difference in efficiency between cube sizes.
 
+## Which windows became whole?
+
+**At least 16 broken windows on Scroll 3 became whole.** The saved
+counts allow zero previously lost windows to have become whole.
+They also allow new losses in every group despite the net improvement.
+The extra seconds per net gain cannot be read as time per repair.
+
+| Scrolls, size | Lost → whole | Broken → whole | No longer whole | Newly lost |
+|---|---:|---:|---:|---:|
+| 3, 512³ | 0–172 | 16–279 | 0–318 | 0–155 |
+| 1 and 5, 512³ | 0–58 | 10–171 | 0–173 | 0–51 |
+| 1 and 5, 256³ | 0–26 | 3–82 | 0–93 | 0–25 |
+
+Each range gives the possible count from the recorded totals alone.
+“No longer whole” includes broken and lost. “Newly lost” includes
+windows that started whole or broken. The columns overlap and their
+extremes need not occur together. These are logical limits, with no
+estimate of how likely any count is.
+
+For example, if a cube starts with 20 broken windows and ends with
+only 15 windows outside the whole category, at least five broken
+windows became whole. At most all 20 could, if there are enough
+whole windows. Apply the [same calculation](../docs/preregistration/2026-12-25_seam_transitions.md)
+within each cube before summing. Pooling Scroll 3 first would give
+a lower bound of zero instead of 16. The frozen rows lack the window
+identities needed to [measure the transitions](../docs/REPOSITORY_AUDIT.md#pair-crossings-on-the-same-reference-windows).
+
 ## How often did written paths switch?
 
 The switch **count** rose on two Scroll 3 cubes. The **share** rose
@@ -108,7 +135,7 @@ That zone has no corresponding crossing count here. These ratios
 cannot estimate proofreading time or the effect on a fitted surface.
 
 Run `python repro/fibers/seam_cost.py` from the repository root to
-rebuild both cost tables from the [frozen results](afv_generator_join_line.json)
+rebuild both cost tables and the transition bounds from the [frozen results](afv_generator_join_line.json)
 and check the [earlier gate](afv_generator_join_identity_gate.json).
 The calculation uses only the Python standard library. The original
 [study](afv_generator_seam_repair.md) and its verdict are unchanged.

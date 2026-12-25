@@ -10258,3 +10258,34 @@ and the saved-input checks from the repository root.
 python repro/fibers/seam_cost.py
 python -m pytest -q tests/test_seam_cost.py tests/test_afv_generator_join_line.py
 ```
+
+## Pair crossings on the same reference windows
+
+At `c0aee1b1`, two synthetic references with just one family label
+silently produced one window. With both labels, moving the only
+output from the first reference to the second left both summaries
+at one whole and one lost. The second run lost a window that the
+first covered. The [retained counts](../reports/afv_generator_seam_cost.md#which-windows-became-whole)
+can bound this effect on the Villa #2711 cubes.
+
+The [scorer](../scripts/afv_generator_block_seams.py) now rejects
+unequal reference and family lengths. With both sets of written paths
+available locally, build the windows once from the single-block
+reference. Use the same cube, coordinate frame and family convention
+for both arms. With the scripts directory on the Python path, use
+
+```python
+import afv_generator_block_seams as seams
+
+windows = seams.crossings(reference_paths, reference_families, cube_size)
+matrix = seams.crossing_transitions(
+    windows, main_paths, main_families, line_paths, line_families
+)
+new_losses = matrix["whole"]["lost"] + matrix["broken"]["lost"]
+```
+
+Compare row sums with main and column sums with line before interpreting
+the matrix. The [swap and unchanged controls](../tests/test_afv_generator_block_seams.py)
+use synthetic paths. No original cube has been shown to have a missing
+label. Actual transitions still require the original paths. A change in
+coverage cannot establish a correct fiber identity or a better sheet fit.

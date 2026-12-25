@@ -44,11 +44,31 @@ def test_loss_cost_keeps_ties_and_regressions():
     assert seam_cost.loss_summary(cubes[1:]).endswith("| undefined | — | 2")
 
 
+def test_bounds_do_not_move_windows_between_cubes():
+    first, second = cube(1, 1), cube(1, 1)
+    # All ten go from broken to whole in one cube, whole to lost in the other.
+    # Pooling first would incorrectly allow zero broken-to-whole transitions.
+    for case, start, end in ((first, "broken", "whole"), (second, "whole", "lost")):
+        for arm, kind in (("main", start), ("line", end)):
+            row = dict.fromkeys(("whole", "broken", "lost"), 0)
+            row[kind] = 10
+            case["rows"][arm]["crossings"] = row
+    assert seam_cost.transition_bounds([first, second]) == "0–0 | 10–10 | 10–10 | 10–10"
+
+
+def test_bounds_allow_both_retention_and_a_swap():
+    case = cube(0, 0)
+    for arm in ("main", "line"):
+        case["rows"][arm]["crossings"] = {"whole": 1, "broken": 0, "lost": 1}
+    assert seam_cost.transition_bounds([case]) == "0–1 | 0–0 | 0–1 | 0–1"
+
+
 def test_frozen_table_matches_report():
     report = seam_cost.SOURCE.with_name("afv_generator_seam_cost.md")
     text = report.read_text(encoding="utf-8")
     assert seam_cost.table() in text
     assert seam_cost.table(losses=True) in text
+    assert seam_cost.transition_table() in text
 
 
 @pytest.mark.parametrize("name", ["SOURCE", "GATE"])
