@@ -447,19 +447,19 @@ def test_record_rechecks_saved_inputs(saved_run, group, keys, value):
     assert all(record[key] is None for key in ("scroll3", "confirm", "zone"))
 
 
-def test_zone_equality_requires_the_same_switch_count(saved_run):
+@pytest.mark.parametrize("extra_switch", [0, 1])
+def test_zone_equality_requires_the_same_switch_count(saved_run, extra_switch):
     prior = json.loads(saved_run.a9.read_text())
     zone = json.loads((saved_run.out / "zone/result.json").read_text())
     gate = zone["rows"]["line"]
+    gate["switches"] += extra_switch
     prior["zone"]["rows"]["gate"] = gate
     saved_run.a9 = saved_run.out / "prior.json"
-    for same in (True, False):
-        saved_run.a9.write_text(json.dumps(prior))
-        line.record(saved_run)
-        record = json.loads(saved_run.record.read_text())
-        assert record["zone"]["same_as_gate"] is same
-        assert record["verdict"] == "LINE_KEEPS_THE_GAIN"
-        gate["switches"] += 1
+    saved_run.a9.write_text(json.dumps(prior))
+    line.record(saved_run)
+    record = json.loads(saved_run.record.read_text())
+    assert record["zone"]["same_as_gate"] is (extra_switch == 0)
+    assert record["verdict"] == "LINE_KEEPS_THE_GAIN"
 
 
 @pytest.mark.parametrize("arm", ["gate", "main"])
