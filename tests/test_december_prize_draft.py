@@ -707,6 +707,28 @@ def test_the_criteria_change_is_the_record_s():
     assert "before/after screenshots, logs, etc." in kept
 
 
+def test_the_first_letters_prize_is_closed_and_the_progress_text_did_not_move():
+    closed = _record("evidence/first_letters_prize_closed_2026-12-25")
+    section = " ".join(_section("The criteria changed on December 14").split())
+    progress = closed["progress_section"]
+    assert progress["sha256_after_3012"] == progress["sha256_at_this_commit"]
+    assert progress["changed_lines_since_3012"] == [] and "byte for byte" in section
+    assert _pacific_day(closed["merged_at"]) == "2026-12-24"
+    assert f"[villa #{closed['pr']}](https://github.com/ScrollPrize/villa/pull/{closed['pr']}) (2026-12-24 Pacific) closed that prize" in section  # fmt: skip
+    assert not any("First Letters" in p["title"] for p in closed["open_prizes"])
+    strategy = " ".join((ROOT / "docs/RESEARCH_STRATEGY.md").read_text().split())
+    top = strategy.split("**November 16 status")[0]
+    assert "**December 25: the First Letters prize is closed.**" in top
+    assert f"merge `{closed['commit'][:9]}`" in top
+    assert closed["archive_page"]["awards_it_still_allowed"] == 4 and "up to four awards still unmade" in top  # fmt: skip
+    for scroll in ("0125", "0191", "0257", "0800", "0813", "0826"):
+        assert f"PHerc{scroll}" in closed["grand_prize_scrolls"] and scroll in top
+    deadlines = {p["id"]: p["cadence"] for p in closed["open_prizes"]}
+    assert "January 10th, 2027" in deadlines["3d-ink-detection"] and "3D Ink Detection (January 10, 2027;" in top  # fmt: skip
+    for prize, name in (("grand-prize-2027", "the 2027 Grand Prize"), ("first-title", "PHerc. Paris. 4's title")):  # fmt: skip
+        assert "June 25th, 2027" in deadlines[prize] and f"{name} (June 25, 2027)" in top  # fmt: skip
+
+
 def test_the_0358_figures_are_their_records_and_are_not_claimed():
     v3 = _record("first_letters_0358_v3_on_winner_surface")
     traced = _record("first_letters_0358_corrected_trace")

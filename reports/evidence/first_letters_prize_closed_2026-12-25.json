@@ -1,0 +1,64 @@
+{
+ "checked_at_utc": "2026-12-25T12:41:26+00:00",
+ "repository": "ScrollPrize/villa",
+ "pr": 3133,
+ "title": "Archive the 2027 First Letters Prize and expand GP eligible scroll volumes",
+ "merged_at": "2026-12-25T01:17:48Z",
+ "commit": "54e1f07ad8097953035351f4b1db834ee1d59c99",
+ "command": "gh pr view 3133 --repo ScrollPrize/villa; git show of the files named below at the commit (read-only)",
+ "archive_page": {
+  "file": "scrollprize.org/docs/2027_first_letters.md",
+  "banner": "**This prize is no longer open.**",
+  "awards_it_still_allowed": 4,
+  "a_reason_is_given": false
+ },
+ "open_prizes": [
+  {
+   "id": "grand-prize-2027",
+   "title": "2027 Grand Prize",
+   "amount": "1000000",
+   "cadence": "Deadline June 25th, 2027"
+  },
+  {
+   "id": "3d-ink-detection",
+   "title": "3D Ink Detection",
+   "amount": "150000",
+   "cadence": "Deadline January 10th, 2027"
+  },
+  {
+   "id": "first-title",
+   "title": "PHerc. Paris. 4's Title",
+   "amount": "50000",
+   "cadence": "Deadline June 25th, 2027"
+  },
+  {
+   "id": "progress-prizes",
+   "title": "Progress Prizes",
+   "amount": "590000",
+   "cadence": "Awarded monthly"
+  }
+ ],
+ "grand_prize_scrolls": [
+  "PHerc0125",
+  "PHerc0191",
+  "PHerc0211",
+  "PHerc0257",
+  "PHerc0268",
+  "PHerc0358",
+  "PHerc0800",
+  "PHerc0813",
+  "PHerc0826",
+  "PHerc1203",
+  "PHerc1218",
+  "PHerc1447",
+  "PHerc1545"
+ ],
+ "grand_prize_volumes": 23,
+ "progress_section": {
+  "file": "scrollprize.org/docs/34_prizes.md",
+  "sha256_after_3012": "4954c4f78cda97f6fb66bcd03844fe6d99f7a44e81522d0487d5ec663edcfdd8",
+  "sha256_at_this_commit": "4954c4f78cda97f6fb66bcd03844fe6d99f7a44e81522d0487d5ec663edcfdd8",
+  "changed_lines_since_3012": []
+ },
+ "confidentiality": "If you uncover new text while competing for the [Grand Prize](prizes#2027-grand-prize), [3D Ink Detection Prize](prizes#3d-ink-detection-prize), or [PHerc. Paris. 4’s Title Prize](prizes#first-title-prize), do not share the newly readable words or passages publicly until the prize is officially announced."
+}

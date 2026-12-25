@@ -25,8 +25,10 @@ November's round opened with (villa `9c343a164`). Then [villa #3012](https://git
 * **changed:** results should improve "quantitatively" on real data, where it said "quantitatively and/or qualitatively";
 * **unchanged:** the line for bug fixes, which asks for "before/after screenshots, logs, etc."
 
-Read again on 2026-12-24, the Progress section is the text #3012 left. The page's one later change, villa #3041
-(2026-12-17), is to the number of First Letters prizes left.
+Read again on 2026-12-25, the Progress section is the text #3012 left, byte for byte. The page has changed twice since, both times
+elsewhere: villa #3041 (2026-12-17) changed the number of First Letters prizes left, and [villa #3133](https://github.com/ScrollPrize/villa/pull/3133)
+(2026-12-24 Pacific) closed that prize ([record](../reports/evidence/first_letters_prize_closed_2026-12-25.json)). Nothing below was filed for it, so
+the text to paste is unchanged.
 
 For what is claimed here: villa #2880 is a bug fix, so the unchanged line applies to it. Finding 141 is one place on one
 scroll and has no side-by-side images, so it is weak evidence by the new line.
