@@ -498,6 +498,12 @@ predicted; [report](../reports/first_letters_0358_winding_surface.md), finding 1
 - **Two things found afterwards:** one surface lies along 82% of the zone, about one sheet off, so the damage can be crossed. And the
   rule for skipping starts left out three of the four that lay on the winners' sheet.
 
+**villa's default winding model would not fix our fit there either (December 24).** None of our band fits has used it. Before paying for a
+refit, a check on 3,769 rays through the winners' sheet asked whether its sheet counts give that sheet one winding number. They give a less steady one
+than our fit already does, at every distance up to 12 sheets, so there is no refit (`NO_GO`;
+[report](../reports/first_letters_0358_winding_model_check.md), finding 155). The check's premise was partly wrong, and the report says how.
+- **Our fit has the right winding on about 70% of the zone,** within half a winding. What we lose there is mostly the last few voxels to the sheet.
+
 **The twice-denser snap reads the same as the fit's own grid at the known place (November 21).** At PHerc. 211's
 winner surface, finding 121's four windings subdivided twice before the snap give r 0.8168 against 0.8267 for the
 same route on the fit's grid (`DENSE_READS_SAME`, as predicted; change −0.0099, margin 0.02;
