@@ -384,6 +384,11 @@ def test_record_preserves_published_join_line_results(saved_run):
 @pytest.mark.parametrize(
     ("group", "keys", "value"),
     [
+        ("scroll3", ("rows", "line", "crossings", "lost"), -1),
+        ("scroll3", ("rows", "line", "crossings", "lost"), 9999),
+        ("confirm", ("rows", "line", "crossings", "whole"), 9999),
+        ("confirm", ("rows", "line", "crossings"), {}),
+        ("confirm", ("rows", "line", "crossings"), None),
         ("scroll3", ("rows", "line", "switches"), -1),
         ("scroll3", ("rows", "line", "switches"), 1.5),
         ("confirm", ("rows", "line", "switches"), True),
@@ -445,6 +450,28 @@ def test_record_rechecks_saved_inputs(saved_run, group, keys, value):
     assert record["verdict"] == "DOES_NOT_RUN"
     assert any(group in error for error in record["problems"])
     assert all(record[key] is None for key in ("scroll3", "confirm", "zone"))
+
+
+@pytest.mark.parametrize("arm", ["main", "gate"])
+@pytest.mark.parametrize("change", ["float", "different_total", "negative", "extra"])
+def test_record_checks_prior_crossings(saved_run, arm, change):
+    prior = json.loads(saved_run.a9.read_text())
+    counts = next(iter(prior["cubes"]["scroll3"].values()))["rows"][arm]["crossings"]
+    if change == "float":
+        counts["lost"] = float(counts["lost"])
+    elif change == "different_total":
+        counts["whole"] += 1
+    elif change == "negative":
+        counts["whole"] += counts["broken"] + 1
+        counts["broken"] = -1
+    else:
+        counts["other"] = 0
+    saved_run.a9 = saved_run.out / "prior.json"
+    saved_run.a9.write_text(json.dumps(prior))
+    line.record(saved_run)
+    result = json.loads(saved_run.record.read_text())
+    assert result["verdict"] == "DOES_NOT_RUN"
+    assert any("crossing" in message for message in result["problems"])
 
 
 @pytest.mark.parametrize("extra_switch", [0, 1])

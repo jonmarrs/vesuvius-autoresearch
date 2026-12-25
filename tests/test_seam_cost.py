@@ -32,14 +32,29 @@ def test_no_net_gain_has_no_price(gain):
     )
 
 
+def test_loss_cost_keeps_ties_and_regressions():
+    # All three gain a whole window. Losses fall by two, tie, then rise by one.
+    cubes = [cube(3, 1), cube(2, 1), cube(1, 1)]
+    for case, lost in zip(cubes, [1, 3, 4], strict=True):
+        case["rows"]["main"]["crossings"].update(lost=3, broken=4)
+        case["rows"]["line"]["crossings"].update(lost=lost, broken=6 - lost)
+    assert seam_cost.loss_summary(cubes) == (
+        "30 | 12 → 10 | 1 | 1 / 1 / 1 | 6.00 | 2.50–4.00 | 1"
+    )
+    assert seam_cost.loss_summary(cubes[1:]).endswith("| undefined | — | 2")
+
+
 def test_frozen_table_matches_report():
     report = seam_cost.SOURCE.with_name("afv_generator_seam_cost.md")
-    assert seam_cost.table() in report.read_text(encoding="utf-8")
+    text = report.read_text(encoding="utf-8")
+    assert seam_cost.table() in text
+    assert seam_cost.table(losses=True) in text
 
 
-def test_changed_source_is_refused(tmp_path, monkeypatch):
+@pytest.mark.parametrize("name", ["SOURCE", "GATE"])
+def test_changed_source_is_refused(tmp_path, monkeypatch, name):
     record = tmp_path / "changed.json"
-    record.write_bytes(seam_cost.SOURCE.read_bytes() + b"\n")
-    monkeypatch.setattr(seam_cost, "SOURCE", record)
+    record.write_bytes(getattr(seam_cost, name).read_bytes() + b"\n")
+    monkeypatch.setattr(seam_cost, name, record)
     with pytest.raises(ValueError, match="registered"):
         seam_cost.table()

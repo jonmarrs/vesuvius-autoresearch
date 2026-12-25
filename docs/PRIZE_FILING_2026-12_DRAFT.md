@@ -108,7 +108,9 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     splines in memory.
   * **Cost and effect on the same inputs.** On the [eight Scroll 3 cubes](../reports/afv_generator_seam_cost.md),
     cached processing took 936.8 seconds against 580.3. Whole crossings rose from 853 to 986
-    (2.68 extra seconds per net additional whole crossing). All eight cubes gained whole crossings,
+    (2.68 extra seconds per net additional whole crossing). [Lost crossings](../reports/afv_generator_seam_cost.md#how-much-did-lost-crossings-fall)
+    fell from 172 to 155, or 20.97 seconds of the same extra time per net loss avoided.
+    All eight cubes gained whole crossings and had fewer losses,
     but the [share of written paths switching between hand traces](../reports/afv_generator_seam_cost.md#how-often-did-written-paths-switch)
     rose on all eight, from 77 of 5,237 (1.47%) to 79 of 5,138 (1.54%) overall. A whole crossing
     measures how well one path covers a window on a single-block prediction. We have no evidence
