@@ -3,7 +3,11 @@
 import numpy as np
 import pytest
 
-from repro.sota_data.ink_review_tiles import paired_ink_bounds, review_tiles
+from repro.sota_data.ink_review_tiles import (
+    paired_ink_bounds,
+    review_tiles,
+    tile_displacement,
+)
 
 
 def test_equal_pixel_changes_can_redirect_none_or_all_of_the_budget():
@@ -137,3 +141,54 @@ def test_require_aligned_boolean_grids_and_fixed_positive_budget(bad):
         before = np.ma.masked_array(before, mask=True)
     with pytest.raises(ValueError):
         paired_ink_bounds(before, after, ink=ink, known=known)
+
+
+def test_rank_matrix_view_as_byte_map():
+    image = np.array([[101, 100], [0, 0]], np.uint8)
+    picks, tied = review_tiles(image.view(np.matrix), divisions=2, budget=1)
+    assert picks[0, 0] and not tied
+    assert tile_displacement(image.view(np.matrix), divisions=2, budget=1) == 1
+
+
+@pytest.mark.parametrize(
+    "top, expected",
+    [
+        ([101, 100], 1),  # no tie, yet a one-level change can reverse the order
+        ([103, 100], 0),
+        ([102, 100], 0),  # a tie keeps the first tile
+        ([100, 102], 1),  # a tie displaces the second
+        ([255, 255], 1),
+        ([0, 0], 1),
+    ],
+)
+def test_one_level_displacement(top, expected):
+    image = np.array([top, [0, 0]], np.uint8)
+    original = image.copy()
+    assert tile_displacement(image, divisions=2, budget=1) == expected
+    assert tile_displacement(image, divisions=2, budget=1, radius=0) == 0
+    assert tile_displacement(image, divisions=2, budget=4) == 0
+    assert tile_displacement(image.T, divisions=2, budget=1, radius=255) == 1
+    np.testing.assert_array_equal(image, original)
+
+
+def test_displacement_matches_all_pixel_changes_on_small_maps():
+    from itertools import product
+
+    # Two pixels per tile, including saturated pixels and competing ties.
+    image = np.array([[255, 0, 127, 128], [250, 6, 130, 122]], np.uint8)
+    changes = np.array(list(product((-1, 0, 1), repeat=image.size)), dtype=np.int16)
+    maps = (image.ravel() + changes).clip(0, 255)
+    sums = maps.reshape(-1, 4, 2).sum(axis=2)
+    order = np.argsort(-sums, axis=1, kind="stable")
+    for budget in range(1, 5):
+        picks, _ = review_tiles(image, divisions=2, budget=budget)
+        moved = (~picks.ravel()[order[:, :budget]]).sum(axis=1)
+        assert tile_displacement(image, divisions=2, budget=budget) == moved.max()
+
+
+@pytest.mark.parametrize("radius", [True, -1, 0.5, 256])
+def test_displacement_requires_a_byte_radius(radius):
+    with pytest.raises(ValueError, match="radius"):
+        tile_displacement(
+            np.zeros((2, 2), np.uint8), divisions=2, budget=1, radius=radius
+        )
