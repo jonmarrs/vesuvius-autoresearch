@@ -53,6 +53,17 @@ wrong place. We fitted a smooth mapping from the CT alone. On the surfaces that 
 
 The coefficients are in the record. **campbelltron1 found the same stretch independently and published transforms for ten other volumes** (villa issue #3139, 2026-12-25). Our two pieces are not among them.
 
+**For our two pieces, the same thing as plain matrices**, in the layout of the open-data bucket's own transforms: `repro/new_reconstruction/transforms/`. On 2026-12-25 the bucket had none for these
+volumes. `p_old = M @ [p_new, 1]`, x, y, z, level-0 voxels. Each surface is scored by a matrix fitted on the other half of the surfaces; the matrix published uses them all.
+
+| piece | new to old volume | matched places | median error with no transform | median error with it | 95% | largest |
+|---|---|---|---|---|---|---|
+| 0343P | `20261223151716` to `20250521134555` | 190 | 7.60 | 0.34 | 0.73 | 0.97 |
+| 0009B | `20261223152530` to `20250521125136` | 405 | 11.81 | 0.58 | 0.96 | 1.26 |
+
+They hold where the surfaces are: z 930 to 3,979 in 0343P and 1,882 to 8,034 in 0009B. Beyond that they are extrapolated. Several of 0009B's surfaces overlap, so its two halves are not
+fully apart. Finding 158 itself used the smooth mapping, not these.
+
 ## Guards
 
 - **The same path on the old volume gives the old map.** One surface of 0343P, drawn and read by our whole chain from the old volume, matches villa's published map (r 0.9999).
