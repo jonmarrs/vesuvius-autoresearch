@@ -181,10 +181,11 @@ hand traces does not establish a better fitted surface.
 
 ## Does screening before a second fit save time?
 
-**Starting from cached prediction fields, screening and refitting
-the four highest duplicate shares cost 117.4 seconds more than
-trimming all eight Scroll 3 jobs once.** The earlier figure of 191.4 seconds
-covers just the selected trim stages. The [two runs](../scripts/afv_generator_join_line.py)
+**In the replay, screening all eight Scroll 3 jobs and refitting
+the four with the highest duplicate shares took 117.4 seconds more
+than trimming all eight once.** Both schedules start with cached
+prediction fields. The earlier 191.4 seconds covered just the
+selected trim stages. The [two runs](../scripts/afv_generator_join_line.py)
 fit splines separately. Running main to rank all eight takes 580.3
 seconds. Running the full reviewed line on the chosen four adds
 473.9 seconds. That totals 1,054.2 seconds against 936.8 for the
@@ -195,10 +196,11 @@ The [line's first pass](../scripts/afv_generator_seam_repair.py#L1154-L1203)
 produced identical untrimmed outputs and held fitted blocks for
 trimming. If all jobs could keep those blocks until selection, the
 same four jobs would bring the total to an estimated 751.6 seconds.
-That leaves about 185 seconds for ranking and retaining the fits
-before the saving disappears. This is a hypothetical schedule.
-Neither memory use across jobs nor the overhead of that schedule
-was measured.
+This hypothetical schedule omits scratch directory cleanup on
+unselected jobs because the recorder includes it in the trim stage.
+That leaves about 185 seconds for cleanup, ranking and retaining the
+fits before the saving disappears. We did not measure these costs
+separately or establish whether memory could hold all fitted blocks.
 
 Both [ranked predictions](../docs/preregistration/2026-12-26_seam_refit.md)
 held. High and Low select opposite halves by main duplicate share.

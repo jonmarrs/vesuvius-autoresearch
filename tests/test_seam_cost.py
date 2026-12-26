@@ -595,3 +595,16 @@ def test_refit_rejects_nonpositive_gain_and_excludes_more_switches():
         ]
     with pytest.raises(ValueError, match="positive"):
         seam_cost.refit_subset_summary([a, b], 4, "line")
+
+
+def test_refit_requires_strict_saving_after_rounding():
+    # Only a+b qualify. The three main timers and omitted line timer
+    # can absorb the entire 0.2 s margin. The upper endpoint ties.
+    jobs = [
+        budget_case("a", "0.9", "1.0", 100, 1),
+        budget_case("b", "0.7", "1.0", 100, 1),
+        budget_case("c", "0.4", "2.2", 100, 1, switches=1),
+    ]
+    assert seam_cost.refit_subset_summary(jobs, 4, "line") == (
+        "8 | 1 | 0 / 1 | -0.40 to +0.00"
+    )
