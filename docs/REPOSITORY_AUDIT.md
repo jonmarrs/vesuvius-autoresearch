@@ -10863,3 +10863,38 @@ score each checkpoint within each region first. Keep the prefix
 rebuild and spatial controls. A refusal produces no prediction to
 score. Keep measurements private for owner review. Large changes
 alone cannot establish an improvement in reading.
+
+## Bound ink patch counts with missing scan chunks
+
+The [level-0 retry](PRIZE_FILING_2026-12_DRAFT.md) can produce a
+nonempty prediction despite gaps in its local occupancy scan. The
+dense grid counts every origin. The [flat scheduler](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L303-L335)
+selects a patch if any cell under its footprint is occupied.
+
+In this synthetic example one of four patches has a known hit.
+A second patch overlaps an unverified cell. Treating the cell as
+empty gives one selection. Restoring it could double that count.
+
+```python
+import numpy as np
+from repro.sota_data.ink_roi import occupancy_patch_bounds
+
+scan = np.array([[True, False], [False, False]])
+known = np.array([[True, True], [True, False]])
+assert occupancy_patch_bounds(
+    (8, 8), scan, known=known, patch_size=4, stride=4
+) == (1, 2)
+```
+
+Use the complete scan grid shape, including missing chunks. Collapse
+depth with any nonzero voxel as a hit. Mark a cell known only if its
+occupancy is established independently of local fill values. Supply
+the full input dimensions at the requested resolution even for an ROI.
+This follows Villa's [rounded scale](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L411-L437)
+without a user mask. A complete scan gives equal bounds. With partial
+coverage, equal bounds also fix the selected origins. The model
+can still skip raw empty inputs.
+
+Keep the [paired scan results](preregistration/2026-12-26_ink_scan_budget.md)
+private for owner review. Runtime, native signal on skipped patches
+and ink quality on complete surfaces remain unmeasured here.

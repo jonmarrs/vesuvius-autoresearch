@@ -2,12 +2,14 @@
 
 from itertools import combinations, product
 
+import numpy as np
 import pytest
 
 from repro.sota_data.ink_roi import (
     check_roi_pair,
     dense_patch_count,
     dense_roi_crop,
+    occupancy_patch_bounds,
     same_dense_roi_grid,
 )
 
@@ -214,3 +216,78 @@ def test_extract_must_be_in_parent_pixels(extract):
             patch_size=4,
             stride=2,
         )
+
+
+def test_scan_bounds_keep_known_hits_and_include_only_possible_extras():
+    # Four disjoint patches. One has a hit, one is unknown, two are empty.
+    scan = np.zeros((4, 4), dtype=bool)
+    scan[0, 0] = scan[3, 3] = True
+    known = np.ones_like(scan)
+    known[0, 1] = known[3, 3] = False
+    assert occupancy_patch_bounds(
+        (8, 8), scan, known=known, patch_size=4, stride=4
+    ) == (1, 2)
+    assert occupancy_patch_bounds(
+        (8, 8), scan, known=np.ones_like(scan), patch_size=4, stride=4
+    ) == (2, 2)
+
+
+def test_scan_bounds_match_all_completions_on_small_parent_grids():
+    def origins(n, p, s):
+        last = max(n - p, 0)
+        return sorted(set(range(0, last + 1, s)) | {last})
+
+    for shape in [(3, 2), (5, 7), (8, 11)]:
+        h, w = shape
+        for patch, step in [(3, 1), (4, 3), (5, 5)]:
+            known = np.array([[True, False, True], [False, True, False]])
+            scan = np.array([[False, False, True], [False, False, False]])
+            for roi in [None, (h - 1, h, w - 1, w), (1, h, 0, 1)]:
+                top, bottom, left, right = roi or (0, h, 0, w)
+                sy, sx = max(1, round(h / 2)), max(1, round(w / 3))
+                counts = []
+                for fill in product([False, True], repeat=3):
+                    mask = scan.copy()
+                    mask[~known] = fill
+                    expanded = mask.repeat(sy, 0).repeat(sx, 1)
+                    counts.append(
+                        sum(
+                            int(
+                                expanded[
+                                    y : min(y + patch, h), x : min(x + patch, w)
+                                ].any()
+                            )
+                            for y in origins(h, patch, step)
+                            for x in origins(w, patch, step)
+                            if y < bottom
+                            and y + patch > top
+                            and x < right
+                            and x + patch > left
+                        )
+                    )
+                assert occupancy_patch_bounds(
+                    shape, scan, roi, known=known, patch_size=patch, stride=step
+                ) == (min(counts), max(counts))
+
+
+def test_oversized_patch_is_clipped_before_indexing_the_scan():
+    scan = np.ones((2, 2), dtype=bool)
+    assert occupancy_patch_bounds(
+        (4, 4), scan, known=scan, patch_size=2**64, stride=2
+    ) == (1, 1)
+
+
+def test_scan_bounds_require_aligned_boolean_grids():
+    scan = np.ones((2, 3), dtype=bool)
+    for bad in [
+        scan.T,
+        scan[:0],
+        scan.ravel(),
+        scan.astype(int),
+        np.ma.array(scan),
+        None,
+    ]:
+        with pytest.raises(ValueError):
+            occupancy_patch_bounds((8, 9), bad, known=scan, patch_size=3, stride=2)
+        with pytest.raises(ValueError):
+            occupancy_patch_bounds((8, 9), scan, known=bad, patch_size=3, stride=2)

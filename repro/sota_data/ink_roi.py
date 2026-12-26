@@ -1,7 +1,10 @@
 """Preserve the flat ink inference grid and check paired folder retries."""
 
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from itertools import chain
 from numbers import Integral
+
+import numpy as np
 
 Bounds = tuple[int, int, int, int]
 
@@ -64,6 +67,70 @@ def dense_patch_count(
         return 1 + (max(0, extent - patch) + step - 1) // step
 
     return count(y1 - y0) * count(x1 - x0)
+
+
+def occupancy_patch_bounds(
+    shape: tuple[int, int],
+    scan: np.ndarray,
+    roi: Bounds | None = None,
+    *,
+    known: np.ndarray,
+    patch_size: int,
+    stride: int,
+) -> tuple[int, int]:
+    """Bound flat patch selections from a partially verified group scan.
+
+    Supply the full input shape at the requested resolution and the full
+    2D boolean occupancy grid at the scan resolution, without a user mask.
+    Only values under the aligned boolean known mask are trusted. Return
+    counts with unknown cells empty and occupied respectively. The ROI
+    filters whole patches before the scan, in parent input coordinates.
+    """
+    for mask in (scan, known):
+        if (
+            not isinstance(mask, np.ndarray)
+            or np.ma.isMaskedArray(mask)
+            or mask.ndim != 2
+            or mask.dtype != np.bool_
+            or not mask.size
+        ):
+            raise ValueError("expected nonempty unmasked boolean scan grids")
+    if known.shape != scan.shape:
+        raise ValueError("scan and known grids must align")
+
+    height, width = shape
+    if roi is None:
+        roi = (0, height, 0, width)
+    (top, bottom, left, right), _ = dense_roi_crop(
+        shape, roi, patch_size=patch_size, stride=stride
+    )
+    patch, step = int(patch_size), int(stride)
+
+    def spans(
+        start: int, stop: int, length: int, cells: int
+    ) -> Iterator[tuple[int, int]]:
+        # Villa rounds the parent-to-scan scale independently on each axis.
+        # The last contributing patch can be off the regular grid.
+        scale = max(1, round(int(length) / cells))
+        last = max(start, stop - patch)
+        for origin in chain(range(start, last, step), (last,)):
+            end = min(origin + patch, stop)
+            yield min(origin // scale, cells), min((end + scale - 1) // scale, cells)
+
+    x0, x1 = np.array(list(spans(left, right, width, scan.shape[1]))).T
+    lower = upper = 0
+    for y0, y1 in spans(top, bottom, height, scan.shape[0]):
+        # Count nonempty horizontal intervals with a single prefix sum
+        # per strip. A known hit and an unknown in one patch count once.
+        valid = known[y0:y1]
+        hit = (valid & scan[y0:y1]).any(axis=0)
+        possible = hit | ~valid.all(axis=0)
+        counts = np.zeros((2, scan.shape[1] + 1), dtype=np.int64)
+        np.cumsum([hit, possible], axis=1, out=counts[:, 1:])
+        lo, hi = np.count_nonzero(counts[:, x1] != counts[:, x0], axis=1)
+        lower += int(lo)
+        upper += int(hi)
+    return lower, upper
 
 
 def same_dense_roi_grid(
