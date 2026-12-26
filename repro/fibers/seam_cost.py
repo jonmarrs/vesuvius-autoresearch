@@ -753,6 +753,99 @@ def budget_erl_table() -> str:
     return "\n".join(lines)
 
 
+def _seconds(jobs: Sequence[dict], arm: str) -> Decimal:
+    return sum((job["seconds"][arm] for job in jobs), Decimal(0))
+
+
+def _overhead(
+    screen: Decimal, timers: int, remaining: Sequence[dict]
+) -> tuple[Decimal, Decimal]:
+    # Selected line totals cancel. Only the screen and the omitted line
+    # runs contribute timer rounding to the difference from running all.
+    delta = screen - _seconds(remaining, "line")
+    radius = Decimal("0.05") * (timers + len(remaining))
+    return delta - radius, delta + radius
+
+
+def _interval(bounds: tuple[Decimal, Decimal]) -> str:
+    return f"{bounds[0]:+.2f} to {bounds[1]:+.2f}"
+
+
+def refit_summary(cubes: list[dict], *, reverse: bool = False) -> str:
+    """Compare a second fit from cached fields with retaining the fitted blocks."""
+    half = _half_size(cubes)
+    ranked = _ranked(cubes)
+    selected, rest = ranked[:half], ranked[half:]
+    if reverse:
+        selected, rest = rest, selected
+    main = _seconds(cubes, "main")
+    rerun = _seconds(selected, "line")
+    # With reuse, selected jobs already include the initial fit in line.
+    initial = sum((_stage_times(c)[0] for c in rest), Decimal(0))
+    refit = _overhead(main, len(cubes), rest)
+    reuse = _overhead(initial, len(rest), rest)
+    return (
+        f"{rerun:.1f} | {main + rerun:.1f} | {_interval(refit)} | "
+        f"{initial + rerun:.1f} | {_interval(reuse)}"
+    )
+
+
+def refit_subset_summary(cubes: list[dict], tol: int, arm: str) -> str:
+    """Check all independent rerun choices, including doing none or all."""
+    whole = _batch(cubes).whole
+    if whole <= 0:
+        raise ValueError("expected positive full-group whole gain")
+    main = _seconds(cubes, "main")
+    gains = _penalized_gains(cubes, tol, arm)
+    qualified = []
+    definite = possible = 0
+    for size in range(len(cubes) + 1):
+        for indices in combinations(range(len(cubes)), size):
+            selected, rest = _partition_gain(gains, indices)
+            batch = _batch([cubes[i] for i in indices])
+            if 2 * batch.whole < whole or batch.switches > 0 or selected[1] < rest[0]:
+                continue
+            omitted = [c for i, c in enumerate(cubes) if i not in indices]
+            gap = _overhead(main, len(cubes), omitted)
+            meets_erl = selected[0] >= rest[1]
+            if meets_erl:
+                qualified.append(gap)
+            if meets_erl and gap[1] < 0:
+                definite += 1
+            elif gap[0] < 0:
+                possible += 1
+
+    # Different choices may minimize the two endpoints.
+    best = "—"
+    if qualified:
+        best = _interval(
+            (min(lo for lo, _ in qualified), min(hi for _, hi in qualified))
+        )
+    return f"{2 ** len(cubes)} | {len(qualified)} | {definite} / {possible} | {best}"
+
+
+def refit_table() -> str:
+    ranked = [
+        "| Scrolls, size | Half | Rerun s | Refit total s | Refit Δ s | Reuse total s | Reuse Δ s |",
+        "|---|---|---:|---:|---:|---:|---:|",
+    ]
+    subsets = [
+        "| Scrolls, size | Tolerance | ERL arm | Choices | Quality passes | Savings definite / possible only | Least refit Δ s |",
+        "|---|---:|---|---:|---:|---:|---:|",
+    ]
+    for label, cubes in _checked_groups():
+        for half, reverse in (("High", False), ("Low", True)):
+            ranked.append(
+                f"| {label} | {half} | {refit_summary(cubes, reverse=reverse)} |"
+            )
+        for tol in (4, 2):
+            for arm in ("line", "gate"):
+                subsets.append(
+                    f"| {label} | {tol} | {arm} | {refit_subset_summary(cubes, tol, arm)} |"
+                )
+    return "\n".join(ranked) + "\n\n" + "\n".join(subsets)
+
+
 if __name__ == "__main__":
     print(
         table(),
@@ -760,6 +853,7 @@ if __name__ == "__main__":
         priority_table(),
         scroll3_trim_table(),
         budget_erl_table(),
+        refit_table(),
         table(losses=True),
         transition_table(),
         coverage_table(),
