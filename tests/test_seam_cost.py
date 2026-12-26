@@ -52,17 +52,17 @@ def test_use_recorded_totals_and_keep_unresolved_gaps_and_losses():
 
 
 @pytest.mark.parametrize(
-    ("key", "value"),
+    ("fit", "trim", "total"),
     [
-        ("fit_stitch_and_write", "0"),
-        ("trim_zone", "0"),
-        ("total", "2.1"),
-        ("trim_zone", "1.2"),
+        ("0", "2.0", "2.0"),
+        ("2.0", "0", "2.0"),
+        ("1.0", "1.1", "2.1"),
+        ("1.0", "1.2", "2.0"),
     ],
 )
-def test_inconsistent_stage_timing_is_refused(key, value):
-    case = staged(1, 1, "1.0", "1.0")
-    case["checks"]["line"]["seconds"][key] = Decimal(value)
+def test_inconsistent_stage_timing_is_refused(fit, trim, total):
+    case = staged(1, 1, fit, trim)
+    case["checks"]["line"]["seconds"]["total"] = Decimal(total)
     with pytest.raises(ValueError, match="stage"):
         seam_cost.stage_summary([case])
 

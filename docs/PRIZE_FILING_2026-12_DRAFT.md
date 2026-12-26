@@ -110,11 +110,12 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     splines in memory.
   * **Cost and effect on the same inputs.** On the [eight Scroll 3 cubes](../reports/afv_generator_seam_cost.md),
     cached processing took 936.8 seconds against 580.3. Whole crossings rose from 853 to 986
-    (2.68 extra seconds per net additional whole crossing). The
+    and [lost crossings](../reports/afv_generator_seam_cost.md#how-much-did-lost-crossings-fall)
+    fell from 172 to 155. The extra 356.5 seconds work out to 2.68 seconds per net additional
+    whole crossing or 20.97 seconds per net loss avoided. The
     [trim stage](../reports/afv_generator_seam_cost.md#how-much-time-went-into-trimming)
-    took 376.6 seconds (2.83 per net gain). The candidate's initial pass took 20.0 seconds
-    less than main across the eight cubes. [Lost crossings](../reports/afv_generator_seam_cost.md#how-much-did-lost-crossings-fall)
-    fell from 172 to 155, or 20.97 seconds of the same extra time per net loss avoided.
+    took 376.6 seconds (2.83 per net additional whole crossing). The candidate's initial
+    pass took 20.0 seconds less than main. Separate rounding accounts for the other 0.1 second.
     The [per-cube counts](../reports/afv_generator_seam_cost.md#which-windows-became-whole)
     imply that at least 16 broken windows became whole. They leave open whether any lost window
     became whole. All eight cubes gained whole crossings and had fewer losses,
