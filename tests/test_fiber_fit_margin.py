@@ -5,7 +5,11 @@ from itertools import product
 
 import pytest
 
-from scripts.fiber_fit_margin import common_tilt_margin, tilt_transfer
+from scripts.fiber_fit_margin import (
+    common_tilt_margin,
+    shared_tilt_check,
+    tilt_transfer,
+)
 
 LEFT = {-1: (10, 1), 1: (10, 2)}
 RIGHT = {1: (10, 1), -1: (10, 2)}
@@ -135,3 +139,44 @@ def test_reversed_preferences_keep_exact_small_differences():
 def test_transfer_requires_multiple_matched_draws(draws):
     with pytest.raises(ValueError):
         tilt_transfer(draws)
+
+
+def test_shared_tilt_can_beat_both_separate_choices_on_excluded_draw():
+    left = {-1: (1, 0), 0: (1, 1), 1: (1, 4)}
+    right = {-1: (1, 4), 0: (1, 1), 1: (1, 0)}
+    middle = {-1: (1, 9), 0: (1, 0), 1: (1, 8)}
+    draws = {"a": (left, right), "b": (left, right), "c": (middle, middle)}
+    scores = shared_tilt_check(draws)
+    assert scores["c"] == (-1, 1, 0, 4, -18, -16)
+    assert scores["a"] == scores["b"] == (0, 0, 0, 0, 0, 0)
+    for item in shared_tilt_check(draws, relative_only=True).values():
+        assert item == (0, 0, 0, 0, 0, 0)
+
+
+def test_shared_tilt_adds_losses_before_choosing_and_keeps_signed_ties():
+    large = {1: (1, 4), -1: (1, 1)}
+    small = {1: (1, 1), -1: (1, 2)}
+    draws = {"a": (large, small), "b": (small, large), "c": (large, small)}
+    scores = shared_tilt_check(draws)
+    assert scores["a"] == (-1, -1, -1, 0, 0, 0)
+    assert scores["b"] == (-1, 1, -1, 2, 0, -6)
+
+
+def test_shared_tilt_retains_exact_gaps_across_draws():
+    flat = {0: (1, 1), 1: (1, 1)}
+    shifted = {0: (1, 1 + 2**-52), 1: (1, 1)}
+    draws = {"a": (shifted, flat), "b": (flat, flat), "c": (flat, shifted)}
+    assert shared_tilt_check(draws)["c"] == (1, 0, 1, 0, 0, Fraction(-1, 2**51))
+
+
+@pytest.mark.parametrize(
+    "draws",
+    [
+        {"x": (LEFT, RIGHT)},
+        {"x": (LEFT, RIGHT), "y": ({0: (1, 1)}, {0: (1, 1)})},
+        {"x": (LEFT, RIGHT), "y": (LEFT, {-1: (9, 1), 1: (10, 1)})},
+    ],
+)
+def test_shared_tilt_requires_paired_draws(draws):
+    with pytest.raises(ValueError):
+        shared_tilt_check(draws)
