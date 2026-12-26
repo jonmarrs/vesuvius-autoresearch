@@ -284,6 +284,46 @@ along the traces. Removing parallel copies can reduce occupied voxels
 without reducing coverage. Net changes cannot identify which voxels
 moved or whether distant predictions are wrong.
 
+## How many occupied locations had to change?
+
+**At least 421 locations lost predictions and at least 1,979 gained
+them** across the eight Scroll 3 cubes. The net increase of 1,558
+hides changes in both directions. Cube totals alone require only
+152 removals. On `s3_02994_02494_01994_512`, for example, the net
+increase was 33, yet the distance counts require at least 120 removals
+and 153 additions.
+
+Each row compares the reviewed line or the earlier gate with main.
+“Both required” counts cubes where even the greatest possible overlap
+leaves some removals and some additions. Both [registered predictions](../docs/preregistration/2026-12-26_seam_turnover.md)
+held for the reviewed line on Scroll 3. The distance bands raised the
+minimum removal count and four of eight cubes required both changes.
+
+| Scrolls, size | Arm | Net | Min removed from totals | Min removed from bands | Min added from bands | Both required |
+|---|---|---:|---:|---:|---:|---:|
+| 3, 512³ | line | +1,558 | 152 | 421 | 1,979 | 4/8 |
+| 3, 512³ | gate | +1,554 | 151 | 423 | 1,977 | 4/8 |
+| 1 and 5, 512³ | line | +922 | 173 | 256 | 1,178 | 2/4 |
+| 1 and 5, 512³ | gate | +928 | 171 | 251 | 1,179 | 2/4 |
+| 1 and 5, 256³ | line | -86 | 315 | 358 | 272 | 3/6 |
+| 1 and 5, 256³ | gate | -79 | 307 | 346 | 267 | 3/6 |
+
+For each cube, split occupied locations by distance to the same
+sampled hand traces. The bands cover up to two voxels, over two
+through four, and over four. A location occupied in both runs stays
+in the same band. Within a band the two runs can share at most the
+smaller count. Sum those three minima, then maximize that sum over
+all nested integer counts compatible with both rounded precisions.
+Subtract this maximum overlap from the old and new totals to get the
+two lower bounds. The totals-only calculation uses one band per cube.
+Sum over separate cube runs. A location in overlapping crops counts
+once per run.
+
+The counts cannot tell us where a particular path moved. A removal
+can reflect a shift by one voxel or the elimination of a duplicate.
+The bounds also miss any change in path identity at a location that
+remains occupied. They do not count lost fibers or proofreading edits.
+
 ## How much of the run-length gain survived the merge penalty?
 
 **Less than half at four voxels on Scroll 3.** The 356.5 extra
