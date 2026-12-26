@@ -214,3 +214,68 @@ def check_roi_pair(
         value = forward.get(field)
         if value is None or value != reverse.get(field):
             raise ValueError(f"missing or mismatched {field}")
+
+
+def omitted_patch_signal(
+    signal: np.ndarray,
+    *,
+    omitted: set[tuple[int, int]],
+    scheduled: set[tuple[int, int]],
+    patch_size: int,
+) -> tuple[int, int, int]:
+    """Count nonempty omitted patches, distinct hits in them and hits left uncovered.
+
+    Pass (row, column) origins on the same parent grid. Include all scheduled
+    patches, even those crossing the edge of a sampled region. Signal must be
+    verified under every omitted patch, e.g. any nonzero raw value across the
+    selected layers. Values elsewhere are ignored. Counts describe input
+    coverage only. A covered pixel can still lose blending contributions.
+    """
+    if (
+        not isinstance(signal, np.ndarray)
+        or np.ma.isMaskedArray(signal)
+        or signal.ndim != 2
+        or signal.dtype != np.bool_
+        or not signal.size
+    ):
+        raise ValueError("expected a nonempty unmasked boolean signal grid")
+    if (
+        not isinstance(patch_size, Integral)
+        or isinstance(patch_size, bool)
+        or patch_size < 1
+    ):
+        raise ValueError("expected a positive integer patch size")
+    patch = int(patch_size)
+    if (
+        not isinstance(omitted, set)
+        or not isinstance(scheduled, set)
+        or not omitted.isdisjoint(scheduled)
+    ):
+        raise ValueError("expected disjoint sets of patch origins")
+
+    def window(origin: tuple[int, int]) -> tuple[slice, slice]:
+        if not isinstance(origin, tuple) or len(origin) != 2:
+            raise ValueError("invalid patch origin")
+        y, x = origin
+        height, width = signal.shape
+        if (
+            any(not isinstance(v, Integral) or isinstance(v, bool) for v in origin)
+            or not 0 <= y <= max(0, height - patch)
+            or not 0 <= x <= max(0, width - patch)
+        ):
+            raise ValueError("invalid patch origin")
+        return slice(int(y), int(y) + patch), slice(int(x), int(x) + patch)
+
+    # Union first, then subtract. A hit can belong to several omitted
+    # patches and still reach the model through a scheduled neighbor.
+    uncovered = np.zeros_like(signal)
+    nonempty = 0
+    for origin in omitted:
+        region = window(origin)
+        if signal[region].any():
+            nonempty += 1
+            uncovered[region] = signal[region]
+    hits = int(np.count_nonzero(uncovered))
+    for origin in scheduled:
+        uncovered[window(origin)] = False
+    return nonempty, hits, int(np.count_nonzero(uncovered))
