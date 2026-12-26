@@ -10,6 +10,7 @@ from repro.sota_data.ink_roi import (
     dense_patch_count,
     dense_roi_crop,
     occupancy_patch_bounds,
+    omitted_patch_signal,
     same_dense_roi_grid,
 )
 
@@ -291,3 +292,78 @@ def test_scan_bounds_require_aligned_boolean_grids():
             occupancy_patch_bounds((8, 9), bad, known=scan, patch_size=3, stride=2)
         with pytest.raises(ValueError):
             occupancy_patch_bounds((8, 9), scan, known=bad, patch_size=3, stride=2)
+
+
+def test_omitted_signal_counts_distinct_hits_and_retained_overlap():
+    signal = np.array([[1, 0, 1, 0, 1], [0, 1, 0, 1, 0], [0, 0, 1, 1, 0]], dtype=bool)
+    original = signal.copy()
+    grid = set(product(range(2), range(4)))
+    hits = set(zip(*np.nonzero(signal), strict=True))
+
+    def points(origin):
+        y, x = origin
+        return {(y + r, x + c) for r, c in product(range(2), repeat=2)} & hits
+
+    for count in range(len(grid) + 1):
+        for sample in combinations(grid, count):
+            omitted = set(sample)
+            scheduled = grid - omitted
+            lost = set().union(*map(points, omitted))
+            retained = set().union(*map(points, scheduled))
+            assert omitted_patch_signal(
+                signal, omitted=omitted, scheduled=scheduled, patch_size=2
+            ) == (
+                sum(bool(points(p)) for p in omitted),
+                len(lost),
+                len(lost - retained),
+            )
+    np.testing.assert_array_equal(signal, original)
+
+
+def test_omitted_signal_uses_only_the_checked_area_and_clips_small_inputs():
+    signal = np.array([[False, False, True]])
+    assert omitted_patch_signal(
+        signal, omitted={(0, 0)}, scheduled=set(), patch_size=2
+    ) == (0, 0, 0)
+    assert omitted_patch_signal(
+        signal, omitted={(0, 0)}, scheduled=set(), patch_size=4
+    ) == (1, 1, 1)
+
+
+@pytest.mark.parametrize(
+    "signal",
+    [
+        np.zeros((2, 2)),
+        np.zeros((1, 2, 2), bool),
+        np.ma.array([[True]]),
+        np.zeros((0, 1), bool),
+    ],
+)
+def test_omitted_signal_requires_boolean_grid(signal):
+    with pytest.raises(ValueError, match="signal grid"):
+        omitted_patch_signal(signal, omitted=set(), scheduled=set(), patch_size=1)
+
+
+@pytest.mark.parametrize(
+    "origin", [(-1, 0), (1, 0), (0, 2), (True, 0), (0, 0.0), (0,), 0]
+)
+def test_omitted_signal_checks_scheduled_origins_too(origin):
+    with pytest.raises(ValueError, match="origin"):
+        omitted_patch_signal(
+            np.zeros((2, 3), bool), omitted=set(), scheduled={origin}, patch_size=2
+        )
+
+
+@pytest.mark.parametrize("patch", [0, -1, True, 1.5])
+def test_omitted_signal_checks_patch_size(patch):
+    with pytest.raises(ValueError, match="patch size"):
+        omitted_patch_signal(
+            np.ones((1, 1), bool), omitted=set(), scheduled=set(), patch_size=patch
+        )
+
+
+def test_omitted_signal_requires_disjoint_origins():
+    with pytest.raises(ValueError, match="disjoint"):
+        omitted_patch_signal(
+            np.ones((1, 1), bool), omitted={(0, 0)}, scheduled={(0, 0)}, patch_size=1
+        )

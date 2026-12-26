@@ -10898,3 +10898,53 @@ can still skip raw empty inputs.
 Keep the [paired scan results](preregistration/2026-12-26_ink_scan_budget.md)
 private for owner review. Runtime, native signal on skipped patches
 and ink quality on complete surfaces remain unmeasured here.
+
+## Check native input under skipped ink patches
+
+The [scan budget](#bound-ink-patch-counts-with-missing-scan-chunks)
+can give an exact patch count even when the scan does not represent
+all selected native planes. Villa [tests the raw patch before normalization](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L643-L655).
+A patch omitted at scheduling never reaches that test.
+
+Take three overlapping 2 × 2 patches across a synthetic input.
+The scan selects only the last one. Both omitted patches contain
+signal, with one shared position. The selected patch covers one
+of the three distinct positions in the omitted pair.
+
+```python
+import numpy as np
+from repro.sota_data.ink_roi import omitted_patch_signal
+
+signal = np.array([[1, 1, 1, 0], [0, 0, 0, 0]], dtype=bool)
+assert omitted_patch_signal(
+    signal, omitted={(0, 0), (0, 1)}, scheduled={(0, 2)}, patch_size=2
+) == (2, 3, 2)
+```
+
+Overlap can determine whether a hit remains covered. Suppose the
+scan detects only column 2, counting from zero, and a native hit
+lies in column 1. At stride 1 the middle patch reaches both columns.
+At stride 2 the middle patch disappears.
+
+```python
+import numpy as np
+from repro.sota_data.ink_roi import omitted_patch_signal
+
+signal = np.array([[0, 1, 0, 0], [0, 0, 0, 0]], dtype=bool)
+for scheduled, lost in [({(0, 1), (0, 2)}, 0), ({(0, 2)}, 1)]:
+    assert omitted_patch_signal(
+        signal, omitted={(0, 0)}, scheduled=scheduled, patch_size=2
+    ) == (1, 1, lost)
+```
+
+Use dense and scheduled origins from the same parent grid. Take
+their difference to find omissions. Verify all native chunks under
+these patches and collapse only the intended planes with any nonzero
+value as a hit. Include scheduled neighbors even when their origins
+lie outside the area under review. The helper uses one extra boolean
+grid the size of the input plane. Counts apply to the full patches.
+
+Keep the [native comparison](preregistration/2026-12-26_ink_native_coverage.md)
+private for owner review. An uncovered position with raw signal need
+not contain ink. A covered position can still lose a contribution
+to the blended prediction. The effect on reading remains open.
