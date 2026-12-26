@@ -400,11 +400,42 @@ def _crossing_problem(rows: dict, prior: dict) -> str | None:
     return None
 
 
+def _consistent_counts(score: dict) -> bool:
+    """Check ScrollGT v3 run counts after validating the annotated target and ERLs."""
+    fields = ("splits", "merges", "merged_instances", "n_pred_instances")
+    if any(type(score.get(k)) is not int or score[k] < 0 for k in fields):
+        return False
+    merges = score["merges"]
+    merged = score["merged_instances"]
+    predicted = score["n_pred_instances"]
+    # An instance touching k distinct traces contributes k - 1 merges.
+    max_merges = merged * (score["n_gt_fibers"] - 1)
+    if merged > predicted or not merged <= merges <= max_merges:
+        return False
+    if not predicted and (score["splits"] or score["coverage"]):
+        return False
+    # Without a shared instance there is nothing to penalize. Conversely,
+    # if every instance is shared, no penalized run can survive.
+    for raw, penalized in (
+        ("erl", "erl_merge_penalized"),
+        ("erl_covered", "erl_merge_penalized_covered"),
+    ):
+        if not merged and score[raw] != score[penalized]:
+            return False
+        if merged == predicted and score[penalized] != 0:
+            return False
+    return True
+
+
 def _paired_score_problem(rows: dict, reference: dict, *, zone: bool) -> str | None:
     """Require one scoring protocol and annotated target across both tolerances."""
     target = None
-    for arm, source in (("main", rows), ("line", rows), ("gate", reference)):
-        row = source.get(arm)
+    for arm, row in (
+        ("main", rows.get("main")),
+        ("line", rows.get("line")),
+        ("gate", reference.get("gate")),
+        ("prior main", reference.get("main")),
+    ):
         if not isinstance(row, dict):
             return f"missing {arm} scores"
         full = row.get("zone") if zone else row
@@ -423,6 +454,7 @@ def _paired_score_problem(rows: dict, reference: dict, *, zone: bool) -> str | N
             row = row.get("cube")
         if not isinstance(row, dict):
             return f"missing {arm} scores"
+        instances = None
         for tolerance in bs.TOLS:
             key = f"tol{int(tolerance)}"
             score = row.get(key)
@@ -439,9 +471,13 @@ def _paired_score_problem(rows: dict, reference: dict, *, zone: bool) -> str | N
                 or type(length) not in (int, float)
                 or not 0 < length < math.inf
                 or not _consistent_erl(score)
+                or not _consistent_counts(score)
                 or (arm == "main" and erl == 0)
             ):
                 return f"invalid {arm} {key} score"
+            if instances is not None and score["n_pred_instances"] != instances:
+                return f"{arm} {key} prediction count changed with tolerance"
+            instances = score["n_pred_instances"]
             if target is None:
                 target = (count, length)
             elif (count, length) != target:
@@ -486,8 +522,6 @@ def saved_problems(
         if problem:
             return [*problems, problem]
     baseline = prior["main"]
-    if not isinstance(baseline, dict) or type(baseline.get("switches")) is not int:
-        return [*problems, "invalid prior main switch count"]
     problems.extend(gated_problems(rows, checks, baseline))
     check = checks["line"]
     if not _valid_trim_history(check):

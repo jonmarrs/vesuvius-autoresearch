@@ -163,6 +163,45 @@ Coverage credits any output reaching the hand trace within tolerance,
 even a path that switches identities. The net change cannot identify
 newly covered locations or prove that a fitted surface improved.
 
+## Did the trim reduce fragmentation along hand traces?
+
+**All 18 cubes had fewer splits at both tolerances.** On Scroll 3
+at four voxels, splits fell from 30,903 to 28,927. The same 356.5
+extra seconds amount to 0.18 seconds per net split avoided. The
+[registered prediction](../docs/preregistration/2026-12-25_seam_splits.md)
+also required six of eight cubes to have fewer splits without adding
+merges or switching paths. Only five qualified at four voxels and
+three at two voxels.
+
+Read each of the three count columns as **untrimmed / earlier gate
+(1.0) / reviewed line (0.8)**. The remaining columns compare the
+reviewed line with untrimmed output. The two “also” columns narrow
+the set of cubes with fewer splits, applying each condition in turn.
+The cost uses every cube in the group. The drop-one range omits each
+cube in turn from both the split reduction and the extra seconds.
+
+| Scrolls, size | Tolerance | Splits | Merges | Shared instances | Fewer / tied / more splits | Also no more merges | Also no more switches | s/net split avoided | Drop one (s) | Undefined drops |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 3, 512³ | 4 | 30,903 / 28,927 / 28,927 | 1,610 / 1,612 / 1,612 | 1,193 / 1,184 / 1,184 | 8 / 0 / 0 | 5 | 5 | 0.18 | 0.17–0.19 | 0 |
+| 3, 512³ | 2 | 49,407 / 47,867 / 47,864 | 439 / 443 / 443 | 398 / 401 / 401 | 8 / 0 / 0 | 4 | 3 | 0.23 | 0.22–0.26 | 0 |
+| 1 and 5, 512³ | 4 | 15,954 / 15,345 / 15,348 | 760 / 765 / 765 | 569 / 573 / 573 | 4 / 0 / 0 | 1 | 1 | 0.23 | 0.20–0.34 | 0 |
+| 1 and 5, 512³ | 2 | 28,465 / 28,069 / 28,074 | 278 / 282 / 282 | 248 / 252 / 252 | 4 / 0 / 0 | 2 | 1 | 0.36 | 0.30–0.53 | 0 |
+| 1 and 5, 256³ | 4 | 6,249 / 5,953 / 5,957 | 128 / 126 / 126 | 106 / 102 / 102 | 6 / 0 / 0 | 6 | 6 | 0.19 | 0.17–0.21 | 0 |
+| 1 and 5, 256³ | 2 | 7,963 / 7,718 / 7,716 | 48 / 47 / 47 | 44 / 42 / 42 | 6 / 0 / 0 | 6 | 6 | 0.22 | 0.20–0.26 | 0 |
+
+The [v3 scorer](../src/vesuvius_autoresearch/fibers/eval_trace.py)
+counts a split between consecutive covered runs on the same observed
+stretch of a hand trace. Either a gap or a change of predicted ID can
+break a run. A predicted instance covering three distinct hand traces
+counts as one shared instance and two merges. This explains how the
+number of shared instances can fall while merges rise. Switches use
+the separate 15-sample rule above.
+
+A split can disappear when coverage is lost. The [Scroll 5 example](#how-much-more-of-the-hand-traces-did-the-trim-cover)
+had fewer splits despite lower two-voxel coverage. These counts cannot
+tell us how many edits a reviewer would make. The timings overlap the
+crossing and coverage measurements and must not be added to them.
+
 ## Scope and reproduction
 
 Both [timers](../scripts/afv_generator_join_line.py) start from cached

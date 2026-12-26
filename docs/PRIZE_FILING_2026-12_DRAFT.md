@@ -119,7 +119,9 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     [hand traces](../reports/afv_generator_seam_cost.md#how-much-more-of-the-hand-traces-did-the-trim-cover),
     the trimmed paths covered a net 3,782 to 4,195 more voxel lengths out of 2.06 million on
     those cubes at a four-voxel tolerance (84 to 95 extra seconds per 1,000, allowing for rounding).
-    Coverage can include paths that switch identities. We have no evidence of a better fitted surface.
+    [Splits along hand traces](../reports/afv_generator_seam_cost.md#did-the-trim-reduce-fragmentation-along-hand-traces)
+    fell from 30,903 to 28,927 at that tolerance. Only five of the eight cubes had fewer splits
+    without more merges or switching paths. We have no evidence of a better fitted surface.
   * Villa closed it on 2026-12-21, after 14 days without activity (00:16 Pacific,
     [December 21 UTC snapshot](../reports/evidence/villa_open_prs_2026-12-21.json)).
     The [upstream stitcher at 728f25be](https://github.com/ScrollPrize/villa/blob/728f25be9a086c530cfaed82836b3da0036dc1db/vesuvius/src/vesuvius/fiber_spline_generator/extend/stitch.py)
