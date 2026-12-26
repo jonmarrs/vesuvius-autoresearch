@@ -12,6 +12,7 @@ from repro.sota_data.ink_roi import (
     occupancy_patch_bounds,
     omitted_patch_signal,
     same_dense_roi_grid,
+    unique_roi_pixels,
 )
 
 
@@ -367,3 +368,61 @@ def test_omitted_signal_requires_disjoint_origins():
         omitted_patch_signal(
             np.ones((1, 1), bool), omitted={(0, 0)}, scheduled={(0, 0)}, patch_size=1
         )
+
+
+def test_unique_roi_pixels_agree_with_parent_coordinates():
+    starts = [(2, 2), (1, 0), (0, 4), (4, 3), (2, 2), (0, 1), (1, 8)]
+    parent = np.arange(8 * 13, dtype=np.uint8).reshape(8, 13)
+    tiles = np.stack([parent[y : y + 3, x : x + 4] for y, x in starts])
+    keep = unique_roi_pixels(starts, tiles, 255 - tiles, tiles > 32)
+    seen: set[int] = set()
+    for index, value in np.ndenumerate(tiles):
+        assert keep[index] == (value not in seen)
+        seen.add(int(value))
+    assert keep.sum() == len(seen)
+
+
+@pytest.mark.parametrize("index", [0, 1, 2])
+def test_unique_roi_pixels_reject_conflicts_in_any_stack(index):
+    origins = [(3, 2), (1, 3)]
+    image = np.zeros((2, 3, 2), np.uint8)
+    stacks = [image.copy(), image.copy(), image.astype(bool)]
+    stacks[index][1, 2, 0] = 1
+    with pytest.raises(ValueError, match="inconsistent shared pixels"):
+        unique_roi_pixels(origins, *stacks)
+
+
+def test_unique_roi_pixels_separated_and_touching_tiles():
+    origins = [(0, 0), (0, 3), (10**12, 10**12)]
+    assert unique_roi_pixels(
+        origins, np.arange(18, dtype=np.uint8).reshape(3, 2, 3)
+    ).all()
+
+
+@pytest.mark.parametrize("origin", [(0, -1), (True, 0), (0, 0.0), (0,), None])
+def test_unique_roi_pixels_require_parent_offsets(origin):
+    with pytest.raises(ValueError, match="origins"):
+        unique_roi_pixels([origin], np.zeros((1, 2, 2), bool))
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        np.zeros((2, 2), bool),
+        np.zeros((1, 2, 2)),
+        np.zeros((1, 1, 2), bool),
+        np.zeros((2, 2, 2), bool),
+        np.ma.array(np.zeros((1, 2, 2), bool)),
+        None,
+    ],
+)
+def test_unique_roi_pixels_require_aligned_stacks(bad):
+    with pytest.raises(ValueError, match="stacks"):
+        unique_roi_pixels([(0, 0)], np.zeros((1, 2, 2), np.uint8), bad)
+
+
+def test_unique_roi_pixels_require_data():
+    with pytest.raises(ValueError, match="stack"):
+        unique_roi_pixels([])
+    with pytest.raises(ValueError, match="stacks"):
+        unique_roi_pixels([], np.zeros((0, 2, 2), np.uint8))

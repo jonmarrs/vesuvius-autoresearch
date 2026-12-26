@@ -209,7 +209,9 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     In a partial local copy, a missing scan chunk can read as zero. Even a nonzero patch count
     can hide omissions. [Bound the selected patch count](REPOSITORY_AUDIT.md#bound-ink-patch-counts-with-missing-scan-chunks)
     using the verified portion of the scan. Even with a complete scan, [check the native layers under skipped patches](REPOSITORY_AUDIT.md#check-native-input-under-skipped-ink-patches)
-    and whether overlapping patches still cover the same positions. If the log shows zero patches on a
+    and whether overlapping patches still cover the same positions. Even with full coverage, dropping a patch
+    can change blending. When comparing native retries over overlapping regions, [count each parent pixel once](REPOSITORY_AUDIT.md#count-changed-ink-predictions-once-per-parent-pixel).
+    If the log shows zero patches on a
     known nonempty region, the [all-zero TIFF](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L1447-L1458)
     can come from scheduling alone. Restore the scan chunks or read the verified level-0 array directly
     to bypass the group scan. This is a local cache precaution. The depth check does not verify occupancy.
