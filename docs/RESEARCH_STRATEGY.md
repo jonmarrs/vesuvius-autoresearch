@@ -532,6 +532,10 @@ files for that (vctomo-align, all 19). keethesh found a smaller gain on PHerc. 1
 All 36 scored parts improved. On PHerc. 0343P, which no run trained on, the gain is +0.0250 and leans on one surface. So readers for these scans should be trained on the new volumes. The step it supports is one trained on
 several scrolls' new volumes and tested on PHerc. 1447, which Reader V3, Reader V4 and Argus V3 were not trained on, by their authors' or keethesh's account. No scroll is read again because of these two findings alone.
 
+**Reader V5 gains little from the new volume of PHerc. 1447, and the test cannot settle it (December 26).** Reader V5 (Domenico Russo) as released, scored on the ink labels people drew for windings w058 and w060: mean AUC 0.850 on
+the old volume, 0.857 on the new (`NOT_SETTLED`, +0.0072, interval -0.0025 to +0.0173; [report](../reports/reader_v5_on_1447.md), finding 160). Reader V3 gains +0.0101 and `ink_9um` +0.0312; only the last is clear of 0. V5's own
+finder of the layer order turns w058 the wrong way round, where it reads at chance: run it with `--direction both`. Next, finding 161 tunes V5 on the new volumes of four scrolls and pieces and must beat 0.857 here.
+
 **The twice-denser snap reads the same as the fit's own grid at the known place (November 21).** At PHerc. 211's
 winner surface, finding 121's four windings subdivided twice before the snap give r 0.8168 against 0.8267 for the
 same route on the fit's grid (`DENSE_READS_SAME`, as predicted; change −0.0099, margin 0.02;
