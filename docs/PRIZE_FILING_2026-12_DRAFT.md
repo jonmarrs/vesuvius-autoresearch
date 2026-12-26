@@ -119,6 +119,10 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     In a [replay of separate jobs](../reports/afv_generator_seam_cost.md#which-cubes-should-get-the-extra-stitching-pass),
     trimming the four cubes with the highest untrimmed duplicate share kept 79 of 133 net additional
     whole crossings but used 191.4 of 376.6 trim seconds, over half even before computing the ranking.
+    Looking back at the timings and hand traces, four sets of four cubes kept at least half
+    the crossing gain in at most half the trim time without adding switching paths in total. Of those,
+    [only two kept half the penalized ERL gain](../reports/afv_generator_seam_cost.md#do-affordable-crossing-gains-carry-over-to-hand-traces)
+    at four voxels. All four did at two voxels.
     The [per-cube counts](../reports/afv_generator_seam_cost.md#which-windows-became-whole)
     imply that at least 16 broken windows became whole. They leave open whether any lost window
     became whole. All eight cubes gained whole crossings and had fewer losses,
