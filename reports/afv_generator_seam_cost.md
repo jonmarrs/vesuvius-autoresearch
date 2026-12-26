@@ -1,6 +1,6 @@
 # What did the extra stitching time buy on the same cubes?
 
-December 25, 2026 · Villa #2711 · Secondary analysis of finding 140, addendum 10
+December 26, 2026 · Villa #2711 · Secondary analysis of finding 140, addendum 10
 
 **All 18 cubes gained whole crossings. Three also gained a switching
 path.** On the eight Scroll 3 cubes the reviewed trim took an extra
@@ -62,6 +62,58 @@ only. Main ran first. Its timer includes scratch directory cleanup,
 which the candidate charges to the trim stage. We cannot attribute the
 initial timing difference to faster fitting or predict how much time
 a change to the trim algorithm would save.
+
+## Which cubes should get the extra stitching pass?
+
+**Choosing the four Scroll 3 cubes with the highest untrimmed duplicate
+share kept 79 of 133 additional whole crossings but missed the time
+budget.** Those four used 191.4 of 376.6 trim seconds, 3.1 seconds over
+half. They also accounted for both additional switching paths. The
+[registered rule](../docs/preregistration/2026-12-26_seam_priority.md)
+passed the gain test and failed the time test in all three groups.
+The result held using the extra time between complete cached runs.
+
+Rank separate jobs by the [share of untrimmed length](../scripts/afv_generator_block_seams.py)
+within 1.5 voxels of another fiber of the same family. Use the recorded
+four decimals and break ties by ascending cube ID. This requires no
+labels. On Scroll 3 the cutoff fell between 24.75% and 24.48%. In the
+512³ comparison group the rule selected both Scroll 1 cubes and left
+out both Scroll 5 cubes, so scroll and rank are confounded there.
+
+Each pair below gives the selected half first and the remaining half
+second. Gains, losses avoided and switching changes compare the reviewed
+line with main on the same jobs. The earlier gate supplies only a
+crossing check against main. The second table counts **all** ways to
+choose half the jobs, including the two halves in the first table.
+
+| Scrolls, size | Whole gain | Losses avoided | Switch change | Gate whole gain | Trim s | Extra s |
+|---|---:|---:|---:|---:|---:|---:|
+| 3, 512³ | 79 / 54 | 9 / 8 | +2 / +0 | 79 / 54 | 191.4 / 185.2 | 185.7 / 170.8 |
+| 1 and 5, 512³ | 40 / 16 | 3 / 4 | +1 / +0 | 40 / 16 | 94.4 / 54.7 | 90.9 / 50.3 |
+| 1 and 5, 256³ | 9 / 6 | 0 / 1 | +0 / +0 | 9 / 6 | 32.5 / 26.0 | 30.7 / 23.4 |
+
+| Scrolls, size | Choices | Trim pass / unresolved / also no more switches | Extra pass / unresolved / also no more switches |
+|---|---:|---:|---:|
+| 3, 512³ | 70 | 11 / 1 / 4 | 11 / 2 / 5 |
+| 1 and 5, 512³ | 6 | 1 / 0 / 0 | 1 / 0 / 0 |
+| 1 and 5, 256³ | 20 | 0 / 0 / 0 | 0 / 2 / 0 |
+
+A pass requires at least half the net whole gain and at most half the
+time. Compare the selected jobs with the remaining jobs. Each timer
+enters the difference once. Allow ±0.05 seconds per job for trim and
+±0.10 for extra time. The middle count meets the gain test but the
+time comparison is unresolved under these conservative rounding limits.
+The last count is a subset of definite passes with no net increase in
+switching paths.
+
+On Scroll 3 only four of 70 choices definitely met both targets on
+the trim timer without increasing the switch count. These counts tell
+us what was possible in hindsight. The choices overlap and supply no
+independent trials. On the 256³ cubes no choice passed on trim time.
+Using extra time instead left two choices unresolved and no definite
+passes. The ranking itself would take additional unmeasured work.
+This replay treats each cube as a separate job. It cannot tell
+us what would happen if we skipped parts of a connected zone.
 
 ## What counts as a gain?
 

@@ -3,10 +3,13 @@
 import hashlib
 import json
 from bisect import bisect_left, bisect_right
+from collections.abc import Callable, Sequence
 from decimal import Decimal
 from fractions import Fraction
+from itertools import combinations
 from math import ceil, floor
 from pathlib import Path
+from typing import NamedTuple
 
 SOURCE = Path(__file__).resolve().parents[2] / "reports/afv_generator_join_line.json"
 GATE = SOURCE.with_name("afv_generator_join_identity_gate.json")
@@ -136,6 +139,18 @@ def table(*, losses: bool = False) -> str:
     return "\n".join(lines)
 
 
+def _stage_times(cube: dict) -> tuple[Decimal, Decimal]:
+    stages = cube["checks"]["line"]["seconds"]
+    fit, zone = stages["fit_stitch_and_write"], stages["trim_zone"]
+    if (
+        min(fit, zone) <= 0
+        or stages["total"] != cube["seconds"]["line"]
+        or abs(fit + zone - stages["total"]) > Decimal("0.1")
+    ):
+        raise ValueError("inconsistent stage timing")
+    return fit, zone
+
+
 def stage_summary(cubes: list[dict]) -> str:
     """Compare the trim timer to the increase between two separate runs."""
     main = initial = trim = extra = Decimal(0)
@@ -144,14 +159,7 @@ def stage_summary(cubes: list[dict]) -> str:
     allowance = Decimal("0.15")
     for cube in cubes:
         times = cube["seconds"]
-        stages = cube["checks"]["line"]["seconds"]
-        fit, zone = stages["fit_stitch_and_write"], stages["trim_zone"]
-        if (
-            min(fit, zone) <= 0
-            or stages["total"] != times["line"]
-            or abs(fit + zone - stages["total"]) > Decimal("0.1")
-        ):
-            raise ValueError("inconsistent stage timing")
+        fit, zone = _stage_times(cube)
         delta = times["line"] - times["main"]
         main += times["main"]
         initial += fit
@@ -177,6 +185,97 @@ def stage_table() -> str:
     for label, cubes in _checked_groups():
         lines.append(f"| {label} | {stage_summary(cubes)} |")
     return "\n".join(lines)
+
+
+def _half_size(cubes: list[dict]) -> int:
+    if not cubes or len(cubes) % 2:
+        raise ValueError("expected a nonempty even number of cubes")
+    return len(cubes) // 2
+
+
+class _Batch(NamedTuple):
+    whole: int
+    avoided: int
+    switches: int
+    gate_whole: int
+    trim: Decimal
+    extra: Decimal
+
+
+def _batch(cubes: Sequence[dict]) -> _Batch:
+    def gain(arm: str, field: str) -> int:
+        return sum(
+            c["rows"][arm]["crossings"][field] - c["rows"]["main"]["crossings"][field]
+            for c in cubes
+        )
+
+    return _Batch(
+        gain("line", "whole"),
+        -gain("line", "lost"),
+        sum(
+            c["rows"]["line"]["switches"] - c["rows"]["main"]["switches"] for c in cubes
+        ),
+        gain("gate", "whole"),
+        sum((_stage_times(c)[1] for c in cubes), Decimal(0)),
+        sum((c["seconds"]["line"] - c["seconds"]["main"] for c in cubes), Decimal(0)),
+    )
+
+
+def priority_summary(cubes: list[dict]) -> str:
+    """Select from main predictions alone, then compare against the remaining jobs."""
+    half = _half_size(cubes)
+    ranked = sorted(
+        cubes, key=lambda c: (-c["rows"]["main"]["duplicated_share"], c["cube"])
+    )
+    a, b = _batch(ranked[:half]), _batch(ranked[half:])
+    return (
+        f"{a.whole} / {b.whole} | {a.avoided} / {b.avoided} | "
+        f"{a.switches:+} / {b.switches:+} | {a.gate_whole} / {b.gate_whole} | "
+        f"{a.trim:.1f} / {b.trim:.1f} | {a.extra:.1f} / {b.extra:.1f}"
+    )
+
+
+def subset_summary(cubes: list[dict]) -> str:
+    """Count half batches meeting the gain and time tests, with rounding."""
+    half = _half_size(cubes)
+    total = _batch(cubes)
+    if min(total.whole, total.trim, total.extra) <= 0:
+        raise ValueError("expected positive full-group gain and times")
+    batches = [_batch(subset) for subset in combinations(cubes, half)]
+
+    def counts(timer: Callable[[_Batch], Decimal], radius: Decimal) -> str:
+        definite = unresolved = no_more_switches = 0
+        for batch in batches:
+            if 2 * batch.whole < total.whole:
+                continue
+            # Compare chosen and remaining sums. Each cube's rounding
+            # error occurs once, since the total includes the chosen jobs.
+            gap = 2 * timer(batch) - timer(total)
+            if gap <= -len(cubes) * radius:
+                definite += 1
+                no_more_switches += batch.switches <= 0
+            elif gap <= len(cubes) * radius:
+                unresolved += 1
+        return f"{definite} / {unresolved} / {no_more_switches}"
+
+    trim = counts(lambda b: b.trim, Decimal("0.05"))
+    extra = counts(lambda b: b.extra, Decimal("0.10"))
+    return f"{len(batches)} | {trim} | {extra}"
+
+
+def priority_table() -> str:
+    lines = [
+        "| Scrolls, size | Whole gain | Losses avoided | Switch change | Gate whole gain | Trim s | Extra s |",
+        "|---|---:|---:|---:|---:|---:|---:|",
+    ]
+    subsets = [
+        "| Scrolls, size | Choices | Trim pass / unresolved / also no more switches | Extra pass / unresolved / also no more switches |",
+        "|---|---:|---:|---:|",
+    ]
+    for label, cubes in _checked_groups():
+        lines.append(f"| {label} | {priority_summary(cubes)} |")
+        subsets.append(f"| {label} | {subset_summary(cubes)} |")
+    return "\n".join(lines) + "\n\n" + "\n".join(subsets)
 
 
 def transition_bounds(cubes: list[dict]) -> str:
@@ -543,6 +642,7 @@ if __name__ == "__main__":
     print(
         table(),
         stage_table(),
+        priority_table(),
         table(losses=True),
         transition_table(),
         coverage_table(),

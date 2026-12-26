@@ -118,6 +118,7 @@ def test_frozen_table_matches_report():
     text = report.read_text(encoding="utf-8")
     assert seam_cost.table() in text
     assert seam_cost.stage_table() in text
+    assert seam_cost.priority_table() in text
     assert seam_cost.table(losses=True) in text
     assert seam_cost.transition_table() in text
     assert seam_cost.coverage_table() in text
@@ -210,6 +211,12 @@ def test_filing_reports_the_scroll3_four_voxel_range():
         "30,903 / 28,927 / 28,927 | 1,610 / 1,612 / 1,612 | 1,193 / 1,184 / 1,184 | 8 / 0 / 0 | 5 | 5 |"
         in seam_cost.split_table()
     )
+    assert (
+        "| 3, 512³ | 79 / 54 | 9 / 8 | +2 / +0 | 79 / 54 | 191.4 / 185.2 | 185.7 / 170.8 |"
+        in seam_cost.priority_table()
+    )
+    assert "kept 79 of 133 net additional" in entry
+    assert "used 191.4 of 376.6 trim seconds" in entry
     assert "fell from 30,903 to 28,927" in entry
     assert "Only five of the eight cubes had fewer splits" in entry
     assert (
@@ -430,3 +437,48 @@ def test_report_names_each_cube_with_a_penalized_loss():
     assert len(losses) == 4
     for name in losses:
         assert f"`{name}`" in section
+
+
+def priority_case(name, share, gain, trim, switches=0):
+    case = staged(Decimal(trim), gain, "1.0", trim)
+    case["cube"] = name
+    case["rows"]["main"]["duplicated_share"] = Decimal(share)
+    case["rows"]["line"]["switches"] += switches
+    case["rows"]["gate"] = case["rows"]["main"]
+    return case
+
+
+def test_priority_uses_main_and_cube_id_even_when_other_choice_is_better():
+    a = priority_case("a", "0.5", -1, "1.5", 1)
+    b = priority_case("b", "0.5", 3, "1.0", -1)
+    assert seam_cost.priority_summary([b, a]) == (
+        "-1 / 3 | -1 / 3 | +1 / -1 | 0 / 0 | 1.5 / 1.0 | 1.5 / 1.0"
+    )
+    assert seam_cost.subset_summary([a, b]) == "2 | 1 / 0 / 1 | 1 / 0 / 1"
+
+
+def test_half_budget_cancels_shared_timing_and_preserves_rounded_ties():
+    a = priority_case("a", "0.4", 2, "1.0", 1)
+    b = priority_case("b", "0.5", 2, "1.1")
+    # The lower trim time can only tie at worst. Both extra times can reverse.
+    assert seam_cost.subset_summary([a, b]) == "2 | 1 / 1 / 0 | 0 / 2 / 0"
+    assert seam_cost.priority_summary([a, b]).endswith("1.1 / 1.0 | 1.1 / 1.0")
+
+
+def test_fast_half_must_still_retain_half_the_gain():
+    a = priority_case("a", "0.5", 1, "1.0")
+    b = priority_case("b", "0.4", 2, "1.5")
+    assert seam_cost.subset_summary([a, b]) == "2 | 0 / 0 / 0 | 0 / 0 / 0"
+
+
+def test_half_budget_requires_positive_group_gain_and_cost():
+    a = priority_case("a", "0.4", 1, "1.0")
+    b = priority_case("b", "0.5", -1, "1.0")
+    with pytest.raises(ValueError, match="positive"):
+        seam_cost.subset_summary([a, b])
+    b["rows"]["line"]["crossings"]["whole"] = 3
+    b["seconds"]["main"] = Decimal("3.0")
+    with pytest.raises(ValueError, match="positive"):
+        seam_cost.subset_summary([a, b])
+    with pytest.raises(ValueError, match="even"):
+        seam_cost.priority_summary([a])

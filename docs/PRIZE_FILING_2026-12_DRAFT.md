@@ -116,6 +116,9 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     [trim stage](../reports/afv_generator_seam_cost.md#how-much-time-went-into-trimming)
     took 376.6 seconds (2.83 per net additional whole crossing). The candidate's initial
     pass took 20.0 seconds less than main. Separate rounding accounts for the other 0.1 second.
+    In a [replay of separate jobs](../reports/afv_generator_seam_cost.md#which-cubes-should-get-the-extra-stitching-pass),
+    trimming the four cubes with the highest untrimmed duplicate share kept 79 of 133 net additional
+    whole crossings but used 191.4 of 376.6 trim seconds, over half even before computing the ranking.
     The [per-cube counts](../reports/afv_generator_seam_cost.md#which-windows-became-whole)
     imply that at least 16 broken windows became whole. They leave open whether any lost window
     became whole. All eight cubes gained whole crossings and had fewer losses,
