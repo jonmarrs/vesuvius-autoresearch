@@ -4,7 +4,12 @@ from itertools import combinations, product
 
 import pytest
 
-from repro.sota_data.ink_roi import check_roi_pair, dense_roi_crop, same_dense_roi_grid
+from repro.sota_data.ink_roi import (
+    check_roi_pair,
+    dense_patch_count,
+    dense_roi_crop,
+    same_dense_roi_grid,
+)
 
 
 def test_keep_boundary_patch_even_when_the_count_and_first_start_match():
@@ -31,6 +36,12 @@ def test_all_small_intervals_preserve_the_exact_contributing_patches():
                         crop, local = dense_roi_crop(
                             (n, n), (lo, hi) * 2, patch_size=p, stride=s
                         )
+                        assert (
+                            dense_patch_count(
+                                (n, n), (lo, hi) * 2, patch_size=p, stride=s
+                            )
+                            == len(expected) ** 2
+                        )
                         a, b = crop[:2]
                         assert crop == (expected[0][0], sum(expected[-1])) * 2
                         assert local == (lo - a, hi - a) * 2
@@ -52,6 +63,22 @@ def test_all_small_intervals_preserve_the_exact_contributing_patches():
 def test_refuse_invalid_bounds_or_grid(roi, p, s):
     with pytest.raises(ValueError):
         dense_roi_crop((8, 8), roi, patch_size=p, stride=s)
+    with pytest.raises(ValueError):
+        dense_patch_count((8, 8), roi, patch_size=p, stride=s)
+
+
+def test_dense_count_includes_both_flush_edges_without_enumerating_the_grid():
+    # One extra pixel in each axis forces an additional start on each.
+    assert dense_patch_count((513, 257), patch_size=128, stride=64) == 8 * 4
+    assert dense_patch_count((10**18 + 1, 1), patch_size=2, stride=2) == 5 * 10**17 + 1
+
+
+def test_dense_count_distinguishes_parent_roi_from_isolated_crop():
+    assert (
+        dense_patch_count((1024, 1024), (256, 768, 256, 768), patch_size=128, stride=64)
+        == 81
+    )
+    assert dense_patch_count((512, 512), patch_size=128, stride=64) == 49
 
 
 def _pair():

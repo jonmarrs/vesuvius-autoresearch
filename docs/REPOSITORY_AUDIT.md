@@ -10790,3 +10790,44 @@ separate slopes over the common slope. Check the draw identities and
 before treating repeated values as new evidence. Keep the measurements
 private. Automatic link acceptance and independent sheet validation
 remain open.
+
+## Count the dense patches affected by an ink depth refusal
+
+The December draft at `dcb9a3b7` counts groups and gives aligned
+examples. Group size matters when budgeting a fallback. Even at a
+fixed overlap, multiplying by the nominal area ratio can miss the
+last row and column of patches.
+
+For example, take a synthetic native input of 2049 × 1025 and a
+level-2 input of 513 × 257. With 128-pixel patches and stride 64,
+the coarse grid needs eight by four starts. Its last two horizontal
+starts are 128 and 129. The native grid needs 32 by 16 starts.
+With stride 128 the ratio changes.
+
+```python
+from repro.sota_data.ink_roi import dense_patch_count
+
+for stride, expected in [(64, (32, 512)), (128, (15, 153))]:
+    counts = tuple(
+        dense_patch_count(shape, patch_size=128, stride=stride)
+        for shape in [(513, 257), (2049, 1025)]
+    )
+    assert counts == expected
+```
+
+For a region, supply the parent shape and half-open ROI in each
+level's pixels. Count one pass per group. Divide the sum for refused
+inputs by the sum for all inputs at the requested level. To budget
+a retry, compare the native and requested sums on the refused subset
+alone. Leave that ratio undefined when nothing is refused. Actual
+work also depends on occupancy, directions and checkpoints.
+
+**Check the reader before counting refusals.** The closed branch's
+[metadata lookup](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/volume_io.py#L51-L58)
+requires a Python dict. Passing a Zarr 2.18.3 group directly to
+`select_volume_level` skips the guard because its `attrs` is an
+Attributes object. Use [Villa's group reader](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vc_reader/src/vc_reader/reader/zarr_group.py#L29-L39)
+and include a known depth mismatch as a positive control. Compare with
+the guard disabled and with level 0. A skipped check can look like
+a clean pyramid. Keep the results of the [paired comparison](preregistration/2026-12-26_ink_census.md)
+private for owner review. Measured runtime on complete groups remains open.

@@ -39,6 +39,33 @@ def dense_roi_crop(
     return (y0, y1, x0, x1), (top - y0, bottom - y0, left - x0, right - x0)
 
 
+def dense_patch_count(
+    shape: tuple[int, int],
+    roi: Bounds | None = None,
+    *,
+    patch_size: int,
+    stride: int,
+) -> int:
+    """Count flat patches for one pass before occupancy filtering, in constant time.
+
+    Use dense_roi_crop coordinates, or omit roi for the entire input.
+    """
+    if roi is None:
+        height, width = shape
+        roi = (0, height, 0, width)
+    (y0, y1, x0, x1), _ = dense_roi_crop(
+        shape, roi, patch_size=patch_size, stride=stride
+    )
+    patch, step = int(patch_size), int(stride)
+
+    def count(extent: int) -> int:
+        # The first patch covers up to patch pixels. Any remainder
+        # after whole strides adds one final boundary-aligned patch.
+        return 1 + (max(0, extent - patch) + step - 1) // step
+
+    return count(y1 - y0) * count(x1 - x0)
+
+
 def same_dense_roi_grid(
     shape: tuple[int, int],
     roi: Bounds,
