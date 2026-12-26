@@ -156,3 +156,18 @@ def test_a_group_says_how_many_layers_it_has(tools, tmp_path):
     tools.render.write_group(tmp_path / "b", (256, 128))
     shapes = [json.loads((tmp_path / n / "0" / ".zarray").read_text())["shape"][0] for n in "ab"]  # fmt: skip
     assert shapes == [28, 31]
+
+
+def test_the_mean_of_readers_keeps_who_made_them(tools, tmp_path):
+    torch = pytest.importorskip("torch")
+    kind = {"format": "reader-v5", "author": "A", "license": "L", "w_volumetric": 0.8, "w_plain": 0.55}  # fmt: skip
+    for n, v, dtype in (("a", 1.0, torch.float16), ("b", 3.0, torch.float32)):
+        torch.save({**kind, "state_dict": {"w": torch.full((2, 3), v, dtype=dtype)}}, tmp_path / f"{n}.pt")  # fmt: skip
+    args = types.SimpleNamespace(out=tmp_path / "m.pt", weights=[tmp_path / "a.pt", tmp_path / "b.pt"])  # fmt: skip
+    tools.tune_v5.mean_cmd(args)
+    got = torch.load(tmp_path / "m.pt", weights_only=True)
+    assert torch.equal(got.pop("state_dict")["w"], torch.full((2, 3), 2.0)) and got == kind  # fmt: skip
+    torch.save({**kind, "w_plain": 0.5, "state_dict": {"w": torch.zeros(2, 3)}}, tmp_path / "c.pt")  # fmt: skip
+    args.out, args.weights = tmp_path / "n.pt", [tmp_path / "a.pt", tmp_path / "c.pt"]
+    with pytest.raises(SystemExit, match="one kind"):
+        tools.tune_v5.mean_cmd(args)

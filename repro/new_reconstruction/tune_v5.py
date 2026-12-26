@@ -4,8 +4,9 @@ The two arms differ in the CT alone: for one seed the crops, their order, the tu
 both start from Reader V5 as released (DomRusso2/reader-v5 6b9b3d21; weights CC BY-NC 4.0, so whatever is tuned from
 them stays under that licence). The labels are villa's ink maps of finer scans of the same papyrus.
 
-    tune_v5.py train OUT --data DATA --arm old|new --seed N --steps N [--rate R] [--size 384] [--batch 4]
+    tune_v5.py train OUT --data DATA --arm old|new --seed N --steps N [--rate R] [--size 384] [--batch 2]
     tune_v5.py read  OUT.npy --data DATA --weights W.pt (--layers L.npy | --surface SEGMENT --arm old|new)
+    tune_v5.py mean  OUT.pt --weights A.pt B.pt ...        the plain mean of several readers' weights
     tune_v5.py speed --data DATA --arm old                 a few steps at several sizes: seconds and memory
 
 OUT gets `reader.pt` in the released format, so that the author's own program opens it, and `record.json`.
@@ -219,12 +220,31 @@ def train_cmd(args: argparse.Namespace) -> dict:
     tuned, losses = train(papyrus, model, infer.normalise, args, args.steps)
     args.out.mkdir(parents=True, exist_ok=True)
     state = {k: v.detach().cpu() for k, v in tuned.state_dict().items()}
-    torch.save({"format": "reader-v5", "w_volumetric": tuned.w_volumetric, "w_plain": tuned.w_plain, "state_dict": state}, args.out / "reader.pt")  # fmt: skip
+    first = torch.load(
+        weights, map_location="cpu", weights_only=True
+    )  # its author, version and licence stay with it
+    note = f"tuned from {first.get('version')} on the {args.arm} volumes of PHerc. 0009B, 0343P, 0139 and 0814"
+    torch.save({**first, "tuned": note, "state_dict": state}, args.out / "reader.pt")
     record = {"arm": args.arm, "seed": args.seed, "steps": args.steps, "rate": args.rate, "size": args.size, "batch": args.batch,
               "surfaces": len(names), "crops": len(papyrus.every), "crops_with_ink": len(papyrus.inked), "losses": losses, "losses_every": args.report,
               "seconds": round(time.time() - started), "gpu_gib": round(torch.cuda.max_memory_allocated() / 2**30, 2)}  # fmt: skip
     (args.out / "record.json").write_text(json.dumps(record, indent=1) + "\n")
     return {k: v for k, v in record.items() if k != "losses"}
+
+
+def mean_cmd(args: argparse.Namespace) -> dict:
+    """Readers tuned from the same start can be averaged, with one another or with where they started."""
+    import torch
+
+    if args.out.exists():
+        return {"already": str(args.out)}
+    files = [torch.load(w, map_location="cpu", weights_only=True) for w in args.weights]
+    state = {k: torch.stack([f["state_dict"][k].float() for f in files]).mean(0) for k in files[0]["state_dict"]}  # fmt: skip
+    if any((f["w_volumetric"], f["w_plain"], len(f["state_dict"])) != (files[0]["w_volumetric"], files[0]["w_plain"], len(state)) for f in files):  # fmt: skip
+        raise SystemExit("these are not readers of one kind")
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    torch.save({**files[-1], "state_dict": state}, args.out)
+    return {"mean_of": [str(w) for w in args.weights], "tensors": len(state)}
 
 
 def read_cmd(args: argparse.Namespace) -> dict:
@@ -269,8 +289,8 @@ def speed_cmd(args: argparse.Namespace) -> dict:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     sub = ap.add_subparsers(dest="what", required=True)
-    t, r, s = (sub.add_parser(c) for c in ("train", "read", "speed"))
-    for p in (t, r):
+    t, r, s, m = (sub.add_parser(c) for c in ("train", "read", "speed", "mean"))
+    for p in (t, r, m):
         p.add_argument("out", type=Path)
     for p in (t, r, s):
         p.add_argument("--data", type=Path, required=True)
@@ -279,16 +299,21 @@ def main(argv: list[str] | None = None) -> int:
     t.add_argument("--seed", type=int, required=True)
     t.add_argument("--steps", type=int, required=True)
     t.add_argument("--size", type=int, default=384)
-    t.add_argument("--batch", type=int, default=4)
+    t.add_argument("--batch", type=int, default=2)
     t.add_argument("--report", type=int, default=250)
     r.add_argument("--weights", type=Path, required=True)
     where = r.add_mutually_exclusive_group(required=True)
     where.add_argument("--layers", type=Path)
     where.add_argument("--surface")
+    m.add_argument("--weights", type=Path, nargs="+", required=True)
     args = ap.parse_args(argv)
-    if args.arm is None and not (args.what == "read" and args.layers):
+    if (
+        args.what != "mean"
+        and args.arm is None
+        and not (args.what == "read" and args.layers)
+    ):
         ap.error("--arm")
-    print(json.dumps({"train": train_cmd, "read": read_cmd, "speed": speed_cmd}[args.what](args)))  # fmt: skip
+    print(json.dumps({"train": train_cmd, "read": read_cmd, "speed": speed_cmd, "mean": mean_cmd}[args.what](args)))  # fmt: skip
     return 0
 
 
