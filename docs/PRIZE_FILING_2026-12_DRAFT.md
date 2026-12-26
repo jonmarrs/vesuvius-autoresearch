@@ -171,7 +171,8 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     includes patches crossing the ROI boundary. Check the [selected patch count](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L1346-L1356)
     and record stride and blend mode alongside runtime. Changing overlap can change the prediction.
     When reducing overlap, [check for jumps at patch boundaries](REPOSITORY_AUDIT.md#check-for-jumps-at-native-ink-patch-boundaries)
-    on the same area. Smoother boundaries alone do not establish better ink detection.
+    on the same area. Where labels exist, [check ink ranking across those boundaries](REPOSITORY_AUDIT.md#check-ink-ranking-across-patch-boundaries)
+    separately. Smoother boundaries alone do not establish better ink detection.
   * **Preserving patch context.** Prefer `--roi` on the original input. Cropping the scan first can
     change the prediction even at the same resolution and overlap. For a dense 512 × 512 level-0
     input with 128-pixel patches and stride 64, `--roi 128 384 128 384` uses 25 patch origins.

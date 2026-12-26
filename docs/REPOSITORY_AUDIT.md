@@ -10665,3 +10665,36 @@ Keep the [registered controls](preregistration/2026-12-26_ink_seams.md)
 and record nulls. Keep measurements private for owner review. A change
 in both stride and blending cannot isolate either effect. Reading
 accuracy and time saved remain unmeasured.
+
+## Check ink ranking across patch boundaries
+
+The same-label jump check above excludes transitions. To test whether
+a smoother map ranks ink above bare papyrus, compare opposite labels
+at fixed distances across the same grid. Keep identical known pairs
+for both predictions. This synthetic map is perfectly smooth but ties
+on the only eligible pair.
+
+```python
+import numpy as np
+from repro.sota_data.ink_seams import transition_ranks
+
+image = np.full((256, 256), 100, dtype=np.uint8)
+ink = np.zeros((64, 64), dtype=bool)
+ink[30, 0] = True
+known = np.ones_like(ink)
+ranks = transition_ranks(image, ink=ink, known=known, patch_cells=32, depth=2)
+assert ranks == (0, 1, 0)
+assert ranks.score == 0.5
+```
+
+Each label covers 4×4 pixels. At pixel row 128 the boundary is cell
+line 32. Depth 2 compares cells in rows 30 and 33 by their exact byte
+sums. Transpose all three arrays for columns. Pool wins, ties and
+losses before scoring. A tie earns half credit. With no eligible pairs
+the score is undefined.
+
+Report pair counts by region and retain the [registered distances,
+patch centers and shifted controls](preregistration/2026-12-26_ink_transitions.md).
+Opposite endpoints can span multiple changes in label. Local ranking
+does not measure edge location or legibility. Keep the results and
+nulls private for owner review. Independent reading validation remains open.
