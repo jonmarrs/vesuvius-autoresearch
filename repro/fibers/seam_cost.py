@@ -916,7 +916,7 @@ def cutoff_table() -> str:
         "|---|---:|---|---:|---:|---:|---:|---:|",
     ]
     scores = [
-        "| Scrolls, size | Tolerance | ERL arm | High ERL gain | High tests | Low ERL gain | Low tests | Choices / pass / possible only |",
+        "| Scrolls, size | Tolerance | ERL arm | High share of ERL gain | High tests | Low share of ERL gain | Low tests | Choices / pass / possible only |",
         "|---|---:|---|---:|---|---:|---|---:|",
     ]
     groups = dict(_checked_groups())

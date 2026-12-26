@@ -658,3 +658,13 @@ def test_cutoff_claim_has_no_gap_between_three_and_four_jobs():
     assert "| 3, 512³ | 0.25120 | High | 2/8 | 91.5 / 376.6 | 40 / 133 | +1 |" in table
     assert "| 3, 512³ | 4 | line | 30% to 31% | pass fail fail fail |" in table
     assert seam_cost.cutoff_sweep(cubes, 4, "line") == (9, 0, 0)
+
+
+def test_cutoff_time_tie_is_uncertain_even_with_clear_erl_gain():
+    a = budget_case("a", "0.8", "1.0", 100, 2)
+    b = budget_case("b", "0.7", "1.0", 100, 1)
+    # Equal displayed timers can hide a budget overrun.
+    assert seam_cost.cutoff_sweep([a, b], 4, "line") == (3, 0, 1)
+    # Reversing the selection loses the ERL test even if time could pass.
+    a["rows"]["main"]["duplicated_share"] = Decimal("0.6")
+    assert seam_cost.cutoff_sweep([a, b], 4, "line") == (3, 0, 0)

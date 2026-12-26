@@ -256,12 +256,12 @@ justify selectively refitting parts of a connected zone.
 
 **Selecting jobs at or above a duplicate share cutoff never kept
 half the crossing gain within half the trim time on Scroll 3.** A
-fixed cutoff could let each job decide after its
-initial pass, before releasing its fitted blocks. It would avoid
+fixed cutoff could let each job decide after its initial pass,
+before releasing its fitted blocks. It would avoid
 holding multiple jobs in memory or [fitting them again](#does-screening-before-a-second-fit-save-time).
 But the three highest duplicate shares gained only 60 of 133 whole
 crossings in 138.2 trim seconds. Including the fourth reached 79
-crossings and took 191.4 seconds, over the 188.3 second budget.
+crossings and took 191.4 seconds, over the budget of 188.3 seconds.
 Every cube contributed a positive gain and took positive time.
 
 The [registered cutoff](../docs/preregistration/2026-12-26_seam_cutoff.md)
@@ -282,8 +282,10 @@ for measuring duplicate share and cleaning up skipped jobs before
 the estimated saving disappears, using the reuse calculation above.
 The recorded runs did not time this selection.
 
-The four tests, in order, require at most half the trim time, at
-least half the net whole gain, at least half the length-weighted
+The ERL percentages show how much of the gain from trimming every
+job each selection retains. The four tests, in order, require at
+most half the trim time, at least half the net whole gain, at
+least half the length-weighted
 penalized ERL gain and no net increase in switches. An unresolved
 test would appear as `?`. Use the earlier rounding bounds before
 displaying percentages. The gate replaces only the ERL scores.
@@ -300,7 +302,7 @@ and all, and keep equal shares together.
 | 1 and 5, 256³ | 0.24615 | High | 6/6 | 58.5 / 58.5 | 15 / 15 | +0 | +0.00 to +0.00 |
 | 1 and 5, 256³ | 0.24615 | Low | 0/6 | 0.0 / 58.5 | 0 / 15 | +0 | +58.10 to +59.30 |
 
-| Scrolls, size | Tolerance | ERL arm | High ERL gain | High tests | Low ERL gain | Low tests | Choices / pass / possible only |
+| Scrolls, size | Tolerance | ERL arm | High share of ERL gain | High tests | Low share of ERL gain | Low tests | Choices / pass / possible only |
 |---|---:|---|---:|---|---:|---|---:|
 | 3, 512³ | 4 | line | 30% to 31% | pass fail fail fail | 69% to 70% | fail pass pass fail | 9 / 0 / 0 |
 | 3, 512³ | 4 | gate | 30% to 31% | pass fail fail fail | 69% to 70% | fail pass pass fail | 9 / 0 / 0 |
