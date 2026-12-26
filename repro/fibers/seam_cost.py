@@ -350,6 +350,87 @@ def voxel_table() -> str:
     return "\n".join(lines)
 
 
+# Scores are recorded to hundredths, lengths to tenths. The two scores
+# can move in opposite directions, but the paired length is shared.
+_ERL_DELTA_ERROR = Decimal("0.01")
+_LENGTH_ERROR = Decimal("0.05")
+
+
+def _weighted_gain(
+    pairs: list[tuple[Decimal, Decimal]],
+) -> tuple[Decimal, Decimal]:
+    """Bound the change in the sum of squared runs before normalization."""
+    low = high = Decimal(0)
+    for length, change in pairs:
+        products = [
+            (length + dl) * (change + de)
+            for dl in (-_LENGTH_ERROR, _LENGTH_ERROR)
+            for de in (-_ERL_DELTA_ERROR, _ERL_DELTA_ERROR)
+        ]
+        low += min(products)
+        high += max(products)
+    return low, high
+
+
+def _gain_range(
+    numerator: tuple[Decimal, Decimal],
+    denominator: tuple[Decimal, Decimal],
+    *,
+    percent: bool = False,
+) -> str:
+    if denominator[0] <= 0:
+        return "undefined"
+    ratios = [Fraction(a) / Fraction(b) for a in numerator for b in denominator]
+    if percent:
+        return f"{floor(100 * min(ratios))}% to {ceil(100 * max(ratios))}%"
+    low = Decimal(floor(100 * min(ratios))) / 100
+    high = Decimal(ceil(100 * max(ratios))) / 100
+    return f"{low:+.2f} to {high:+.2f}"
+
+
+def penalty_summary(cubes: list[dict], tol: int, arm: str) -> str:
+    """Compare full-target ERL gains with and without zeroing shared instances."""
+    raw, penalized = [], []
+    flips = uncertain = 0
+    for cube in cubes:
+        scores = _matched_scores(cube["rows"], tol)
+        before, after = scores["main"], scores[arm]
+        length = before["gt_length"]
+        for score in (before, after):
+            if not 0 <= score["erl_merge_penalized"] <= score["erl"]:
+                raise ValueError("invalid merge penalty")
+        raw_change = after["erl"] - before["erl"]
+        penalized_change = after["erl_merge_penalized"] - before["erl_merge_penalized"]
+        raw.append((length, raw_change))
+        penalized.append((length, penalized_change))
+        flips += raw_change > _ERL_DELTA_ERROR and penalized_change < -_ERL_DELTA_ERROR
+        uncertain += min(abs(raw_change), abs(penalized_change)) <= _ERL_DELTA_ERROR
+
+    target = sum((length for length, _ in raw), Decimal(0))
+    slack = _LENGTH_ERROR * len(cubes)
+    lengths = target - slack, target + slack
+    raw_gain, penalized_gain = _weighted_gain(raw), _weighted_gain(penalized)
+    # The shared denominator cancels in the gain ratio.
+    return (
+        f"{_gain_range(raw_gain, lengths)} | {_gain_range(penalized_gain, lengths)} | "
+        f"{_gain_range(penalized_gain, raw_gain, percent=True)} | {flips} | {uncertain}"
+    )
+
+
+def penalty_table() -> str:
+    lines = [
+        "| Scrolls, size | Tolerance | Arm | Raw gain | Penalized gain | Penalized / raw gain | Gain to loss | Uncertain sign |",
+        "|---|---:|---|---:|---:|---:|---:|---:|",
+    ]
+    for label, cubes in _checked_groups():
+        for tol in (4, 2):
+            for arm in ("line", "gate"):
+                lines.append(
+                    f"| {label} | {tol} | {arm} | {penalty_summary(cubes, tol, arm)} |"
+                )
+    return "\n".join(lines)
+
+
 if __name__ == "__main__":
     print(
         table(),
@@ -358,5 +439,6 @@ if __name__ == "__main__":
         coverage_table(),
         split_table(),
         voxel_table(),
+        penalty_table(),
         sep="\n\n",
     )
