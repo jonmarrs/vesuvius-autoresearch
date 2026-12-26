@@ -1,6 +1,6 @@
 """Fixed-area checks on synthetic flat inference maps."""
 
-from itertools import product
+from itertools import permutations, product
 
 import numpy as np
 import pytest
@@ -8,6 +8,7 @@ import pytest
 from repro.sota_data.ink_review_tiles import (
     extra_review_tiles,
     extra_tiles_for_recovery,
+    next_review_tiles,
     paired_ink_bounds,
     review_labels,
     review_mean_tiles,
@@ -486,3 +487,32 @@ def test_location_recovery_requires_valid_percentage(percent):
         extra_tiles_for_recovery(
             mask, np.arange(2), ink=mask, known=mask, percent=percent
         )
+
+
+def test_next_review_tiles_skip_seen_ids_in_frozen_order():
+    for reviewed in product((False, True), repeat=4):
+        if not any(reviewed):
+            continue
+        mask = np.array(reviewed).reshape(2, 2)
+        for ids in permutations(range(4)):
+            unseen = [i for i in ids if not reviewed[i]]
+            for k in range(1, len(unseen) + 1):
+                picks = next_review_tiles(
+                    mask, np.array(ids, np.uint64), budget=np.int64(k)
+                )
+                assert picks.shape == mask.shape and picks.dtype == bool
+                assert np.flatnonzero(picks).tolist() == sorted(unseen[:k])
+                assert mask.ravel().tolist() == list(reviewed)
+
+
+@pytest.mark.parametrize("budget", [0, -1, 2, True, np.bool_(True), 1.0])
+def test_next_review_tiles_require_a_feasible_additional_budget(budget):
+    with pytest.raises(ValueError, match="budget"):
+        next_review_tiles(np.array([[True, False]]), np.arange(2), budget=budget)
+
+
+def test_next_review_tiles_require_prior_selection_and_complete_ranking():
+    with pytest.raises(ValueError, match="selection"):
+        next_review_tiles(np.zeros((1, 2), bool), np.arange(2), budget=1)
+    with pytest.raises(ValueError, match="permutation"):
+        next_review_tiles(np.array([[True, False]]), np.array([1, 1]), budget=1)
