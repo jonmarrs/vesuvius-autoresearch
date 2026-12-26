@@ -24,3 +24,9 @@ coverage or changed inputs on recheck.
 
 This budgets work before occupancy filtering. It cannot measure actual
 usage, runtime, chunk completeness, or ink quality. No model runs.
+
+Listing clarification before scoring: the wildcard also finds label,
+mask and projection groups. Keep every <surface>/<surface>.zarr and
+require a 3D stack. Check that all other group names identify auxiliary
+products. Report unmatched folders separately. The first inventory
+started requesting all headers before narrowing the download.
