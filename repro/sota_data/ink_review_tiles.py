@@ -139,6 +139,51 @@ def review_tile_options(
     return options
 
 
+class InkLabels(NamedTuple):
+    """Aligned ink and coverage masks for paired_ink_bounds."""
+
+    ink: np.ndarray
+    known: np.ndarray
+
+
+def review_labels(
+    ink: np.ndarray,
+    *,
+    supervised: np.ndarray,
+    validation: np.ndarray,
+    ct_support: np.ndarray,
+) -> tuple[InkLabels, InkLabels]:
+    """Return coarse cell and native pixel labels for the same review area.
+
+    Supply aligned native boolean masks and a boolean scan support grid
+    with one entry per 4 by 4 block, as from nonzero_ct_mask at factor 4.
+    Check origins before calling. Select tiles before looking at labels.
+    """
+    for mask in (ink, supervised, validation, ct_support):
+        if (
+            not isinstance(mask, np.ndarray)
+            or np.ma.isMaskedArray(mask)
+            or mask.dtype != np.bool_
+            or mask.ndim != 2
+            or not mask.size
+        ):
+            raise ValueError("expected nonempty unmasked 2D boolean masks")
+    h, w = ct_support.shape
+    if not ink.shape == supervised.shape == validation.shape == (4 * h, 4 * w):
+        raise ValueError("each scan cell must cover 4 by 4 native pixels")
+
+    supported = np.asarray(ct_support).repeat(4, 0).repeat(4, 1)
+    known = supported & np.asarray(supervised) & np.asarray(validation)
+    native = InkLabels(np.asarray(ink) & known, known)
+    blocks = (h, 4, w, 4)
+    complete = known.reshape(blocks).all(axis=(1, 3))
+    count = native.ink.reshape(blocks).sum(axis=(1, 3))
+    # One to seven marked pixels are ambiguous, even under full coverage.
+    positive = complete & (count >= 8)
+    cells = InkLabels(positive, positive | (complete & (count == 0)))
+    return cells, native
+
+
 class InkBounds(NamedTuple):
     """Change in ink fraction over a fixed inspection area."""
 

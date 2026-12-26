@@ -10395,3 +10395,39 @@ the full rebuild with both the original and the matched prefix, and
 keep native fallback, checkpoint differences and guard refusals separate.
 This measures where inspection goes. Whether it improves ink yield
 requires separate evidence from aligned labels.
+
+## Score the pooled ink choices against aligned labels
+
+At `a1db15f2`, the [pooled inspection rule](#spend-one-ink-inspection-budget-across-checkpoints)
+measures which locations change. The remaining Villa #2933 question
+is how much labeled ink those locations contain. Thresholding a block
+of 16 pixels at eight and treating every smaller count as bare can
+make a one-pixel change look like a fully observed loss of an entire
+cell. The [registered comparison](preregistration/2026-12-25_ink_pooled_yield.md)
+keeps blocks with one through seven marked pixels unknown on the
+coarse grid and scores their valid pixels on the native grid.
+
+```python
+import numpy as np
+from repro.sota_data.ink_review_tiles import paired_ink_bounds, review_labels
+
+ink = np.zeros((4, 8), bool)
+ink[:2] = True
+ink[0, 7] = False
+full = np.ones_like(ink)
+cells, native = review_labels(
+    ink, supervised=full, validation=full, ct_support=np.ones((1, 2), bool)
+)
+before = np.array([[[True, False]]])
+assert paired_ink_bounds(before, ~before, ink=cells.ink, known=cells.known) == (-1, -1, 0)
+assert paired_ink_bounds(before, ~before, ink=native.ink, known=native.known) == (-1/16,) * 3
+```
+
+Freeze the selections before scoring. Verify physical origins and
+derive common scan support with `nonzero_ct_mask` at factor four.
+Use the same selections and support on both grids, including the
+native fallback. Retain the full area in the denominator, record
+coverage and bound missing labels separately on each grid. Keep
+the original, matched prefix, spatial shifts and single checkpoints
+as controls. Report guard refusals separately. These comparisons
+cannot establish a reading benefit or generalize across volumes.
