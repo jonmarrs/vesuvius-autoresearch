@@ -289,7 +289,7 @@ could leave either change at zero.
 
 At four voxels both reversals were on Scroll 5. On
 `s5_15494_04494_02494_512` the reviewed line gained 1.20 raw voxels
-and lost 0.22 penalized voxels. On `s5_05497_02497_03497_256`
+and lost 0.22 penalized voxels. On `s5_05497_02497_02497_256`
 it gained 0.45 and lost 0.27 even though both arms recorded 16 merges.
 At two voxels the reversal was on `s5_16997_03497_03997_256`.
 The other two-voxel loss, on `s5_05497_01997_02997_256`, was already

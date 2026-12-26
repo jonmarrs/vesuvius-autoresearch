@@ -296,3 +296,23 @@ def test_reject_impossible_penalized_score():
     case = penalty_cube(100, 0, 11)
     with pytest.raises(ValueError, match="merge penalty"):
         seam_cost.penalty_summary([case], 4, "line")
+
+
+def test_report_names_each_cube_with_a_penalized_loss():
+    report = seam_cost.SOURCE.with_name("afv_generator_seam_cost.md").read_text(
+        encoding="utf-8"
+    )
+    section = report.split(
+        "## How much of the run-length gain survived the merge penalty?", 1
+    )[1].split("## Scope", 1)[0]
+    losses = {
+        cube["cube"]
+        for _, cubes in seam_cost._checked_groups()
+        for cube in cubes
+        for key in ("tol2", "tol4")
+        if cube["rows"]["line"][key]["erl_merge_penalized"]
+        < cube["rows"]["main"][key]["erl_merge_penalized"]
+    }
+    assert len(losses) == 4
+    for name in losses:
+        assert f"`{name}`" in section
