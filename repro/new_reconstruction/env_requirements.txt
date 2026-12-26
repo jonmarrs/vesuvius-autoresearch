@@ -1,0 +1,1 @@
+vc-delta3d==0.3.2 --hash=sha256:17ade9af78ea4e3410fc3d28ac64fb401c38ea8aa5c15dc2ce4bf72e48bccdb6
