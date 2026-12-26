@@ -497,6 +497,7 @@ def test_half_budget_requires_positive_group_gain_and_cost():
 
 def budget_case(name, share, trim, length, change, switches=0):
     case = priority_case(name, share, 1, trim, switches)
+    case["rows"]["gate"] = case["rows"]["main"].copy()
     for arm, row in penalty_cube(length, "2", change)["rows"].items():
         case["rows"][arm]["tol4"] = row["tol4"]
     return case
@@ -530,3 +531,18 @@ def test_budget_erl_shares_can_exceed_one_and_require_positive_total():
     )
     with pytest.raises(ValueError, match="positive"):
         seam_cost.budget_erl_summary([a, b], 4, "gate")
+
+
+def test_gate_scores_the_jobs_screened_by_the_reviewed_line():
+    a = budget_case("a", "0.8", "1", 100, 1)
+    b = budget_case("b", "0.4", "2", 100, 2)
+    # The earlier gate would exclude the fast job on switches alone.
+    a["rows"]["gate"]["switches"] += 1
+    a["rows"]["gate"]["tol4"]["erl_merge_penalized"] += 2
+    b["rows"]["gate"]["tol4"]["erl_merge_penalized"] += 1
+    assert seam_cost.budget_erl_summary([a, b], 4, "line").endswith(
+        "0 / 0 / 1 | 0 / 0 / 1"
+    )
+    assert seam_cost.budget_erl_summary([a, b], 4, "gate").endswith(
+        "1 / 0 / 0 | 1 / 0 / 0"
+    )

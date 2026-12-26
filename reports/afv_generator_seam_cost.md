@@ -164,8 +164,10 @@ selected using the reviewed line and its timers.
 At two voxels all four Scroll 3 choices passed. Using extra processing
 time instead of the trim timer gave three passes out of five at four
 voxels and five out of five at two. The choices share jobs and were
-identified in hindsight. Their results cannot tell an operator which
-jobs to trim in advance.
+identified in hindsight. Ranking jobs by duplicate share needs only
+main predictions. Checking the switch count requires hand traces
+and both outputs. These four choices therefore cannot tell an
+operator which jobs to trim in advance.
 
 For each job multiply its change in penalized ERL by its hand-traced
 length. Keep unselected jobs on main. The full annotated length
