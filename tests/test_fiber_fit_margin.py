@@ -5,7 +5,7 @@ from itertools import product
 
 import pytest
 
-from scripts.fiber_fit_margin import common_tilt_margin
+from scripts.fiber_fit_margin import common_tilt_margin, tilt_transfer
 
 LEFT = {-1: (10, 1), 1: (10, 2)}
 RIGHT = {1: (10, 1), -1: (10, 2)}
@@ -78,3 +78,51 @@ def test_require_usable_limits(w, s):
 def test_strict_boundary_requires_exact_limits():
     with pytest.raises(ValueError, match="Fraction"):
         common_tilt_margin(LEFT, RIGHT, winding_limit=0.2, strip_limit=ZERO)  # type: ignore[arg-type]
+
+
+def test_identical_steps_can_lose_both_paired_preferences_on_transfer():
+    draws = {
+        "a": ({0: (0, 0), 1: (0, 1), 2: (1, 2)}, {0: (0, 2), 1: (0, 1), 2: (1, 0)}),
+        "b": ({0: (1, 0), 1: (0, 1), 2: (0, 2)}, {0: (1, 2), 1: (0, 1), 2: (0, 0)}),
+    }
+    result = tilt_transfer(draws)
+    assert result == {
+        ("a", "a"): (0, 1, 2, 2),
+        ("b", "b"): (1, 2, 2, 2),
+        ("a", "b"): (0, 1, -3, 7),
+        ("b", "a"): (1, 2, 7, -3),
+    }
+    control = tilt_transfer(draws, relative_only=True)
+    assert control["a", "b"] == (0, 0, 0, 0)
+    assert control["b", "a"] == (1, 1, 0, 0)
+
+
+def test_transfer_breaks_ties_by_magnitude_then_signed_slope():
+    curve = {2.0: (1, 1), 1.0: (1, 1), -1.0: (1, 1)}
+    changed = {2.0: (1, 1), 1.0: (1, 2), -1.0: (1, 3)}
+    result = tilt_transfer({"x": (curve, curve), "y": (curve, changed)})
+    assert result["x", "y"] == (-1, -1, 0, 0)
+    assert result["y", "x"] == (-1, 2, 0, 0)
+    assert result["y", "y"] == (-1, 2, 0, 4)
+
+
+def test_reversed_preferences_keep_exact_small_differences():
+    a = {0.0: (1, 0.5), 1.0: (1, 0.5 + 2**-53)}
+    b = {0.0: a[1], 1.0: a[0]}
+    result = tilt_transfer({"x": (a, b), "y": (b, a)})
+    gap = Fraction(-1, 2**52)
+    assert result["x", "y"] == (0, 1, gap, gap)
+
+
+@pytest.mark.parametrize(
+    "draws",
+    [
+        {},
+        {"x": (LEFT, RIGHT)},
+        {"x": (LEFT, RIGHT), "y": ({0: (1, 1)}, {0: (1, 1)})},
+        {"x": (LEFT, RIGHT), "y": (LEFT, {-1: (9, 1), 1: (10, 1)})},
+    ],
+)
+def test_transfer_requires_multiple_matched_draws(draws):
+    with pytest.raises(ValueError):
+        tilt_transfer(draws)
