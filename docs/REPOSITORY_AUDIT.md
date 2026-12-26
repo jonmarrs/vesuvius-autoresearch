@@ -10730,3 +10730,33 @@ mask fixed. Use `center=True` separately to remove each map's mean
 change before scoring. Keep results private for owner review.
 Agreement cannot establish better ink ranking or how often a
 truncated stack reaches inference.
+
+## Check shared changes against ink labels
+
+Two checkpoints can agree perfectly while reducing the contrast
+between ink and bare papyrus. Here both darken the ink pixel by ten
+levels and brighten the bare pixel by ten. Higher scores predict ink.
+
+```python
+import numpy as np
+from repro.sota_data.ink_agreement import change_agreement, shared_ink_contrast
+
+before = np.full((2, 1, 2), 100, dtype=np.uint8)
+after = np.array([[[90, 110]], [[90, 110]]], dtype=np.uint8)
+ink = np.array([[True, False]])
+known = np.ones_like(ink)
+assert change_agreement(before, after).fraction == 1
+assert shared_ink_contrast(before, after, ink=ink, known=known).difference == -20
+```
+
+Keep the sign of the smaller common change. Average over all known
+ink cells and subtract the corresponding mean on known bare cells.
+Include disagreements as zeros. A missing class leaves the contrast
+undefined. Compare with each checkpoint separately because this
+measures only the shared contribution to contrast.
+
+For the [registered label check](preregistration/2026-12-26_ink_contrast.md),
+shift **both** checkpoints together against fixed labels. Shifting
+only one tests agreement between checkpoints instead. Keep the earlier
+ranking results and the new comparison private for owner review.
+Independent reading validation remains open.
