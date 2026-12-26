@@ -5,6 +5,7 @@ import pytest
 
 from repro.sota_data.ink_review_tiles import (
     paired_ink_bounds,
+    review_labels,
     review_mean_tiles,
     review_tile_options,
     review_tiles,
@@ -273,3 +274,62 @@ def test_repeated_maps_preserve_selection_and_cutoff_tie(count):
 def test_pooled_ranking_requires_a_complete_byte_stack(images):
     with pytest.raises(ValueError):
         review_mean_tiles(images, divisions=2, budget=1)
+
+
+def test_pooled_move_from_eight_to_seven_ink_pixels():
+    ink = np.zeros((4, 8), bool)
+    ink[:2] = True
+    ink[0, 7] = False
+    full = np.ones_like(ink)
+    cells, native = review_labels(
+        ink, supervised=full, validation=full, ct_support=np.ones((1, 2), bool)
+    )
+    before = np.array([[[True, False]]])
+    assert paired_ink_bounds(before, ~before, ink=cells.ink, known=cells.known) == (
+        -1,
+        -1,
+        0,
+    )
+    assert (
+        paired_ink_bounds(before, ~before, ink=native.ink, known=native.known)
+        == (-1 / 16,) * 3
+    )
+
+
+def test_label_coverage_excludes_partial_blocks_but_keeps_valid_pixels():
+    ink = np.ones((8, 12), bool)
+    ink[:4, :4] = False
+    ink[4:, :4] = False
+    ink[4, 0] = True
+    supervised = np.ones_like(ink)
+    supervised[0, 4] = False
+    validation = np.ones_like(ink)
+    validation[5, 6] = False
+    ct = np.array([[1, 1, 0], [1, 1, 1]], bool)
+    cells, native = review_labels(
+        ink, supervised=supervised, validation=validation, ct_support=ct
+    )
+    np.testing.assert_array_equal(cells.known, [[1, 0, 0], [0, 0, 1]])
+    np.testing.assert_array_equal(cells.ink, [[0, 0, 0], [0, 0, 1]])
+    expected = supervised & validation
+    expected[:4, 8:] = False
+    np.testing.assert_array_equal(native.known, expected)
+    np.testing.assert_array_equal(native.ink, ink & expected)
+
+
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        np.ones((4, 1), bool),
+        np.ones((4, 4), np.uint8),
+        np.ones((1, 4, 4), bool),
+        np.ma.masked_all((4, 4), bool),
+        np.ones((0, 4), bool),
+    ],
+)
+def test_refuse_invalid_or_broadcast_label_masks(invalid):
+    mask = np.ones((4, 4), bool)
+    with pytest.raises(ValueError):
+        review_labels(
+            mask, supervised=invalid, validation=mask, ct_support=np.ones((1, 1), bool)
+        )
