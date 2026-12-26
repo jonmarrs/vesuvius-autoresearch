@@ -279,3 +279,64 @@ def omitted_patch_signal(
     for origin in scheduled:
         uncovered[window(origin)] = False
     return nonempty, hits, int(np.count_nonzero(uncovered))
+
+
+def unique_roi_pixels(origins: list[tuple[int, int]], *maps: np.ndarray) -> np.ndarray:
+    """Select each parent pixel once across a small set of overlapping flat ROIs.
+
+    Supply (row, column) origins and one or more aligned (ROI, height, width)
+    stacks of uint8 predictions or boolean masks. Each stack must agree with
+    itself wherever its regions overlap. Different stacks may disagree.
+    The returned boolean mask keeps the first occurrence in input order.
+    Check the resolution, parent grid and depth window separately.
+    """
+    if not maps:
+        raise ValueError("expected at least one ROI stack")
+    for stack in maps:
+        if (
+            not isinstance(stack, np.ndarray)
+            or np.ma.isMaskedArray(stack)
+            or stack.dtype not in (np.uint8, np.bool_)
+            or stack.ndim != 3
+            or not stack.size
+            or stack.shape[0] != len(origins)
+            or stack.shape != maps[0].shape
+        ):
+            raise ValueError("expected aligned unmasked byte or boolean ROI stacks")
+
+    _, height, width = maps[0].shape
+    keep = np.ones(maps[0].shape, dtype=bool)
+
+    def intersection(index: int, dy: int, dx: int) -> tuple[int, slice, slice]:
+        return (
+            index,
+            slice(max(dy, 0), height + min(dy, 0)),
+            slice(max(dx, 0), width + min(dx, 0)),
+        )
+
+    # Compare only intersections. Distant ROIs need no parent-sized canvas.
+    offsets: list[tuple[int, int]] = []
+    for i, origin in enumerate(origins):
+        if (
+            not isinstance(origin, tuple)
+            or len(origin) != 2
+            or any(
+                not isinstance(v, Integral) or isinstance(v, bool) or v < 0
+                for v in origin
+            )
+        ):
+            raise ValueError("expected nonnegative integer ROI origins")
+        y, x = map(int, origin)
+        for j, (row, col) in enumerate(offsets):
+            dy, dx = row - y, col - x
+            if abs(dy) >= height or abs(dx) >= width:
+                continue
+            current = intersection(i, dy, dx)
+            earlier = intersection(j, -dy, -dx)
+            if any(
+                not np.array_equal(stack[current], stack[earlier]) for stack in maps
+            ):
+                raise ValueError(f"inconsistent shared pixels in ROIs {j} and {i}")
+            keep[current] = False
+        offsets.append((y, x))
+    return keep

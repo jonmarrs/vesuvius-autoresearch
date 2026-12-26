@@ -10948,3 +10948,41 @@ Keep the [native comparison](preregistration/2026-12-26_ink_native_coverage.md)
 private for owner review. An uncovered position with raw signal need
 not contain ink. A covered position can still lose a contribution
 to the blended prediction. The effect on reading remains open.
+
+## Count changed ink predictions once per parent pixel
+
+A [skipped patch with native signal](#check-native-input-under-skipped-ink-patches)
+can lose a contribution to Hann blending even when another patch
+covers every hit. Compare the level-0 group TIFF to a direct read
+of its verified native array, keeping the same parent grid. The
+[flat scheduler](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L411-L437)
+uses the scan only for the group when neither run has a user mask.
+
+Pooling overlapping ROI TIFFs by concatenation can bias the result.
+Here two synthetic regions share one column. The same pixel changes
+in both files. Counting bytes gives two changes in six observations.
+Counting parent positions gives one change in five pixels.
+
+```python
+import numpy as np
+from repro.sota_data.ink_roi import unique_roi_pixels
+
+group = np.zeros((2, 1, 3), dtype=np.uint8)
+direct = np.array([[[0, 0, 1]], [[1, 0, 0]]], dtype=np.uint8)
+keep = unique_roi_pixels([(0, 0), (0, 2)], group, direct)
+changed = group != direct
+assert (changed.sum(), changed.size) == (2, 6)
+assert (changed[keep].sum(), keep.sum()) == (1, 5)
+```
+
+Use one small set of equal-sized regions per parent, checkpoint and
+stride. Verify origins from the sidecars and match direction, layers
+and blending across runs. Include the raw signal mask as another
+stack, then intersect it with the returned mask to score only those
+positions. If repeated values conflict within a stack, investigate
+before pooling. The helper checks each pair of regions.
+
+The [comparison plan](preregistration/2026-12-26_ink_omitted_predictions.md)
+keeps the refusal separate from either retry. Preserve the measurements
+for owner review. A change in output on selected inputs alone cannot
+establish a reading gain.
