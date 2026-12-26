@@ -7,6 +7,7 @@ import pytest
 
 from repro.sota_data.ink_review_tiles import (
     extra_review_tiles,
+    extra_tiles_for_recovery,
     paired_ink_bounds,
     review_labels,
     review_mean_tiles,
@@ -404,3 +405,84 @@ def test_extra_area_requires_aligned_masks_and_positive_budget():
     for before in (~mask, mask[None], mask.astype(int), np.ones((1, 3), bool)):
         with pytest.raises(ValueError):
             extra_review_tiles(before, np.arange(before.size), ink=mask, known=mask)
+
+
+def test_matching_ink_count_can_miss_every_baseline_location():
+    before = np.array([[True, False]])
+    ink = np.ones_like(before)
+    order = np.array([1, 0])
+    assert extra_review_tiles(before, order, ink=ink, known=ink) == (0, 0, 0)
+    assert extra_tiles_for_recovery(before, order, ink=ink, known=ink, percent=90) == (
+        1,
+        1,
+        1,
+    )
+    assert extra_tiles_for_recovery(before, order, ink=~ink, known=ink, percent=90) == (
+        0,
+        0,
+        0,
+    )
+
+
+def test_no_known_target_can_still_require_extra_area():
+    before = np.array([[False, False, True]])
+    order = np.arange(3)
+    for ink in (before, ~before):
+        assert extra_tiles_for_recovery(
+            before, order, ink=ink, known=~before, percent=90
+        ) == (0, 0, 2)
+
+
+def test_exact_ninety_percent_and_unknown_tail():
+    before = np.array([[True, False, True]])
+    ink = np.ones((1, 27), bool)
+    ink[0, 19:] = False
+    order = np.array([0, 1, 2], dtype=np.uint64)
+    known = np.ones_like(ink)
+    assert extra_tiles_for_recovery(
+        before, order, ink=ink, known=known, percent=90
+    ) == (0, 0, 0)
+    assert extra_tiles_for_recovery(
+        before, order, ink=ink, known=known, percent=100
+    ) == (1, 1, 1)
+    known[0, 19] = False
+    assert extra_tiles_for_recovery(
+        before, order, ink=ink, known=known, percent=90
+    ) == (0, 0, 1)
+    known[0, 0] = False
+    assert extra_tiles_for_recovery(
+        before, order, ink=ink, known=known, percent=90
+    ) == (1, 0, 1)
+
+
+@pytest.mark.parametrize("percent", [1, 50, 67, 90, 100])
+def test_location_recovery_matches_exhaustive_pixel_fills(percent):
+    before = np.array([[1, 0, 0], [0, 1, 0]], bool)
+    baseline = before.repeat(2, 0).repeat(3, 1)
+    ink = np.arange(36).reshape(4, 9) % 4 == 0
+    known = np.ones_like(ink)
+    known.flat[[0, 1, 3, 9, 21, 22, 31]] = False
+    for ids in ([0, 4, 5, 3, 1, 2], [4, 1, 2, 0, 5, 3], [2, 3, 1, 5, 4, 0]):
+        costs = []
+        for fill in product((False, True), repeat=7):
+            labels = ink.copy()
+            labels[~known] = fill
+            target = baseline & labels
+            for k in range(2, 7):
+                picks = np.isin(np.arange(6).reshape(2, 3), ids[:k])
+                seen = target & picks.repeat(2, 0).repeat(3, 1)
+                if seen.sum() * 100 >= target.sum() * percent:
+                    costs.append(k - 2)
+                    break
+        assert extra_tiles_for_recovery(
+            before, np.array(ids), ink=ink, known=known, percent=percent
+        ) == (costs[0], min(costs), max(costs))
+
+
+@pytest.mark.parametrize("percent", [0, 101, 90.0, True, np.bool_(True)])
+def test_location_recovery_requires_valid_percentage(percent):
+    mask = np.ones((1, 2), bool)
+    with pytest.raises(ValueError, match="percent"):
+        extra_tiles_for_recovery(
+            mask, np.arange(2), ink=mask, known=mask, percent=percent
+        )
