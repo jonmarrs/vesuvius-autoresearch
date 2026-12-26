@@ -30,3 +30,10 @@ mask and projection groups. Keep every <surface>/<surface>.zarr and
 require a 3D stack. Check that all other group names identify auxiliary
 products. Report unmatched folders separately. The first inventory
 started requesting all headers before narrowing the download.
+
+Reader follow-up after the initial null: Zarr 2.18.3 exposes a non-dict
+Attributes object, which bypasses the guard. Retain those results. Repeat
+unchanged with the dict attributes used by Villa's vc_reader ZarrGroup.
+Check this against the native reader if available. Require agreement
+between the dict case and an independent shape/scale check. Treat this
+follow-up as diagnostic and keep it separate from the initial run.
