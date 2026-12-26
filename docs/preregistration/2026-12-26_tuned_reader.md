@@ -34,6 +34,19 @@ V5 has already trained on PHerc. 0009B, 0139 and 0814, with old volumes and labe
 On the **old** arm only, with seed 0, by the AUC on winding **w035** of PHerc. 0139 (in no training set here): rates of 1e-5, 3e-5 and 1e-4 for 4,000 steps, then the best of them for 10,000. The highest AUC wins; within 0.002 of it, the shorter run,
 then the lower rate. Choosing on the old arm can only favour the old arm. The choice is added to this file, and pushed, before the six runs start.
 
+**The choice, added 2026-12-26 after these five readings and before any of the six runs: rate 1e-4, 10,000 steps.** AUC on w035, old volume, seed 0:
+
+| rate | steps | AUC on w035 |
+|---|---|---|
+| V5 as released | | 0.8885 |
+| 1e-5 | 4,000 | 0.8857 |
+| 3e-5 | 4,000 | 0.8881 |
+| 1e-4 | 4,000 | 0.8936 |
+| **1e-4** | **10,000** | **0.9048** |
+
+The best setting is the highest rate and the longest run that were tried, so a better one may lie beyond them. The rule stands: nothing more is tried. These labels are villa's map of the finer scan on a scroll the tuning trains on, so the
+rise of 0.0163 says that tuning does something, not that PHerc. 1447 will be read better.
+
 ## The number and the verdicts
 
 **PHerc. 1447, windings w058 and w060**, people's ink labels, pixel ROC AUC inside the certainty mask, exactly as finding 160 scored it: V5's author did not train on that scroll, and neither do we. Each number is a mean over the two
