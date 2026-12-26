@@ -136,6 +136,49 @@ def table(*, losses: bool = False) -> str:
     return "\n".join(lines)
 
 
+def stage_summary(cubes: list[dict]) -> str:
+    """Compare the trim timer to the increase between two separate runs."""
+    main = initial = trim = extra = Decimal(0)
+    gain = positive = negative = 0
+    # Trim, line total and main each carry up to 0.05 s of rounding.
+    allowance = Decimal("0.15")
+    for cube in cubes:
+        times = cube["seconds"]
+        stages = cube["checks"]["line"]["seconds"]
+        fit, zone = stages["fit_stitch_and_write"], stages["trim_zone"]
+        if (
+            min(fit, zone) <= 0
+            or stages["total"] != times["line"]
+            or abs(fit + zone - stages["total"]) > Decimal("0.1")
+        ):
+            raise ValueError("inconsistent stage timing")
+        delta = times["line"] - times["main"]
+        main += times["main"]
+        initial += fit
+        trim += zone
+        extra += delta
+        positive += zone - delta > allowance
+        negative += zone - delta < -allowance
+        rows = cube["rows"]
+        gain += rows["line"]["crossings"]["whole"] - rows["main"]["crossings"]["whole"]
+    unresolved = len(cubes) - positive - negative
+    return (
+        f"{main} | {initial} | {trim} | {extra} | "
+        f"{trim - extra:+.1f} ± {len(cubes) * allowance:.2f} | "
+        f"{positive} / {unresolved} / {negative} | {cost(trim, gain)}"
+    )
+
+
+def stage_table() -> str:
+    lines = [
+        "| Scrolls, size | Main | Initial | Trim | Extra | Trim − extra | Positive / unresolved / negative | Trim s/net gain |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for label, cubes in _checked_groups():
+        lines.append(f"| {label} | {stage_summary(cubes)} |")
+    return "\n".join(lines)
+
+
 def transition_bounds(cubes: list[dict]) -> str:
     """Bound each transition separately using validated counts within each cube."""
     lows, highs = [0] * 4, [0] * 4
@@ -434,6 +477,7 @@ def penalty_table() -> str:
 if __name__ == "__main__":
     print(
         table(),
+        stage_table(),
         table(losses=True),
         transition_table(),
         coverage_table(),

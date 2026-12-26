@@ -29,6 +29,40 @@ for it. The ranges show how the pooled cost changes when omitting
 each cube in turn. They measure sensitivity to cube choice. We have
 only one timing per arm per cube, with main first, rounded to 0.1 s.
 
+## How much time went into trimming?
+
+On Scroll 3 the trim stage used **2.83 seconds per net additional
+whole crossing**. The observed extra wait was **2.68 seconds** per
+net gain. Each candidate run first produced the same untrimmed paths
+as main. That initial pass took 560.3 seconds across the eight cubes,
+compared with 580.3 seconds for main.
+
+Times below are sums in seconds. Extra is the recorded candidate
+total minus main. The gap compares the trim timer with that extra
+time. The three counts classify cubes by the sign of the gap after
+allowing for rounding.
+
+| Scrolls, size | Main | Initial | Trim | Extra | Trim − extra | Positive / unresolved / negative | Trim s/net gain |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 3, 512³ | 580.3 | 560.3 | 376.6 | 356.5 | +20.1 ± 1.20 | 7 / 0 / 1 | 2.83 |
+| 1 and 5, 512³ | 263.7 | 255.7 | 149.1 | 141.2 | +7.9 ± 0.60 | 4 / 0 / 0 | 2.66 |
+| 1 and 5, 256³ | 81.6 | 77.0 | 58.5 | 54.1 | +4.4 ± 0.90 | 5 / 1 / 0 | 3.90 |
+
+Both [registered checks](../docs/preregistration/2026-12-25_seam_stage_time.md)
+held. On Scroll 3 the pooled gap remained positive after rounding,
+and seven of eight cubes had a positive gap. We predicted at least
+six. On the remaining cube the trim timer fell 1.0 second short of
+the observed increase. One 256³ cube had no detectable gap.
+
+The [recorder](../scripts/afv_generator_seam_repair.py) rounds each
+stage and the total separately. For Scroll 3 the stages sum to 936.9
+seconds while the runs total 936.8. Allow ±0.05 seconds each for trim,
+candidate total and main, or ±0.15 per cube. The bounds cover rounding
+only. Main ran first. Its timer includes scratch directory cleanup,
+which the candidate charges to the trim stage. We cannot attribute the
+initial timing difference to faster fitting or predict how much time
+a change to the trim algorithm would save.
+
 ## What counts as a gain?
 
 * The [reference](../scripts/afv_generator_join_line.py) comes from

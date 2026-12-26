@@ -17,6 +17,56 @@ def cube(extra, gain, switches=0):
     }
 
 
+def staged(extra, gain, fit, trim):
+    case = cube(extra, gain)
+    case["checks"] = {
+        "line": {
+            "seconds": {
+                "fit_stitch_and_write": Decimal(fit),
+                "trim_zone": Decimal(trim),
+                "total": case["seconds"]["line"],
+            }
+        }
+    }
+    return case
+
+
+def test_same_paired_cost_can_have_different_trim_costs():
+    faster = staged(1, 1, "0.8", "1.2")
+    slower = staged(1, 1, "1.2", "0.8")
+    assert seam_cost.summary([faster]) == seam_cost.summary([slower])
+    assert seam_cost.stage_summary([faster]) == (
+        "1.0 | 0.8 | 1.2 | 1.0 | +0.2 ± 0.15 | 1 / 0 / 0 | 1.20"
+    )
+    assert seam_cost.stage_summary([slower]) == (
+        "1.0 | 1.2 | 0.8 | 1.0 | -0.2 ± 0.15 | 0 / 0 / 1 | 0.80"
+    )
+
+
+def test_use_recorded_totals_and_keep_unresolved_gaps_and_losses():
+    cases = [staged(1, 3, "0.8", "1.1"), staged(1, -1, "1.1", "0.9")]
+    assert seam_cost.stage_summary(cases) == (
+        "2.0 | 1.9 | 2.0 | 2.0 | +0.0 ± 0.30 | 0 / 2 / 0 | 1.00"
+    )
+    assert seam_cost.stage_summary(cases[1:]).endswith(" | undefined")
+
+
+@pytest.mark.parametrize(
+    ("fit", "trim", "total"),
+    [
+        ("0", "2.0", "2.0"),
+        ("2.0", "0", "2.0"),
+        ("1.0", "1.1", "2.1"),
+        ("1.0", "1.2", "2.0"),
+    ],
+)
+def test_inconsistent_stage_timing_is_refused(fit, trim, total):
+    case = staged(1, 1, fit, trim)
+    case["checks"]["line"]["seconds"]["total"] = Decimal(total)
+    with pytest.raises(ValueError, match="stage"):
+        seam_cost.stage_summary([case])
+
+
 def test_pooled_cost_keeps_losses_and_switches():
     # Drop the first cube and the net gain disappears. Keep its extra switch.
     cubes = [cube(3, 4, 1), cube(2, 1), cube(1, -1)]
@@ -67,6 +117,7 @@ def test_frozen_table_matches_report():
     report = seam_cost.SOURCE.with_name("afv_generator_seam_cost.md")
     text = report.read_text(encoding="utf-8")
     assert seam_cost.table() in text
+    assert seam_cost.stage_table() in text
     assert seam_cost.table(losses=True) in text
     assert seam_cost.transition_table() in text
     assert seam_cost.coverage_table() in text
