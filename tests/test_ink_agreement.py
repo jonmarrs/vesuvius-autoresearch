@@ -3,7 +3,11 @@
 import numpy as np
 import pytest
 
-from repro.sota_data.ink_agreement import change_agreement, shared_ink_contrast
+from repro.sota_data.ink_agreement import (
+    change_agreement,
+    ink_rank_changes,
+    shared_ink_contrast,
+)
 
 
 def test_same_sign_credits_only_the_common_amount():
@@ -103,3 +107,58 @@ def test_contrast_requires_aligned_boolean_labels_and_support():
             shared_ink_contrast(pair, pair, ink=bad, known=mask)
         with pytest.raises(ValueError):
             shared_ink_contrast(pair, pair, ink=mask, known=bad)
+
+
+def test_unchanged_auc_can_hide_complete_reversal():
+    before = np.array([[0, 255, 128]], dtype=np.uint8)
+    after = np.array([[255, 0, 128]], dtype=np.uint8)
+    ink = np.array([[True, True, False]])
+    result = ink_rank_changes(before, after, ink=ink, known=np.ones_like(ink))
+    assert result == (2, 1, 1, 0, 0)
+    assert result.net == 0 and result.gross == 1
+
+
+def test_rank_changes_match_direct_comparisons_with_ties_and_unknowns():
+    rng = np.random.default_rng(42)
+    for levels in (1, 2, 3, 256):
+        before, after = rng.integers(levels, size=(2, 9, 13), dtype=np.uint8)
+        ink, known = rng.integers(2, size=(2, 9, 13), dtype=bool)
+
+        scores = np.stack((before, after)).astype(int)
+        orders = np.sign(scores[:, ink & known, None] - scores[:, None, ~ink & known])
+        delta = orders[1] - orders[0]
+        result = ink_rank_changes(before, after, ink=ink, known=known)
+        assert result == (
+            delta.size,
+            *(np.count_nonzero(delta == n) for n in (2, -2, 1, -1)),
+        )
+        assert result.net == delta.mean() / 2
+        assert result.gross == np.abs(delta).mean() / 2
+
+
+def test_no_pairs_have_no_scores_and_large_counts_are_exact():
+    ink = np.zeros((2, 65536), dtype=bool)
+    ink[1] = True
+    before = ink.astype(np.uint8)
+    result = ink_rank_changes(before, 1 - before, ink=ink, known=~ink)
+    assert result.pairs == 0 and result.net is None and result.gross is None
+    assert ink_rank_changes(before, 1 - before, ink=ink, known=np.ones_like(ink)) == (
+        2**32,
+        0,
+        2**32,
+        0,
+        0,
+    )
+
+
+def test_rank_changes_require_two_aligned_byte_maps_and_boolean_masks():
+    a = np.zeros((2, 3), np.uint8)
+    mask = a == 0
+    for bad in (a.T, a.ravel(), np.ma.array(a), a.astype(int), a[:0]):
+        with pytest.raises(ValueError):
+            ink_rank_changes(a, bad, ink=mask, known=mask)
+    for bad in (mask.T, None, a, np.ma.array(mask)):
+        with pytest.raises(ValueError):
+            ink_rank_changes(a, a, ink=mask, known=bad)
+        with pytest.raises(ValueError):
+            ink_rank_changes(a, a, ink=bad, known=mask)

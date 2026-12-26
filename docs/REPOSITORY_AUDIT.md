@@ -10831,3 +10831,35 @@ and include a known depth mismatch as a positive control. Compare with
 the guard disabled and with level 0. A skipped check can look like
 a clean pyramid. Keep the results of the [paired comparison](preregistration/2026-12-26_ink_census.md)
 private for owner review. Measured runtime on complete groups remains open.
+
+## Count ink ranking gains and losses separately
+
+The [December depth retry](PRIZE_FILING_2026-12_DRAFT.md) can change
+which planes reach the model. Net ROC AUC alone cannot tell how many
+ink–bare comparisons change on the resulting prediction. Here one
+ink cell overtakes the bare cell and the other drops below it. AUC
+stays at 0.5 even though both pairs reverse.
+
+```python
+import numpy as np
+from repro.sota_data.ink_agreement import ink_rank_changes
+
+before = np.array([[0, 255, 128]], dtype=np.uint8)
+after = np.array([[255, 0, 128]], dtype=np.uint8)
+ink = np.array([[True, True, False]])
+r = ink_rank_changes(before, after, ink=ink, known=np.ones_like(ink))
+assert r.pairs == 2 and r.gains == r.losses == 1
+assert r.net == 0 and r.gross == 1
+```
+
+Use one aligned map per arm and a single known-label mask. Strict
+reversals count one and moves into or out of ties count half. Net
+change subtracts losses from gains. Gross change adds them. Both
+divide by all known ink–bare pairs, including unchanged pairs, and
+are undefined if either class is missing.
+
+For the [registered comparison](preregistration/2026-12-26_ink_rank_pairs.md),
+score each checkpoint within each region first. Keep the prefix
+rebuild and spatial controls. A refusal produces no prediction to
+score. Keep measurements private for owner review. Large changes
+alone cannot establish an improvement in reading.

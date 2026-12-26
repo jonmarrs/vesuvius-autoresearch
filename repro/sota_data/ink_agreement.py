@@ -132,3 +132,80 @@ def shared_ink_contrast(
         int(on_bare.sum(dtype=np.int64)),
         on_bare.size,
     )
+
+
+class InkRankChanges(NamedTuple):
+    """Counts of known ink–bare pairs and movements in their AUC credit."""
+
+    pairs: int
+    gains: int
+    losses: int
+    half_gains: int
+    half_losses: int
+
+    @property
+    def net(self) -> float | None:
+        """AUC after minus AUC before."""
+        if not self.pairs:
+            return None
+        return (2 * (self.gains - self.losses) + self.half_gains - self.half_losses) / (
+            2 * self.pairs
+        )
+
+    @property
+    def gross(self) -> float | None:
+        """Mean absolute movement in credit before any cancellation."""
+        if not self.pairs:
+            return None
+        return (2 * (self.gains + self.losses) + self.half_gains + self.half_losses) / (
+            2 * self.pairs
+        )
+
+
+def ink_rank_changes(
+    before: np.ndarray, after: np.ndarray, *, ink: np.ndarray, known: np.ndarray
+) -> InkRankChanges:
+    """Count ranking changes for a single checkpoint on aligned 2D byte maps.
+
+    Higher values predict ink. A strict reversal moves one unit of credit.
+    Moving into or out of a tie moves half a unit. Unchanged pairs stay
+    in the denominator. No pair matrix is materialized.
+    """
+    for image in (before, after):
+        if (
+            not isinstance(image, np.ndarray)
+            or np.ma.isMaskedArray(image)
+            or image.dtype != np.uint8
+            or image.ndim != 2
+            or not image.size
+        ):
+            raise ValueError("expected a nonempty unmasked 2D byte map")
+    if before.shape != after.shape:
+        raise ValueError("prediction shapes differ")
+    _check_mask(ink, before.shape)
+    _check_mask(known, before.shape)
+
+    def histogram(mask: np.ndarray) -> np.ndarray:
+        index = before[mask].astype(np.int64) * 256 + after[mask]
+        return np.bincount(index, minlength=256**2).reshape(256, 256)
+
+    positive = histogram(known & ink)
+    negative = histogram(known & ~ink)
+    pairs = int(positive.sum()) * int(negative.sum())
+    if pairs > np.iinfo(np.int64).max:
+        raise ValueError("too many pairs for exact rank counts")
+
+    def improvements(pos: np.ndarray, neg: np.ndarray) -> tuple[int, int]:
+        # For ink scores (i, j), count bare scores strictly above i
+        # before and strictly below j after. The two adjacent edges
+        # of this rectangle have one tie. Exclude the double tie.
+        totals = np.zeros((257, 257), dtype=np.int64)
+        totals[:-1, 1:] = neg[::-1].cumsum(axis=0, dtype=np.int64)[::-1].cumsum(axis=1)
+        strict = totals[1:, :-1]
+        from_tie = totals[:-1, :-1] - strict
+        to_tie = totals[1:, 1:] - strict
+        return int((pos * strict).sum()), int((pos * (from_tie + to_tie)).sum())
+
+    gains, half_gains = improvements(positive, negative)
+    losses, half_losses = improvements(positive.T, negative.T)
+    return InkRankChanges(pairs, gains, losses, half_gains, half_losses)
