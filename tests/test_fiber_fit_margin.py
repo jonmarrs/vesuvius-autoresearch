@@ -97,6 +97,15 @@ def test_identical_steps_can_lose_both_paired_preferences_on_transfer():
     assert control["b", "a"] == (1, 1, 0, 0)
 
 
+def test_winding_control_can_choose_neither_combined_winner():
+    # Both strips penalize the middle tilt enough to overturn winding alone.
+    original = {-1.0: (1, 0), 0.0: (0, 3), 1.0: (1, 1)}
+    edited = {-1.0: (1, 1), 0.0: (0, 3), 1.0: (1, 0)}
+    draws = {"x": (original, edited), "y": (edited, original)}
+    assert tilt_transfer(draws)["x", "y"] == (-1, 1, -2, -2)
+    assert tilt_transfer(draws, relative_only=True)["x", "y"] == (0, 0, 0, 0)
+
+
 def test_transfer_breaks_ties_by_magnitude_then_signed_slope():
     curve = {2.0: (1, 1), 1.0: (1, 1), -1.0: (1, 1)}
     changed = {2.0: (1, 1), 1.0: (1, 2), -1.0: (1, 3)}
