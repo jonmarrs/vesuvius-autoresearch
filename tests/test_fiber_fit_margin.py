@@ -199,8 +199,8 @@ def test_shared_tilt_saving_can_hide_worse_winding_on_excluded_draw():
 
 def test_component_losses_reproduce_each_arm_even_when_totals_cancel():
     gap = Fraction(1, 2**51)
-    shifted = {0: (1, 1 + 2**-52), 1: (1, 1)}
-    flat = {0: (1, 1), 1: (1, 1)}
+    shifted = {0.0: (1, 1 + 2**-52), 1.0: (1, 1)}
+    flat = {0.0: (1, 1), 1.0: (1, 1)}
     pair = (shifted, flat)
     choice = shared_tilt_check({"a": pair, "b": pair})["a"]
     # Both separate choices tie the common choice in loss on their own arm.
@@ -215,4 +215,4 @@ def test_component_losses_reproduce_each_arm_even_when_totals_cancel():
     with pytest.raises(ValueError, match="slope"):
         tilt_components(*pair, choice._replace(before_slope=3))
     with pytest.raises(ValueError, match="winding"):
-        tilt_components(shifted, {0: (2, 1), 1: (1, 1)}, choice)
+        tilt_components(shifted, {0.0: (2, 1), 1.0: (1, 1)}, choice)
