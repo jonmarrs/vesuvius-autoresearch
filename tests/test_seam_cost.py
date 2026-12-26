@@ -70,6 +70,7 @@ def test_frozen_table_matches_report():
     assert seam_cost.table(losses=True) in text
     assert seam_cost.transition_table() in text
     assert seam_cost.coverage_table() in text
+    assert seam_cost.split_table() in text
 
 
 @pytest.mark.parametrize("name", ["SOURCE", "GATE"])
@@ -151,5 +152,37 @@ def test_filing_reports_the_scroll3_four_voxel_range():
         .split("* [villa #2711]", 1)[1]
         .split("* [villa #2933]", 1)[0]
     )
+    assert (
+        "30,903 / 28,927 / 28,927 | 1,610 / 1,612 / 1,612 | 1,193 / 1,184 / 1,184 | 8 / 0 / 0 | 5 | 5 |"
+        in seam_cost.split_table()
+    )
+    assert "fell from 30,903 to 28,927" in entry
+    assert "Only five of the eight cubes had fewer splits" in entry
     assert "3,782 to 4,195 more voxel lengths" in entry
     assert "four-voxel tolerance (84 to 95 extra seconds per 1,000" in entry
+
+
+def test_split_cost_keeps_adverse_cubes_and_counts_joint_conditions():
+    cases = []
+    for reduction, merges, switches in [
+        (4, 1, 1),
+        (3, 2, 0),
+        (1, 1, 0),
+        (0, 0, 0),
+        (-3, 0, 0),
+    ]:
+        case = cube(1, 0, switches)
+        rows = case["rows"]
+        rows["main"]["tol4"] = {"splits": 5, "merges": 1, "merged_instances": 1}
+        rows["line"]["tol4"] = {
+            "splits": 5 - reduction,
+            "merges": merges,
+            "merged_instances": int(merges > 0),
+        }
+        rows["gate"] = {"tol4": {"splits": 4, "merges": 0, "merged_instances": 0}}
+        cases.append(case)
+    # Three improve, two without extra merges, just one without either warning.
+    assert seam_cost.split_summary(cases, 4) == (
+        "25 / 20 / 20 | 5 / 0 / 4 | 5 / 0 / 3 | 3 / 1 / 1 | 2 | 1 | 1.00 | 0.50–4.00 | 0"
+    )
+    assert seam_cost.split_summary(cases[-2:], 4).endswith("undefined | — | 2")

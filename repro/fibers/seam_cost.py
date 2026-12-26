@@ -236,5 +236,51 @@ def coverage_table() -> str:
     return "\n".join(lines)
 
 
+def split_summary(cubes: list[dict], tol: int) -> str:
+    """Price net fewer splits on all cubes, including any with more merges."""
+    key = f"tol{tol}"
+
+    def totals(field: str) -> str:
+        return " / ".join(
+            f"{sum(c['rows'][arm][key][field] for c in cubes):,}"
+            for arm in ("main", "gate", "line")
+        )
+
+    reductions = []
+    no_extra_merges = no_extra_switches = 0
+    for cube in cubes:
+        main, line = cube["rows"]["main"], cube["rows"]["line"]
+        delta = main[key]["splits"] - line[key]["splits"]
+        reductions.append(delta)
+        if delta > 0 and line[key]["merges"] <= main[key]["merges"]:
+            no_extra_merges += 1
+            no_extra_switches += line["switches"] <= main["switches"]
+    fewer = sum(d > 0 for d in reductions)
+    more = sum(d < 0 for d in reductions)
+    return (
+        f"{totals('splits')} | {totals('merges')} | {totals('merged_instances')} | "
+        f"{fewer} / {reductions.count(0)} / {more} | {no_extra_merges} | {no_extra_switches} | "
+        f"{_cost_columns(cubes, reductions)}"
+    )
+
+
+def split_table() -> str:
+    lines = [
+        "| Scrolls, size | Tolerance | Splits | Merges | Shared instances | Fewer / tied / more splits | Also no more merges | Also no more switches | s/net split avoided | Drop one (s) | Undefined drops |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for label, cubes in _checked_groups():
+        for tol in (4, 2):
+            lines.append(f"| {label} | {tol} | {split_summary(cubes, tol)} |")
+    return "\n".join(lines)
+
+
 if __name__ == "__main__":
-    print(table(), table(losses=True), transition_table(), coverage_table(), sep="\n\n")
+    print(
+        table(),
+        table(losses=True),
+        transition_table(),
+        coverage_table(),
+        split_table(),
+        sep="\n\n",
+    )

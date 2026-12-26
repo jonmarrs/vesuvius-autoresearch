@@ -341,6 +341,31 @@ def test_erl_rejects_invalid_components(value):
         assert not line._consistent_erl({**score, field: value})
 
 
+def test_run_counts_respect_merge_penalty_and_distinct_hand_traces():
+    score = {
+        "splits": 2,
+        "merges": 0,
+        "merged_instances": 0,
+        "n_gt_fibers": 3,
+        "n_pred_instances": 1,
+        "coverage": 1,
+        "erl": 1,
+        "erl_covered": 1,
+        "erl_merge_penalized": 1,
+        "erl_merge_penalized_covered": 1,
+    }
+    assert line._consistent_counts(score)
+    assert not line._consistent_counts({**score, "erl_merge_penalized": 0})
+    assert not line._consistent_counts({**score, "n_pred_instances": 0})
+    # The only prediction spans all three traces. It contributes two
+    # merges, and every run is excluded from the penalized score.
+    score.update(merged_instances=1, merges=2)
+    assert not line._consistent_counts(score)
+    score.update(erl_merge_penalized=0, erl_merge_penalized_covered=0)
+    assert line._consistent_counts(score)
+    assert not line._consistent_counts({**score, "merges": 3})
+
+
 @pytest.fixture
 def saved_run(tmp_path):
     """Reconstruct the input directories in scratch space from the published rows."""
@@ -395,6 +420,13 @@ def test_record_preserves_published_join_line_results(saved_run):
         ("confirm", ("rows", "line", "switches"), None),
         ("zone", ("rows", "line", "switches"), 999999),
         ("scroll3", ("rows", "main", "switches"), -1),
+        ("scroll3", ("rows", "line", "tol4", "splits"), -1),
+        ("confirm", ("rows", "line", "tol2", "splits"), True),
+        ("scroll3", ("rows", "line", "tol4", "merges"), 0),
+        ("zone", ("rows", "line", "cube", "tol2", "merges"), 1.5),
+        ("scroll3", ("rows", "line", "tol4", "merged_instances"), 999999),
+        ("confirm", ("rows", "line", "tol4", "n_pred_instances"), 999999),
+        ("zone", ("rows", "line", "cube", "tol4", "merged_instances"), None),
         ("scroll3", ("rows", "line", "tol4", "tolerance"), 2.0),
         ("confirm", ("rows", "line", "tol2", "n_gt_fibers"), 99999),
         ("zone", ("rows", "line", "cube", "tol4", "gt_length"), 1.0),
@@ -501,6 +533,19 @@ def test_record_checks_prior_switch_counts(saved_run, arm):
     result = json.loads(saved_run.record.read_text())
     assert result["verdict"] == "DOES_NOT_RUN"
     assert any("switch" in msg for msg in result["problems"])
+
+
+@pytest.mark.parametrize("arm", ["gate", "main"])
+def test_record_checks_prior_split_types(saved_run, arm):
+    prior = json.loads(saved_run.a9.read_text())
+    score = prior["zone"]["rows"][arm]["cube"]["tol2"]
+    score["splits"] = float(score["splits"])
+    saved_run.a9 = saved_run.out / "prior.json"
+    saved_run.a9.write_text(json.dumps(prior))
+    line.record(saved_run)
+    result = json.loads(saved_run.record.read_text())
+    assert result["verdict"] == "DOES_NOT_RUN"
+    assert any(f"{arm} tol2" in msg for msg in result["problems"])
 
 
 def test_record_rejects_an_extra_cube(saved_run):
