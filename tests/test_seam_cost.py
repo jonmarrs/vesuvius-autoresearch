@@ -465,6 +465,12 @@ def test_half_budget_cancels_shared_timing_and_preserves_rounded_ties():
     assert seam_cost.priority_summary([a, b]).endswith("1.1 / 1.0 | 1.1 / 1.0")
 
 
+def test_fast_half_must_still_retain_half_the_gain():
+    a = priority_case("a", "0.5", 1, "1.0")
+    b = priority_case("b", "0.4", 2, "1.5")
+    assert seam_cost.subset_summary([a, b]) == "2 | 0 / 0 / 0 | 0 / 0 / 0"
+
+
 def test_half_budget_requires_positive_group_gain_and_cost():
     a = priority_case("a", "0.4", 1, "1.0")
     b = priority_case("b", "0.5", -1, "1.0")

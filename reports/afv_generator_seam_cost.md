@@ -109,9 +109,10 @@ switching paths.
 On Scroll 3 only four of 70 choices definitely met both targets on
 the trim timer without increasing the switch count. These counts tell
 us what was possible in hindsight. The choices overlap and supply no
-independent trials. On the smaller cubes no choice cleared both tests
-on either timer. The ranking itself would take additional unmeasured
-work. This replay treats each cube as a separate job. It cannot tell
+independent trials. On the 256³ cubes no choice passed on trim time.
+Using extra time instead left two choices unresolved and no definite
+passes. The ranking itself would take additional unmeasured work.
+This replay treats each cube as a separate job. It cannot tell
 us what would happen if we skipped parts of a connected zone.
 
 ## What counts as a gain?
