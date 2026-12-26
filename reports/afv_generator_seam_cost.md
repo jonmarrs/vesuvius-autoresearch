@@ -252,6 +252,76 @@ time even allowing for rounding. This rules out savings under this
 accounting on these recorded runs. It cannot predict live timings or
 justify selectively refitting parts of a connected zone.
 
+## Can a duplicate share cutoff decide one job at a time?
+
+**Selecting jobs at or above a duplicate share cutoff never kept
+half the crossing gain within half the trim time on Scroll 3.** A
+fixed cutoff could let each job decide after its
+initial pass, before releasing its fitted blocks. It would avoid
+holding multiple jobs in memory or [fitting them again](#does-screening-before-a-second-fit-save-time).
+But the three highest duplicate shares gained only 60 of 133 whole
+crossings in 138.2 trim seconds. Including the fourth reached 79
+crossings and took 191.4 seconds, over the 188.3 second budget.
+Every cube contributed a positive gain and took positive time.
+
+The [registered cutoff](../docs/preregistration/2026-12-26_seam_cutoff.md)
+was 25.12%, the median untrimmed share on the four 512³ jobs from
+Scrolls 1 and 5. It selected two of eight Scroll 3 jobs and passed
+only the time test at four voxels. They used 91.5 trim seconds,
+gained 40 whole crossings, retained 30% to 31% of the penalized ERL
+gain against hand traces and added one switching path. The joint
+prediction failed. At two voxels the ERL test passed, but the
+crossing and switching failures remained.
+
+High selects shares at or above the cutoff. Low takes the rest.
+Compare four-place shares to the exact midpoint of the two central
+calibration values. In the other direction use the Scroll 3 median
+for both sizes. This selected every 256³ job. Trim seconds and whole
+gains show selected versus full totals. Margin is the time available
+for measuring duplicate share and cleaning up skipped jobs before
+the estimated saving disappears, using the reuse calculation above.
+The recorded runs did not time this selection.
+
+The four tests, in order, require at most half the trim time, at
+least half the net whole gain, at least half the length-weighted
+penalized ERL gain and no net increase in switches. An unresolved
+test would appear as `?`. Use the earlier rounding bounds before
+displaying percentages. The gate replaces only the ERL scores.
+The last column counts distinct High selections across all cutoffs,
+definite joint passes and additional possible passes. Include none
+and all, and keep equal shares together.
+
+| Scrolls, size | Cutoff | Rule | Jobs | Trim s | Whole gain | Switch change | Margin s |
+|---|---:|---|---:|---:|---:|---:|---:|
+| 3, 512³ | 0.25120 | High | 2/8 | 91.5 / 376.6 | 40 / 133 | +1 | +284.40 to +285.60 |
+| 3, 512³ | 0.25120 | Low | 6/8 | 285.1 / 376.6 | 93 / 133 | +1 | +91.30 to +91.70 |
+| 1 and 5, 512³ | 0.24615 | High | 2/4 | 94.4 / 149.1 | 40 / 56 | +1 | +54.50 to +54.90 |
+| 1 and 5, 512³ | 0.24615 | Low | 2/4 | 54.7 / 149.1 | 16 / 56 | +0 | +94.30 to +94.70 |
+| 1 and 5, 256³ | 0.24615 | High | 6/6 | 58.5 / 58.5 | 15 / 15 | +0 | +0.00 to +0.00 |
+| 1 and 5, 256³ | 0.24615 | Low | 0/6 | 0.0 / 58.5 | 0 / 15 | +0 | +58.10 to +59.30 |
+
+| Scrolls, size | Tolerance | ERL arm | High ERL gain | High tests | Low ERL gain | Low tests | Choices / pass / possible only |
+|---|---:|---|---:|---|---:|---|---:|
+| 3, 512³ | 4 | line | 30% to 31% | pass fail fail fail | 69% to 70% | fail pass pass fail | 9 / 0 / 0 |
+| 3, 512³ | 4 | gate | 30% to 31% | pass fail fail fail | 69% to 70% | fail pass pass fail | 9 / 0 / 0 |
+| 3, 512³ | 2 | line | 50% to 53% | pass fail pass fail | 47% to 50% | fail pass fail fail | 9 / 0 / 0 |
+| 3, 512³ | 2 | gate | 50% to 53% | pass fail pass fail | 47% to 50% | fail pass fail fail | 9 / 0 / 0 |
+| 1 and 5, 512³ | 4 | line | 93% to 95% | fail pass pass fail | 5% to 7% | pass fail fail pass | 5 / 0 / 0 |
+| 1 and 5, 512³ | 4 | gate | 93% to 95% | fail pass pass fail | 5% to 7% | pass fail fail pass | 5 / 0 / 0 |
+| 1 and 5, 512³ | 2 | line | 81% to 88% | fail pass pass fail | 12% to 19% | pass fail fail pass | 5 / 0 / 0 |
+| 1 and 5, 512³ | 2 | gate | 81% to 88% | fail pass pass fail | 12% to 19% | pass fail fail pass | 5 / 0 / 0 |
+| 1 and 5, 256³ | 4 | line | 100% to 100% | fail pass pass pass | 0% to 0% | pass fail fail pass | 7 / 0 / 0 |
+| 1 and 5, 256³ | 4 | gate | 100% to 100% | fail pass pass pass | 0% to 0% | pass fail fail pass | 7 / 0 / 0 |
+| 1 and 5, 256³ | 2 | line | 100% to 100% | fail pass pass pass | 0% to 0% | pass fail fail pass | 7 / 0 / 0 |
+| 1 and 5, 256³ | 2 | gate | 100% to 100% | fail pass pass pass | 0% to 0% | pass fail fail pass | 7 / 0 / 0 |
+
+None of the groups had a passing High selection, even allowing for
+rounding. These are retrospective checks on independent jobs. They
+do not measure peak memory, predict live costs or test a connected
+zone. The [other selections](#do-affordable-crossing-gains-carry-over-to-hand-traces)
+that passed on Scroll 3 used hand traces to check switching and
+cannot be recovered by a duplicate share cutoff.
+
 ## What counts as a gain?
 
 * The [reference](../scripts/afv_generator_join_line.py) comes from

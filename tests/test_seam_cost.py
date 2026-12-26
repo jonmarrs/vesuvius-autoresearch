@@ -122,6 +122,7 @@ def test_frozen_table_matches_report():
     assert seam_cost.scroll3_trim_table() in text
     assert seam_cost.budget_erl_table() in text
     assert seam_cost.refit_table() in text
+    assert seam_cost.cutoff_table() in text
     assert seam_cost.table(losses=True) in text
     assert seam_cost.transition_table() in text
     assert seam_cost.coverage_table() in text
@@ -608,3 +609,52 @@ def test_refit_requires_strict_saving_after_rounding():
     assert seam_cost.refit_subset_summary(jobs, 4, "line") == (
         "8 | 1 | 0 / 1 | -0.40 to +0.00"
     )
+
+
+def test_transfer_median_and_selection_use_only_main_shares():
+    def job(share):
+        return {"rows": {"main": {"duplicated_share": Decimal(share)}}}
+
+    train = [job(v) for v in ("0.1", "0.7", "0.4999", "0.5000")]
+    cutoff = seam_cost.share_cutoff(train)
+    assert cutoff == Decimal("0.49995")
+    jobs = [job("0.4999"), job("0.5000"), job("0.5000")]
+    assert seam_cost.trim_indices(jobs, cutoff) == (1, 2)
+    assert seam_cost.trim_indices(jobs, Decimal("0.5")) == (1, 2)
+
+
+def test_cutoff_sweep_never_splits_ties():
+    a = budget_case("a", "0.8", "1.0", 100, 2)
+    b = budget_case("b", "0.8", "1.2", 100, 1)
+    # Selecting a alone would pass, but no cutoff can do it.
+    assert seam_cost.cutoff_sweep([a, b], 4, "line") == (2, 0, 0)
+    b["rows"]["main"]["duplicated_share"] = Decimal("0.7")
+    assert seam_cost.cutoff_sweep([a, b], 4, "line") == (3, 1, 0)
+    a["rows"]["line"]["switches"] += 1
+    assert seam_cost.cutoff_sweep([a, b], 4, "line") == (3, 0, 0)
+
+
+def test_cutoff_decisions_are_made_before_display_rounding():
+    a = budget_case("a", "0.8", "1.0", 100, 2)
+    b = budget_case("b", "0.7", "1.1", 100, 1)
+    # Half the whole gain and a worst-case tie on trim time both pass.
+    assert seam_cost.cutoff_sweep([a, b], 4, "line") == (3, 1, 0)
+    b["rows"]["line"]["tol4"]["erl_merge_penalized"] += 1
+    assert seam_cost.cutoff_sweep([a, b], 4, "line") == (3, 0, 1)
+    with pytest.raises(ValueError, match="positive"):
+        seam_cost.cutoff_sweep([a, b], 4, "gate")
+
+
+def test_cutoff_claim_has_no_gap_between_three_and_four_jobs():
+    groups = dict(seam_cost._checked_groups())
+    cubes = groups["3, 512³"]
+    ranked = seam_cost._ranked(cubes)
+    assert all(seam_cost._batch([job]).whole > 0 for job in ranked)
+    assert [
+        (seam_cost._batch(ranked[:n]).whole, seam_cost._batch(ranked[:n]).trim)
+        for n in (3, 4)
+    ] == [(60, Decimal("138.2")), (79, Decimal("191.4"))]
+    table = seam_cost.cutoff_table()
+    assert "| 3, 512³ | 0.25120 | High | 2/8 | 91.5 / 376.6 | 40 / 133 | +1 |" in table
+    assert "| 3, 512³ | 4 | line | 30% to 31% | pass fail fail fail |" in table
+    assert seam_cost.cutoff_sweep(cubes, 4, "line") == (9, 0, 0)

@@ -846,6 +846,104 @@ def refit_table() -> str:
     return "\n".join(ranked) + "\n\n" + "\n".join(subsets)
 
 
+def share_cutoff(training: list[dict]) -> Decimal:
+    """Exact median of the recorded main shares on an even calibration group."""
+    half = _half_size(training)
+    shares = sorted(c["rows"]["main"]["duplicated_share"] for c in training)
+    return (shares[half - 1] + shares[half]) / 2
+
+
+def trim_indices(cubes: list[dict], cutoff: Decimal) -> tuple[int, ...]:
+    """Each decision needs only the current job's untrimmed duplicate share."""
+    return tuple(
+        i
+        for i, c in enumerate(cubes)
+        if c["rows"]["main"]["duplicated_share"] >= cutoff
+    )
+
+
+class _CutoffResult(NamedTuple):
+    selected: _Batch
+    total: _Batch
+    margin: tuple[Decimal, Decimal]
+    share: str
+    tests: tuple[str, str, str, str]
+
+
+def _cutoff_result(
+    cubes: list[dict], indices: tuple[int, ...], tol: int, arm: str
+) -> _CutoffResult:
+    total = _batch(cubes)
+    radius = Decimal("0.05") * len(cubes)
+    if total.whole <= 0 or total.trim <= radius:
+        raise ValueError("expected positive full-group crossing gain and trim time")
+    selected = _batch([cubes[i] for i in indices])
+    skipped = [c for i, c in enumerate(cubes) if i not in indices]
+    initial = sum((_stage_times(c)[0] for c in skipped), Decimal(0))
+    low, high = _overhead(initial, len(skipped), skipped)
+    a, b = _partition_gain(_penalized_gains(cubes, tol, arm), indices)
+
+    # Evaluate the four tests before rounding shares for the report.
+    gap = 2 * selected.trim - total.trim
+    tests = (
+        "pass" if gap <= -radius else "fail" if gap > radius else "?",
+        "pass" if 2 * selected.whole >= total.whole else "fail",
+        "pass" if a[0] >= b[1] else "fail" if a[1] < b[0] else "?",
+        "pass" if selected.switches <= 0 else "fail",
+    )
+    return _CutoffResult(selected, total, (-high, -low), _gain_share(a, b), tests)
+
+
+def cutoff_sweep(cubes: list[dict], tol: int, arm: str) -> tuple[int, int, int]:
+    """Count distinct choices, definite passes and further possible passes."""
+    # Each observed share adds its entire tie group. Include skipping all.
+    shares = {c["rows"]["main"]["duplicated_share"] for c in cubes}
+    selections = [()] + [trim_indices(cubes, x) for x in sorted(shares)]
+    definite = possible = 0
+    for indices in selections:
+        tests = _cutoff_result(cubes, indices, tol, arm).tests
+        if "fail" not in tests:
+            if "?" in tests:
+                possible += 1
+            else:
+                definite += 1
+    return len(selections), definite, possible
+
+
+def cutoff_table() -> str:
+    jobs = [
+        "| Scrolls, size | Cutoff | Rule | Jobs | Trim s | Whole gain | Switch change | Margin s |",
+        "|---|---:|---|---:|---:|---:|---:|---:|",
+    ]
+    scores = [
+        "| Scrolls, size | Tolerance | ERL arm | High ERL gain | High tests | Low ERL gain | Low tests | Choices / pass / possible only |",
+        "|---|---:|---|---:|---|---:|---|---:|",
+    ]
+    groups = dict(_checked_groups())
+    for label, cubes in groups.items():
+        source = "1 and 5, 512³" if label == "3, 512³" else "3, 512³"
+        cutoff = share_cutoff(groups[source])
+        high = trim_indices(cubes, cutoff)
+        low = tuple(i for i in range(len(cubes)) if i not in high)
+        for rule, indices in (("High", high), ("Low", low)):
+            result = _cutoff_result(cubes, indices, 4, "line")
+            a, total = result.selected, result.total
+            jobs.append(
+                f"| {label} | {cutoff:.5f} | {rule} | {len(indices)}/{len(cubes)} | "
+                f"{a.trim:.1f} / {total.trim:.1f} | {a.whole} / {total.whole} | "
+                f"{a.switches:+} | {_interval(result.margin)} |"
+            )
+        for tol in (4, 2):
+            for arm in ("line", "gate"):
+                row = f"| {label} | {tol} | {arm} |"
+                for indices in (high, low):
+                    result = _cutoff_result(cubes, indices, tol, arm)
+                    row += f" {result.share} | {' '.join(result.tests)} |"
+                sweep = " / ".join(map(str, cutoff_sweep(cubes, tol, arm)))
+                scores.append(f"{row} {sweep} |")
+    return "\n".join(jobs) + "\n\n" + "\n".join(scores)
+
+
 if __name__ == "__main__":
     print(
         table(),
@@ -854,6 +952,7 @@ if __name__ == "__main__":
         scroll3_trim_table(),
         budget_erl_table(),
         refit_table(),
+        cutoff_table(),
         table(losses=True),
         transition_table(),
         coverage_table(),
