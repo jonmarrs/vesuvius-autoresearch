@@ -5,6 +5,7 @@ import pytest
 
 from repro.sota_data.ink_review_tiles import (
     paired_ink_bounds,
+    review_tile_options,
     review_tiles,
     tile_displacement,
 )
@@ -184,6 +185,8 @@ def test_displacement_matches_all_pixel_changes_on_small_maps():
         picks, _ = review_tiles(image, divisions=2, budget=budget)
         moved = (~picks.ravel()[order[:, :budget]]).sum(axis=1)
         assert tile_displacement(image, divisions=2, budget=budget) == moved.max()
+        expected = {frozenset(indices) for indices in order[:, :budget]}
+        assert review_tile_options(image, divisions=2, budget=budget) == expected
 
 
 @pytest.mark.parametrize("radius", [True, -1, 0.5, 256])
@@ -192,3 +195,30 @@ def test_displacement_requires_a_byte_radius(radius):
         tile_displacement(
             np.zeros((2, 2), np.uint8), divisions=2, budget=1, radius=radius
         )
+
+
+def test_close_contests_on_disjoint_rows_force_a_replacement():
+    top = np.array([[101, 100], [0, 0]], dtype=np.uint8)
+    bottom = top[::-1]
+    for image in (top, bottom):
+        assert tile_displacement(image, divisions=2, budget=1) == 1
+    left = review_tile_options(top, divisions=2, budget=1)
+    right = review_tile_options(bottom, divisions=2, budget=1)
+    assert left == {frozenset([0]), frozenset([1])}
+    assert right == {frozenset([2]), frozenset([3])}
+    assert {len(x - y) for x in left for y in right} == {1}
+    assert {len(x - y) for x in left for y in left} == {0, 1}
+    assert review_tile_options(top, divisions=2, budget=1, radius=0) == {frozenset([0])}
+
+
+def test_option_enumeration_limits_and_saturation():
+    from itertools import combinations
+
+    image = np.arange(16, dtype=np.uint8).reshape(4, 4)
+    assert review_tile_options(image, divisions=4, budget=4, radius=255) == {
+        frozenset(ids) for ids in combinations(range(16), 4)
+    }
+    with pytest.raises(ValueError, match="divisions"):
+        review_tile_options(np.zeros((5, 5), np.uint8), divisions=5, budget=1)
+    with pytest.raises(ValueError, match="radius"):
+        review_tile_options(image, divisions=4, budget=4, radius=True)

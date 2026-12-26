@@ -10327,3 +10327,39 @@ checkpoint controls. A refused group has no map to score. The
 [tests](../tests/test_ink_review_tiles.py) enumerate all 6,561 signed
 one-level adjustments on an eight-pixel fixture. This measures ranking
 stability only. It does not estimate model error or ink accuracy.
+
+## Check which ink tiles can actually enter the budget
+
+At `30d41498`, the [near-tie bounds](#check-near-ties-in-ink-inspection-choices)
+allow zero or one replacement on the following Villa #2933 inspection
+control. Each map has two tiles competing for one place. One map can
+only select a tile in the top row and the other only in the bottom row.
+Exactly one replacement is unavoidable.
+
+```python
+import numpy as np
+from repro.sota_data.ink_review_tiles import review_tile_options
+
+top = np.array([[101, 100], [0, 0]], dtype=np.uint8)
+bottom = top[::-1]
+a = review_tile_options(top, divisions=2, budget=1)
+b = review_tile_options(bottom, divisions=2, budget=1)
+assert {len(x - y) for x in a for y in b} == {1}
+```
+
+The [registered check](preregistration/2026-12-25_ink_tile_choices.md)
+keeps the same clipping, one-level limit and row-major ties. It tries
+each candidate set on grids up to four by four. If the weakest selected
+tile at its highest score beats every outsider at its lowest, those
+choices are possible together. Disjoint tiles allow every pixel to
+reach its chosen extreme. The [tests](../tests/test_ink_review_tiles.py)
+compare all possible choices with exhaustive pixel changes.
+
+Use aligned physical regions and the same grid and budget for the
+original, prefix rebuild and full rebuild. When comparing two distances
+from the original map, use the same original selection for both
+distances in each trial. If a map is reused unchanged, its selection
+must also be reused. Independent perturbations apply to distinct maps.
+Retain checkpoint comparisons and guard refusals separately. The
+calculation measures inspection location under the specified pixel
+changes. It cannot establish a reading benefit or a real noise rate.
