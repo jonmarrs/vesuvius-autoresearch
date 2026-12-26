@@ -69,6 +69,7 @@ def test_frozen_table_matches_report():
     assert seam_cost.table() in text
     assert seam_cost.table(losses=True) in text
     assert seam_cost.transition_table() in text
+    assert seam_cost.coverage_table() in text
 
 
 @pytest.mark.parametrize("name", ["SOURCE", "GATE"])
@@ -78,3 +79,77 @@ def test_changed_source_is_refused(tmp_path, monkeypatch, name):
     monkeypatch.setattr(seam_cost, name, record)
     with pytest.raises(ValueError, match="registered"):
         seam_cost.table()
+
+
+def coverage_cube(length, coverage, extra=0):
+    case = cube(extra, 0)
+    for arm, fraction in (("main", "0.5"), ("gate", "0.6"), ("line", coverage)):
+        case["rows"].setdefault(arm, {})["tol4"] = {
+            "scoring_version": 3,
+            "tolerance": 4,
+            "n_gt_fibers": 10,
+            "gt_length": Decimal(length),
+            "coverage": Decimal(fraction),
+        }
+    return case
+
+
+def test_coverage_cost_weights_each_change_by_its_own_target_length():
+    # Equal and opposite percentage changes would average to zero. The
+    # longer cube gains 1,000 units while the shorter one loses 100.
+    cases = [coverage_cube(10000, "0.6", 5), coverage_cube(1000, "0.4", 4)]
+    assert (
+        seam_cost.coverage_summary(cases, 4) == "1 / 0 / 1 | 1/2 | 898–902 | 9.0 | 9–11"
+    )
+    assert seam_cost.coverage_summary(cases[::-1], 4) == seam_cost.coverage_summary(
+        cases, 4
+    )
+
+
+@pytest.mark.parametrize("value", ["0.5", "0.5001", "0.4999"])
+def test_rounded_coverage_can_hide_a_tie(value):
+    summary = seam_cost.coverage_summary([coverage_cube(1000, value)], 4)
+    assert summary.startswith("0 / 1 / 0 |")
+    assert summary.endswith("undefined")
+
+
+def test_coverage_change_clips_at_zero_and_one_and_keeps_the_sign():
+    rows = coverage_cube(100, "0")["rows"]
+    rows["main"]["tol4"]["coverage"] = Decimal(1)
+    assert seam_cost._coverage_change(rows, 4) == (
+        Decimal("-100.05"),
+        Decimal("-99.940005"),
+    )
+    assert seam_cost.coverage_summary([coverage_cube(100, "0")], 4).endswith(
+        "undefined"
+    )
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("gt_length", 99),
+        ("n_gt_fibers", 9),
+        ("coverage", 2),
+        ("scoring_version", 2),
+        ("tolerance", 2),
+    ],
+)
+def test_coverage_requires_the_same_target_and_protocol(field, value):
+    case = coverage_cube(100, "0.6")
+    case["rows"]["gate"]["tol4"][field] = value
+    with pytest.raises(ValueError):
+        seam_cost.coverage_summary([case], 4)
+
+
+def test_filing_reports_the_scroll3_four_voxel_range():
+    table = seam_cost.coverage_table()
+    assert "| 3, 512³ | 4 | 8 / 0 / 0 | 8/8 | 3,782–4,195 | 356.5 | 84–95 |" in table
+    draft = seam_cost.SOURCE.parents[1] / "docs/PRIZE_FILING_2026-12_DRAFT.md"
+    entry = (
+        draft.read_text(encoding="utf-8")
+        .split("* [villa #2711]", 1)[1]
+        .split("* [villa #2933]", 1)[0]
+    )
+    assert "3,782 to 4,195 more voxel lengths" in entry
+    assert "four-voxel tolerance (84 to 95 extra seconds per 1,000" in entry
