@@ -10535,3 +10535,37 @@ The proposed Villa #2933 check refuses inconsistent inputs. It cannot
 choose a replacement map. Revisiting the same pixels is a measure of
 spatial continuity between inspections and says nothing about whether
 the original selection was the best one to read.
+
+## Score a fiber fit's chosen tilts on another draw
+
+The [tolerance check](#check-whether-two-local-surface-fits-can-choose-the-same-tilt)
+keeps one draw of patch points fixed. Repeating the same change in
+tilt on another draw still leaves a question open. Would both fits
+prefer their own tilt if we scored the first pair on the second draw?
+
+Here both edits move one step. On the other draw both fits prefer
+the middle tilt. Each pair of numbers at a slope gives winding and
+strip loss.
+
+```python
+from scripts.fiber_fit_margin import tilt_transfer
+
+draws = {
+    "a": ({0: (0, 0), 1: (0, 1), 2: (1, 2)}, {0: (0, 2), 1: (0, 1), 2: (1, 0)}),
+    "b": ({0: (1, 0), 1: (0, 1), 2: (0, 2)}, {0: (1, 2), 1: (0, 1), 2: (0, 0)}),
+}
+scores = tilt_transfer(draws)
+assert scores["a", "b"] == (0, 1, -3, 7)
+assert scores["b", "a"] == (1, 2, 7, -3)
+```
+
+Read each row as the two tilts chosen on the first draw, then the
+loss each fit saves by choosing its own tilt over the other on the
+second draw. Keep negative values and ties. Follow the
+[registered comparison](preregistration/2026-12-25_tilt_transfer.md)
+and check the saved sample identities before scoring. Equal winding
+losses alone cannot establish identical samples.
+
+Keep measurements and filing notes private. These comparisons reuse
+the same route. The practical test still needs an automatically
+accepted link that changed and independent sheet labels.
