@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from repro.sota_data.ink_agreement import change_agreement
+from repro.sota_data.ink_agreement import change_agreement, shared_ink_contrast
 
 
 def test_same_sign_credits_only_the_common_amount():
@@ -67,3 +67,39 @@ def test_moving_the_second_pair_preserves_magnitude_but_loses_overlap():
     result = change_agreement(before, after)
     assert result.first == result.second == 5
     assert result.fraction == 0
+
+
+def test_perfect_agreement_can_reverse_ink_contrast():
+    before = np.full((2, 1, 2), 100, np.uint8)
+    after = np.array([[[90, 110]], [[90, 110]]], np.uint8)
+    ink = np.array([[True, False]])
+    known = np.ones_like(ink)
+    assert change_agreement(before, after).fraction == 1
+    assert shared_ink_contrast(before, before, ink=ink, known=known).difference == 0
+    assert shared_ink_contrast(before, after, ink=ink, known=known).difference == -20
+    assert shared_ink_contrast(after, before, ink=ink, known=known).difference == 20
+
+
+def test_shared_contrast_keeps_zeros_and_ignores_unknowns():
+    before = np.array([[[255, 1, 10, 0, 0]], [[200, 1, 10, 0, 0]]], np.uint8)
+    after = np.array([[[0, 2, 12, 4, 255]], [[0, 0, 10, 3, 255]]], np.uint8)
+    ink = np.array([[True, True, True, False, True]])
+    known = np.array([[True, True, True, True, False]])
+    result = shared_ink_contrast(before, after, ink=ink, known=known)
+    assert (result.ink_sum, result.ink_count) == (-200, 3)
+    assert (result.bare_sum, result.bare_count) == (3, 1)
+    assert result.difference == -209 / 3
+    for mask in (ink, ~ink, known & False):
+        assert (
+            shared_ink_contrast(before, after, ink=ink, known=mask).difference is None
+        )
+
+
+def test_contrast_requires_aligned_boolean_labels_and_support():
+    pair = np.zeros((2, 1, 2), np.uint8)
+    mask = np.array([[True, False]])
+    for bad in (None, mask.T, mask.astype(int), np.ma.array(mask)):
+        with pytest.raises(ValueError):
+            shared_ink_contrast(pair, pair, ink=bad, known=mask)
+        with pytest.raises(ValueError):
+            shared_ink_contrast(pair, pair, ink=mask, known=bad)
