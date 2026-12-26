@@ -10760,3 +10760,33 @@ shift **both** checkpoints together against fixed labels. Shifting
 only one tests agreement between checkpoints instead. Keep the earlier
 ranking results and the new comparison private for owner review.
 Independent reading validation remains open.
+
+## Separate patch and fiber losses on an excluded draw
+
+A resampled pair of surface patches can reuse the same fiber strip.
+A lower combined loss on the excluded draw can therefore hide a
+worse fit to its sampled patches. Keep the slopes chosen by the
+[combined fit](#compare-separate-fiber-tilts-with-one-shared-tilt)
+and check both contributions at those slopes.
+
+```python
+from scripts.fiber_fit_margin import shared_tilt_check, tilt_components
+
+original = {0: (1, 1), 1: (1, 6)}
+edited = {0: (1, 5), 1: (1, 1)}
+test = ({0: (1, 1), 1: (2, 6)}, {0: (1, 5), 1: (2, 1)})
+choice = shared_tilt_check({"train": (original, edited), "test": test})["test"]
+before, after = tilt_components(*test, choice)
+assert before == (0, 0)
+assert after.winding == -5 and after.strip == 8
+assert choice.after_gain == 3
+```
+
+Here the edited arm saves eight weighted units on the strip but
+loses five on winding. Fitting with winding alone would select slope
+zero for both arms and miss that tradeoff. Positive savings favor
+separate slopes over the common slope. Check the draw identities and
+[compare the full strip curves](preregistration/2026-12-26_tilt_components.md)
+before treating repeated values as new evidence. Keep the measurements
+private. Automatic link acceptance and independent sheet validation
+remain open.
