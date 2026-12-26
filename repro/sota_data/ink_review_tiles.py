@@ -192,6 +192,35 @@ class InkBounds(NamedTuple):
     upper: float
 
 
+def _boolean(mask: np.ndarray) -> np.ndarray:
+    if (
+        not isinstance(mask, np.ndarray)
+        or np.ma.isMaskedArray(mask)
+        or mask.dtype != np.bool_
+        or not mask.size
+    ):
+        raise ValueError("expected nonempty unmasked boolean arrays")
+    return np.asarray(mask)
+
+
+def _label_counts(
+    ink: np.ndarray, known: np.ndarray, rows: int, cols: int
+) -> tuple[np.ndarray, np.ndarray]:
+    ink, known = _boolean(ink), _boolean(known)
+    if ink.ndim != 2 or ink.shape != known.shape:
+        raise ValueError("expected aligned 2D ink and coverage masks")
+    h, w = ink.shape
+    if h % rows or w % cols:
+        raise ValueError("tiles must divide the label grid exactly")
+
+    def counts(mask: np.ndarray) -> np.ndarray:
+        return mask.reshape(rows, h // rows, cols, w // cols).sum(
+            axis=(1, 3), dtype=np.int64
+        )
+
+    return counts(ink & known), counts(~known)
+
+
 def paired_ink_bounds(
     before: np.ndarray, after: np.ndarray, *, ink: np.ndarray, known: np.ndarray
 ) -> InkBounds:
@@ -203,43 +232,72 @@ def paired_ink_bounds(
     The denominator includes every visit, even to an unlabeled location.
     These are possible extremes, not statistical confidence limits.
     """
-    for mask in (before, after, ink, known):
-        if (
-            not isinstance(mask, np.ndarray)
-            or np.ma.isMaskedArray(mask)
-            or mask.dtype != np.bool_
-            or not mask.size
-        ):
-            raise ValueError("expected nonempty unmasked boolean arrays")
-    # Preserve the explicit mask rejection above, then use ndarray reshape
-    # and elementwise arithmetic even for views such as numpy.matrix.
-    before, after, ink, known = map(np.asarray, (before, after, ink, known))
+    before, after = _boolean(before), _boolean(after)
     if before.ndim != 3 or before.shape != after.shape:
         raise ValueError("expected matching stacks of tile selections")
-    if ink.ndim != 2 or ink.shape != known.shape:
-        raise ValueError("expected aligned 2D ink and coverage masks")
     repeats, rows, cols = before.shape
-    h, w = ink.shape
-    if h % rows or w % cols:
-        raise ValueError("tiles must divide the label grid exactly")
+    marked, unknown = _label_counts(ink, known, rows, cols)
     budget = np.count_nonzero(before[0])
     for picks in (before, after):
         if not budget or np.any(picks.sum(axis=(1, 2)) != budget):
             raise ValueError("each selection must spend the same positive budget")
 
-    def counts(mask: np.ndarray) -> np.ndarray:
-        return mask.reshape(rows, h // rows, cols, w // cols).sum(
-            axis=(1, 3), dtype=np.int64
-        )
-
     # Each location has one label across all repeats. Cancel shared visits
     # before assigning unknown ink to net losses or gains, respectively.
     visits = after.sum(axis=0, dtype=np.int64) - before.sum(axis=0, dtype=np.int64)
-    observed = int((visits * counts(ink & known)).sum())
-    missing = visits * counts(~known)
-    total = repeats * budget * (h // rows) * (w // cols)
+    observed = int((visits * marked).sum())
+    missing = visits * unknown
+    total = repeats * budget * (ink.size // (rows * cols))
     return InkBounds(
         observed / total,
         (observed + int(np.minimum(missing, 0).sum())) / total,
         (observed + int(np.maximum(missing, 0).sum())) / total,
+    )
+
+
+class ExtraTiles(NamedTuple):
+    """Additional tiles needed with observed ink and under extreme label fills."""
+
+    observed: int
+    lower: int
+    upper: int
+
+
+def extra_review_tiles(
+    before: np.ndarray, order: np.ndarray, *, ink: np.ndarray, known: np.ndarray
+) -> ExtraTiles:
+    """Count additional tiles needed to match one region's baseline ink count.
+
+    Supply a 2D boolean baseline selection and a complete ranking of zero-based
+    row-major tile IDs frozen before inspecting labels. Start at the baseline
+    budget. Only known ink contributes to the observed count. Bounds cover all
+    binary fills of the missing labels for this comparison.
+    """
+    before = _boolean(before)
+    if before.ndim != 2 or not before.any():
+        raise ValueError("expected a nonempty 2D tile selection")
+    if (
+        not isinstance(order, np.ndarray)
+        or np.ma.isMaskedArray(order)
+        or order.dtype.kind not in "iu"
+        or order.ndim != 1
+        or not np.array_equal(np.sort(order), np.arange(before.size))
+    ):
+        raise ValueError("expected a permutation of all row-major tile IDs")
+    order = np.asarray(order)
+    marked, unknown = _label_counts(ink, known, *before.shape)
+    budget = int(before.sum())
+
+    def extra(counts: np.ndarray) -> int:
+        target = counts[before].sum()
+        cumulative = np.cumsum(counts.ravel()[order])
+        reached = int(np.searchsorted(cumulative, target, side="left")) + 1
+        return max(0, reached - budget)
+
+    # At every prefix shared visits cancel. Filling only outside the
+    # baseline maximizes every prefix's advantage at once, and vice versa.
+    return ExtraTiles(
+        extra(marked),
+        extra(marked + unknown * ~before),
+        extra(marked + unknown * before),
     )

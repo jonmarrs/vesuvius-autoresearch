@@ -1,9 +1,12 @@
 """Fixed-area checks on synthetic flat inference maps."""
 
+from itertools import product
+
 import numpy as np
 import pytest
 
 from repro.sota_data.ink_review_tiles import (
+    extra_review_tiles,
     paired_ink_bounds,
     review_labels,
     review_mean_tiles,
@@ -333,3 +336,71 @@ def test_refuse_invalid_or_broadcast_label_masks(invalid):
         review_labels(
             mask, supervised=invalid, validation=mask, ct_support=np.ones((1, 1), bool)
         )
+
+
+def test_same_shortfall_can_require_different_extra_area():
+    before = np.array([[True, False, False, False]])
+    known = np.ones_like(before)
+    for ids, cost in [([1, 0, 2, 3], 1), ([1, 2, 3, 0], 3), ([0, 1, 2, 3], 0)]:
+        order = np.array(ids)
+        after = np.isin(np.arange(4), order[:1]).reshape(1, 1, 4)
+        delta = paired_ink_bounds(before[None], after, ink=before, known=known)
+        assert delta.observed == (-1 if cost else 0)
+        assert extra_review_tiles(before, order, ink=before, known=known) == (cost,) * 3
+        assert extra_review_tiles(before, order, ink=~known, known=known) == (0,) * 3
+        assert extra_review_tiles(before, order, ink=~before, known=known) == (0,) * 3
+        assert extra_review_tiles(known, order, ink=before, known=known) == (0,) * 3
+
+
+def test_extra_area_bounds_match_every_shared_label_fill():
+    before = np.array([[1, 0, 0], [0, 1, 0]], bool)
+    ink = np.arange(24).reshape(4, 6) % 3 == 0
+    known = np.ones_like(ink)
+    known.flat[[0, 2, 7, 9, 14, 21, 22]] = False
+    for ids in (
+        [2, 5, 1, 3, 4, 0],
+        [2, 3, 4, 5, 1, 0],
+        [4, 1, 0, 2, 3, 5],
+        [0, 4, 1, 2, 3, 5],
+    ):
+        order = np.array(ids)
+        costs = []
+        for fill in product((False, True), repeat=7):
+            labels = ink.copy()
+            labels[~known] = fill
+            target = labels[before.repeat(2, 0).repeat(2, 1)].sum()
+            for k in range(2, 7):
+                picks = np.isin(np.arange(6).reshape(2, 3), order[:k])
+                if labels[picks.repeat(2, 0).repeat(2, 1)].sum() >= target:
+                    costs.append(k - 2)
+                    break
+        assert extra_review_tiles(before, order, ink=ink, known=known) == (
+            costs[0],
+            min(costs),
+            max(costs),
+        )
+
+
+@pytest.mark.parametrize(
+    "order",
+    [
+        np.array([0]),
+        np.array([0, 0]),
+        np.array([-1, 1]),
+        np.array([0, 2]),
+        np.array([[0, 1]]),
+        np.array([0.0, 1.0]),
+        np.ma.array([0, 1]),
+    ],
+)
+def test_extra_area_requires_complete_ranking(order):
+    mask = np.ones((1, 2), bool)
+    with pytest.raises(ValueError, match="permutation"):
+        extra_review_tiles(mask, order, ink=mask, known=mask)
+
+
+def test_extra_area_requires_aligned_masks_and_positive_budget():
+    mask = np.ones((1, 2), bool)
+    for before in (~mask, mask[None], mask.astype(int), np.ones((1, 3), bool)):
+        with pytest.raises(ValueError):
+            extra_review_tiles(before, np.arange(before.size), ink=mask, known=mask)

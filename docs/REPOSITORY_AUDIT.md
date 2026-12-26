@@ -10431,3 +10431,34 @@ coverage and bound missing labels separately on each grid. Keep
 the original, matched prefix, spatial shifts and single checkpoints
 as controls. Report guard refusals separately. These comparisons
 cannot establish a reading benefit or generalize across volumes.
+
+## Measure extra inspection area at matched ink counts
+
+The [December 25 plan](preregistration/2026-12-25_ink_extra_area.md)
+asks how far a reviewer would need to continue down a frozen ranking
+to match a baseline count. The fixed-area score loses that information.
+Here both first choices lose the only ink pixel, but the rankings reach
+it at different depths.
+
+```python
+import numpy as np
+from repro.sota_data.ink_review_tiles import extra_review_tiles
+
+base = np.array([[True, False, False, False]])
+known = np.ones_like(base)
+for ids, extra in [([1, 0, 2, 3], 1), ([1, 2, 3, 0], 3)]:
+    result = extra_review_tiles(base, np.array(ids), ink=base, known=known)
+    assert result == (extra,) * 3
+```
+
+Sum extra tiles across disjoint regions of equal tile area. Each
+region keeps its starting budget even if it reaches the target early.
+A shared pixel cancels at every cutoff, so assigning missing ink only
+outside the baseline gives the earliest possible match. Assigning it
+only inside gives the latest. Each comparison has its own bounds.
+
+Keep source measurements and the filing note private for owner review.
+This measures area given the labels and ranking. A prospective study
+would need an independent stopping rule, another volume and a timed
+reading task. The proposed Villa #2933 guard itself only rejects
+inconsistent groups and does not choose a replacement input.
