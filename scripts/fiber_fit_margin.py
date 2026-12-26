@@ -86,15 +86,12 @@ class TiltTransfer(NamedTuple):
     after_gain: Fraction
 
 
-def tilt_transfer(
-    draws: Mapping[str, tuple[Curve, Curve]], *, relative_only: bool = False
-) -> dict[tuple[str, str], TiltTransfer]:
-    """Select on one draw and score the same two tilts on each evaluation draw.
+LossGrid = dict[float, Fraction]
 
-    Keys are (selection ID, evaluation ID). The diagonal gives the original
-    in-sample preferences. Off-diagonal gains can be negative. Use distinct
-    draws of the same geometry and one common grid throughout.
-    """
+
+def _draw_scores(
+    draws: Mapping[str, tuple[Curve, Curve]], relative_only: bool
+) -> dict[str, tuple[LossGrid, LossGrid]]:
     if len(draws) < 2:
         raise ValueError("expected at least two draws")
     scores = {
@@ -104,15 +101,73 @@ def tilt_transfer(
     grid = next(iter(scores.values()))[0].keys()
     if any(left.keys() != grid for left, _ in scores.values()):
         raise ValueError("expected the same slope grid across draws")
+    return scores
 
-    def best(loss: dict[float, Fraction]) -> float:
-        return min(loss, key=lambda s: (loss[s], abs(s), s))
 
+def _best(loss: LossGrid) -> float:
+    return min(loss, key=lambda s: (loss[s], abs(s), s))
+
+
+def tilt_transfer(
+    draws: Mapping[str, tuple[Curve, Curve]], *, relative_only: bool = False
+) -> dict[tuple[str, str], TiltTransfer]:
+    """Select on one draw and score the same two tilts on each evaluation draw.
+
+    Keys are (selection ID, evaluation ID). The diagonal gives the original
+    in-sample preferences. Off-diagonal gains can be negative. Use distinct
+    draws of the same geometry and one common grid throughout.
+    """
+    scores = _draw_scores(draws, relative_only)
     result = {}
     for source, (original, edited) in scores.items():
-        a, b = best(original), best(edited)
+        a, b = _best(original), _best(edited)
         for target, (left, right) in scores.items():
             result[source, target] = TiltTransfer(
                 a, b, left[b] - left[a], right[a] - right[b]
             )
+    return result
+
+
+class SharedTiltCheck(NamedTuple):
+    """Training choices, mean training saving and both held-out savings."""
+
+    before_slope: float
+    after_slope: float
+    shared_slope: float
+    training_gain: Fraction
+    before_gain: Fraction
+    after_gain: Fraction
+
+
+def shared_tilt_check(
+    draws: Mapping[str, tuple[Curve, Curve]], *, relative_only: bool = False
+) -> dict[str, SharedTiltCheck]:
+    """Compare separate tilts with one common tilt, leaving each draw out.
+
+    Use distinct draws of the same geometry as in tilt_transfer. Minimize
+    summed losses over all other draws, with equal weights for both arms.
+    Each saving is shared minus separate loss. Training savings sum both
+    arms per draw. The two test savings use only the excluded draw.
+    """
+    scores = _draw_scores(draws, relative_only)
+    grid = next(iter(scores.values()))[0].keys()
+    totals = [
+        {s: sum((pair[i][s] for pair in scores.values()), Fraction()) for s in grid}
+        for i in (0, 1)
+    ]
+    result = {}
+    for key, (left, right) in scores.items():
+        # Exact sums let us remove the entire test draw before choosing.
+        before = {s: totals[0][s] - left[s] for s in grid}
+        after = {s: totals[1][s] - right[s] for s in grid}
+        shared = {s: before[s] + after[s] for s in grid}
+        a, b, common = _best(before), _best(after), _best(shared)
+        result[key] = SharedTiltCheck(
+            a,
+            b,
+            common,
+            (shared[common] - before[a] - after[b]) / (len(scores) - 1),
+            left[common] - left[a],
+            right[common] - right[b],
+        )
     return result

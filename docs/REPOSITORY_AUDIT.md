@@ -10600,3 +10600,34 @@ to `paired_ink_bounds` as `before[None]` and `after[None]`. Follow the
 for controls and missing labels. Keep the results and proposed filing
 language private. A refused group produces no ranking. A replacement
 input is a separate choice. Actual reading time remains unmeasured.
+
+## Compare separate fiber tilts with one shared tilt
+
+[Scoring one pair of tilts on another draw](#score-a-fiber-fits-chosen-tilts-on-another-draw)
+asks whether each fit prefers its own choice to the other's. A single
+tilt chosen jointly could beat both choices on the excluded draw.
+Here both training draws prefer separate tilts. The test draw favors
+the compromise.
+
+```python
+from scripts.fiber_fit_margin import shared_tilt_check
+
+left = {-1: (1, 0), 0: (1, 1), 1: (1, 4)}
+right = {-1: (1, 4), 0: (1, 1), 1: (1, 0)}
+middle = {-1: (1, 9), 0: (1, 0), 1: (1, 8)}
+draws = {"a": (left, right), "b": (left, right), "test": (middle, middle)}
+assert shared_tilt_check(draws)["test"] == (-1, 1, 0, 4, -18, -16)
+```
+
+The original, edited and shared choices are −1, 1 and 0. Separate
+choices save four loss units per training draw across the two fits.
+On the excluded draw they cost 18 and 16 more units respectively.
+Check distinct draw identities and matched samples before applying
+the [registered comparison](preregistration/2026-12-26_shared_tilt.md).
+Keep omitted vertices out of slope selection. Retain winding-only and copied
+inputs as controls.
+
+Keep results and filing suggestions private. A lower loss on resampled
+points cannot establish a better surface. The remaining validation
+needs a changed link that passes automatic acceptance and an independent
+reference for the sheet.
