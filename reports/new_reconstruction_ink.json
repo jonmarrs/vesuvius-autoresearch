@@ -1130,5 +1130,41 @@
   "before.json": "3aa5a4241e7e23fcbd99a261be5ff7ccc86c71665655f24e25bc8d2fb6bc9e83",
   "align/PHerc0343P.json": "d1f77e142345b086527cd2bd95a496bf8683d98f7b42210f56c329d73e23c83b",
   "align/PHerc0009B.json": "f556c4389afe2e063934bcfffc4d5bf29d3c41a7eacb9aae16d3343af74fcd2f"
+ },
+ "alignment_checked_on_harmos_places": {
+  "source": "https://github.com/AndreasHad04/vctomo-align test/points.csv",
+  "commit": "a257f104a8124a20679e09ee5203cf07704103d5",
+  "file_sha256": "29866cc0a23fc7620c0f123e2b738a563eac4693e4d5ed8a77255ace67706c68",
+  "script": "repro/new_reconstruction/check_alignment.py",
+  "PHerc0009B": {
+   "points": 244,
+   "in_all": {
+    "median": 0.56,
+    "p95": 1.096
+   },
+   "across_the_sheet": {
+    "median": 0.092,
+    "p95": 0.331
+   },
+   "in_all_with_no_mapping": {
+    "median": 11.806,
+    "p95": 21.595
+   }
+  },
+  "PHerc0343P": {
+   "points": 279,
+   "in_all": {
+    "median": 0.304,
+    "p95": 0.94
+   },
+   "across_the_sheet": {
+    "median": 0.067,
+    "p95": 0.27
+   },
+   "in_all_with_no_mapping": {
+    "median": 7.736,
+    "p95": 11.34
+   }
+  }
  }
 }

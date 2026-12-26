@@ -115,3 +115,40 @@ def test_the_alignment_table():
 def test_the_others_are_named():
     for name in ("campbelltron1", "LynnHenry", "#3139", "#3026"):
         assert name in REPORT and name in REGISTRATION
+    for name in ("AndreasHad04", "HARMOS", "keethesh", "scroll-relink", "scan-bridge", "carryover"):  # fmt: skip
+        assert name in REPORT
+
+
+def test_the_alignment_on_places_another_project_measured():
+    checked = RECORD["alignment_checked_on_harmos_places"]
+    for scroll, short in (("PHerc0343P", "0343P"), ("PHerc0009B", "0009B")):
+        c, held = checked[scroll], RECORD["alignment"][scroll]["held_out"]
+        across, every, none = c["across_the_sheet"], c["in_all"], c["in_all_with_no_mapping"]  # fmt: skip
+        row = (f"| {short} | {c['points']} | {across['median']:.3f}, {across['p95']:.3f} "
+               f"| {every['median']:.3f}, {every['p95']:.3f} | {none['median']:.3f} |")  # fmt: skip
+        assert row in REPORT
+        # the depth error we measured ourselves is the one they find
+        assert abs(across["median"] - held["median_absolute"][0]) < 0.03
+        assert abs(across["p95"] - held["p95_absolute"][0]) < 0.05
+
+
+def test_the_score_of_a_mapping_that_is_right_and_of_one_that_is_a_voxel_deep():
+    before = {n: sys.modules.pop(n, None) for n in ("align", "ct_store", "surface", "check_alignment")}  # fmt: skip
+    sys.path.insert(0, str(ROOT / "repro/new_reconstruction"))
+    try:
+        import check_alignment as c
+
+        k = np.zeros((20, 3))
+        place = {"z_old": 5000, "y_old": 4000, "x_old": 3000, "z_new_block": 5010, "y_new_block": 4000, "x_new_block": 3000, "nz": 0, "ny": 1, "nx": 0}  # fmt: skip
+        k[0] = [10, 0, 0]  # the constant term
+        assert c.score([place] * 3, k)["in_all"]["median"] == 0
+        k[0] = [10, 1, 0]  # one voxel along the normal
+        got = c.score([place] * 3, k)
+        assert got["across_the_sheet"]["median"] == got["in_all"]["median"] == 1
+        assert got["in_all_with_no_mapping"]["median"] == 10 and got["points"] == 3
+    finally:
+        sys.path.pop(0)
+        for n, m in before.items():
+            sys.modules.pop(n, None)
+            if m is not None:
+                sys.modules[n] = m

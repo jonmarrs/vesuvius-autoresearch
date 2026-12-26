@@ -524,7 +524,8 @@ voxels onto the nearest place where air turns to papyrus, as one unbroken surfac
 
 **villa's new reconstructions read better, for an existing reader, and it is not just sharpness (December 25).** villa published new reconstructions of 19 scrolls and pieces on December 23. On PHerc. 0009B and
 0343P, scored against a separate finer scan, `ink_9um` agrees 46% better with that scan's ink on the new volume (mean r 0.1178 to 0.1716, 25 of 26 surfaces); Reader V3, which was trained on the old volumes of both, about the
-same (0.4225, 0.4242). Sharpening the old volume recovers 7.5% of the gain ([report](../reports/new_reconstruction_ink.md), finding 158). Surfaces must be mapped across, not copied: the new volumes are 0.3% longer in z.
+same (0.4225, 0.4242). Sharpening the old volume recovers 7.5% of the gain ([report](../reports/new_reconstruction_ink.md), finding 158). Surfaces must be mapped across, not copied: the new volumes are 0.3% longer in z. Use AndreasHad04's published
+files for that (vctomo-align, all 19). keethesh found a smaller gain on PHerc. 1447 with Reader V3 and V4, against labels drawn by people, the same day.
 Whether a reader TRAINED on them learns more is finding 159, registered separately. No scroll is read again because of this alone.
 
 **The twice-denser snap reads the same as the fit's own grid at the known place (November 21).** At PHerc. 211's

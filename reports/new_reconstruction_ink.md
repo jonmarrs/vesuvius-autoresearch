@@ -41,6 +41,10 @@ Sharpening the old volume recovers next to nothing. Blurring the new one keeps t
 (high confidence for these two pieces and this reader). The check covers one filter that depends on the size of a detail and not its direction. The second share is only just over the two thirds the plan asked for; on 0343P alone it
 is 0.496.
 
+**A likely reason, not tested here.** villa's [account of the new method](https://github.com/ScrollPrize/villa/blob/54e1f07ad/foundation/vc_tomography/docs/explained/helical_pair.html), worked out on 0343P, says the sample
+rose 0.32% further than the scanner recorded, 3.4 rows in every turn. The old volumes were built from the recorded rise, so each place was put together from X-ray pictures taken at slightly wrong heights.
+Such a smear changes from place to place and with direction, and one filter for the whole volume cannot undo it. AndreasHad04 describes the same fault from the shape of the old volumes.
+
 ## Moving a surface across: the two volumes are not on the same grid
 
 The arrays have the same shape to within one slice, and still a point can lie up to 20 voxels away: the new volumes are about 0.3% longer in z. A surface or label copied across by position lands in the
@@ -51,18 +55,18 @@ wrong place. We fitted a smooth mapping from the CT alone. On the surfaces that 
 | 0343P | 0.07, 0.27 | 0.34, 0.05 |
 | 0009B | 0.09, 0.31 | 0.51, 0.11 |
 
-The coefficients are in the record. **campbelltron1 found the same stretch independently and published transforms for ten other volumes** (villa issue #3139, 2026-12-25). Our two pieces are not among them.
+The coefficients are in the record.
 
-**For our two pieces, the same thing as plain matrices**, in the layout of the open-data bucket's own transforms: `repro/new_reconstruction/transforms/`. On 2026-12-25 the bucket had none for these
-volumes. `p_old = M @ [p_new, 1]`, x, y, z, level-0 voxels. Each surface is scored by a matrix fitted on the other half of the surfaces; the matrix published uses them all.
+**Someone else's measurements agree.** AndreasHad04 measured where hundreds of places of each scroll lie in the new volumes, by finding small blocks of the scan again, and published them on December 25
+([vctomo-align](https://github.com/AndreasHad04/vctomo-align)). Our mapping, fitted before we knew of them, misses them by:
 
-| piece | new to old volume | matched places | median error with no transform | median error with it | 95% | largest |
-|---|---|---|---|---|---|---|
-| 0343P | `20261223151716` to `20250521134555` | 190 | 7.60 | 0.34 | 0.73 | 0.97 |
-| 0009B | `20261223152530` to `20250521125136` | 405 | 11.81 | 0.58 | 0.96 | 1.26 |
+| piece | places | across the sheet, median and 95% (voxels) | in all, median and 95% | with no mapping, median |
+|---|---|---|---|---|
+| 0343P | 279 | 0.067, 0.270 | 0.304, 0.940 | 7.736 |
+| 0009B | 244 | 0.092, 0.331 | 0.560, 1.096 | 11.806 |
 
-They hold where the surfaces are: z 930 to 3,979 in 0343P and 1,882 to 8,034 in 0009B. Beyond that they are extrapolated. Several of 0009B's surfaces overlap, so its two halves are not
-fully apart. Finding 158 itself used the smooth mapping, not these.
+**To move your own surfaces or labels, use theirs, not ours.** Their files (HARMOS) cover all 19 pairs of volumes, miss by 0.11 voxels at the median, and follow a fault that no smooth mapping can.
+campbelltron1 found the stretch independently too and published matrices for ten of the volumes (villa issue #3139, 2026-12-25). Three other tools do the same job: scroll-relink, scan-bridge and carryover.
 
 ## Guards
 
@@ -71,6 +75,10 @@ fully apart. Finding 158 itself used the smooth mapping, not these.
 - **The interval counts shared papyrus once.** Several of 0009B's surfaces overlap; cubes of the scan are drawn for all of them together.
 
 ## Beside what others found
+
+**keethesh asked it on PHerc. 1447 and also found a gain** ([vctomo-ink](https://github.com/keethesh/vctomo-ink), December 25), against ink labels drawn by people, with two readers that had not been trained on that
+scroll: Reader V3 went from AUC 0.827 to 0.839 (+0.012, interval 0.001 to 0.022) and Reader V4 from 0.805 to 0.825 (+0.020, 0.008 to 0.032). The two studies share no papyrus and no answer key. Theirs also
+suggests that Reader V3 does gain on a scroll it has not seen, which ours could not test. We have not rerun it.
 
 LynnHenry (villa pull request #3026) asked this on PHerc. 0172 and found no clear difference, with an answer that depended on which volume the labels came from. Here the answer key comes from neither. The volumes differ too:
 0172's new one was filtered with a delta/beta of 80, these with 1000, the same as their old ones. The two results do not contradict each other.
