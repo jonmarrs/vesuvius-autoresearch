@@ -202,7 +202,7 @@ had fewer splits despite lower two-voxel coverage. These counts cannot
 tell us how many edits a reviewer would make. The timings overlap the
 crossing and coverage measurements and must not be added to them.
 
-## Did the trim remove predictions far from hand traces?
+## Did the number of predictions far from hand traces fall?
 
 **No.** On Scroll 3 the trim added a net 1,558 occupied prediction
 voxels to the original 1,026,961. At four voxels, 1,168 to 1,361 of

@@ -238,3 +238,16 @@ def test_gate_must_use_the_same_voxels_at_both_tolerances():
     case["rows"]["gate"]["tol2"]["pred_length"] = 90
     with pytest.raises(ValueError, match="changed with tolerance"):
         seam_cost.voxel_summary([case], 4)
+
+
+def test_rounding_can_leave_both_net_changes_unresolved():
+    case = voxel_cube(40000, "0.5")
+    for key in ("tol2", "tol4"):
+        case["rows"]["main"][key] = dict(case["rows"]["line"][key])
+    # Both arms admit the same range. A recorded tie does not imply identical grids.
+    values = [i for i in range(40001) if round(i / 40000, 4) == 0.5]
+    width = max(values) - min(values)
+    assert width > 0
+    assert seam_cost.voxel_summary([case], 4) == (
+        f"40,000 | +0 | -{width} to +{width} | -{width} to +{width} | 0 / 1 / 0 | 0 | 1/1"
+    )

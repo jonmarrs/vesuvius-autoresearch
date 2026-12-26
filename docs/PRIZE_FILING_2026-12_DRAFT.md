@@ -121,7 +121,7 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     those cubes at a four-voxel tolerance (84 to 95 extra seconds per 1,000, allowing for rounding).
     [Splits along hand traces](../reports/afv_generator_seam_cost.md#did-the-trim-reduce-fragmentation-along-hand-traces)
     fell from 30,903 to 28,927 at that tolerance. Only five of the eight cubes had fewer splits
-    without more merges or switching paths. The [prediction grid](../reports/afv_generator_seam_cost.md#did-the-trim-remove-predictions-far-from-hand-traces)
+    without more merges or switching paths. The [prediction grid](../reports/afv_generator_seam_cost.md#did-the-number-of-predictions-far-from-hand-traces-fall)
     gained a net 1,558 occupied voxels on Scroll 3, with a net increase of 197 to 390 beyond four voxels
     from any hand trace. Distance alone cannot establish an error. We have no evidence of a better fitted surface.
   * Villa closed it on 2026-12-21, after 14 days without activity (00:16 Pacific,
