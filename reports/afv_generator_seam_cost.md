@@ -202,6 +202,54 @@ had fewer splits despite lower two-voxel coverage. These counts cannot
 tell us how many edits a reviewer would make. The timings overlap the
 crossing and coverage measurements and must not be added to them.
 
+## Did the trim remove predictions far from hand traces?
+
+**No.** On Scroll 3 the trim added a net 1,558 occupied prediction
+voxels to the original 1,026,961. At four voxels, 1,168 to 1,361 of
+the net increase lay near a hand trace and 197 to 390 lay farther
+away. The [prediction](../docs/preregistration/2026-12-25_seam_voxels.md)
+that the far count would fall while the near count held or rose failed.
+These are the same runs that took 356.5 extra seconds.
+
+“Near” includes the stated tolerance. Each net column subtracts
+untrimmed main from the reviewed 0.8 line. Precision counts compare
+the recorded fractions per cube. “Up but fewer near” counts increases
+in precision accompanied by a definite loss of near voxels. “Same as
+gate” requires both the occupied count and the recorded precision to
+match the earlier 1.0 gate.
+
+| Scrolls, size | Tolerance | Main voxels | Net total | Net near | Net far | Precision up / tied / down | Up but fewer near | Same as gate |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 3, 512³ | 4 | 1,026,961 | +1,558 | +1,168 to +1,361 | +197 to +390 | 3 / 1 / 4 | 0 | 5/8 |
+| 3, 512³ | 2 | 1,026,961 | +1,558 | +911 to +1,099 | +459 to +647 | 2 / 2 / 4 | 0 | 5/8 |
+| 1 and 5, 512³ | 4 | 480,359 | +922 | +654 to +741 | +181 to +268 | 0 / 0 / 4 | 0 | 2/4 |
+| 1 and 5, 512³ | 2 | 480,359 | +922 | +300 to +388 | +534 to +622 | 0 / 1 / 3 | 0 | 2/4 |
+| 1 and 5, 256³ | 4 | 118,783 | -86 | -274 to -260 | +174 to +188 | 2 / 0 / 4 | 1 | 4/6 |
+| 1 and 5, 256³ | 2 | 118,783 | -86 | -239 to -227 | +141 to +153 | 1 / 0 / 5 | 1 | 4/6 |
+
+On the six smaller cubes the trim covered more hand-traced length
+at four voxels on every cube, yet the total number of nearby prediction
+voxels fell by 260 to 274. On Scroll 1 cube `s1_09997_02497_03497_256`,
+precision rose from 91.85% to 91.90% while occupied voxels fell from
+16,716 to 16,686. The near count fell by 18 to 20. The same cube
+lost near voxels at two voxels despite higher precision.
+
+The [scorer](../src/vesuvius_autoresearch/fibers/eval_trace.py)
+counts each occupied prediction voxel once in `pred_length` and
+reports the fraction near any sampled hand trace to four decimal
+places. For each cube and arm, find the lowest and highest integer
+near counts that round to the recorded fraction using the scorer's
+float arithmetic. Subtract opposite endpoints across arms. For the
+far range subtract the upper and lower near changes respectively
+from the total change. Sum over cubes. The limits reflect rounding
+only and the two upper endpoints cannot occur together when the
+near count is uncertain.
+
+These counts measure the prediction grid. Coverage measures length
+along the traces. Removing parallel copies can reduce occupied voxels
+without reducing coverage. Net changes cannot identify which voxels
+moved or whether distant predictions are wrong.
+
 ## Scope and reproduction
 
 Both [timers](../scripts/afv_generator_join_line.py) start from cached

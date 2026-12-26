@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from bisect import bisect_left, bisect_right
 from decimal import Decimal
 from fractions import Fraction
 from math import ceil, floor
@@ -165,13 +166,12 @@ def transition_table() -> str:
     return "\n".join(lines)
 
 
-def _coverage_change(rows: dict, tol: int) -> tuple[Decimal, Decimal]:
-    """Bound net covered length using one common hand-traced length."""
+def _matched_scores(rows: dict, tol: int) -> dict[str, dict]:
     target = rows["main"]["tol4"]
     length, count = target["gt_length"], target["n_gt_fibers"]
     if length <= 0 or count <= 0:
         raise ValueError("empty annotated target")
-    limits = {}
+    scores = {}
     for arm in ("main", "line", "gate"):
         score = rows[arm][f"tol{tol}"]
         if (
@@ -181,6 +181,16 @@ def _coverage_change(rows: dict, tol: int) -> tuple[Decimal, Decimal]:
             or score["n_gt_fibers"] != count
         ):
             raise ValueError("unmatched coverage target or protocol")
+        scores[arm] = score
+    return scores
+
+
+def _coverage_change(rows: dict, tol: int) -> tuple[Decimal, Decimal]:
+    """Bound net covered length using one common hand-traced length."""
+    scores = _matched_scores(rows, tol)
+    length = scores["main"]["gt_length"]
+    limits = {}
+    for arm, score in scores.items():
         c = score["coverage"]
         if not 0 <= c <= 1:
             raise ValueError("invalid coverage")
@@ -275,6 +285,71 @@ def split_table() -> str:
     return "\n".join(lines)
 
 
+def _near_bounds(score: dict) -> tuple[int, int, int]:
+    """Invert v3 as_row rounding for an integer occupied-voxel count."""
+    n, p = score["pred_length"], score["precision"]
+    if (
+        type(n) not in (int, float, Decimal)
+        or not 0 <= n < float("inf")
+        or n != int(n)
+        or type(p) not in (int, float, Decimal)
+        or not 0 <= p <= 1
+        or round(p, 4) != p
+    ):
+        raise ValueError("invalid prediction count or precision")
+    total = int(n)
+
+    def recorded(near: int) -> float:
+        return round(near / total, 4) if total else 0.0
+
+    # Repeat the scorer's float rounding, including exact half steps.
+    counts = range(total + 1)
+    low = bisect_left(counts, float(p), key=recorded)
+    high = bisect_right(counts, float(p), key=recorded) - 1
+    if low > high:
+        raise ValueError("precision inconsistent with prediction count")
+    return total, low, high
+
+
+def voxel_summary(cubes: list[dict], tol: int) -> str:
+    """Compare occupied voxels near and far from the same hand traces."""
+    baseline = delta = low = high = 0
+    up = tied = lost = same_gate = 0
+    for cube in cubes:
+        rows = cube["rows"]
+        scores = _matched_scores(rows, tol)
+        counts = {arm: _near_bounds(score) for arm, score in scores.items()}
+        for arm, (total, _, _) in counts.items():
+            if any(rows[arm][key]["pred_length"] != total for key in ("tol2", "tol4")):
+                raise ValueError("prediction count changed with tolerance")
+        before, after = counts["main"], counts["line"]
+        baseline += before[0]
+        delta += after[0] - before[0]
+        low += after[1] - before[2]
+        high += after[2] - before[1]
+        change = scores["line"]["precision"] - scores["main"]["precision"]
+        up += change > 0
+        tied += change == 0
+        lost += change > 0 and after[2] < before[1]
+        same_gate += counts["gate"] == after
+
+    return (
+        f"{baseline:,} | {delta:+,} | {low:+,} to {high:+,} | {delta - high:+,} to {delta - low:+,} | "
+        f"{up} / {tied} / {len(cubes) - up - tied} | {lost} | {same_gate}/{len(cubes)}"
+    )
+
+
+def voxel_table() -> str:
+    lines = [
+        "| Scrolls, size | Tolerance | Main voxels | Net total | Net near | Net far | Precision up / tied / down | Up but fewer near | Same as gate |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for label, cubes in _checked_groups():
+        for tol in (4, 2):
+            lines.append(f"| {label} | {tol} | {voxel_summary(cubes, tol)} |")
+    return "\n".join(lines)
+
+
 if __name__ == "__main__":
     print(
         table(),
@@ -282,5 +357,6 @@ if __name__ == "__main__":
         transition_table(),
         coverage_table(),
         split_table(),
+        voxel_table(),
         sep="\n\n",
     )

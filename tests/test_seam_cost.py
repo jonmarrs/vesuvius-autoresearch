@@ -71,6 +71,7 @@ def test_frozen_table_matches_report():
     assert seam_cost.transition_table() in text
     assert seam_cost.coverage_table() in text
     assert seam_cost.split_table() in text
+    assert seam_cost.voxel_table() in text
 
 
 @pytest.mark.parametrize("name", ["SOURCE", "GATE"])
@@ -158,6 +159,12 @@ def test_filing_reports_the_scroll3_four_voxel_range():
     )
     assert "fell from 30,903 to 28,927" in entry
     assert "Only five of the eight cubes had fewer splits" in entry
+    assert (
+        "| 3, 512³ | 4 | 1,026,961 | +1,558 | +1,168 to +1,361 | +197 to +390 |"
+        in seam_cost.voxel_table()
+    )
+    assert "net 1,558 occupied voxels" in entry
+    assert "197 to 390 beyond four voxels" in entry
     assert "3,782 to 4,195 more voxel lengths" in entry
     assert "four-voxel tolerance (84 to 95 extra seconds per 1,000" in entry
 
@@ -186,3 +193,48 @@ def test_split_cost_keeps_adverse_cubes_and_counts_joint_conditions():
         "25 / 20 / 20 | 5 / 0 / 4 | 5 / 0 / 3 | 3 / 1 / 1 | 2 | 1 | 1.00 | 0.50–4.00 | 0"
     )
     assert seam_cost.split_summary(cases[-2:], 4).endswith("undefined | — | 2")
+
+
+@pytest.mark.parametrize("n", [0, 3, 20000, 40000])
+def test_precision_bounds_match_exhaustive_scorer_rounding(n):
+    # Include both endpoints and half steps where float rounding matters.
+    values = [round(i / n, 4) if n else 0.0 for i in range(n + 1)]
+    for p in (values[0], values[n // 2], values[-1]):
+        hits = [i for i, value in enumerate(values) if value == p]
+        assert seam_cost._near_bounds(
+            {"pred_length": Decimal(n), "precision": Decimal(str(p))}
+        ) == (n, min(hits), max(hits))
+
+
+@pytest.mark.parametrize(
+    "n,p", [(0, 1), (3, 0.5), (2.5, 0), (-1, 1), (True, 1), (5, False), (5, 2)]
+)
+def test_invalid_voxel_counts_and_impossible_precision_are_refused(n, p):
+    with pytest.raises(ValueError):
+        seam_cost._near_bounds({"pred_length": n, "precision": p})
+
+
+def voxel_cube(n, precision):
+    case = coverage_cube(100, "0.5")
+    for arm, row in case["rows"].items():
+        total, share = (100, "0.8") if arm == "main" else (n, precision)
+        row["tol4"].update(pred_length=total, precision=Decimal(share))
+        row["tol2"] = dict(row["tol4"], tolerance=2)
+    return case
+
+
+def test_higher_precision_can_hide_fewer_near_voxels():
+    smaller, larger = voxel_cube(80, "0.9"), voxel_cube(100, "0.9")
+    assert seam_cost.voxel_summary([smaller], 4) == (
+        "100 | -20 | -8 to -8 | -12 to -12 | 1 / 0 / 0 | 1 | 1/1"
+    )
+    assert seam_cost.voxel_summary([smaller, larger], 4) == (
+        "200 | -20 | +2 to +2 | -22 to -22 | 2 / 0 / 0 | 1 | 2/2"
+    )
+
+
+def test_gate_must_use_the_same_voxels_at_both_tolerances():
+    case = voxel_cube(100, "0.9")
+    case["rows"]["gate"]["tol2"]["pred_length"] = 90
+    with pytest.raises(ValueError, match="changed with tolerance"):
+        seam_cost.voxel_summary([case], 4)
