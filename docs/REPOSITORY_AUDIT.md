@@ -10501,3 +10501,37 @@ Keep the source curves and results private for owner review. A check
 tolerance describes what the check can distinguish. Actual errors
 require independent loss values, and surface validation still requires
 an accepted link and separately traced reference geometry.
+
+## Check which original ink locations a retry recovers
+
+The [matched count](#measure-extra-inspection-area-at-matched-ink-counts)
+can hide complete displacement. With two equally marked tiles, the
+replacement ranking can match the original count in its first tile and
+still miss every original location.
+
+```python
+import numpy as np
+from repro.sota_data.ink_review_tiles import extra_review_tiles, extra_tiles_for_recovery
+
+base = np.array([[True, False]])
+order = np.array([1, 0])
+ink = np.ones_like(base)
+assert extra_review_tiles(base, order, ink=ink, known=ink) == (0, 0, 0)
+assert extra_tiles_for_recovery(base, order, ink=ink, known=ink, percent=90) == (1, 1, 1)
+```
+
+For the [registered replay](preregistration/2026-12-25_ink_retained_locations.md),
+compare the candidate's prefix with the same physical locations on
+the baseline grid. At 90% recovery the number of visited baseline ink
+pixels must be at least nine times the number still unvisited. The
+earliest possible success at a cutoff assigns missing baseline ink
+only to visited pixels. The latest assigns it only to unvisited pixels.
+These fills can change between cutoffs. For any fixed fill, success
+persists as the prefix grows, so the first possible success and last
+possible failure give attainable limits on the area needed.
+
+Keep measurements and filing language private for owner review.
+The proposed Villa #2933 check refuses inconsistent inputs. It cannot
+choose a replacement map. Revisiting the same pixels is a measure of
+spatial continuity between inspections and says nothing about whether
+the original selection was the best one to read.

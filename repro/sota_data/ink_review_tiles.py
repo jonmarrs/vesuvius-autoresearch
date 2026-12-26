@@ -263,16 +263,9 @@ class ExtraTiles(NamedTuple):
     upper: int
 
 
-def extra_review_tiles(
-    before: np.ndarray, order: np.ndarray, *, ink: np.ndarray, known: np.ndarray
-) -> ExtraTiles:
-    """Count additional tiles needed to match one region's baseline ink count.
-
-    Supply a 2D boolean baseline selection and a complete ranking of zero-based
-    row-major tile IDs frozen before inspecting labels. Start at the baseline
-    budget. Only known ink contributes to the observed count. Bounds cover all
-    binary fills of the missing labels for this comparison.
-    """
+def _ranked_counts(
+    before: np.ndarray, order: np.ndarray, ink: np.ndarray, known: np.ndarray
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     before = _boolean(before)
     if before.ndim != 2 or not before.any():
         raise ValueError("expected a nonempty 2D tile selection")
@@ -286,6 +279,20 @@ def extra_review_tiles(
         raise ValueError("expected a permutation of all row-major tile IDs")
     order = np.asarray(order)
     marked, unknown = _label_counts(ink, known, *before.shape)
+    return before, order, marked, unknown
+
+
+def extra_review_tiles(
+    before: np.ndarray, order: np.ndarray, *, ink: np.ndarray, known: np.ndarray
+) -> ExtraTiles:
+    """Count additional tiles needed to match one region's baseline ink count.
+
+    Supply a 2D boolean baseline selection and a complete ranking of zero-based
+    row-major tile IDs frozen before inspecting labels. Start at the baseline
+    budget. Only known ink contributes to the observed count. Bounds cover all
+    binary fills of the missing labels for this comparison.
+    """
+    before, order, marked, unknown = _ranked_counts(before, order, ink, known)
     budget = int(before.sum())
 
     def extra(counts: np.ndarray) -> int:
@@ -301,3 +308,51 @@ def extra_review_tiles(
         extra(marked + unknown * ~before),
         extra(marked + unknown * before),
     )
+
+
+def extra_tiles_for_recovery(
+    before: np.ndarray,
+    order: np.ndarray,
+    *,
+    ink: np.ndarray,
+    known: np.ndarray,
+    percent: int,
+) -> ExtraTiles:
+    """Extend a ranking until it covers a percentage of baseline ink locations.
+
+    Inputs follow extra_review_tiles. Only ink inside the baseline counts.
+    An empty ink target needs zero extra tiles. Bounds range over binary fills
+    of unknown labels, with one shared label per location.
+    """
+    if (
+        isinstance(percent, bool)
+        or not isinstance(percent, Integral)
+        or not 1 <= percent <= 100
+    ):
+        raise ValueError("percent must be an integer from 1 to 100")
+    percent = int(percent)
+    before, order, marked, unknown = _ranked_counts(before, order, ink, known)
+    budget = int(before.sum())
+    seen = missing_seen = 0
+    unseen = int(marked[before].sum())
+    missing_unseen = int(unknown[before].sum())
+    observed = lower = upper = 0
+    for rank, tile in enumerate(order, 1):
+        if before.flat[tile]:
+            count = int(marked.flat[tile])
+            missing = int(unknown.flat[tile])
+            seen += count
+            unseen -= count
+            missing_seen += missing
+            missing_unseen -= missing
+        if rank < budget:
+            continue
+        # A failed prefix costs one more tile. At each cutoff the most
+        # favorable fill marks only visited unknown baseline pixels, the
+        # least favorable only unvisited ones. Success is monotone for
+        # every fixed fill, so each endpoint is attainable.
+        margin = (100 - percent) * seen - percent * unseen
+        observed += margin < 0
+        lower += margin + (100 - percent) * missing_seen < 0
+        upper += margin - percent * missing_unseen < 0
+    return ExtraTiles(observed, lower, upper)
