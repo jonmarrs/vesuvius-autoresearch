@@ -21,10 +21,10 @@ CHUNK = 128
 BLOCK = 512  # pixels drawn at a time
 
 
-def write_group(out: Path, canvas: tuple[int, int]) -> None:
+def write_group(out: Path, canvas: tuple[int, int], layers: int = LAYERS) -> None:
     (out / "0").mkdir(parents=True)
     (out / ".zgroup").write_text('{"zarr_format": 2}')
-    meta = {"zarr_format": 2, "shape": [LAYERS, *canvas], "chunks": [LAYERS, CHUNK, CHUNK], "dtype": "|u1", "fill_value": 0,
+    meta = {"zarr_format": 2, "shape": [layers, *canvas], "chunks": [layers, CHUNK, CHUNK], "dtype": "|u1", "fill_value": 0,
             "order": "C", "filters": None, "dimension_separator": "/",
             "compressor": {"id": "blosc", "cname": "zstd", "clevel": 3, "shuffle": 0, "blocksize": 0}}  # fmt: skip
     (out / "0" / ".zarray").write_text(json.dumps(meta))
@@ -40,7 +40,7 @@ def write_block(out: Path, row: int, col: int, layers: np.ndarray) -> int:
             part = layers[:, i : i + CHUNK, j : j + CHUNK]
             if not part.any():
                 continue
-            full = np.zeros((LAYERS, CHUNK, CHUNK), np.uint8)
+            full = np.zeros((len(layers), CHUNK, CHUNK), np.uint8)
             full[:, : part.shape[1], : part.shape[2]] = part
             path = out / "0" / "0" / str((row + i) // CHUNK) / str((col + j) // CHUNK)
             path.parent.mkdir(parents=True, exist_ok=True)
