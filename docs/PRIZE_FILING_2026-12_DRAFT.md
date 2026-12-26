@@ -100,7 +100,9 @@ All four remain outside the December merge list. No villa PR of ours is open as 
   * **Ours** ([finding 140](../reports/afv_generator_seam_repair.md), addendum 10,
     [record](../reports/afv_generator_join_line.json), `LINE_KEEPS_THE_GAIN`): on the default zone the written-twice
     share falls from 0.1202 to 0.1067; on the eight Scroll 3 cubes, penalised ERL against the hand traces at τ = 4
-    rises on 8 of 8 (median +4.01%).
+    rises on 8 of 8 (median +4.01%). Weighting the cubes by hand-traced length, the
+    [merge penalty](../reports/afv_generator_seam_cost.md#how-much-of-the-run-length-gain-survived-the-merge-penalty)
+    leaves 45% to 46% of the raw gain in expected run length at that tolerance.
   * **Cost on the default zone.** Starting from [cached predictions](../scripts/afv_generator_join_line.py),
     spline fitting, stitching and cleanup took 1,087.6 seconds against 673.9 for main (1.61×).
     The 1,087.6 seconds include 468.7 seconds in the trim stage, which can repeat stitching.

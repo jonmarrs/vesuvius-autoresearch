@@ -72,6 +72,7 @@ def test_frozen_table_matches_report():
     assert seam_cost.coverage_table() in text
     assert seam_cost.split_table() in text
     assert seam_cost.voxel_table() in text
+    assert seam_cost.penalty_table() in text
 
 
 @pytest.mark.parametrize("name", ["SOURCE", "GATE"])
@@ -163,6 +164,11 @@ def test_filing_reports_the_scroll3_four_voxel_range():
         "| 3, 512³ | 4 | 1,026,961 | +1,558 | +1,168 to +1,361 | +197 to +390 |"
         in seam_cost.voxel_table()
     )
+    assert (
+        "| 3, 512³ | 4 | line | +3.50 to +3.53 | +1.59 to +1.62 | 45% to 46% |"
+        in seam_cost.penalty_table()
+    )
+    assert "45% to 46% of the raw gain" in entry
     assert "net 1,558 occupied voxels" in entry
     assert "197 to 390 beyond four voxels" in entry
     assert "3,782 to 4,195 more voxel lengths" in entry
@@ -251,3 +257,42 @@ def test_rounding_can_leave_both_net_changes_unresolved():
     assert seam_cost.voxel_summary([case], 4) == (
         f"40,000 | +0 | -{width} to +{width} | -{width} to +{width} | 0 / 1 / 0 | 0 | 1/1"
     )
+
+
+def penalty_cube(length, raw, penalized):
+    case = coverage_cube(length, "0.5")
+    for arm, row in case["rows"].items():
+        row["tol4"].update(erl=Decimal(20), erl_merge_penalized=Decimal(10))
+        if arm == "line":
+            row["tol4"]["erl"] += Decimal(raw)
+            row["tol4"]["erl_merge_penalized"] += Decimal(penalized)
+    return case
+
+
+def test_penalty_pools_weighted_differences_and_keeps_reversals():
+    # The penalized changes sum to zero unweighted. Weighted, they give
+    # 900 / 1,100 voxels and 900 / 2,200 of the raw gain.
+    cases = [penalty_cube(1000, 2, 1), penalty_cube(100, 2, -1)]
+    expected = "+1.98 to +2.02 | +0.80 to +0.83 | 40% to 42% | 1 | 0"
+    assert seam_cost.penalty_summary(cases, 4, "line") == expected
+    assert seam_cost.penalty_summary(cases[::-1], 4, "line") == expected
+    assert seam_cost.penalty_summary(cases, 4, "gate").endswith("undefined | 0 | 2")
+
+
+@pytest.mark.parametrize("raw", ["-1", "0", "0.01"])
+def test_no_ratio_without_definite_raw_gain(raw):
+    case = penalty_cube(100, raw, "-0.01")
+    assert seam_cost.penalty_summary([case], 4, "line").endswith("undefined | 0 | 1")
+
+
+def test_penalty_can_reverse_the_sign_of_a_pooled_gain():
+    case = penalty_cube(100, 1, -1)
+    assert seam_cost.penalty_summary([case], 4, "line").endswith(
+        "-103% to -97% | 1 | 0"
+    )
+
+
+def test_reject_impossible_penalized_score():
+    case = penalty_cube(100, 0, 11)
+    with pytest.raises(ValueError, match="merge penalty"):
+        seam_cost.penalty_summary([case], 4, "line")

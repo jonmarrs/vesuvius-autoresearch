@@ -250,6 +250,60 @@ along the traces. Removing parallel copies can reduce occupied voxels
 without reducing coverage. Net changes cannot identify which voxels
 moved or whether distant predictions are wrong.
 
+## How much of the run-length gain survived the merge penalty?
+
+**Less than half at four voxels on Scroll 3.** The 356.5 extra
+seconds of cached processing coincided with a raw expected run length
+(ERL) gain of 3.50 to 3.53 voxels, weighted by annotated length. After
+the merge penalty the gain was 1.59 to 1.62 voxels. That leaves 45% to
+46% of the raw gain. The [prediction of at least half](../docs/preregistration/2026-12-25_seam_merge_penalty.md)
+failed even allowing for rounding. At two voxels the fraction rose to
+76% to 82%, although the absolute penalized gain was smaller.
+
+The [scorer](../src/vesuvius_autoresearch/fibers/eval_trace.py) sums
+squared run lengths and divides by the full hand-traced length. The
+penalty removes all runs assigned to an instance that touches more
+than one hand trace. A merge involving two long runs can therefore
+cost more than one involving shorter runs, even at identical coverage.
+
+Both arms compare against untrimmed main. The reviewed 0.8 line
+uses the timings above. The earlier 1.0 gate is a score control only.
+“Gain to loss” counts cubes where a definite raw gain became a
+definite penalized loss. “Uncertain sign” counts cubes where rounding
+could leave either change at zero.
+
+| Scrolls, size | Tolerance | Arm | Raw gain | Penalized gain | Penalized / raw gain | Gain to loss | Uncertain sign |
+|---|---:|---|---:|---:|---:|---:|---:|
+| 3, 512³ | 4 | line | +3.50 to +3.53 | +1.59 to +1.62 | 45% to 46% | 0 | 0 |
+| 3, 512³ | 4 | gate | +3.50 to +3.53 | +1.59 to +1.62 | 45% to 46% | 0 | 0 |
+| 3, 512³ | 2 | line | +0.71 to +0.74 | +0.56 to +0.59 | 76% to 82% | 0 | 0 |
+| 3, 512³ | 2 | gate | +0.71 to +0.74 | +0.56 to +0.59 | 76% to 82% | 0 | 0 |
+| 1 and 5, 512³ | 4 | line | +3.11 to +3.14 | +0.96 to +0.99 | 30% to 32% | 1 | 0 |
+| 1 and 5, 512³ | 4 | gate | +3.11 to +3.14 | +0.97 to +1.00 | 31% to 32% | 1 | 0 |
+| 1 and 5, 512³ | 2 | line | +0.21 to +0.24 | +0.13 to +0.16 | 55% to 70% | 0 | 0 |
+| 1 and 5, 512³ | 2 | gate | +0.21 to +0.24 | +0.13 to +0.16 | 56% to 71% | 0 | 0 |
+| 1 and 5, 256³ | 4 | line | +3.52 to +3.55 | +1.64 to +1.67 | 46% to 48% | 1 | 0 |
+| 1 and 5, 256³ | 4 | gate | +3.63 to +3.66 | +1.64 to +1.67 | 45% to 46% | 1 | 0 |
+| 1 and 5, 256³ | 2 | line | +1.10 to +1.13 | +0.59 to +0.62 | 52% to 56% | 1 | 0 |
+| 1 and 5, 256³ | 2 | gate | +1.10 to +1.13 | +0.59 to +0.62 | 52% to 56% | 1 | 0 |
+
+At four voxels both reversals were on Scroll 5. On
+`s5_15494_04494_02494_512` the reviewed line gained 1.20 raw voxels
+and lost 0.22 penalized voxels. On `s5_05497_02497_03497_256`
+it gained 0.45 and lost 0.27 even though both arms recorded 16 merges.
+At two voxels the reversal was on `s5_16997_03497_03997_256`.
+The other two-voxel loss, on `s5_05497_01997_02997_256`, was already
+a loss before applying the penalty.
+
+For each cube multiply the paired score difference by its annotated
+length. Sum across cubes, retaining losses, and divide by the group's
+total annotated length. That denominator cancels in the ratio of gains.
+Use all endpoint combinations with ±0.005 per recorded score and ±0.05
+per shared length. Bound the sums separately and round the final limits
+outward. These conservative ranges reflect display precision only.
+The ratio measures the change in score. It cannot establish the
+share of correct joins or whether the trim improved a fitted surface.
+
 ## Scope and reproduction
 
 Both [timers](../scripts/afv_generator_join_line.py) start from cached
