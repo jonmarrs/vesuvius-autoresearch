@@ -122,6 +122,8 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     Starting from cached fields, [running main to rank the jobs and refitting those four](../reports/afv_generator_seam_cost.md#does-screening-before-a-second-fit-save-time)
     would take 580.3 + 473.9 = 1,054.2 seconds before ranking costs, 117.4 seconds more than
     trimming all eight once. This assumes the first run discards the fitted splines.
+    [No rule selecting jobs at or above a duplicate share cutoff](../reports/afv_generator_seam_cost.md#can-a-duplicate-share-cutoff-decide-one-job-at-a-time)
+    kept half the net crossing gain within half the trim time on Scroll 3.
     Looking back at the timings and hand traces, four sets of four cubes kept at least half
     the crossing gain in at most half the trim time without adding switching paths in total. Of those,
     [only two kept half the penalized ERL gain](../reports/afv_generator_seam_cost.md#do-affordable-crossing-gains-carry-over-to-hand-traces)
