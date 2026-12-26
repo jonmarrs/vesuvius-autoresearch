@@ -10631,3 +10631,37 @@ Keep results and filing suggestions private. A lower loss on resampled
 points cannot establish a better surface. The remaining validation
 needs a changed link that passes automatic acceptance and an independent
 reference for the sheet.
+
+## Check for jumps at native ink patch boundaries
+
+The [patch budget](PRIZE_FILING_2026-12_DRAFT.md) counts work before
+occupancy filtering. It cannot tell whether the cheaper prediction
+introduces abrupt changes where adjacent patches meet. Compare two
+native maps on the same disjoint reference grid, even when one run
+uses overlapping patches. Keep the same input, layer window, direction
+and checkpoint. Verify the actual calls, ROI and patch origins first.
+
+For a boundary at row 128, compare rows 127 and 128. Subtract the
+average absolute jumps across rows 95–96 and 159–160. This synthetic
+example has a falling step of 40 byte levels exactly at the boundary.
+
+```python
+import numpy as np
+from repro.sota_data.ink_seams import line_jumps
+
+image = np.full((256, 256), 100, dtype=np.uint8)
+image[128:] = 60
+assert line_jumps(image, patch_size=128, offset=32).excess == 40
+assert line_jumps(image, patch_size=128, offset=32, centers=True).excess == 0
+```
+
+Use complete patches starting at the image origin. For columns transpose
+the map and both label masks. To pool axes, add the counts and jump sums
+before dividing. With labels, omit the position if any of the three
+pairs includes an unknown pixel or crosses a label change. An empty
+comparison has no score. A real ink edge can coincide with a grid line.
+
+Keep the [registered controls](preregistration/2026-12-26_ink_seams.md)
+and record nulls. Keep measurements private for owner review. A change
+in both stride and blending cannot isolate either effect. Reading
+accuracy and time saved remain unmeasured.
