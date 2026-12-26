@@ -10363,3 +10363,35 @@ must also be reused. Independent perturbations apply to distinct maps.
 Retain checkpoint comparisons and guard refusals separately. The
 calculation measures inspection location under the specified pixel
 changes. It cannot establish a reading benefit or a real noise rate.
+
+## Spend one ink inspection budget across checkpoints
+
+At `2d1248ca`, selecting tiles separately for two checkpoints can
+count the same location twice. For the Villa #2933 comparison, a
+reader inspecting a single region may instead want one list of tiles.
+The byte scorer rejects a floating-point mean. Converting that mean
+back to bytes can introduce a cutoff tie and change the selected area.
+
+```python
+import numpy as np
+from repro.sota_data.ink_review_tiles import review_mean_tiles, review_tiles
+
+maps = np.array([[[100, 100], [0, 0]], [[100, 101], [0, 0]]], np.uint8)
+rounded = np.rint(maps.mean(0)).astype(np.uint8)
+left, tied = review_tiles(rounded, divisions=2, budget=1)
+assert tied and left[0, 0]
+right, tied = review_mean_tiles(maps, divisions=2, budget=1)
+assert not tied and right[0, 1]
+```
+
+The [registered comparison](preregistration/2026-12-25_ink_pooled_review.md)
+sums bytes over both tile area and checkpoints. Equal denominators
+make 201 beat 200 before any rounding. The [tests](../tests/test_ink_review_tiles.py)
+check every budget against direct sums on a rectangular image.
+
+Stack only predictions aligned to the same region and pixel grid.
+Rank each resolution separately on matching physical tiles. Compare
+the full rebuild with both the original and the matched prefix, and
+keep native fallback, checkpoint differences and guard refusals separate.
+This measures where inspection goes. Whether it improves ink yield
+requires separate evidence from aligned labels.

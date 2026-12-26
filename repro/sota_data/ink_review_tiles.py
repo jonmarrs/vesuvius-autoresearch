@@ -7,26 +7,28 @@ from typing import NamedTuple
 import numpy as np
 
 
-def _tiles(image: np.ndarray, divisions: int, budget: int) -> np.ndarray:
+def _tiles(
+    image: np.ndarray, divisions: int, budget: int, *, ndim: int = 2
+) -> np.ndarray:
     if (
         not isinstance(image, np.ndarray)
         or np.ma.isMaskedArray(image)
         or image.dtype != np.uint8
-        or image.ndim != 2
+        or image.ndim != ndim
         or image.size == 0
     ):
-        raise ValueError("expected a nonempty, unmasked 2D uint8 prediction")
+        raise ValueError(f"expected a nonempty, unmasked {ndim}D uint8 prediction")
     for name, value in (("divisions", divisions), ("budget", budget)):
         if isinstance(value, bool) or not isinstance(value, Integral) or value < 1:
             raise ValueError(f"{name} must be a positive integer")
     n, k = int(divisions), int(budget)
-    height, width = image.shape
+    height, width = image.shape[-2:]
     if height % n or width % n:
         raise ValueError("divisions must divide both image dimensions exactly")
     if k > n * n:
         raise ValueError("budget exceeds the number of tiles")
 
-    return np.asarray(image).reshape(n, height // n, n, width // n)
+    return np.asarray(image).reshape(*image.shape[:-2], n, height // n, n, width // n)
 
 
 def review_tiles(
@@ -41,15 +43,31 @@ def review_tiles(
     Choose tiles before consulting any labels or supervision masks.
     """
     tiles = _tiles(image, divisions, budget)
-    n, k = int(divisions), int(budget)
+    return _select(tiles.sum(axis=(1, 3), dtype=np.int64), int(budget))
+
+
+def review_mean_tiles(
+    images: np.ndarray, *, divisions: int, budget: int
+) -> tuple[np.ndarray, bool]:
+    """Spend one review_tiles budget on the exact mean of aligned byte maps.
+
+    Supply (checkpoint, y, x) predictions on the same pixel grid for a
+    single region. Each map has equal weight. Alignment is the caller's
+    responsibility. Return the selection and cutoff tie flag as in review_tiles.
+    """
+    tiles = _tiles(images, divisions, budget, ndim=3)
+    return _select(tiles.sum(axis=(0, 2, 4), dtype=np.int64), int(budget))
+
+
+def _select(scores: np.ndarray, k: int) -> tuple[np.ndarray, bool]:
     # Equal areas make exact sums sufficient. Sort signed values so negation
     # orders zero below positive sums and stable sorting preserves tie order.
-    sums = tiles.sum(axis=(1, 3), dtype=np.int64).ravel()
+    sums = scores.ravel()
     order = np.argsort(-sums, kind="stable")
-    chosen = np.zeros(n * n, dtype=bool)
+    chosen = np.zeros(sums.size, dtype=bool)
     chosen[order[:k]] = True
     tied = k < sums.size and sums[order[k - 1]] == sums[order[k]]
-    return chosen.reshape(n, n), bool(tied)
+    return chosen.reshape(scores.shape), bool(tied)
 
 
 def _byte_radius(radius: int) -> int:

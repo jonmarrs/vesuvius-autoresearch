@@ -5,6 +5,7 @@ import pytest
 
 from repro.sota_data.ink_review_tiles import (
     paired_ink_bounds,
+    review_mean_tiles,
     review_tile_options,
     review_tiles,
     tile_displacement,
@@ -222,3 +223,53 @@ def test_option_enumeration_limits_and_saturation():
         review_tile_options(np.zeros((5, 5), np.uint8), divisions=5, budget=1)
     with pytest.raises(ValueError, match="radius"):
         review_tile_options(image, divisions=4, budget=4, radius=True)
+
+
+def test_rounding_checkpoint_mean_can_redirect_the_only_visit():
+    maps = np.array([[[100, 100], [0, 0]], [[100, 101], [0, 0]]], np.uint8)
+    rounded = np.rint(maps.mean(0)).astype(np.uint8)
+    first, tied = review_tiles(rounded, divisions=2, budget=1)
+    assert tied and first[0, 0]
+    exact, tied = review_mean_tiles(maps, divisions=2, budget=1)
+    assert not tied and exact[0, 1] and exact.sum() == 1
+
+
+def test_pooled_ranking_matches_direct_sums_on_rectangular_tiles():
+    maps = np.random.default_rng(23).integers(0, 256, (5, 24, 39), dtype=np.uint8)
+    maps[:, :8, :13] = maps[:, :8, 13:26]
+    scores = [
+        sum(map(int, maps[:, y : y + 8, x : x + 13].flat))
+        for y in range(0, 24, 8)
+        for x in range(0, 39, 13)
+    ]
+    order = sorted(range(9), key=lambda i: -scores[i])
+    for k in range(1, 10):
+        for stack in (maps, maps[::-1]):
+            mask, tied = review_mean_tiles(stack, divisions=3, budget=k)
+            assert mask.shape == (3, 3) and mask.dtype == np.bool_
+            assert set(np.flatnonzero(mask)) == set(order[:k])
+            assert tied == (k < 9 and scores[order[k - 1]] == scores[order[k]])
+
+
+@pytest.mark.parametrize("count", [1, 3])
+def test_repeated_maps_preserve_selection_and_cutoff_tie(count):
+    image = np.array([[0, 255], [255, 1]], np.uint8)
+    mask, tied = review_mean_tiles(np.stack([image] * count), divisions=2, budget=1)
+    expected, tie = review_tiles(image, divisions=2, budget=1)
+    np.testing.assert_array_equal(mask, expected)
+    assert tied and tie
+
+
+@pytest.mark.parametrize(
+    "images",
+    [
+        np.zeros((0, 2, 2), np.uint8),
+        np.zeros((2, 2), np.uint8),
+        np.zeros((2, 2, 3), np.uint8),
+        np.zeros((2, 2, 2)),
+        np.ma.masked_all((2, 2, 2), dtype=np.uint8),
+    ],
+)
+def test_pooled_ranking_requires_a_complete_byte_stack(images):
+    with pytest.raises(ValueError):
+        review_mean_tiles(images, divisions=2, budget=1)
