@@ -130,12 +130,12 @@ the trim seconds, kept at least half the net whole crossing gain and
 did not increase switching paths in total. Jobs are numbered from
 highest to lowest duplicate share on main, as above.
 
-| Job ranks | Trim s | Whole gain | Switch change | Share of penalized ERL gain |
-|---|---:|---:|---:|---:|
-| 1, 3, 5, 8 | 185.8 | 81 | +0 | 39% to 40% |
-| 1, 3, 6, 8 | 182.7 | 72 | +0 | 39% to 40% |
-| 1, 3, 7, 8 | 177.3 | 84 | +0 | 54% to 55% |
-| 1, 6, 7, 8 | 185.1 | 72 | +0 | 55% to 57% |
+| Job ranks | Trim s | Whole gain | Switch change | Share of penalized ERL gain | Merge changes in rank order |
+|---|---:|---:|---:|---:|---|
+| 1, 3, 5, 8 | 185.8 | 81 | +0 | 39% to 40% | +0, +0, -4, +0 |
+| 1, 3, 6, 8 | 182.7 | 72 | +0 | 39% to 40% | +0, +0, +0, +0 |
+| 1, 3, 7, 8 | 177.3 | 84 | +0 | 54% to 55% | +0, +0, +2, +0 |
+| 1, 6, 7, 8 | 185.1 | 72 | +0 | 55% to 57% | +0, +0, +2, +0 |
 
 The separate prediction about the four highest duplicate shares
 held. Together they kept 54% to 55% of the ERL gain at four voxels,
@@ -178,6 +178,67 @@ outwards. Compare A directly with B before rounding. A tie passes,
 and overlapping ranges that allow both outcomes are unresolved.
 These bounds cover display rounding only. A better run length on
 hand traces does not establish a better fitted surface.
+
+## Can we avoid adding merges on each job?
+
+**No Scroll 3 selection kept half of both gains without adding
+merges or switching paths on at least one cube.** Removing the
+time limit did not help. At four voxels only jobs 1, 3, 5, 6 and 8
+avoided increases in both counts. Trimming all five gained 89 of
+133 whole crossings but kept only 47% to 49% of the length-weighted
+gain in merge-penalized ERL. Each job contributed a positive ERL
+gain, so dropping any of the five could only reduce that share.
+
+Pooling the counts hid this tradeoff. Jobs 1, 5 and 7 used 164.2
+of 376.6 trim seconds, gained 72 whole crossings and kept 50% to 52%
+of the ERL gain. Switches stayed flat. Job 5 removed four merges
+while job 7 added two. This was the only selection that definitely
+passed the pooled tests within half the trim time. Adding job 8
+brought the recorded time to 188.2 seconds, too close to the 188.3
+second limit to decide after rounding. Both four-job selections
+that passed the [earlier ERL check](#do-affordable-crossing-gains-carry-over-to-hand-traces)
+at four voxels added two merges on job 7.
+
+The [prediction of a per-job pass](../docs/preregistration/2026-12-26_seam_merge_budget.md)
+failed. The prediction of fewer passes than the pooled screen without
+a time limit held (zero versus nine). At two voxels even the pooled
+screen had no Scroll 3 passes. A switch uses a sample threshold.
+The [merge count](#did-the-trim-reduce-fragmentation-along-hand-traces)
+measures how many additional hand traces share a predicted instance.
+Penalizing those instances in ERL still allows a gain from longer runs
+elsewhere.
+
+Read each cell as **any budget, half budget, minimum trim seconds**.
+Each count pair gives definite passes / additional possible passes
+under rounding. The minimum uses definite passes at any budget.
+A dash means none passed. Enumerate all subsets, including none and
+all, with 256, 16 and 64 choices in the respective groups.
+
+* Original requires at least half the net gain in whole crossings
+  and half the weighted gain in penalized ERL with no net increase
+  in switching paths.
+* Pooled merges also forbids a net increase in merges.
+* Per job forbids either count from increasing on any selected cube.
+
+Use the same selected-versus-remaining bounds as above, including
+±0.05 seconds per trim timer. The gate replaces only the ERL scores.
+These schedules use hindsight and exclude fitting and selection time.
+They cannot identify individual false joins or predict surface quality.
+
+| Scrolls, size | Tolerance | ERL arm | Original | Pooled merges | Per job |
+|---|---:|---|---:|---:|---:|
+| 3, 512³ | 4 | line | 13 / 0, 3 / 1, 164.2 | 9 / 0, 1 / 1, 164.2 | 0 / 0, 0 / 0, — |
+| 3, 512³ | 4 | gate | 13 / 0, 3 / 1, 164.2 | 9 / 0, 1 / 1, 164.2 | 0 / 0, 0 / 0, — |
+| 3, 512³ | 2 | line | 19 / 0, 7 / 1, 153.3 | 0 / 0, 0 / 0, — | 0 / 0, 0 / 0, — |
+| 3, 512³ | 2 | gate | 19 / 0, 7 / 1, 153.3 | 0 / 0, 0 / 0, — | 0 / 0, 0 / 0, — |
+| 1 and 5, 512³ | 4 | line | 0 / 0, 0 / 0, — | 0 / 0, 0 / 0, — | 0 / 0, 0 / 0, — |
+| 1 and 5, 512³ | 4 | gate | 0 / 0, 0 / 0, — | 0 / 0, 0 / 0, — | 0 / 0, 0 / 0, — |
+| 1 and 5, 512³ | 2 | line | 0 / 0, 0 / 0, — | 0 / 0, 0 / 0, — | 0 / 0, 0 / 0, — |
+| 1 and 5, 512³ | 2 | gate | 0 / 0, 0 / 0, — | 0 / 0, 0 / 0, — | 0 / 0, 0 / 0, — |
+| 1 and 5, 256³ | 4 | line | 25 / 0, 0 / 0, 29.7 | 25 / 0, 0 / 0, 29.7 | 25 / 0, 0 / 0, 29.7 |
+| 1 and 5, 256³ | 4 | gate | 25 / 0, 0 / 0, 29.7 | 25 / 0, 0 / 0, 29.7 | 25 / 0, 0 / 0, 29.7 |
+| 1 and 5, 256³ | 2 | line | 19 / 0, 0 / 0, 30.0 | 19 / 0, 0 / 0, 30.0 | 19 / 0, 0 / 0, 30.0 |
+| 1 and 5, 256³ | 2 | gate | 19 / 0, 0 / 0, 30.0 | 19 / 0, 0 / 0, 30.0 | 19 / 0, 0 / 0, 30.0 |
 
 ## Does screening before a second fit save time?
 

@@ -123,6 +123,7 @@ def test_frozen_table_matches_report():
     assert seam_cost.budget_erl_table() in text
     assert seam_cost.refit_table() in text
     assert seam_cost.cutoff_table() in text
+    assert seam_cost.merge_budget_table() in text
     assert seam_cost.table(losses=True) in text
     assert seam_cost.transition_table() in text
     assert seam_cost.coverage_table() in text
@@ -668,3 +669,71 @@ def test_cutoff_time_tie_is_uncertain_even_with_clear_erl_gain():
     # Reversing the selection loses the ERL test even if time could pass.
     a["rows"]["main"]["duplicated_share"] = Decimal("0.6")
     assert seam_cost.cutoff_sweep([a, b], 4, "line") == (3, 0, 0)
+
+
+def merge_job(name, trim, change, merges=0, switches=0):
+    job = budget_case(name, "0.5", trim, 100, change, switches)
+    for arm, row in job["rows"].items():
+        row["tol4"]["merges"] = 1 + (merges if arm == "line" else 0)
+    return job
+
+
+@pytest.mark.parametrize("field", ["merges", "switches"])
+def test_one_job_cannot_cancel_another_local_regression(field):
+    jobs = [
+        merge_job("a", "1", 2, **{field: 1}),
+        merge_job("b", "1", 2, **{field: -1}),
+        merge_job("c", "3", 1),
+    ]
+    # Only a+b can keep both gains inside half the trim time.
+    # The original screen excludes a+c only when a adds a switch.
+    original = 4 if field == "merges" else 3
+    assert seam_cost.merge_budget_summary(jobs, 4, "line") == (
+        f"{original} / 0, 1 / 0, 2.0 | 3 / 0, 1 / 0, 2.0 | 1 / 0, 0 / 0, 4.0"
+    )
+
+
+def test_merge_budget_keeps_ambiguous_choices_separate():
+    jobs = [merge_job("a", "1", 2, merges=1), merge_job("b", "1", 1)]
+    # Only a qualifies alone, but a timer tie is unresolved and a adds a merge.
+    assert seam_cost.merge_budget_summary(jobs, 4, "line") == (
+        "2 / 0, 0 / 1, 1.0 | 0 / 0, 0 / 0, — | 0 / 0, 0 / 0, —"
+    )
+
+
+def test_erl_uncertainty_survives_the_merge_screen():
+    jobs = [merge_job("a", "1", 1), merge_job("b", "2", 1)]
+    # Only a is within budget. Its ERL gain could be on either side of half.
+    assert (
+        seam_cost.merge_budget_summary(jobs, 4, "line").split(" | ")
+        == ["1 / 2, 0 / 1, 3.0"] * 3
+    )
+    jobs[0]["rows"]["line"]["tol4"]["merges"] = -1
+    with pytest.raises(ValueError, match="merge count"):
+        seam_cost.merge_budget_summary(jobs, 4, "line")
+
+
+def test_scroll3_local_merge_limit_and_pooled_exception():
+    jobs = seam_cost._ranked(dict(seam_cost._checked_groups())["3, 512³"])
+    merges = [seam_cost._merge_change(c, 4) for c in jobs]
+    switches = [seam_cost._batch([c]).switches for c in jobs]
+    safe = tuple(i for i in range(8) if merges[i] <= 0 and switches[i] <= 0)
+    assert safe == (0, 2, 4, 5, 7)
+    assert all(
+        change > Decimal("0.01")
+        for _, change in seam_cost._penalized_gains(jobs, 4, "line")
+    )
+    limit = seam_cost._cutoff_result(jobs, safe, 4, "line")
+    assert (limit.selected.whole, limit.share) == (89, "47% to 49%")
+    assert [merges[i] for i in (0, 4, 6)] == [0, -4, 2]
+    pooled = seam_cost._cutoff_result(jobs, (0, 4, 6), 4, "line")
+    assert pooled.tests == ("pass",) * 4
+    assert (pooled.selected.trim, pooled.selected.whole, pooled.share) == (
+        Decimal("164.2"),
+        72,
+        "50% to 52%",
+    )
+    assert seam_cost._cutoff_result(jobs, (0, 4, 6, 7), 4, "line").tests[0] == "?"
+    assert seam_cost.merge_budget_summary(jobs, 4, "line") == (
+        "13 / 0, 3 / 1, 164.2 | 9 / 0, 1 / 1, 164.2 | 0 / 0, 0 / 0, —"
+    )
