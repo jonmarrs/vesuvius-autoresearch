@@ -1,0 +1,80 @@
+"""Synthetic paired cross-patch losses."""
+
+from fractions import Fraction
+from itertools import product
+
+import pytest
+
+from scripts.fiber_fit_margin import common_tilt_margin
+
+LEFT = {-1: (10, 1), 1: (10, 2)}
+RIGHT = {1: (10, 1), -1: (10, 2)}
+ZERO = Fraction(0)
+
+
+def test_same_step_can_be_resolved_or_unresolved():
+    # The strict limit rules out exact equality at 2 * 5 * 1/5.
+    for limit, possible in [(Fraction(1, 5), ()), (Fraction(1, 4), (-1, 1))]:
+        result = common_tilt_margin(LEFT, RIGHT, winding_limit=limit, strip_limit=ZERO)
+        assert result == (2, possible)
+    wide = {1: (10, 1), -1: (10, 4)}
+    assert common_tilt_margin(
+        {-1: (10, 1), 1: (10, 4)}, wide, winding_limit=Fraction(1, 4), strip_limit=ZERO
+    ) == (6, ())
+
+
+def test_joint_choice_can_be_a_third_slope():
+    # The two optima disagree. A shared intermediate compromise beats both
+    # alternatives for a smaller perturbation than either optimum needs.
+    a = {-1: (3, 1), 0: (3, 2), 1: (3, 4)}
+    b = {s: a[-s] for s in a}
+    result = common_tilt_margin(
+        a, b, winding_limit=Fraction(1, 5), strip_limit=Fraction(1, 4)
+    )
+    assert result == (2, (0,))
+    possible = set()
+    for shifts in product((-1, 1), repeat=6):
+        wins = []
+        for arm in (a, b):
+            scores = {}
+            for j, s in enumerate(a):
+                w, r = arm[s]
+                scores[s] = 5 * (w + shifts[j] * 0.18) + 2 * (r + shifts[j + 3] * 0.2)
+            wins.append(min(a, key=lambda s: (scores[s], abs(s), s)))
+        if wins[0] == wins[1]:
+            possible.add(wins[0])
+    assert possible == set(result.slopes)
+
+
+def test_matching_curves_can_have_multiple_shared_winners():
+    curve = {-1: (1, 2), 1: (1, 2)}
+    assert common_tilt_margin(
+        curve, curve, winding_limit=ZERO, strip_limit=Fraction(1, 10)
+    ) == (0, (-1, 1))
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        {},
+        {0: (10, 1), 1: (10, 2)},
+        {-1: (9, 1), 1: (10, 2)},
+        {-1: (10, float("nan")), 1: (10, 2)},
+    ],
+)
+def test_require_matched_finite_inputs(other):
+    with pytest.raises(ValueError):
+        common_tilt_margin(LEFT, other, winding_limit=Fraction(1), strip_limit=ZERO)
+
+
+@pytest.mark.parametrize("w,s", [(0, 0), (-1, 1), (11, 0), (0, 2)])
+def test_require_usable_limits(w, s):
+    with pytest.raises(ValueError):
+        common_tilt_margin(
+            LEFT, RIGHT, winding_limit=Fraction(w), strip_limit=Fraction(s)
+        )
+
+
+def test_strict_boundary_requires_exact_limits():
+    with pytest.raises(ValueError, match="Fraction"):
+        common_tilt_margin(LEFT, RIGHT, winding_limit=0.2, strip_limit=ZERO)  # type: ignore[arg-type]

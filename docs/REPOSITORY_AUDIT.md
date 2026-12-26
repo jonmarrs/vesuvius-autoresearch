@@ -10462,3 +10462,42 @@ This measures area given the labels and ranking. A prospective study
 would need an independent stopping rule, another volume and a timed
 reading task. The proposed Villa #2933 guard itself only rejects
 inconsistent groups and does not choose a replacement input.
+
+## Check whether two local surface fits can choose the same tilt
+
+For the [cross-patch check](#check-the-actual-grid-vertices-used-in-a-cross-patch-fit)
+of Villa #2711, different winners on a sampled grid leave a question
+open. Could both fits choose the same tilt within the tolerance used
+to verify the loss calculations?
+
+Here the original fit prefers −1 and the edited fit prefers +1. Both
+have relative winding loss 10 at each slope. The strip losses differ
+by one, so the weighted loss gap is two. A winding change strictly
+below 1/5 cannot close that gap, whereas a limit of 1/4 permits either
+slope to win in both fits. The observed grid step is the same.
+
+```python
+from fractions import Fraction
+from scripts.fiber_fit_margin import common_tilt_margin
+
+before = {-1: (10, 1), 1: (10, 2)}
+after = {-1: (10, 2), 1: (10, 1)}
+for limit, expected in [(Fraction(1, 5), ()), (Fraction(1, 4), (-1, 1))]:
+    result = common_tilt_margin(
+        before, after, winding_limit=limit, strip_limit=Fraction(0)
+    )
+    assert result.excess == 2 and result.slopes == expected
+```
+
+Follow the [registered comparison](preregistration/2026-12-25_cross_patch_margin.md)
+on matched samples. For each slope take its excess above each arm's
+minimum, then the larger of the two. Lowering that slope and raising
+every other one helps both arms simultaneously. The largest possible
+improvement in either gap approaches twice the weighted limit (five
+times winding plus twice strip). Strict limits exclude the endpoint.
+A third slope can qualify even if neither original winner does.
+
+Keep the source curves and results private for owner review. A check
+tolerance describes what the check can distinguish. Actual errors
+require independent loss values, and surface validation still requires
+an accepted link and separately traced reference geometry.
