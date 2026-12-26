@@ -17,7 +17,7 @@ HERE = Path(__file__).resolve().parents[1] / "repro" / "new_reconstruction"
 
 @pytest.fixture(scope="module")
 def tools():
-    names = ("ct_store", "surface", "align", "labelled", "compare_labelled", "read_v5")
+    names = ("ct_store", "surface", "align", "render", "pack_layers", "labelled", "compare_labelled", "read_v5")  # fmt: skip
     before, path = {n: sys.modules.get(n) for n in names}, list(sys.path)
     sys.path.insert(0, str(HERE))
     loaded = {}
@@ -202,3 +202,16 @@ def test_other_code_or_weights_are_refused(tools, tmp_path):
     with pytest.raises(SystemExit, match="not the file that was checked"):
         tools.read_v5.main(args)
     assert not (tmp_path / "out.npy").exists()
+
+
+def test_packed_layers_open_as_they_were(tools, tmp_path):
+    zarr = pytest.importorskip("zarr")
+    pytest.importorskip("numcodecs")
+    layers = np.random.default_rng(5).integers(1, 255, (31, 300, 270)).astype(np.uint8)
+    layers[:, 128:256, 128:256] = 0  # a chunk that is not written
+    np.save(tmp_path / "layers.npy", layers)
+    out = tmp_path / "packed.zarr"
+    assert tools.pack_layers.main([str(tmp_path / "layers.npy"), str(out)]) == 0
+    assert np.array_equal(np.asarray(zarr.open(str(out), mode="r")["0"][:]), layers)
+    assert not (out / "0" / "0" / "1" / "1").exists()
+    assert tools.pack_layers.main([str(tmp_path / "layers.npy"), str(out)]) == 2
