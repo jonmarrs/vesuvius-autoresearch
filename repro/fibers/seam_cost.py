@@ -354,23 +354,88 @@ def _near_bounds(score: dict) -> tuple[int, int, int]:
     return total, low, high
 
 
+_Counts = tuple[int, int, int]  # occupied, minimum near, maximum near
+_Pair = tuple[_Counts, _Counts]  # two- and four-voxel readings
+
+
+def _paired_voxels(rows: dict) -> dict[str, _Pair]:
+    tight, wide = (_matched_scores(rows, tol) for tol in (2, 4))
+    result = {}
+    for arm in tight:
+        inner = _near_bounds(tight[arm])
+        near = _near_bounds(wide[arm])
+        if inner[0] != near[0]:
+            raise ValueError("prediction count changed with tolerance")
+        if inner[1] > near[2]:
+            raise ValueError("near counts must be nested across tolerances")
+        result[arm] = inner, near
+    return result
+
+
+def _max_retained(before: _Pair, after: _Pair) -> int:
+    """Maximum possible overlap given only rounded counts in three fixed bands."""
+
+    def bands(pair: _Pair):
+        (total, lo, hi), (_, low, high) = pair
+        for inner in range(lo, hi + 1):
+            for near in range(max(inner, low), high + 1):
+                yield inner, near - inner, total - near
+
+    # Each pinned reading admits at most 19 counts. Enumerate joint choices
+    # so an uncertain boundary cannot favor both adjacent bands at once.
+    candidates = list(bands(after))
+    return max(
+        min(a, x) + min(b, y) + min(c, z)
+        for a, b, c in bands(before)
+        for x, y, z in candidates
+    )
+
+
+def turnover_summary(cubes: list[dict], arm: str) -> str:
+    removed = added = totals_only = both = 0
+    for cube in cubes:
+        readings = _paired_voxels(cube["rows"])
+        before, after = readings["main"], readings[arm]
+        retained = _max_retained(before, after)
+        old, new = before[0][0], after[0][0]
+        totals_only += max(0, old - new)
+        removed += old - retained
+        added += new - retained
+        both += retained < min(old, new)
+    return (
+        f"{added - removed:+,} | {totals_only:,} | {removed:,} | "
+        f"{added:,} | {both}/{len(cubes)}"
+    )
+
+
+def turnover_table() -> str:
+    lines = [
+        "| Scrolls, size | Arm | Net | Min removed from totals | Min removed from bands | Min added from bands | Both required |",
+        "|---|---|---:|---:|---:|---:|---:|",
+    ]
+    for label, cubes in _checked_groups():
+        for arm in ("line", "gate"):
+            lines.append(f"| {label} | {arm} | {turnover_summary(cubes, arm)} |")
+    return "\n".join(lines)
+
+
 def voxel_summary(cubes: list[dict], tol: int) -> str:
     """Compare occupied voxels near and far from the same hand traces."""
     baseline = delta = low = high = 0
     up = tied = lost = same_gate = 0
     for cube in cubes:
         rows = cube["rows"]
-        scores = _matched_scores(rows, tol)
-        counts = {arm: _near_bounds(score) for arm, score in scores.items()}
-        for arm, (total, _, _) in counts.items():
-            if any(rows[arm][key]["pred_length"] != total for key in ("tol2", "tol4")):
-                raise ValueError("prediction count changed with tolerance")
+        index = (2, 4).index(tol)
+        counts = {arm: pair[index] for arm, pair in _paired_voxels(rows).items()}
         before, after = counts["main"], counts["line"]
         baseline += before[0]
         delta += after[0] - before[0]
         low += after[1] - before[2]
         high += after[2] - before[1]
-        change = scores["line"]["precision"] - scores["main"]["precision"]
+        change = (
+            rows["line"][f"tol{tol}"]["precision"]
+            - rows["main"][f"tol{tol}"]["precision"]
+        )
         up += change > 0
         tied += change == 0
         lost += change > 0 and after[2] < before[1]
@@ -483,6 +548,7 @@ if __name__ == "__main__":
         coverage_table(),
         split_table(),
         voxel_table(),
+        turnover_table(),
         penalty_table(),
         sep="\n\n",
     )

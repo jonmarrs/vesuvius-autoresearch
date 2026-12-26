@@ -123,6 +123,7 @@ def test_frozen_table_matches_report():
     assert seam_cost.coverage_table() in text
     assert seam_cost.split_table() in text
     assert seam_cost.voxel_table() in text
+    assert seam_cost.turnover_table() in text
     assert seam_cost.penalty_table() in text
 
 
@@ -222,6 +223,14 @@ def test_filing_reports_the_scroll3_four_voxel_range():
     assert "45% to 46% of the raw gain" in entry
     assert "net 1,558 occupied voxels" in entry
     assert "197 to 390 beyond four voxels" in entry
+    assert (
+        "| 3, 512³ | line | +1,558 | 152 | 421 | 1,979 | 4/8 |"
+        in seam_cost.turnover_table()
+    )
+    assert (
+        "at least 421 locations lost predictions and at least 1,979 gained them"
+        in entry
+    )
     assert "3,782 to 4,195 more voxel lengths" in entry
     assert "four-voxel tolerance (84 to 95 extra seconds per 1,000" in entry
 
@@ -308,6 +317,47 @@ def test_rounding_can_leave_both_net_changes_unresolved():
     assert seam_cost.voxel_summary([case], 4) == (
         f"40,000 | +0 | -{width} to +{width} | -{width} to +{width} | 0 / 1 / 0 | 0 | 1/1"
     )
+
+
+def test_unchanged_total_and_four_voxel_count_can_hide_removals():
+    case = voxel_cube(100, "0.8")
+    case["rows"]["line"]["tol2"]["precision"] = Decimal("0.7")
+    assert seam_cost.voxel_summary([case], 4).startswith("100 | +0 | +0 to +0")
+    assert seam_cost.turnover_summary([case], "line") == "+0 | 0 | 10 | 10 | 1/1"
+
+
+def test_turnover_never_matches_locations_across_cubes():
+    # Opposite changes in each band cancel if occupancy is pooled first.
+    cases = [voxel_cube(90, "0.8"), voxel_cube(110, "0.8")]
+    assert seam_cost.turnover_summary(cases, "line") == "+0 | 10 | 10 | 10 | 0/2"
+
+
+def test_turnover_checks_nesting_even_for_the_control():
+    case = voxel_cube(100, "0.8")
+    case["rows"]["gate"]["tol2"]["precision"] = Decimal("0.81")
+    with pytest.raises(ValueError, match="nested"):
+        seam_cost.turnover_summary([case], "line")
+    with pytest.raises(ValueError, match="nested"):
+        seam_cost.voxel_summary([case], 4)
+
+
+def test_three_bands_match_exhaustive_location_masks():
+    # Two possible locations per band. Group masks by their count records,
+    # then find the smallest losses and gains over all actual intersections.
+    masks: dict[tuple[int, int, int], list[set[int]]] = {}
+    for bits in range(64):
+        cells = {i for i in range(6) if bits & (1 << i)}
+        key = (len(cells), len(cells & {0, 1}), len(cells & {0, 1, 2, 3}))
+        masks.setdefault(key, []).append(cells)
+
+    def bounds(key):
+        total, inner, near = key
+        return (total, inner, inner), (total, near, near)
+
+    for a, left in masks.items():
+        for b, right in masks.items():
+            overlap = max(len(x & y) for x in left for y in right)
+            assert seam_cost._max_retained(bounds(a), bounds(b)) == overlap
 
 
 def penalty_cube(length, raw, penalized):

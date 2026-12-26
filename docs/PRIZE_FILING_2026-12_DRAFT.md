@@ -129,7 +129,10 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     fell from 30,903 to 28,927 at that tolerance. Only five of the eight cubes had fewer splits
     without more merges or switching paths. The [prediction grid](../reports/afv_generator_seam_cost.md#did-the-number-of-predictions-far-from-hand-traces-fall)
     gained a net 1,558 occupied voxels on Scroll 3, with a net increase of 197 to 390 beyond four voxels
-    from any hand trace. Distance alone cannot establish an error. We have no evidence of a better fitted surface.
+    from any hand trace. Combining the [two distance tolerances](../reports/afv_generator_seam_cost.md#how-many-occupied-locations-had-to-change)
+    shows that at least 421 locations lost predictions and at least 1,979 gained them.
+    Distance alone cannot establish an error, and the counts cannot identify lost fibers.
+    We have no evidence of a better fitted surface.
   * Villa closed it on 2026-12-21, after 14 days without activity (00:16 Pacific,
     [December 21 UTC snapshot](../reports/evidence/villa_open_prs_2026-12-21.json)).
     The [upstream stitcher at 728f25be](https://github.com/ScrollPrize/villa/blob/728f25be9a086c530cfaed82836b3da0036dc1db/vesuvius/src/vesuvius/fiber_spline_generator/extend/stitch.py)
