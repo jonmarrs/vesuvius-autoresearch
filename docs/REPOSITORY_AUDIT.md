@@ -10698,3 +10698,35 @@ patch centers and shifted controls](preregistration/2026-12-26_ink_transitions.m
 Opposite endpoints can span multiple changes in label. Local ranking
 does not measure edge location or legibility. Keep the results and
 nulls private for owner review. Independent reading validation remains open.
+
+## Compare ink prediction changes across checkpoints
+
+A mean absolute difference can hide opposite changes at the same
+locations. In this synthetic example both checkpoints move by ten
+grayscale levels per pixel. Only one of the two pixels moves the
+same way.
+
+```python
+import numpy as np
+from repro.sota_data.ink_agreement import change_agreement
+
+before = np.full((2, 1, 2), 100, dtype=np.uint8)
+after = np.array([[[110, 90]], [[110, 110]]], dtype=np.uint8)
+score = change_agreement(before, after)
+assert score.shared_mean == 5
+assert score.fraction == 0.5
+```
+
+Match geometry and input hashes across checkpoints within each
+condition. Use parent outputs for truncated inputs. A loader refusal
+has no score. Count the smaller absolute change at pixels that move
+together and divide the sum by the mean absolute-change sum across
+checkpoints. If both maps stay fixed or the mask is empty, the
+fraction is undefined.
+
+Keep the [registered prefix and shift controls](preregistration/2026-12-26_ink_agreement.md).
+Shift both images from the second checkpoint together, leaving the
+mask fixed. Use `center=True` separately to remove each map's mean
+change before scoring. Keep results private for owner review.
+Agreement cannot establish better ink ranking or how often a
+truncated stack reaches inference.
