@@ -89,7 +89,7 @@ def test_transposed_center_pairs_skip_borders():
     image = np.zeros((4, 32), np.uint8)
     ink = np.array([[True, False, True, True, False, True, False, False]])
     image[:, 8:12] = 255
-    args = dict(ink=ink.T, known=np.ones_like(ink.T), patch_cells=4, depth=1)
+    args = {"ink": ink.T, "known": np.ones_like(ink.T), "patch_cells": 4, "depth": 1}
     assert transition_ranks(image.T, **args) == (0, 1, 0)
     ranks = transition_ranks(image.T, centers=True, **args)
     assert ranks == (1, 1, 0)
