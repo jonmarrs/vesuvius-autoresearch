@@ -316,6 +316,8 @@ smaller count. Sum those three minima, then maximize that sum over
 all nested integer counts compatible with both rounded precisions.
 Subtract this maximum overlap from the old and new totals to get the
 two lower bounds. The totals-only calculation uses one band per cube.
+Sum over separate cube runs. A location in overlapping crops counts
+once per run.
 
 The counts cannot tell us where a particular path moved. A removal
 can reflect a shift by one voxel or the elimination of a duplicate.

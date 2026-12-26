@@ -341,6 +341,19 @@ def test_turnover_checks_nesting_even_for_the_control():
         seam_cost.voxel_summary([case], 4)
 
 
+def test_rounded_counts_cannot_maximize_adjacent_bands_independently():
+    # Both inner counts can be 19,998–20,002. The four-voxel ranges
+    # 29,998–30,002 and 29,994–29,997 force one removal and one addition.
+    # Separately the inner, middle and far bands can each appear unchanged
+    # or grow, but the first two cannot both do so with one inner count.
+    case = voxel_cube(40000, "0.7499")
+    rows = case["rows"]
+    rows["main"]["tol4"].update(pred_length=40000, precision=Decimal("0.75"))
+    for row in rows.values():
+        row["tol2"].update(pred_length=40000, precision=Decimal("0.5"))
+    assert seam_cost.turnover_summary([case], "line") == "+0 | 0 | 1 | 1 | 1/1"
+
+
 def test_three_bands_match_exhaustive_location_masks():
     # Two possible locations per band. Group masks by their count records,
     # then find the smallest losses and gains over all actual intersections.

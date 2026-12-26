@@ -130,7 +130,7 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     without more merges or switching paths. The [prediction grid](../reports/afv_generator_seam_cost.md#did-the-number-of-predictions-far-from-hand-traces-fall)
     gained a net 1,558 occupied voxels on Scroll 3, with a net increase of 197 to 390 beyond four voxels
     from any hand trace. Combining the [two distance tolerances](../reports/afv_generator_seam_cost.md#how-many-occupied-locations-had-to-change)
-    shows that at least 421 locations lost predictions and at least 1,979 gained them.
+    shows that at least 421 locations lost predictions and at least 1,979 gained them, counting each cube separately.
     Distance alone cannot establish an error, and the counts cannot identify lost fibers.
     We have no evidence of a better fitted surface.
   * Villa closed it on 2026-12-21, after 14 days without activity (00:16 Pacific,
