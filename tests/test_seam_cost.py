@@ -119,6 +119,8 @@ def test_frozen_table_matches_report():
     assert seam_cost.table() in text
     assert seam_cost.stage_table() in text
     assert seam_cost.priority_table() in text
+    assert seam_cost.scroll3_trim_table() in text
+    assert seam_cost.budget_erl_table() in text
     assert seam_cost.table(losses=True) in text
     assert seam_cost.transition_table() in text
     assert seam_cost.coverage_table() in text
@@ -215,6 +217,15 @@ def test_filing_reports_the_scroll3_four_voxel_range():
         "| 3, 512³ | 79 / 54 | 9 / 8 | +2 / +0 | 79 / 54 | 191.4 / 185.2 | 185.7 / 170.8 |"
         in seam_cost.priority_table()
     )
+    assert (
+        "| 3, 512³ | 4 | line | 54% to 55% | 45% to 46% | 2 / 0 / 2 | 3 / 0 / 2 |"
+        in seam_cost.budget_erl_table()
+    )
+    assert (
+        "| 3, 512³ | 2 | line | 67% to 69% | 31% to 33% | 4 / 0 / 0 | 5 / 0 / 0 |"
+        in seam_cost.budget_erl_table()
+    )
+    assert "only two kept half the penalized ERL gain" in entry
     assert "kept 79 of 133 net additional" in entry
     assert "used 191.4 of 376.6 trim seconds" in entry
     assert "fell from 30,903 to 28,927" in entry
@@ -482,3 +493,40 @@ def test_half_budget_requires_positive_group_gain_and_cost():
         seam_cost.subset_summary([a, b])
     with pytest.raises(ValueError, match="even"):
         seam_cost.priority_summary([a])
+
+
+def budget_case(name, share, trim, length, change, switches=0):
+    case = priority_case(name, share, 1, trim, switches)
+    for arm, row in penalty_cube(length, "2", change)["rows"].items():
+        case["rows"][arm]["tol4"] = row["tol4"]
+    return case
+
+
+def test_budget_erl_weights_by_hand_length_and_keeps_the_same_jobs():
+    # The fast, high-duplicate job passes the crossing test but delivers
+    # less than half the ERL gain despite the larger per-cube increase.
+    a = budget_case("a", "0.8", "1", 100, 2)
+    b = budget_case("b", "0.4", "2", 1000, 1)
+    assert seam_cost.budget_erl_summary([b, a], 4, "line") == (
+        "16% to 17% | 83% to 84% | 0 / 0 / 1 | 0 / 0 / 1"
+    )
+    a["rows"]["line"]["switches"] += 1
+    assert seam_cost.budget_erl_summary([b, a], 4, "line").endswith("— | —")
+
+
+def test_budget_erl_separates_score_rounding_from_timer_rounding():
+    a = budget_case("a", "0.5", "1.0", 100, 1)
+    b = budget_case("b", "0.5", "1.1", 100, 1)
+    assert seam_cost.budget_erl_summary([b, a], 4, "line") == (
+        "49% to 51% | 49% to 51% | 0 / 1 / 0 | —"
+    )
+
+
+def test_budget_erl_shares_can_exceed_one_and_require_positive_total():
+    a = budget_case("a", "0.5", "1", 100, 2)
+    b = budget_case("b", "0.5", "2", 100, -1)
+    assert seam_cost.budget_erl_summary([b, a], 4, "line") == (
+        "196% to 204% | -104% to -96% | 1 / 0 / 0 | 1 / 0 / 0"
+    )
+    with pytest.raises(ValueError, match="positive"):
+        seam_cost.budget_erl_summary([a, b], 4, "gate")

@@ -115,6 +115,68 @@ passes. The ranking itself would take additional unmeasured work.
 This replay treats each cube as a separate job. It cannot tell
 us what would happen if we skipped parts of a connected zone.
 
+## Do affordable crossing gains carry over to hand traces?
+
+**Only two of four choices kept half the gain against hand traces
+at four voxels.** The [prediction that all four would pass](../docs/preregistration/2026-12-26_seam_budget_erl.md)
+failed. Two choices each gained 72 whole crossings without adding
+switching paths. One kept 39% to 40% of the improvement in
+[merge-penalized expected run length](#how-much-of-the-run-length-gain-survived-the-merge-penalty)
+(ERL), the other 55% to 57%. Counting whole crossings alone would
+give both the same credit.
+
+These are all four Scroll 3 choices that definitely used at most half
+the trim seconds, kept at least half the net whole crossing gain and
+did not increase switching paths in total. Jobs are numbered from
+highest to lowest duplicate share on main, as above.
+
+| Job ranks | Trim s | Whole gain | Switch change | Share of penalized ERL gain |
+|---|---:|---:|---:|---:|
+| 1, 3, 5, 8 | 185.8 | 81 | +0 | 39% to 40% |
+| 1, 3, 6, 8 | 182.7 | 72 | +0 | 39% to 40% |
+| 1, 3, 7, 8 | 177.3 | 84 | +0 | 54% to 55% |
+| 1, 6, 7, 8 | 185.1 | 72 | +0 | 55% to 57% |
+
+The separate prediction about the four highest duplicate shares
+held. Together they kept 54% to 55% of the ERL gain at four voxels,
+but exceeded half the trim time and added two switching paths.
+The first two percentage columns below compare these ranked halves
+within each group. The last two columns instead count choices from
+the earlier budget screen, using the trim or extra timer. A dash
+means no choice qualified. The gate control scores the same jobs
+selected using the reviewed line and its timers.
+
+| Scrolls, size | Tolerance | Score | High share jobs | Remaining jobs | Trim pass / unresolved / fail | Extra pass / unresolved / fail |
+|---|---:|---|---:|---:|---:|---:|
+| 3, 512³ | 4 | line | 54% to 55% | 45% to 46% | 2 / 0 / 2 | 3 / 0 / 2 |
+| 3, 512³ | 4 | gate | 54% to 55% | 45% to 46% | 2 / 0 / 2 | 3 / 0 / 2 |
+| 3, 512³ | 2 | line | 67% to 69% | 31% to 33% | 4 / 0 / 0 | 5 / 0 / 0 |
+| 3, 512³ | 2 | gate | 67% to 69% | 31% to 33% | 4 / 0 / 0 | 5 / 0 / 0 |
+| 1 and 5, 512³ | 4 | line | 93% to 95% | 5% to 7% | — | — |
+| 1 and 5, 512³ | 4 | gate | 93% to 95% | 5% to 7% | — | — |
+| 1 and 5, 512³ | 2 | line | 81% to 88% | 12% to 19% | — | — |
+| 1 and 5, 512³ | 2 | gate | 81% to 88% | 12% to 19% | — | — |
+| 1 and 5, 256³ | 4 | line | 95% to 97% | 3% to 5% | — | — |
+| 1 and 5, 256³ | 4 | gate | 95% to 97% | 3% to 5% | — | — |
+| 1 and 5, 256³ | 2 | line | 86% to 89% | 11% to 14% | — | — |
+| 1 and 5, 256³ | 2 | gate | 87% to 89% | 11% to 13% | — | — |
+
+At two voxels all four Scroll 3 choices passed. Using extra processing
+time instead of the trim timer gave three passes out of five at four
+voxels and five out of five at two. The choices share jobs and were
+identified in hindsight. Their results cannot tell an operator which
+jobs to trim in advance.
+
+For each job multiply its change in penalized ERL by its hand-traced
+length. Keep unselected jobs on main. The full annotated length
+cancels when comparing gains. For selected and remaining sums A and B,
+bound A/(A+B) at all four corners of their ranges, allowing ±0.01
+for each score change and ±0.05 for each length. Round percentages
+outwards. Compare A directly with B before rounding. A tie passes,
+and overlapping ranges that allow both outcomes are unresolved.
+These bounds cover display rounding only. A better run length on
+hand traces does not establish a better fitted surface.
+
 ## What counts as a gain?
 
 * The [reference](../scripts/afv_generator_join_line.py) comes from
