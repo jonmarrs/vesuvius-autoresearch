@@ -10569,3 +10569,34 @@ losses alone cannot establish identical samples.
 Keep measurements and filing notes private. These comparisons reuse
 the same route. The practical test still needs an automatically
 accepted link that changed and independent sheet labels.
+
+## Budget the next inspection after an ink map retry
+
+[Location recovery](#check-which-original-ink-locations-a-retry-recovers)
+uses labels to find a stopping point. A reviewer who already inspected
+some tiles can choose a fixed number of new ones without labels. Simply
+restarting at the top of the new ranking can spend that budget on
+tiles the reviewer already saw.
+
+Here the first retry tile repeats work. Continuing selects tile 2 and
+switching selects tile 3. Both selections add one tile.
+
+```python
+import numpy as np
+from repro.sota_data.ink_review_tiles import next_review_tiles
+
+seen = np.array([[True, True], [False, False]])
+original = np.arange(4)
+retry = np.array([0, 3, 1, 2])
+before = next_review_tiles(seen, original, budget=1)
+after = next_review_tiles(seen, retry, budget=1)
+assert np.flatnonzero(before).tolist() == [2]
+assert np.flatnonzero(after).tolist() == [3]
+```
+
+Use aligned grids and freeze both selections. Pass only the added tiles
+to `paired_ink_bounds` as `before[None]` and `after[None]`. Follow the
+[registered comparison](preregistration/2026-12-26_ink_unseen.md)
+for controls and missing labels. Keep the results and proposed filing
+language private. A refused group produces no ranking. A replacement
+input is a separate choice. Actual reading time remains unmeasured.

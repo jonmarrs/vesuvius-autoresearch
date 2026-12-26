@@ -263,9 +263,9 @@ class ExtraTiles(NamedTuple):
     upper: int
 
 
-def _ranked_counts(
-    before: np.ndarray, order: np.ndarray, ink: np.ndarray, known: np.ndarray
-) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+def _validated_order(
+    before: np.ndarray, order: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
     before = _boolean(before)
     if before.ndim != 2 or not before.any():
         raise ValueError("expected a nonempty 2D tile selection")
@@ -277,7 +277,38 @@ def _ranked_counts(
         or not np.array_equal(np.sort(order), np.arange(before.size))
     ):
         raise ValueError("expected a permutation of all row-major tile IDs")
-    order = np.asarray(order)
+    return before, np.asarray(order)
+
+
+def next_review_tiles(
+    reviewed: np.ndarray, order: np.ndarray, *, budget: int
+) -> np.ndarray:
+    """Select a fixed number of additional tiles without consulting labels.
+
+    Supply a nonempty 2D boolean selection of already reviewed tiles and
+    a complete ranking of zero-based row-major tile IDs on the same grid.
+    Return a boolean mask of only the newly selected tiles, skipping any
+    reviewed IDs without changing the relative order of the remaining IDs.
+    """
+    reviewed, order = _validated_order(reviewed, order)
+    unseen = order[~reviewed.ravel()[order]]
+    if (
+        isinstance(budget, bool)
+        or not isinstance(budget, Integral)
+        or not 1 <= budget <= unseen.size
+    ):
+        raise ValueError(
+            "budget must be a positive integer within the unseen tile count"
+        )
+    selected = np.zeros(reviewed.shape, dtype=bool)
+    selected.flat[unseen[: int(budget)]] = True
+    return selected
+
+
+def _ranked_counts(
+    before: np.ndarray, order: np.ndarray, ink: np.ndarray, known: np.ndarray
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    before, order = _validated_order(before, order)
     marked, unknown = _label_counts(ink, known, *before.shape)
     return before, order, marked, unknown
 
