@@ -92,7 +92,7 @@ LynnHenry (villa pull request #3026) asked this on PHerc. 0172 and found no clea
 
 - **As registered, the new volumes are the ones to read from** with `ink_9um`, or with a reader that has not been trained on the scroll in question.
 - **It does not by itself call for reading any scroll again.** `ink_9um` on a new volume is still far below Reader V3 on an old one. What a better reader gains on a scroll it never saw is not measured here.
-- **The next question is training.** If a reader trained from nothing learns more from the new volumes, that matters more than this. It is registered on its own as finding 159.
+- **The next question was training, and it has its own answer.** A reader trained from nothing on a new volume also finds more ink than one trained on the old: finding 159, `reports/new_reconstruction_training.md`.
 
 ## Limits
 

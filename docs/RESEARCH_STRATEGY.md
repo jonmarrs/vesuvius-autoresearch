@@ -526,7 +526,11 @@ voxels onto the nearest place where air turns to papyrus, as one unbroken surfac
 0343P, scored against a separate finer scan, `ink_9um` agrees 46% better with that scan's ink on the new volume (mean r 0.1178 to 0.1716, 25 of 26 surfaces); Reader V3, which was trained on the old volumes of both, about the
 same (0.4225, 0.4242). Sharpening the old volume recovers 7.5% of the gain ([report](../reports/new_reconstruction_ink.md), finding 158). Surfaces must be mapped across, not copied: the new volumes are 0.3% longer in z. Use AndreasHad04's published
 files for that (vctomo-align, all 19). keethesh found a smaller gain on PHerc. 1447 with Reader V3 and V4, against labels drawn by people, the same day.
-Whether a reader TRAINED on them learns more is finding 159, registered separately. No scroll is read again because of this alone.
+
+**A reader trained from nothing on a new volume finds more ink than one trained on the old (December 25).** Six pairs of runs, alike in all but the CT, trained on half of PHerc. 0009B and scored on the other half: mean r
+0.3665 on the old volume, 0.4091 on the new (`NEW_TEACHES_MORE`, +0.0427, intervals +0.0360 to +0.0484 over papyrus and +0.0372 to +0.0481 over training runs; [report](../reports/new_reconstruction_training.md), finding 159).
+All 36 scored parts improved. On PHerc. 0343P, which no run trained on, the gain is +0.0250 and leans on one surface. So readers for these scans should be trained on the new volumes. The step it supports is one trained on
+several scrolls' new volumes and tested on PHerc. 1447, which Reader V3, Reader V4 and Argus V3 were not trained on, by their authors' or keethesh's account. No scroll is read again because of these two findings alone.
 
 **The twice-denser snap reads the same as the fit's own grid at the known place (November 21).** At PHerc. 211's
 winner surface, finding 121's four windings subdivided twice before the snap give r 0.8168 against 0.8267 for the
