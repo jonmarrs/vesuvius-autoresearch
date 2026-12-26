@@ -3,6 +3,8 @@
 import hashlib
 import json
 from decimal import Decimal
+from fractions import Fraction
+from math import ceil, floor
 from pathlib import Path
 
 SOURCE = Path(__file__).resolve().parents[2] / "reports/afv_generator_join_line.json"
@@ -98,6 +100,8 @@ def _checked_groups():
             prior = gate["cubes"][group][c["cube"]]["rows"]
             if main != prior["main"]:
                 raise ValueError(f"changed main in {c['cube']}")
+            # Keep the earlier gate as a score control only, never as a timer.
+            c["rows"]["gate"] = prior["gate"]
             totals = set()
             for arm in (main, line, prior["gate"]):
                 counts = arm["crossings"]
@@ -161,5 +165,76 @@ def transition_table() -> str:
     return "\n".join(lines)
 
 
+def _coverage_change(rows: dict, tol: int) -> tuple[Decimal, Decimal]:
+    """Bound net covered length using one common hand-traced length."""
+    target = rows["main"]["tol4"]
+    length, count = target["gt_length"], target["n_gt_fibers"]
+    if length <= 0 or count <= 0:
+        raise ValueError("empty annotated target")
+    limits = {}
+    for arm in ("main", "line", "gate"):
+        score = rows[arm][f"tol{tol}"]
+        if (
+            score["scoring_version"] != 3
+            or score["tolerance"] != tol
+            or score["gt_length"] != length
+            or score["n_gt_fibers"] != count
+        ):
+            raise ValueError("unmatched coverage target or protocol")
+        c = score["coverage"]
+        if not 0 <= c <= 1:
+            raise ValueError("invalid coverage")
+        half = Decimal("0.00005")
+        limits[arm] = max(Decimal(0), c - half), min(Decimal(1), c + half)
+
+    # Subtract fractions first. Length uncertainty is shared by both arms.
+    before, after = limits["main"], limits["line"]
+    deltas = (after[0] - before[1], after[1] - before[0])
+    lengths = (length - Decimal("0.05"), length + Decimal("0.05"))
+    changes = [d * n for d in deltas for n in lengths]
+    return min(changes), max(changes)
+
+
+def coverage_summary(cubes: list[dict], tol: int) -> str:
+    low = high = extra = Decimal(0)
+    up = down = same_gate = 0
+    key = f"tol{tol}"
+    for cube in cubes:
+        rows = cube["rows"]
+        lo, hi = _coverage_change(rows, tol)
+        low += lo
+        high += hi
+        up += lo > 0
+        down += hi < 0
+        same_gate += rows["gate"][key]["coverage"] == rows["line"][key]["coverage"]
+        extra += cube["seconds"]["line"] - cube["seconds"]["main"]
+
+    cost_range = "undefined"
+    if low > 0:
+        # Each pair of recorded times can shift the difference by 0.1 s.
+        error = Decimal("0.1") * len(cubes)
+        ratios = [
+            1000 * Fraction(t) / Fraction(gain)
+            for t in (extra - error, extra + error)
+            for gain in (low, high)
+        ]
+        cost_range = f"{floor(min(ratios))}–{ceil(max(ratios))}"
+    return (
+        f"{up} / {len(cubes) - up - down} / {down} | {same_gate}/{len(cubes)} | "
+        f"{floor(low):,}–{ceil(high):,} | {extra:.1f} | {cost_range}"
+    )
+
+
+def coverage_table() -> str:
+    lines = [
+        "| Scrolls, size | Tolerance | Up / unresolved / down | Same as gate | Net covered length | Extra s | s/1,000 |",
+        "|---|---:|---:|---:|---:|---:|---:|",
+    ]
+    for label, cubes in _checked_groups():
+        for tol in (4, 2):
+            lines.append(f"| {label} | {tol} | {coverage_summary(cubes, tol)} |")
+    return "\n".join(lines)
+
+
 if __name__ == "__main__":
-    print(table(), table(losses=True), transition_table(), sep="\n\n")
+    print(table(), table(losses=True), transition_table(), coverage_table(), sep="\n\n")

@@ -115,8 +115,11 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     became whole. All eight cubes gained whole crossings and had fewer losses,
     but the [share of written paths switching between hand traces](../reports/afv_generator_seam_cost.md#how-often-did-written-paths-switch)
     rose on all eight, from 77 of 5,237 (1.47%) to 79 of 5,138 (1.54%) overall. A whole crossing
-    measures how well one path covers a window on a single-block prediction. We have no evidence
-    of a better fitted surface.
+    measures how well one path covers a window on a single-block prediction. Against
+    [hand traces](../reports/afv_generator_seam_cost.md#how-much-more-of-the-hand-traces-did-the-trim-cover),
+    the trimmed paths covered a net 3,782 to 4,195 more voxel lengths out of 2.06 million on
+    those cubes at a four-voxel tolerance (84 to 95 extra seconds per 1,000, allowing for rounding).
+    Coverage can include paths that switch identities. We have no evidence of a better fitted surface.
   * Villa closed it on 2026-12-21, after 14 days without activity (00:16 Pacific,
     [December 21 UTC snapshot](../reports/evidence/villa_open_prs_2026-12-21.json)).
     The [upstream stitcher at 728f25be](https://github.com/ScrollPrize/villa/blob/728f25be9a086c530cfaed82836b3da0036dc1db/vesuvius/src/vesuvius/fiber_spline_generator/extend/stitch.py)

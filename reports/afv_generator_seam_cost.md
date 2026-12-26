@@ -125,6 +125,44 @@ Including switches preserved the original ten exact matches and the
 original verdict. Equal summary rows cannot establish path identity.
 See the [reproduction](../docs/REPOSITORY_AUDIT.md#count-switching-fibers-against-the-paths-written).
 
+## How much more of the hand traces did the trim cover?
+
+**On Scroll 3 the extra 356.5 seconds bought a net gain of 3,782
+to 4,195 voxel lengths at a four-voxel tolerance.** The eight cubes
+contain about 2.06 million voxel lengths of hand tracing. Applying
+the recorded coverage fractions gives about 704,000 covered before
+and 708,000 after. The increase costs **84 to 95 extra seconds per
+1,000**. Tightening the tolerance to two voxels leaves a smaller
+positive gain on every Scroll 3 cube.
+
+| Scrolls, size | Tolerance | Up / unresolved / down | Same as gate | Net covered length | Extra s | s/1,000 |
+|---|---:|---:|---:|---:|---:|---:|
+| 3, 512³ | 4 | 8 / 0 / 0 | 8/8 | 3,782–4,195 | 356.5 | 84–95 |
+| 3, 512³ | 2 | 8 / 0 / 0 | 7/8 | 2,784–3,198 | 356.5 | 111–129 |
+| 1 and 5, 512³ | 4 | 4 / 0 / 0 | 3/4 | 1,779–1,966 | 141.2 | 71–80 |
+| 1 and 5, 512³ | 2 | 4 / 0 / 0 | 3/4 | 891–1,078 | 141.2 | 130–159 |
+| 1 and 5, 256³ | 4 | 6 / 0 / 0 | 5/6 | 255–289 | 54.1 | 185–215 |
+| 1 and 5, 256³ | 2 | 5 / 0 / 1 | 4/6 | 126–160 | 54.1 | 334–433 |
+
+The distinction matters on Scroll 5 cube `s5_11497_05497_03997_256`.
+Whole crossings rose from 39 to 44, yet two-voxel coverage of hand
+traces fell from 50.51% to 50.47%. This was the only decrease at
+either tolerance. The earlier 1.0 gate scored 50.52% there. “Same as
+gate” counts cubes where the 0.8 line and that earlier gate have the
+same reported coverage. Equal fractions can cover different locations.
+
+For each cube multiply the paired change in [coverage](../src/vesuvius_autoresearch/fibers/eval_trace.py)
+by its annotated length. Sum these changes, including losses, before
+dividing the extra seconds by net gain in thousands of voxel lengths.
+The [registered limits](../docs/preregistration/2026-12-25_seam_coverage_cost.md)
+allow ±0.00005 in each fraction, ±0.05 in each shared length and ±0.05
+seconds per arm. The bounds round outward to whole units. They address
+recording precision only. Both tolerances use the same timed runs.
+
+Coverage credits any output reaching the hand trace within tolerance,
+even a path that switches identities. The net change cannot identify
+newly covered locations or prove that a fitted surface improved.
+
 ## Scope and reproduction
 
 Both [timers](../scripts/afv_generator_join_line.py) start from cached
@@ -135,7 +173,7 @@ That zone has no corresponding crossing count here. These ratios
 cannot estimate proofreading time or the effect on a fitted surface.
 
 Run `python repro/fibers/seam_cost.py` from the repository root to
-rebuild both cost tables and the transition bounds from the [frozen results](afv_generator_join_line.json)
+rebuild the cost tables and transition bounds from the [frozen results](afv_generator_join_line.json)
 and check the [earlier gate](afv_generator_join_identity_gate.json).
 The calculation uses only the Python standard library. The original
 [study](afv_generator_seam_repair.md) and its verdict are unchanged.
