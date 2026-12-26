@@ -14,6 +14,8 @@ class TiltMargin(NamedTuple):
 
 
 Curve = Mapping[float, tuple[float, float]]
+_WINDING_WEIGHT = 5
+_STRIP_WEIGHT = 2
 
 
 def _paired_losses(
@@ -37,9 +39,9 @@ def _paired_losses(
         if relative_only:
             left[slope] = right[slope] = Fraction(winding)
             continue
-        shared = 5 * Fraction(winding)
-        left[slope] = shared + 2 * Fraction(a)
-        right[slope] = shared + 2 * Fraction(b)
+        shared = _WINDING_WEIGHT * Fraction(winding)
+        left[slope] = shared + _STRIP_WEIGHT * Fraction(a)
+        right[slope] = shared + _STRIP_WEIGHT * Fraction(b)
     return left, right
 
 
@@ -70,7 +72,7 @@ def common_tilt_margin(
     # competitor. A gap exactly twice the radius cannot close under strict limits.
     low_a, low_b = min(left.values()), min(right.values())
     gaps = {s: max(left[s] - low_a, right[s] - low_b) for s in before}
-    radius = 5 * winding_limit + 2 * strip_limit
+    radius = _WINDING_WEIGHT * winding_limit + _STRIP_WEIGHT * strip_limit
     return TiltMargin(
         min(gaps.values()),
         tuple(sorted(s for s, gap in gaps.items() if gap < 2 * radius)),
@@ -171,3 +173,41 @@ def shared_tilt_check(
             right[common] - right[b],
         )
     return result
+
+
+class TiltComponents(NamedTuple):
+    """Weighted savings on one arm, common loss minus separate loss."""
+
+    winding: Fraction
+    strip: Fraction
+
+
+def tilt_components(
+    before: Curve, after: Curve, choice: SharedTiltCheck
+) -> tuple[TiltComponents, TiltComponents]:
+    """Split the two test savings at the frozen combined-objective slopes.
+
+    Pass the excluded draw's paired curves. Selecting new slopes with
+    relative_only=True answers a different question. Check draw identity
+    separately since different draws can have the same savings.
+    """
+    _paired_losses(before, after)
+    common = choice.shared_slope
+
+    def split(curve: Curve, slope: float, gain: Fraction) -> TiltComponents:
+        if common not in curve or slope not in curve:
+            raise ValueError("chosen slope missing from the test grid")
+        winding, strip = curve[common]
+        own_winding, own_strip = curve[slope]
+        result = TiltComponents(
+            _WINDING_WEIGHT * (Fraction(winding) - Fraction(own_winding)),
+            _STRIP_WEIGHT * (Fraction(strip) - Fraction(own_strip)),
+        )
+        if result.winding + result.strip != gain:
+            raise ValueError("components disagree with the recorded arm saving")
+        return result
+
+    return (
+        split(before, choice.before_slope, choice.before_gain),
+        split(after, choice.after_slope, choice.after_gain),
+    )

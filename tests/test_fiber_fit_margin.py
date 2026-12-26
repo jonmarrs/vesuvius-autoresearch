@@ -8,6 +8,7 @@ import pytest
 from scripts.fiber_fit_margin import (
     common_tilt_margin,
     shared_tilt_check,
+    tilt_components,
     tilt_transfer,
 )
 
@@ -180,3 +181,38 @@ def test_shared_tilt_retains_exact_gaps_across_draws():
 def test_shared_tilt_requires_paired_draws(draws):
     with pytest.raises(ValueError):
         shared_tilt_check(draws)
+
+
+def test_shared_tilt_saving_can_hide_worse_winding_on_excluded_draw():
+    # The original prefers 0, the edit prefers 1 and the common choice is 0.
+    left = {0: (1, 1), 1: (1, 6)}
+    right = {0: (1, 5), 1: (1, 1)}
+    test = ({0: (1, 1), 1: (2, 6)}, {0: (1, 5), 1: (2, 1)})
+    draws = {"train": (left, right), "test": test}
+    choice = shared_tilt_check(draws)["test"]
+    assert choice.after_gain == 3
+    assert tilt_components(*test, choice) == ((0, 0), (-5, 8))
+    # Reselecting with winding alone hides the loss on the frozen choices.
+    control = shared_tilt_check(draws, relative_only=True)["test"]
+    assert tilt_components(*test, control) == ((0, 0), (0, 0))
+
+
+def test_component_losses_reproduce_each_arm_even_when_totals_cancel():
+    gap = Fraction(1, 2**51)
+    shifted = {0: (1, 1 + 2**-52), 1: (1, 1)}
+    flat = {0: (1, 1), 1: (1, 1)}
+    pair = (shifted, flat)
+    choice = shared_tilt_check({"a": pair, "b": pair})["a"]
+    # Both separate choices tie the common choice in loss on their own arm.
+    assert tilt_components(*pair, choice) == ((0, 0), (0, 0))
+    # The common tilt is 1. Reversing the curves on the excluded draw
+    # gives the edited arm a tiny loss that a float total would erase.
+    swapped = (flat, shifted)
+    score = shared_tilt_check({"a": pair, "b": swapped})["b"]
+    assert tilt_components(*swapped, score) == ((0, 0), (0, -gap))
+    with pytest.raises(ValueError, match="saving"):
+        tilt_components(*pair, choice._replace(before_gain=gap, after_gain=-gap))
+    with pytest.raises(ValueError, match="slope"):
+        tilt_components(*pair, choice._replace(before_slope=3))
+    with pytest.raises(ValueError, match="winding"):
+        tilt_components(shifted, {0: (2, 1), 1: (1, 1)}, choice)
