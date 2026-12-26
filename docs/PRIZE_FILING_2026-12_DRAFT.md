@@ -127,7 +127,10 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     Looking back at the timings and hand traces, four sets of four cubes kept at least half
     the crossing gain in at most half the trim time without adding switching paths in total. Of those,
     [only two kept half the penalized ERL gain](../reports/afv_generator_seam_cost.md#do-affordable-crossing-gains-carry-over-to-hand-traces)
-    at four voxels. All four did at two voxels.
+    at four voxels. All four did at two voxels. Both four-voxel passes added two merges on the same cube.
+    [Even without a time limit](../reports/afv_generator_seam_cost.md#can-we-avoid-adding-merges-on-each-job),
+    the five cubes with no increase in merges or switching paths together kept only 47% to 49%
+    of the penalized ERL gain at four voxels.
     The [per-cube counts](../reports/afv_generator_seam_cost.md#which-windows-became-whole)
     imply that at least 16 broken windows became whole. They leave open whether any lost window
     became whole. All eight cubes gained whole crossings and had fewer losses,

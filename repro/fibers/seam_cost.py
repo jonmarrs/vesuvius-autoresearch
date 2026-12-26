@@ -726,15 +726,16 @@ def scroll3_trim_table() -> str:
     gains = _penalized_gains(ranked, 4, "line")
     trim, _ = _budgets(ranked)
     lines = [
-        "| Job ranks | Trim s | Whole gain | Switch change | Share of penalized ERL gain |",
-        "|---|---:|---:|---:|---:|",
+        "| Job ranks | Trim s | Whole gain | Switch change | Share of penalized ERL gain | Merge changes in rank order |",
+        "|---|---:|---:|---:|---:|---|",
     ]
     for indices in trim.no_more_switches:
         jobs = ", ".join(str(i + 1) for i in indices)
         batch = _batch([ranked[i] for i in indices])
         share = _gain_share(*_partition_gain(gains, indices))
+        merges = ", ".join(f"{_merge_change(ranked[i], 4):+}" for i in indices)
         lines.append(
-            f"| {jobs} | {batch.trim:.1f} | {batch.whole} | {batch.switches:+} | {share} |"
+            f"| {jobs} | {batch.trim:.1f} | {batch.whole} | {batch.switches:+} | {share} | {merges} |"
         )
     return "\n".join(lines)
 
@@ -894,6 +895,59 @@ def _cutoff_result(
     return _CutoffResult(selected, total, (-high, -low), _gain_share(a, b), tests)
 
 
+def _merge_change(cube: dict, tol: int) -> int:
+    scores = _matched_scores(cube["rows"], tol)
+    before, after = (scores[arm]["merges"] for arm in ("main", "line"))
+    if any(type(n) is not int or n < 0 for n in (before, after)):
+        raise ValueError("invalid merge count")
+    return after - before
+
+
+def merge_budget_summary(cubes: list[dict], tol: int, arm: str) -> str:
+    """Apply aggregate and per-job restrictions to the same quality choices."""
+    changes = [_merge_change(c, tol) for c in cubes]
+    switches = [_batch([c]).switches for c in cubes]
+    base: list[_CutoffResult] = []
+    pooled: list[_CutoffResult] = []
+    local: list[_CutoffResult] = []
+    for size in range(len(cubes) + 1):
+        for indices in combinations(range(len(cubes)), size):
+            result = _cutoff_result(cubes, indices, tol, arm)
+            if "fail" in result.tests[1:]:
+                continue
+            base.append(result)
+            if sum(changes[i] for i in indices) > 0:
+                continue
+            pooled.append(result)
+            if all(changes[i] <= 0 and switches[i] <= 0 for i in indices):
+                local.append(result)
+
+    def summary(choices: list[_CutoffResult]) -> str:
+        definite = [r.selected.trim for r in choices if "?" not in r.tests[1:]]
+        minimum = f"{min(definite):.1f}" if definite else "—"
+        within = sum("?" not in r.tests and "fail" not in r.tests for r in choices)
+        possible = sum("fail" not in r.tests for r in choices)
+        return (
+            f"{len(definite)} / {len(choices) - len(definite)}, "
+            f"{within} / {possible - within}, {minimum}"
+        )
+
+    return " | ".join(summary(group) for group in (base, pooled, local))
+
+
+def merge_budget_table() -> str:
+    lines = [
+        "| Scrolls, size | Tolerance | ERL arm | Original | Pooled merges | Per job |",
+        "|---|---:|---|---:|---:|---:|",
+    ]
+    for label, cubes in _checked_groups():
+        for tol in (4, 2):
+            for arm in ("line", "gate"):
+                row = merge_budget_summary(cubes, tol, arm)
+                lines.append(f"| {label} | {tol} | {arm} | {row} |")
+    return "\n".join(lines)
+
+
 def cutoff_sweep(cubes: list[dict], tol: int, arm: str) -> tuple[int, int, int]:
     """Count distinct choices, definite passes and further possible passes."""
     # Each observed share adds its entire tie group. Include skipping all.
@@ -953,6 +1007,7 @@ if __name__ == "__main__":
         budget_erl_table(),
         refit_table(),
         cutoff_table(),
+        merge_budget_table(),
         table(losses=True),
         transition_table(),
         coverage_table(),
