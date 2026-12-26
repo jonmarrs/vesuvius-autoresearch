@@ -1,22 +1,13 @@
 """Measure where a fixed inspection budget goes on a flat ink prediction."""
 
+from itertools import combinations
 from numbers import Integral
 from typing import NamedTuple
 
 import numpy as np
 
 
-def review_tiles(
-    image: np.ndarray, *, divisions: int, budget: int
-) -> tuple[np.ndarray, bool]:
-    """Select the highest-mean tiles and flag ties across the budget cutoff.
-
-    Partition a complete byte map into equal rectangles. Return a square
-    boolean grid in Y,X order. Ties prefer earlier tiles in row-major order.
-    For aligned maps of the same physical extent, use the same divisions and
-    budget. Count replacements with np.count_nonzero(after & ~before).
-    Choose tiles before consulting any labels or supervision masks.
-    """
+def _tiles(image: np.ndarray, divisions: int, budget: int) -> np.ndarray:
     if (
         not isinstance(image, np.ndarray)
         or np.ma.isMaskedArray(image)
@@ -35,15 +26,40 @@ def review_tiles(
     if k > n * n:
         raise ValueError("budget exceeds the number of tiles")
 
+    return np.asarray(image).reshape(n, height // n, n, width // n)
+
+
+def review_tiles(
+    image: np.ndarray, *, divisions: int, budget: int
+) -> tuple[np.ndarray, bool]:
+    """Select the highest-mean tiles and flag ties across the budget cutoff.
+
+    Partition a complete byte map into equal rectangles. Return a square
+    boolean grid in Y,X order. Ties prefer earlier tiles in row-major order.
+    For aligned maps of the same physical extent, use the same divisions and
+    budget. Count replacements with np.count_nonzero(after & ~before).
+    Choose tiles before consulting any labels or supervision masks.
+    """
+    tiles = _tiles(image, divisions, budget)
+    n, k = int(divisions), int(budget)
     # Equal areas make exact sums sufficient. Sort signed values so negation
     # orders zero below positive sums and stable sorting preserves tie order.
-    tiles = np.asarray(image).reshape(n, height // n, n, width // n)
     sums = tiles.sum(axis=(1, 3), dtype=np.int64).ravel()
     order = np.argsort(-sums, kind="stable")
     chosen = np.zeros(n * n, dtype=bool)
     chosen[order[:k]] = True
     tied = k < sums.size and sums[order[k - 1]] == sums[order[k]]
     return chosen.reshape(n, n), bool(tied)
+
+
+def _byte_radius(radius: int) -> int:
+    if (
+        isinstance(radius, bool)
+        or not isinstance(radius, Integral)
+        or not 0 <= radius <= 255
+    ):
+        raise ValueError("radius must be an integer from 0 to 255")
+    return int(radius)
 
 
 def tile_displacement(
@@ -55,12 +71,7 @@ def tile_displacement(
     clipped to [0, 255]. Keep review_tiles' row-major ordering at ties.
     This is a worst case, not a model of how often a map changes.
     """
-    if (
-        isinstance(radius, bool)
-        or not isinstance(radius, Integral)
-        or not 0 <= radius <= 255
-    ):
-        raise ValueError("radius must be an integer from 0 to 255")
+    radius = _byte_radius(radius)
     chosen, _ = review_tiles(image, divisions=divisions, budget=budget)
     if not radius or chosen.all():
         return 0
@@ -70,12 +81,44 @@ def tile_displacement(
     n = int(divisions)
     h, w = image.shape
     tiles = np.asarray(image).reshape(n, h // n, n, w // n)
-    delta = np.where(chosen, -int(radius), int(radius)).astype(np.int16)
+    delta = np.where(chosen, -radius, radius).astype(np.int16)
     shifted = tiles + delta[:, None, :, None]
     shifted.clip(0, 255, out=shifted)
     extreme = shifted.astype(np.uint8).reshape(h, w)
     after, _ = review_tiles(extreme, divisions=divisions, budget=budget)
     return int(np.count_nonzero(after & ~chosen))
+
+
+def review_tile_options(
+    image: np.ndarray, *, divisions: int, budget: int, radius: int = 1
+) -> set[frozenset[int]]:
+    """Return every attainable selection as a set of zero-based row-major IDs.
+
+    Use tile_displacement's independent byte limits and review_tiles' tie
+    order. Enumeration is for small grids up to 4 by 4 (at most 12,870
+    candidate selections). For larger grids use tile_displacement.
+    """
+    radius = _byte_radius(radius)
+    tiles = _tiles(image, divisions, budget)
+    if divisions > 4:
+        raise ValueError("exact enumeration requires divisions <= 4")
+
+    def ranks(change: int) -> list[tuple[int, int]]:
+        shifted = tiles.astype(np.int16)
+        shifted += change
+        shifted.clip(0, 255, out=shifted)
+        sums = shifted.sum(axis=(1, 3), dtype=np.int64).ravel()
+        return [(int(score), -i) for i, score in enumerate(sums)]
+
+    low, high = ranks(-radius), ranks(radius)
+    options = set()
+    for ids in combinations(range(len(high)), int(budget)):
+        # A proposed set can win iff it wins in its most favorable map.
+        # Disjoint tiles let us attain all these limits simultaneously.
+        weakest = min(high[i] for i in ids)
+        if all(i in ids or rank < weakest for i, rank in enumerate(low)):
+            options.add(frozenset(ids))
+    return options
 
 
 class InkBounds(NamedTuple):
