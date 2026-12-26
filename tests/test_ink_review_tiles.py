@@ -424,6 +424,15 @@ def test_matching_ink_count_can_miss_every_baseline_location():
     )
 
 
+def test_no_known_target_can_still_require_extra_area():
+    before = np.array([[False, False, True]])
+    order = np.arange(3)
+    for ink in (before, ~before):
+        assert extra_tiles_for_recovery(
+            before, order, ink=ink, known=~before, percent=90
+        ) == (0, 0, 2)
+
+
 def test_exact_ninety_percent_and_unknown_tail():
     before = np.array([[True, False, True]])
     ink = np.ones((1, 27), bool)

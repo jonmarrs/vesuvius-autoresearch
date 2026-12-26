@@ -321,8 +321,9 @@ def extra_tiles_for_recovery(
     """Extend a ranking until it covers a percentage of baseline ink locations.
 
     Inputs follow extra_review_tiles. Only ink inside the baseline counts.
-    An empty ink target needs zero extra tiles. Bounds range over binary fills
-    of unknown labels, with one shared label per location.
+    With no known baseline ink the observed cost is zero. The upper bound
+    can still be positive if unknown baseline pixels lie outside the prefix.
+    Each location has one shared label per binary fill.
     """
     if (
         isinstance(percent, bool)
