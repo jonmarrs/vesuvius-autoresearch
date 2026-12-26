@@ -121,6 +121,7 @@ def test_frozen_table_matches_report():
     assert seam_cost.priority_table() in text
     assert seam_cost.scroll3_trim_table() in text
     assert seam_cost.budget_erl_table() in text
+    assert seam_cost.refit_table() in text
     assert seam_cost.table(losses=True) in text
     assert seam_cost.transition_table() in text
     assert seam_cost.coverage_table() in text
@@ -228,6 +229,13 @@ def test_filing_reports_the_scroll3_four_voxel_range():
     assert "only two kept half the penalized ERL gain" in entry
     assert "kept 79 of 133 net additional" in entry
     assert "used 191.4 of 376.6 trim seconds" in entry
+    assert "580.3 + 473.9 = 1,054.2 seconds" in entry
+    refits = seam_cost.refit_table()
+    assert (
+        "| 3, 512³ | High | 473.9 | 1054.2 | +116.80 to +118.00 | 751.6 | -185.60 to -184.80 |"
+        in refits
+    )
+    assert "| 3, 512³ | 4 | line | 256 | 13 | 0 / 0 | +27.25 to +28.55 |" in refits
     assert "fell from 30,903 to 28,927" in entry
     assert "Only five of the eight cubes had fewer splits" in entry
     assert (
@@ -545,4 +553,58 @@ def test_gate_scores_the_jobs_screened_by_the_reviewed_line():
     )
     assert seam_cost.budget_erl_summary([a, b], 4, "gate").endswith(
         "1 / 0 / 0 | 1 / 0 / 0"
+    )
+
+
+def test_screen_cost_cancels_the_selected_line_timer():
+    a = budget_case("a", "0.9", "1.0", 100, 2)
+    b = budget_case("b", "0.4", "1.2", 100, 1)
+    # Paying main on both, then rerunning a, saves 0.2 seconds.
+    # The gap uses three rounded timers, not five. Reuse needs two.
+    assert seam_cost.refit_summary([b, a]) == (
+        "2.0 | 4.0 | -0.35 to -0.05 | 3.0 | -1.30 to -1.10"
+    )
+    assert seam_cost.refit_subset_summary([a, b], 4, "line") == (
+        "4 | 2 | 1 / 0 | -0.35 to -0.05"
+    )
+
+
+def test_refit_keeps_indeterminate_score_and_time_separate_from_savings():
+    a = budget_case("a", "0.9", "1.0", 100, 2)
+    b = budget_case("b", "0.4", "1.1", 100, 1)
+    assert seam_cost.refit_subset_summary([a, b], 4, "line") == (
+        "4 | 2 | 0 / 1 | -0.25 to +0.05"
+    )
+    b["rows"]["line"]["tol4"]["erl_merge_penalized"] += 1
+    # Both singletons now have uncertain ERL. The full set repeats both
+    # initial fits, so it cannot save time.
+    assert seam_cost.refit_subset_summary([a, b], 4, "line") == (
+        "4 | 1 | 0 / 2 | +1.90 to +2.10"
+    )
+
+
+def test_refit_rejects_nonpositive_gain_and_excludes_more_switches():
+    a = budget_case("a", "0.9", "1.0", 100, 2, switches=1)
+    b = budget_case("b", "0.4", "2.0", 100, 1)
+    assert seam_cost.refit_subset_summary([a, b], 4, "line") == "4 | 0 | 0 / 0 | —"
+    with pytest.raises(ValueError, match="positive"):
+        seam_cost.refit_subset_summary([a, b], 4, "gate")
+    for c in (a, b):
+        c["rows"]["line"]["crossings"]["whole"] = c["rows"]["main"]["crossings"][
+            "whole"
+        ]
+    with pytest.raises(ValueError, match="positive"):
+        seam_cost.refit_subset_summary([a, b], 4, "line")
+
+
+def test_refit_requires_strict_saving_after_rounding():
+    # Only a+b qualify. The three main timers and omitted line timer
+    # can absorb the entire 0.2 s margin. The upper endpoint ties.
+    jobs = [
+        budget_case("a", "0.9", "1.0", 100, 1),
+        budget_case("b", "0.7", "1.0", 100, 1),
+        budget_case("c", "0.4", "2.2", 100, 1, switches=1),
+    ]
+    assert seam_cost.refit_subset_summary(jobs, 4, "line") == (
+        "8 | 1 | 0 / 1 | -0.40 to +0.00"
     )

@@ -179,6 +179,79 @@ and overlapping ranges that allow both outcomes are unresolved.
 These bounds cover display rounding only. A better run length on
 hand traces does not establish a better fitted surface.
 
+## Does screening before a second fit save time?
+
+**In the replay, screening all eight Scroll 3 jobs and refitting
+the four with the highest duplicate shares took 117.4 seconds more
+than trimming all eight once.** Both schedules start with cached
+prediction fields. The earlier 191.4 seconds covered just the
+selected trim stages. The [two runs](../scripts/afv_generator_join_line.py)
+fit splines separately. Running main to rank all eight takes 580.3
+seconds. Running the full reviewed line on the chosen four adds
+473.9 seconds. That totals 1,054.2 seconds against 936.8 for the
+line alone on all eight. If main has already run and its outputs
+are available, only the 473.9 seconds remain before ranking costs.
+
+The [line's first pass](../scripts/afv_generator_seam_repair.py#L1154-L1203)
+produced identical untrimmed outputs and held fitted blocks for
+trimming. If all jobs could keep those blocks until selection, the
+same four jobs would bring the total to an estimated 751.6 seconds.
+This hypothetical schedule omits scratch directory cleanup on
+unselected jobs because the recorder includes it in the trim stage.
+That leaves about 185 seconds for cleanup, ranking and retaining the
+fits before the saving disappears. We did not measure these costs
+separately or establish whether memory could hold all fitted blocks.
+
+Both [ranked predictions](../docs/preregistration/2026-12-26_seam_refit.md)
+held. High and Low select opposite halves by main duplicate share.
+Rerun is the selected jobs' complete line time. Refit adds main on
+all jobs. Reuse adds only the line's initial pass on unselected jobs.
+Each Δ compares the total with the line on every job. Positive means
+slower. The selected line timers cancel, leaving ±0.05 seconds per
+uncancelled timer. The ranges cover rounding alone.
+
+The second table allows **any number of jobs**. A quality pass
+requires at least half the net whole crossing gain, at least half the
+length-weighted gain in merge-penalized ERL, and no net increase in
+switching paths. Use the [same bounds](#do-affordable-crossing-gains-carry-over-to-hand-traces)
+and replace only ERL in the gate control. Count definite passes
+that save time and additional choices that could meet all tests
+under rounding. A tie in time saves nothing. The final column bounds
+the smallest overhead among definite quality passes. A dash means
+none qualified.
+
+| Scrolls, size | Half | Rerun s | Refit total s | Refit Δ s | Reuse total s | Reuse Δ s |
+|---|---|---:|---:|---:|---:|---:|
+| 3, 512³ | High | 473.9 | 1054.2 | +116.80 to +118.00 | 751.6 | -185.60 to -184.80 |
+| 3, 512³ | Low | 462.9 | 1043.2 | +105.80 to +107.00 | 745.5 | -191.70 to -190.90 |
+| 1 and 5, 512³ | High | 229.7 | 493.4 | +88.20 to +88.80 | 350.2 | -54.90 to -54.50 |
+| 1 and 5, 512³ | Low | 175.2 | 438.9 | +33.70 to +34.30 | 310.4 | -94.70 to -94.30 |
+| 1 and 5, 256³ | High | 72.1 | 153.7 | +17.55 to +18.45 | 109.5 | -26.50 to -25.90 |
+| 1 and 5, 256³ | Low | 63.6 | 145.2 | +9.05 to +9.95 | 103.2 | -32.80 to -32.20 |
+
+| Scrolls, size | Tolerance | ERL arm | Choices | Quality passes | Savings definite / possible only | Least refit Δ s |
+|---|---:|---|---:|---:|---:|---:|
+| 3, 512³ | 4 | line | 256 | 13 | 0 / 0 | +27.25 to +28.55 |
+| 3, 512³ | 4 | gate | 256 | 13 | 0 / 0 | +27.25 to +28.55 |
+| 3, 512³ | 2 | line | 256 | 19 | 0 / 0 | +11.05 to +12.35 |
+| 3, 512³ | 2 | gate | 256 | 19 | 0 / 0 | +11.05 to +12.35 |
+| 1 and 5, 512³ | 4 | line | 16 | 0 | 0 / 0 | — |
+| 1 and 5, 512³ | 4 | gate | 16 | 0 | 0 / 0 | — |
+| 1 and 5, 512³ | 2 | line | 16 | 0 | 0 / 0 | — |
+| 1 and 5, 512³ | 2 | gate | 16 | 0 | 0 / 0 | — |
+| 1 and 5, 256³ | 4 | line | 64 | 25 | 0 / 0 | +14.05 to +14.95 |
+| 1 and 5, 256³ | 4 | gate | 64 | 25 | 0 / 0 | +14.05 to +14.95 |
+| 1 and 5, 256³ | 2 | line | 64 | 19 | 0 / 0 | +14.85 to +15.75 |
+| 1 and 5, 256³ | 2 | gate | 64 | 19 | 0 / 0 | +14.85 to +15.75 |
+
+The third prediction held. At four voxels 13 of 256 Scroll 3 choices
+definitely met the quality tests. Even the least costly of those
+added at least 27.25 seconds before ranking. At two voxels the lower
+bound fell to 11.05 seconds. No choice could meet all tests and save
+time even allowing for rounding. This rules out savings under this
+accounting on these recorded runs. It cannot predict live timings or
+justify selectively refitting parts of a connected zone.
+
 ## What counts as a gain?
 
 * The [reference](../scripts/afv_generator_join_line.py) comes from
