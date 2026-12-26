@@ -63,6 +63,8 @@ def test_all_small_intervals_preserve_the_exact_contributing_patches():
 def test_refuse_invalid_bounds_or_grid(roi, p, s):
     with pytest.raises(ValueError):
         dense_roi_crop((8, 8), roi, patch_size=p, stride=s)
+    with pytest.raises(ValueError):
+        dense_patch_count((8, 8), roi, patch_size=p, stride=s)
 
 
 def test_dense_count_includes_both_flush_edges_without_enumerating_the_grid():

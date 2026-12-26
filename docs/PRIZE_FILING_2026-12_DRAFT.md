@@ -153,7 +153,7 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     The [upstream stitcher at 728f25be](https://github.com/ScrollPrize/villa/blob/728f25be9a086c530cfaed82836b3da0036dc1db/vesuvius/src/vesuvius/fiber_spline_generator/extend/stitch.py)
     lacks the trim stage. These measurements describe the reviewed branch.
 * [villa #2933](https://github.com/ScrollPrize/villa/pull/2933), recommended 2026-12-09 Pacific at head `56a19c6`:
-  when a pyramid group supplies the reference depth and declared Z scales, ink detection refuses a coarse
+  when Villa's group reader supplies the reference depth and declared Z scales, ink detection refuses a coarse
   level whose depth contradicts those scales (fixes villa #2107, reported by EhimenNathan). It resubmits #2501
   (above) with the same five files and lines, after the 28-day limit closed it. The rule is Bryant Le's, from the
   closed villa #2256.
@@ -184,6 +184,8 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     81 patches at the default because [the parent grid](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L303-L335)
     includes patches crossing the ROI boundary. Check the [selected patch count](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L1346-L1356)
     and record stride and blend mode alongside runtime. Changing overlap can change the prediction.
+    For a collection, [check the reader and count dense patches](REPOSITORY_AUDIT.md#count-the-dense-patches-affected-by-an-ink-depth-refusal)
+    at each resolution. A group's share of the work depends on its dimensions and the final patch at each edge.
     When reducing overlap, [check for jumps at patch boundaries](REPOSITORY_AUDIT.md#check-for-jumps-at-native-ink-patch-boundaries)
     on the same area. Where labels exist, [check ink ranking across those boundaries](REPOSITORY_AUDIT.md#check-ink-ranking-across-patch-boundaries)
     separately. Smoother boundaries alone do not establish better ink detection.
