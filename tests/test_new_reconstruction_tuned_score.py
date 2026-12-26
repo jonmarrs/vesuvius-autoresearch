@@ -109,6 +109,14 @@ def test_the_fine_labels_leave_out_the_unsure_and_the_uncovered(tools, tmp_path)
     assert not scored[8:].any()  # the last rows make no whole cell
 
 
+def base_as_other(base, tmp_path):
+    """Reader V5's own new maps, laid out as another reader's folder."""
+    (tmp_path / "same").mkdir()
+    for w in ("w058", "w060"):
+        np.save(tmp_path / "same" / f"{w}.npy", np.load(base / "maps" / "v5" / f"new_{w}.npy"))  # fmt: skip
+    return tmp_path / "same"
+
+
 def test_1447_end_to_end(tools, tmp_path):
     cv2 = pytest.importorskip("cv2")
     base, runs = tmp_path / "p1447", tmp_path / "runs"
@@ -135,6 +143,14 @@ def test_1447_end_to_end(tools, tmp_path):
     assert got["tuned_on_new_against_v5"]["verdict"] == "FIRST_READS_BETTER"
     assert got["tuned_on_new_against_tuned_on_old"]["change"] > got["tuned_on_new_against_v5"]["change"]  # fmt: skip
     assert got["tuned_on_old_against_v5_on_old"]["verdict"] == "ABOUT_THE_SAME"
+    # a reader no verdict is about stands against V5 on the same squares, so a map of a run repeats that run's number
+    other = tools.compare_tuned.score_others(tmp_path, runs, "1447", [runs / "new_1", base_as_other(base, tmp_path)])  # fmt: skip
+    assert other["v5_better_on"] == "new" and set(other["others"]) == {"new_1", "same"}
+    for w, place in other["others"]["new_1"]["places"].items():
+        assert (
+            place["first"] == got["tuned_on_new_against_v5"]["places"][w]["first"][:1]
+        )
+    assert other["others"]["same"]["change"] == 0 and other["others"]["same"]["interval"] == [0, 0]  # fmt: skip
     (runs / "old_3").mkdir()
     with pytest.raises(SystemExit, match="same runs"):
         tools.compare_tuned.score(tmp_path, runs, "1447")

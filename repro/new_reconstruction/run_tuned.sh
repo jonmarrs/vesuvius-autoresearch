@@ -5,6 +5,7 @@
 #   run_tuned.sh pilot RATE:STEPS ...   the old volume only, seed 0, scored on the winding kept for this choice (w035)
 #   run_tuned.sh train RATE STEPS       both arms, seeds 1 to 3
 #   run_tuned.sh test                   every reading of the two test places, then their scores, once
+#   run_tuned.sh after                  once the verdicts exist: the mean of the new arm's three readers, and its mean with V5
 #
 # NEWCT_DATA   the data folder: old_layers/, layers/, labels/ (more_surfaces.py), p1447/ (finding 160), reader_v5/
 # PYW          an environment with torch and OpenCV
@@ -54,6 +55,18 @@ test)
   step score_1447 "$HERE/compare_tuned.py" verdict "$DATA" 1447 "$T/runs" "$T/run_1447.json"
   step score_w047 "$HERE/compare_tuned.py" verdict "$DATA" $TEST "$T/runs" "$T/run_w047.json"
   ;;
-*) echo "usage: run_tuned.sh pilot RATE:STEPS ... | train RATE STEPS | test" >&2; exit 2 ;;
+after)
+  [ -e "$T/run_1447.json" ] && [ -e "$T/run_w047.json" ] || { echo "the verdicts come first" >&2; exit 2; }
+  step mean_new3 "$HERE/tune_v5.py" mean "$T/after/new3.pt" --weights "$T/runs/new_1/reader.pt" "$T/runs/new_2/reader.pt" "$T/runs/new_3/reader.pt"
+  step mean_new3_v5 "$HERE/tune_v5.py" mean "$T/after/new3_v5.pt" --weights "$V5" "$T/after/new3.pt"
+  for r in new3 new3_v5; do for a in new old; do
+    d=$T/after/${r}_on_$a
+    read_surface "after_${r}_${a}_w047" "$d/$TEST.npy" "$T/after/$r.pt" $TEST $a
+    for w in w058 w060; do read_1447 "after_${r}_${a}_$w" "$d/$w.npy" "$T/after/$r.pt" $w $a; done
+  done; done
+  step after_1447 "$HERE/compare_tuned.py" others "$DATA" 1447 "$T/runs" "$T/after_1447.json" "$T"/after/*_on_*/
+  step after_w047 "$HERE/compare_tuned.py" others "$DATA" $TEST "$T/runs" "$T/after_w047.json" "$T"/after/*_on_*/
+  ;;
+*) echo "usage: run_tuned.sh pilot RATE:STEPS ... | train RATE STEPS | test | after" >&2; exit 2 ;;
 esac
 echo "ALL_DONE $(date -Is)"

@@ -47,6 +47,12 @@ then the lower rate. Choosing on the old arm can only favour the old arm. The ch
 The best setting is the highest rate and the longest run that were tried, so a better one may lie beyond them. The rule stands: nothing more is tried. These labels are villa's map of the finer scan on a scroll the tuning trains on, so the
 rise of 0.0163 says that tuning does something, not that PHerc. 1447 will be read better.
 
+**Two checks of the training papyrus, also added before any of the six runs.** Neither changed anything.
+
+- *Layer order.* The labels say where ink is, not which way the layers run, and a stack the wrong way round would teach V5 nothing true. V5 as released read up to 24 crops of each of the 55 surfaces both ways (`layer_order.py`, old volumes). As stored it scores
+  higher on all 55: median AUC 0.80, against 0.55 with the layers turned round. The closest is 0.711 against 0.662.
+- *Scale.* villa issue #3153 (daskaersan, 2026-12-26) finds six segments of PHerc. 0814 whose layers are 3.9 times too coarse. None of them is used here. Every surface used, and both test windings, has 0.99 to 1.01 voxels to a pixel.
+
 ## The number and the verdicts
 
 **PHerc. 1447, windings w058 and w060**, people's ink labels, pixel ROC AUC inside the certainty mask, exactly as finding 160 scored it: V5's author did not train on that scroll, and neither do we. Each number is a mean over the two

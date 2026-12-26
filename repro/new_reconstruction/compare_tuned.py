@@ -8,6 +8,8 @@ the training runs. Runs with the same seed are drawn as a pair.
     compare_tuned.py verdict DATA 1447|SEGMENT RUNS OUT.json   RUNS/{old,new}_SEED/PLACE.npy, and for a segment of 0139
                                                                RUNS/v5_{old,new}/SEGMENT.npy (1447's are finding 160's)
     compare_tuned.py maps DATA SEGMENT MAP.npy ...             the score of each map of one of 0139's windings, printed
+    compare_tuned.py others DATA 1447|SEGMENT RUNS OUT.json DIR ...   after the verdicts: other readers, one map a place
+                                                               in each DIR, against Reader V5 on its better volume
 """
 
 from __future__ import annotations
@@ -108,15 +110,30 @@ def score(data: Path, runs: Path, where: str) -> dict:
             "tuned_on_old_against_v5_on_old": change(tables["tuned_old"], tables["v5_old"])}  # fmt: skip
 
 
+def score_others(data: Path, runs: Path, where: str, folders: list[Path]) -> dict:
+    """Readers that no verdict is about, each against Reader V5 as released on the volume it reads best."""
+    v5: dict[str, Parts] = {"old": {}, "new": {}}
+    own: dict[str, Parts] = {f.name: {} for f in folders}
+    for place, (ink, use, maps) in pages(data, runs, where).items():
+        for a, path in maps.items():
+            v5[a][place] = [counts(np.load(path), ink, use)]
+        for f in folders:
+            own[f.name][place] = [counts(np.load(f / f"{place}.npy"), ink, use)]
+    better = max(v5, key=lambda a: float(np.mean([auc(t[0].sum(0)) for t in v5[a].values()])))  # fmt: skip
+    return {"v5_better_on": better, "others": {n: change(p, v5[better]) for n, p in own.items()}}  # fmt: skip
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     sub = ap.add_subparsers(dest="what", required=True)
-    v, m = sub.add_parser("verdict"), sub.add_parser("maps")
-    for p in (v, m):
+    v, m, o = (sub.add_parser(c) for c in ("verdict", "maps", "others"))
+    for p in (v, m, o):
         p.add_argument("data", type=Path)
         p.add_argument("where", help="1447, or a segment of PHerc. 0139")
-    v.add_argument("runs", type=Path)
-    v.add_argument("out", type=Path)
+    for p in (v, o):
+        p.add_argument("runs", type=Path)
+        p.add_argument("out", type=Path)
+    o.add_argument("folders", type=Path, nargs="+")
     m.add_argument("maps", type=Path, nargs="+")
     args = ap.parse_args(argv)
     if args.what == "maps":
@@ -128,7 +145,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.out.exists():
         print(f"{args.out} exists")
         return 2
-    result = {"gain_line": GAIN, "draws": DRAWS, "where": args.where, **score(args.data, args.runs, args.where)}  # fmt: skip
+    found = score(args.data, args.runs, args.where) if args.what == "verdict" else score_others(args.data, args.runs, args.where, args.folders)  # fmt: skip
+    result = {"gain_line": GAIN, "draws": DRAWS, "where": args.where, **found}
     args.out.write_text(json.dumps(result, indent=1) + "\n")
     print(json.dumps(result))
     return 0
