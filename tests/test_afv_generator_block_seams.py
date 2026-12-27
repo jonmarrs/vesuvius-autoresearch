@@ -592,3 +592,41 @@ def test_trace_order_counts_both_directions_with_same_endpoints():
     assert bs.interior_trace_order(path, a, a) == (False, False)
     with pytest.raises(ValueError, match="polyline"):
         bs.interior_trace_order(a, b, np.zeros((2, 3)))
+
+
+def test_path_can_stay_near_the_pair_but_leave_each_trace():
+    a, b = along_x(0, 100), along_x(0, 100, y=51)
+    path = np.array([a[0], a[100], b[100], b[-1]])
+    assert bs.interior_trace_order(path, a, b) == (True, False)
+    bounds = bs.seam_distance_bounds(path, a, b)
+    assert bounds.union[0] <= 1.5 <= bounds.union[1] <= 2
+    assert 2 < bounds.fixed[0] <= 3 <= bounds.fixed[1]
+    assert bs.seam_distance_bounds(path[::-1], b, a[::-1]) == bounds
+
+
+def test_distance_bounds_allow_extrema_between_samples():
+    # Each path endpoint lies on a different trace. The midpoint lies
+    # a quarter voxel from both and is absent from the path samples.
+    path = np.array([[0, 0, 0], [0.5, 0, 0]])
+    a = np.array([[0, 0, 0], [0, 1, 0]])
+    b = a + [0.5, 0, 0]
+    bounds = bs.seam_distance_bounds(path, a, b)
+    assert bounds.union == (0, 0.25)
+    assert bounds.fixed[0] <= 0.5 <= bounds.fixed[1]
+    # The nearest reference point can also fall between samples.
+    short = np.array([[0.25, 0, 0], [0.25, 0.1, 0]])
+    bounds = bs.seam_distance_bounds(short, path, path)
+    assert bounds.fixed == bounds.union
+    assert bounds.union[0] <= 0.1 <= bounds.union[1]
+
+
+def test_distance_bounds_include_short_turns_ends_and_repeated_vertices():
+    a = along_x(0, 10)
+    b = a + [0, 5, 0]
+    turn = a[10] + [0, 0, 2.3]
+    for path in (np.array([a[0], turn]), np.array([a[0], turn, turn, a[-1]])):
+        bounds = bs.seam_distance_bounds(path, a, b)
+        assert 2 < bounds.union[0] <= 2.3 <= bounds.union[1]
+        assert bounds.fixed == bounds.union
+    with pytest.raises(ValueError):
+        bs.seam_distance_bounds(a, b, a[:1])
