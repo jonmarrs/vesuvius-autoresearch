@@ -1,5 +1,17 @@
 # A reader trained from nothing on villa's new volumes finds more ink on papyrus it never saw (2026-12-25)
 
+**Under correction, 2026-12-27: these readers learned from ink labels that were 7 pixels out of place, and were scored against the same ones.** The cause is that of finding 158 (`reports/new_reconstruction_ink.md`, villa issue #2243). Both volumes had the same wrong labels, so the
+comparison was even, but its numbers are not final. All 12 runs will be trained again on labels in their place, by the same rule (`docs/preregistration/2026-12-27_displaced_labels.md`), and that will be the finding.
+
+Until then, the maps of the runs below, scored against the key in its place, say the same (described, not the registered number):
+
+| mean r, key in its place | old volume | new volume | change | interval, other papyrus | interval, other training runs |
+|---|---|---|---|---|---|
+| **PHerc. 0009B** | 0.3848 | 0.4300 | +0.0452 | +0.0388 to +0.0511 | +0.0392 to +0.0513 |
+| PHerc. 0343P | 0.1933 | 0.2189 | +0.0256 | +0.0163 to +0.0343 | +0.0160 to +0.0352 |
+
+*Everything below is as first published.*
+
 Finding 159, the registered follow-up to finding 158 (`reports/new_reconstruction_ink.md`). Registration: `docs/preregistration/2026-12-25_new_reconstruction_equal_training.md`, commit `2ce6a4c1`,
 pushed before any network was trained on a new volume. Record: `reports/new_reconstruction_training.json`. The maps stay on this machine and the weights were not kept.
 

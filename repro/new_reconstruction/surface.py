@@ -4,8 +4,9 @@ villa publishes its flattened surfaces with their old-scan layers, 31 of them on
 same numbers from the same volume (checked: 99.8% of values equal, none off by more than one grey level), so the same
 surface can be drawn from another reconstruction of the scan with nothing else changed.
 
-villa's conventions: a mesh node every 20 pixels; pixel i lies at node (i + 0.5) / 20 on the node grid, positions
-interpolated between four nodes; the normal is that of the NEAREST node, not interpolated; values cut, not rounded.
+villa's conventions: a mesh node every 20 pixels (`step` where a mesh has another spacing); pixel i lies at node
+(i + 0.5) / 20 on the node grid, positions interpolated between four nodes; the normal is that of the NEAREST node, not
+interpolated; values cut, not rounded.
 """
 
 from __future__ import annotations
@@ -36,19 +37,21 @@ def node_normals(nodes: np.ndarray, valid: np.ndarray) -> np.ndarray:
 
 
 class Surface:
-    def __init__(self, folder: Path) -> None:
-        import tifffile
+    def __init__(self, source: Path | np.ndarray, step: int = STEP) -> None:
+        """`source`: a tifxyz folder, or its nodes as one (rows, columns, zyx) array."""
+        if not isinstance(source, np.ndarray):
+            import tifffile
 
-        nodes = np.stack([tifffile.imread(folder / f"{k}.tif") for k in "zyx"], -1)
-        self.nodes = nodes.astype(np.float64)
+            source = np.stack([tifffile.imread(source / f"{k}.tif") for k in "zyx"], -1)
+        self.nodes, self.step = source.astype(np.float64), step
         self.valid = (self.nodes > 0).all(-1)
         self.normals = node_normals(self.nodes, self.valid)
-        self.canvas = (self.nodes.shape[0] * STEP, self.nodes.shape[1] * STEP)
+        self.canvas = (self.nodes.shape[0] * step, self.nodes.shape[1] * step)
 
     def points(self, row: int, col: int, height: int, width: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:  # fmt: skip
         """Position, normal (zyx) and whether both exist, for each pixel of a tile of the canvas."""
         h, w = self.valid.shape
-        u, v = (np.arange(row, row + height) + 0.5) / STEP, (np.arange(col, col + width) + 0.5) / STEP  # fmt: skip
+        u, v = (np.arange(row, row + height) + 0.5) / self.step, (np.arange(col, col + width) + 0.5) / self.step  # fmt: skip
         i, j = np.minimum(u.astype(int), h - 2), np.minimum(v.astype(int), w - 2)
         f, g = np.minimum(u - i, 1.0)[:, None, None], np.minimum(v - j, 1.0)[None, :, None]  # fmt: skip
         n = self.nodes

@@ -152,3 +152,30 @@ def test_the_score_of_a_mapping_that_is_right_and_of_one_that_is_a_voxel_deep():
             sys.modules.pop(n, None)
             if m is not None:
                 sys.modules[n] = m
+
+
+def test_the_correction_s_table_and_reading():
+    c, m = RECORD["corrected"], compare_module()
+    ink, v3, plain = c["readers"]["ink9um"], c["readers"]["reader_v3"], REPORT.replace("**", "")  # fmt: skip
+    rows = [("`ink_9um`, all 26", ink["all"]), ("PHerc. 0009B", ink["by_scroll"]["PHerc0009B"]), ("PHerc. 0343P", ink["by_scroll"]["PHerc0343P"]), ("Reader V3, all 26 (described)", v3["all"])]  # fmt: skip
+    for label, r in rows:
+        ci = r["interval_95"]
+        assert (f"| {label} | {r['mean_r']['old']:.4f} | {r['mean_r']['new']:.4f} | {signed(r['change'])} | "
+                f"{signed(ci['low'])} to {signed(ci['high'])} | {r['surfaces_better']} of {r['surfaces']} |") in plain  # fmt: skip
+    assert m.verdict(ink["all"]["change"], ink["all"]["interval_95"]) == c["verdict"] == RECORD["verdict"]  # fmt: skip
+    assert m.verdict(v3["all"]["change"], v3["all"]["interval_95"]) == V3["verdict"]
+    sharp, ci = c["sharpness"], c["sharpness"]["interval_S_less_old"]
+    share = sharp["all"]["share_of_the_gain"]
+    assert sharp["reading"] == "IN_BETWEEN" and share["S"] <= 1 / 3 < share["B"] < 2 / 3
+    assert f"{share['S']} of the gain (interval on the change {signed(ci['low'])} to {signed(ci['high'])})" in REPORT  # fmt: skip
+    assert f"keeps {share['B']} of it" in REPORT
+    assert f"On 0343P alone it keeps {sharp['by_scroll']['PHerc0343P']['share_of_the_gain']['B']}" in REPORT  # fmt: skip
+
+
+def test_how_far_the_key_was_out_of_place():
+    c = RECORD["corrected"]
+    low, high = c["displaced_pixels"]
+    left = c["left_over_pixels_by_ct"]
+    assert f"{low:.1f} to {high:.1f} pixels too far down" in REPORT
+    assert "{:.1f} pixels down and {:.1f} across are left in the median".format(*left["median_rows_cols"]) in REPORT  # fmt: skip
+    assert f"{left['largest']} at most" in REPORT
