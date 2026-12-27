@@ -162,18 +162,22 @@ class InkRankChanges(NamedTuple):
         )
 
 
+def _check_byte_map(image: np.ndarray) -> None:
+    if (
+        not isinstance(image, np.ndarray)
+        or np.ma.isMaskedArray(image)
+        or image.dtype != np.uint8
+        or image.ndim != 2
+        or not image.size
+    ):
+        raise ValueError("expected a nonempty unmasked 2D byte map")
+
+
 def _check_labeled_maps(
     before: np.ndarray, after: np.ndarray, ink: np.ndarray, known: np.ndarray
 ) -> None:
-    for image in (before, after):
-        if (
-            not isinstance(image, np.ndarray)
-            or np.ma.isMaskedArray(image)
-            or image.dtype != np.uint8
-            or image.ndim != 2
-            or not image.size
-        ):
-            raise ValueError("expected a nonempty unmasked 2D byte map")
+    _check_byte_map(before)
+    _check_byte_map(after)
     if before.shape != after.shape:
         raise ValueError("prediction shapes differ")
     _check_mask(ink, before.shape)
@@ -299,4 +303,62 @@ def ink_loss_components(
         ((sa - target) ** 2 - (sb - target) ** 2) / scale,
         (n * squares - (sa**2 - sb**2)) / scale,
         -2 * (n * cross - (sa - sb) * target) / scale,
+    )
+
+
+class InkDetailLoss(NamedTuple):
+    """Pixel Brier changes on fully labeled 4×4 cells."""
+
+    cells: int
+    mean_change: float
+    detail_change: float
+    vs_rotated: float
+
+
+def ink_detail_loss(
+    coarse: np.ndarray, native: np.ndarray, *, ink: np.ndarray, known: np.ndarray
+) -> InkDetailLoss | None:
+    """Split native minus coarse error at the native mean of each cell.
+
+    Supply aligned 2D uint8 predictions at levels 2 and 0, and native
+    boolean labels and support. Exclude entire cells with any unknown
+    pixel. Return None if no cells remain. The mean and detail changes
+    add to the total change. The separate rotation control compares native
+    with the same predictions turned 180 degrees inside each cell.
+    Negative changes favor the new prediction.
+    """
+    _check_byte_map(coarse)
+    _check_byte_map(native)
+    h, w = coarse.shape
+    if native.shape != (4 * h, 4 * w):
+        raise ValueError("expected one 4x4 native footprint per coarse pixel")
+    _check_mask(ink, native.shape)
+    _check_mask(known, native.shape)
+
+    def blocks(a: np.ndarray) -> np.ndarray:
+        return a.reshape(h, 4, w, 4).swapaxes(1, 2)
+
+    use = blocks(known).all(axis=(2, 3))
+    cells = int(np.count_nonzero(use))
+    if not cells:
+        return None
+
+    # Units of 1/(16*255) represent the pooled score without rounding.
+    # The largest squared residual fits int32. Accumulate in int64.
+    target = blocks(ink)[use].astype(np.int32) * (16 * 255)
+    values = blocks(native)[use].astype(np.int32)
+
+    def loss(scores: np.ndarray) -> int:
+        return int(((scores - target) ** 2).sum(dtype=np.int64))
+
+    before = loss(coarse[use, None, None].astype(np.int32) * 16)
+    pooled = loss(values.sum(axis=(1, 2), keepdims=True, dtype=np.int32))
+    after = loss(values * 16)
+    rotated = loss(values[:, ::-1, ::-1] * 16)
+    scale = cells * 16 * (16 * 255) ** 2
+    return InkDetailLoss(
+        cells,
+        (pooled - before) / scale,
+        (after - pooled) / scale,
+        (after - rotated) / scale,
     )
