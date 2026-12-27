@@ -11,8 +11,9 @@ joining these regions to labels. Do not choose new regions or run models.
 * Apply the earlier native label contract on the pinned v2 masks.
   Require supervision and validation at that position and nonzero CT
   on every stored plane at both resolutions throughout its aligned
-  4 × 4 native cell. Confirm the earlier eight-region positive control
-  reproduces 117,583 known coarse cells. Report each filter's coverage
+  4 × 4 native cell. Match the earlier positive control
+  counts of known ink and bare coarse cells in each of the eight
+  regions. Report each filter's coverage
   and the known ink and bare counts for all and changed signal positions.
 * Primary prediction at stride 64: fewer than half of signal positions
   changed by either checkpoint have a usable label. Predict the sign
