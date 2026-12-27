@@ -315,8 +315,8 @@ justify selectively refitting parts of a connected zone.
 
 ## How many fitted cubes need to stay available?
 
-**Two retained fits plus the active cube left at least 40.8 seconds
-for overhead in all 40,320 Scroll 3 orders.** With only one retained
+**In the replay, two retained fits plus the active cube left at least
+40.8 seconds for overhead in all 40,320 Scroll 3 orders.** With only one retained
 fit, 576 orders lost time. The worst required up to 22.85 seconds
 more than trimming every cube once. With no retention, 18,816 orders
 (46.7%) saved time. Both [registered predictions](../docs/preregistration/2026-12-26_seam_retained_fits.md)
@@ -327,9 +327,9 @@ The [earlier refit estimate](#does-screening-before-a-second-fit-save-time)
 waited for all scores before refitting. Here each job starts with the
 reviewed line's initial pass. Keep its duplicate share even if its fit
 is discarded. Once four jobs rank below a cube, that cube must be in
-the top four. Trim it immediately if available, otherwise refit it
-once at the end. Release any cube with four jobs ahead of it. Keep
-the highest ranked remaining fits that fit in the available slots.
+the top four. Trim it immediately if available. Otherwise refit and trim
+it once at the end. Release any cube with four jobs ahead of it. Fill
+the slots in rank order from the remaining available fits.
 Even with zero slots, a late arrival can qualify immediately.
 
 For example, if the four highest shares arrive first, two slots keep
