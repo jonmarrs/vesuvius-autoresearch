@@ -424,6 +424,21 @@ def held_out_ink_thresholds(
     return tuple(cutoffs)
 
 
+def _check_percent(value: int) -> None:
+    if type(value) is not int or not 0 <= value <= 100:
+        raise ValueError("expected an integer percentage from 0 to 100")
+
+
+def _background_cutoff(counts: np.ndarray, max_fp_percent: int) -> int | None:
+    total = int(counts.sum())
+    if not total:
+        return None
+    # Exclude enough of the lowest scores to stay within the budget.
+    # Taking the whole last bin keeps tied bytes together.
+    required = total - total * max_fp_percent // 100
+    return int(np.searchsorted(counts.cumsum(), required)) + 1 if required else 0
+
+
 def held_out_background_thresholds(
     scores: np.ndarray, *, bare: np.ndarray, max_fp_percent: int
 ) -> tuple[int | None, ...]:
@@ -434,20 +449,52 @@ def held_out_background_thresholds(
     or above the cutoff ink. A cutoff of 256 calls nothing ink. None means
     there were no training negatives. Test rates can exceed the limit.
     """
-    if type(max_fp_percent) is not int or not 0 <= max_fp_percent <= 100:
-        raise ValueError("expected an integer percentage from 0 to 100")
+    _check_percent(max_fp_percent)
     _check_region_scores(scores)
     _check_mask(bare, scores.shape)
-    cutoffs: list[int | None] = []
-    for counts in _training_counts(scores, bare):
-        total = int(counts.sum())
-        if not total:
-            cutoffs.append(None)
-            continue
-        # Exclude enough of the lowest scores to stay within the budget.
-        # Taking the whole last bin keeps tied bytes together.
-        required = total - total * max_fp_percent // 100
-        cutoffs.append(
-            int(np.searchsorted(counts.cumsum(), required)) + 1 if required else 0
-        )
-    return tuple(cutoffs)
+    return tuple(
+        _background_cutoff(counts, max_fp_percent)
+        for counts in _training_counts(scores, bare)
+    )
+
+
+class InkCutoffLimits(NamedTuple):
+    """Inclusive bounds. No cutoff works if the minimum exceeds the maximum."""
+
+    min_for_fp: int
+    max_for_recall: int
+
+
+def ink_cutoff_limits(
+    scores: np.ndarray,
+    *,
+    ink: np.ndarray,
+    known: np.ndarray,
+    max_fp_percent: int,
+    min_recall_percent: int,
+) -> InkCutoffLimits | None:
+    """Check whether any byte cutoff meets both targets on one labeled map.
+
+    This uses the map's own labels for retrospective diagnosis only.
+    Call scores at or above the cutoff ink. Cutoff 256 calls nothing ink.
+    Return None if either class is missing among known cells.
+    """
+    _check_percent(max_fp_percent)
+    _check_percent(min_recall_percent)
+    _check_byte_map(scores)
+    _check_mask(ink, scores.shape)
+    _check_mask(known, scores.shape)
+    negatives = np.bincount(scores[known & ~ink], minlength=256)
+    low = _background_cutoff(negatives, max_fp_percent)
+    positives = np.bincount(scores[known & ink], minlength=256)
+    total = int(positives.sum())
+    if low is None or not total:
+        return None
+    # Count down from 255 until the required number of ink cells is included.
+    required = (total * min_recall_percent + 99) // 100
+    high = (
+        255 - int(np.searchsorted(positives[::-1].cumsum(), required))
+        if required
+        else 256
+    )
+    return InkCutoffLimits(low, high)

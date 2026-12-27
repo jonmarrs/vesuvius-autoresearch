@@ -9,6 +9,7 @@ from repro.sota_data.ink_agreement import (
     change_agreement,
     held_out_background_thresholds,
     held_out_ink_thresholds,
+    ink_cutoff_limits,
     ink_detail_loss,
     ink_loss_bounds,
     ink_loss_components,
@@ -421,3 +422,69 @@ def test_background_threshold_requires_valid_percent_and_bare_mask():
             held_out_background_thresholds(scores, bare=bad, max_fp_percent=10)
     with pytest.raises(ValueError):
         held_out_background_thresholds(scores[:1], bare=bare[:1], max_fp_percent=10)
+
+
+def test_ink_limits_distinguish_transfer_failure_from_infeasibility():
+    x = np.array([[190, 180, 180, 180, 0]], np.uint8)
+    ink = np.array([[True, True, False, False, False]])
+    known = np.ones_like(ink)
+
+    def limits():
+        return ink_cutoff_limits(
+            x, ink=ink, known=known, max_fp_percent=33, min_recall_percent=50
+        )
+
+    assert limits() == (181, 190)
+    x[0, 0] = 180
+    assert limits() == (181, 180)
+    known[0, 2:4] = False
+    assert limits() == (1, 180)
+    known[0, 4] = False
+    assert limits() is None
+    known[:] = ~ink
+    assert limits() is None
+
+
+@pytest.mark.parametrize(
+    "fp, recall", [(0, 100), (100, 0), (10, 20), (33, 67), (50, 50)]
+)
+def test_ink_limits_match_all_inclusive_thresholds(fp, recall):
+    rng = np.random.default_rng(92)
+    for x in (
+        rng.integers(256, size=(9, 13), dtype=np.uint8),
+        np.array([[0, 255]], np.uint8),
+    ):
+        ink = np.indices(x.shape)[1] % 2 == 0
+        known = np.ones_like(ink)
+        limits = ink_cutoff_limits(
+            x, ink=ink, known=known, max_fp_percent=fp, min_recall_percent=recall
+        )
+        assert limits is not None
+        pos, neg = x[ink].astype(int), x[~ink].astype(int)
+        low = min(t for t in range(257) if 100 * (neg >= t).sum() <= fp * len(neg))
+        high = max(t for t in range(257) if 100 * (pos >= t).sum() >= recall * len(pos))
+        assert limits == (low, high)
+
+
+def test_ink_limits_require_percentages_and_aligned_maps():
+    x = np.array([[0, 255]], np.uint8)
+    ink, known = x > 0, x >= 0
+    for bad in (-1, 101, True, 0.2):
+        for fp, recall in ((bad, 50), (10, bad)):
+            with pytest.raises(ValueError):
+                ink_cutoff_limits(
+                    x,
+                    ink=ink,
+                    known=known,
+                    max_fp_percent=fp,
+                    min_recall_percent=recall,
+                )
+    for scores, y, m in (
+        (x[0], ink, known),
+        (x, ink[0], known),
+        (x, ink, np.ma.array(known)),
+    ):
+        with pytest.raises(ValueError):
+            ink_cutoff_limits(
+                scores, ink=y, known=m, max_fp_percent=10, min_recall_percent=20
+            )
