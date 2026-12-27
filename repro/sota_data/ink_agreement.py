@@ -209,3 +209,46 @@ def ink_rank_changes(
     gains, half_gains = improvements(positive, negative)
     losses, half_losses = improvements(positive.T, negative.T)
     return InkRankChanges(pairs, gains, losses, half_gains, half_losses)
+
+
+class InkLossBounds(NamedTuple):
+    """After minus before, averaged over checkpoints, then positions."""
+
+    lower: float
+    upper: float
+    known_change: float | None
+
+
+def ink_loss_bounds(
+    before: np.ndarray, after: np.ndarray, *, ink: np.ndarray, known: np.ndarray
+) -> InkLossBounds:
+    """Bound the mean Brier score change over binary fills of missing labels.
+
+    Use two aligned (checkpoint, y, x) uint8 stacks on the same fixed
+    population. Each byte represents a probability scaled by 255. For
+    classification error, first encode hard decisions as 0 or 255.
+    Supply boolean YX masks. Unknown positions stay in the denominator
+    and have one shared label across both runs and both checkpoints.
+    known_change uses only known positions and is undefined without them.
+    """
+    _check_pair(before, after)
+    _check_mask(ink, before.shape[1:])
+    _check_mask(known, before.shape[1:])
+
+    # For one checkpoint the change at label t is (a-b)(a+b-510t)
+    # in squared byte units. Sum before taking extrema so that opposite
+    # changes cannot assign conflicting labels at the same position.
+    a, b = after.astype(np.int32), before.astype(np.int32)
+    delta = a - b
+    bare = (delta * (a + b)).sum(axis=0, dtype=np.int32)
+    marked = bare - 510 * delta.sum(axis=0, dtype=np.int32)
+    observed = int(np.where(ink, marked, bare)[known].sum(dtype=np.int64))
+    if_bare, if_ink = bare[~known], marked[~known]
+    scale = 2 * 255**2
+    total = scale * known.size
+    count = int(np.count_nonzero(known))
+    return InkLossBounds(
+        (observed + int(np.minimum(if_bare, if_ink).sum(dtype=np.int64))) / total,
+        (observed + int(np.maximum(if_bare, if_ink).sum(dtype=np.int64))) / total,
+        observed / (scale * count) if count else None,
+    )
