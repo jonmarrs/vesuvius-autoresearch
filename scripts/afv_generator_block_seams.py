@@ -37,6 +37,7 @@ import tempfile
 import time
 from collections import Counter
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 
@@ -263,6 +264,39 @@ def interior_trace_order(
         return False, False
     # The positive margin makes the two sets of runs disjoint.
     return bool(first[0] < second[-1]), bool(second[0] < first[-1])
+
+
+class SeamDistanceBounds(NamedTuple):
+    """Lower and upper bounds in voxels for two directed path distances."""
+
+    union: tuple[float, float]
+    fixed: tuple[float, float]
+
+
+def seam_distance_bounds(
+    path: np.ndarray, a: np.ndarray, b: np.ndarray
+) -> SeamDistanceBounds:
+    """Bound the greatest distance along the path to either trace or one fixed trace.
+
+    Union permits changing the nearer trace anywhere. Fixed chooses the
+    better single trace for the entire path. Neither requires covering
+    the reference. Supply ordered XYZ polylines in the same voxel frame.
+    """
+    from scipy.spatial import cKDTree
+
+    points = sample_trace_vertices(path)
+    da, db = [cKDTree(sample_trace_vertices(ref)).query(points)[0] for ref in (a, b)]
+
+    # Every point lies within 0.25 voxel of a sample on its own line.
+    # Sampling references can inflate the maximum by that much, while
+    # sampling the path can miss a peak by at most the same amount.
+    def interval(peak: float) -> tuple[float, float]:
+        return max(0.0, peak - 0.25), peak + 0.25
+
+    return SeamDistanceBounds(
+        union=interval(float(np.minimum(da, db).max())),
+        fixed=interval(float(min(da.max(), db.max()))),
+    )
 
 
 def pair_overlap(

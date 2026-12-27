@@ -11279,3 +11279,42 @@ first from the second to get Youden's J. Both constant masks score
 zero when both classes are present. Keep the
 [comparison and controls](preregistration/2026-12-27_ink_false_positives.md)
 private for owner review.
+
+## Check whether one trace stays close to the whole path
+
+The [ordered run check](#check-both-traces-inside-a-seam-path)
+allows gaps between runs. To check a possible gap, ask two questions.
+Does the path ever leave both traces at once? Can a single trace
+stay close to the path throughout?
+
+```python
+import numpy as np
+from scripts.afv_generator_block_seams import seam_distance_bounds
+
+a = np.array([[0, 0, 0], [100, 0, 0]])
+b = a + [0, 3, 0]
+path = np.array([[0, 0, 0], [50, 0, 0], [50, 3, 0], [100, 3, 0]])
+bounds = seam_distance_bounds(path, a, b)
+assert bounds.union[1] <= 2
+assert bounds.fixed[0] > 2
+```
+
+Here the path stays within two voxels of the pair. Neither trace
+alone stays within two voxels of every point on the path. For
+`union`, choose the nearer trace at each point before taking the
+maximum distance. For `fixed`, take the maximum for each trace
+first and keep the smaller maximum.
+
+Both results give a lower and upper bound in voxels. Preserve
+vertices and subdivide every segment into steps of at most half
+a voxel. The nearest sample along a segment is at most a quarter
+voxel away. Subtract that much for possible reference sampling
+error and add it for possible peaks between path samples. If the
+lower bound is at or below the tolerance and the upper bound
+exceeds it, leave the decision unresolved.
+
+Supply XYZ polylines in a common voxel frame. This measures distance
+from the output to the traces. It cannot establish reference coverage,
+traversal order or physical identity. Keep the
+[paired comparison](preregistration/2026-12-27_seam_distance.md)
+private for owner review.
