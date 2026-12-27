@@ -1,6 +1,8 @@
 """The filing must compare cost and crossing changes on the same cubes."""
 
+from collections import Counter
 from decimal import Decimal
+from itertools import permutations
 
 import pytest
 
@@ -122,6 +124,7 @@ def test_frozen_table_matches_report():
     assert seam_cost.scroll3_trim_table() in text
     assert seam_cost.budget_erl_table() in text
     assert seam_cost.refit_table() in text
+    assert seam_cost.retention_table() in text
     assert seam_cost.cutoff_table() in text
     assert seam_cost.merge_budget_table() in text
     assert seam_cost.table(losses=True) in text
@@ -737,3 +740,45 @@ def test_scroll3_local_merge_limit_and_pooled_exception():
     assert seam_cost.merge_budget_summary(jobs, 4, "line") == (
         "13 / 0, 3 / 1, 164.2 | 9 / 0, 1 / 1, 164.2 | 0 / 0, 0 / 0, —"
     )
+
+
+def test_retained_fits_match_explicit_decisions_on_each_prefix():
+    # Compare the pending-list shortcut with counting all jobs ranked
+    # above and below each candidate. An evicted fit cannot reappear.
+    for order in permutations(range(6)):
+        for slots in range(4):
+            held, seen, winners, missed = set(), set(), set(), set()
+            for job in order:
+                held.add(job)
+                seen.add(job)
+                chosen = {i for i in seen if sum(j > i for j in seen) >= 3}
+                rejected = {i for i in seen if sum(j < i for j in seen) >= 3}
+                missed.update(chosen - winners - held)
+                winners = chosen
+                held = set(sorted(held - chosen - rejected)[:slots])
+            assert winners == {0, 1, 2}
+            assert seam_cost._refits(order, slots) == tuple(sorted(missed))
+
+
+def test_retention_charges_only_discarded_fits_and_allows_immediate_selection():
+    jobs = [priority_case("a", "0.5", 1, "1.5"), priority_case("b", "0.5", 1, "1.0")]
+    assert seam_cost._refits((0, 1), 0) == (0,)
+    assert seam_cost._refits((1, 0), 0) == ()
+    # Refitting a gives a tie before rounding. Keeping it saves one second.
+    counts = Counter({(0,): 1, (): 1})
+    assert seam_cost._retention_summary(jobs, counts) == "1 / 1 | 1 | -0.15 to +0.15"
+    assert (
+        seam_cost._retention_summary(jobs[::-1], counts) == "2 / 0 | 1 | -0.65 to -0.35"
+    )
+    reuse = seam_cost._retention_summary(jobs, Counter({(): 2}))
+    assert reuse == "2 / 0 | 0 | -1.10 to -0.90"
+    assert seam_cost.refit_summary(jobs).endswith(reuse.split(" | ")[-1])
+
+
+def test_scroll3_slot_limits_and_worst_orders():
+    for slots in range(5):
+        assert seam_cost._refits(tuple(range(8)), slots) == tuple(range(slots, 4))
+        assert seam_cost._refits(tuple(reversed(range(8))), slots) == ()
+    table = seam_cost.retention_table()
+    assert "| 3, 512³ | High | 1 | 40320 | 39744 / 0 | 3 | +21.75 to +22.85 |" in table
+    assert "| 3, 512³ | High | 2 | 40320 | 40320 / 0 | 2 | -41.80 to -40.80 |" in table
