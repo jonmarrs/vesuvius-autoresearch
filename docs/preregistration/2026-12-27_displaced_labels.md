@@ -46,4 +46,15 @@ If a verdict of finding 158 or 159 changes, the merged report is corrected at it
 
 ## The choice for finding 161
 
-*(added after the new pilot, before the six runs)*
+**Added 2026-12-27 after the five new readings and before any of the six runs: rate 1e-4, 10,000 steps, the same as the first time.** AUC on w035, old volume, seed 0, with the labels in their place:
+
+| rate | steps | AUC on w035 | AUC in the first pilot, labels displaced |
+|---|---|---|---|
+| V5 as released | | 0.8941 | 0.8885 |
+| 1e-5 | 4,000 | 0.8936 | 0.8857 |
+| 3e-5 | 4,000 | 0.8968 | 0.8881 |
+| 1e-4 | 4,000 | 0.9041 | 0.8936 |
+| **1e-4** | **10,000** | **0.9159** | **0.9048** |
+
+The two columns differ in training labels and in answer key, so their difference is not a gain from better training. As before, the best setting is the highest rate and the longest run that were tried, nothing more is tried, and the rise of 0.0218 is
+measured on a scroll the tuning trains on: it does not say that PHerc. 1447 will be read better.
