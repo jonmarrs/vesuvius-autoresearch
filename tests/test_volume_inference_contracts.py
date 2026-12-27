@@ -2633,3 +2633,51 @@ def test_ink_only_inference_still_refuses_malformed_fiber_logits(
             model, batch, disable_tta=disable_tta, include_fiber=False
         )
     assert len(calls) == 1
+
+
+# --- review of #657: with gradients on, the mirror sums stay out of place, so they can be backpropagated ---
+@pytest.mark.parametrize("include_fiber", [True, False])
+def test_mirrored_probabilities_backpropagate_when_gradients_are_enabled(include_fiber):
+    """#657 adds each mirror into the first view's sigmoid output only with gradients off. Sigmoid's backward reads
+    that output, so with gradients on, adding into it would make backpropagation fail. Its tests run with gradients
+    off, or with inputs that need none."""
+    generator = torch.Generator().manual_seed(657)
+    batch = torch.rand((2, 1, 3, 4, 5), generator=generator).requires_grad_()
+    scale = torch.tensor(1.5, requires_grad=True)
+    ink_weight = torch.rand((2, 4, 5), generator=generator)
+    fiber_weight = torch.rand((2, 4, 5), generator=generator)
+
+    def model(values, *, return_fiber):
+        assert return_fiber
+        return values.mean(dim=2) * scale, values.square() * scale - 0.5
+
+    def view(dims):
+        values = batch.flip(dims) if dims else batch
+        ink, fiber = model(values, return_fiber=True)
+        ink, fiber = torch.sigmoid(ink), torch.sigmoid(fiber.mean(dim=2))
+        return (ink.flip(dims), fiber.flip(dims)) if dims else (ink, fiber)
+
+    views = [view(dims) for dims in ((), (-1,), (-2,), (-2, -1))]
+    expected_ink = (views[0][0] + views[1][0] + views[2][0] + views[3][0])[:, 0] / 4
+    expected_fiber = (views[0][1] + views[1][1] + views[2][1] + views[3][1])[:, 0] / 4
+    expected_loss = (expected_ink * ink_weight).sum()
+    if include_fiber:
+        expected_loss = expected_loss + (expected_fiber * fiber_weight).sum()
+
+    assert torch.is_grad_enabled()
+    ink, fiber = multitask_probabilities(model, batch, include_fiber=include_fiber)
+    loss = (ink * ink_weight).sum()
+    if include_fiber:
+        loss = loss + (fiber * fiber_weight).sum()
+    else:
+        assert fiber is None
+
+    torch.testing.assert_close(ink, expected_ink, rtol=0, atol=0)
+    if include_fiber:
+        torch.testing.assert_close(fiber, expected_fiber, rtol=0, atol=0)
+    for actual, expected in zip(
+        torch.autograd.grad(loss, (batch, scale)),
+        torch.autograd.grad(expected_loss, (batch, scale)),
+        strict=True,
+    ):
+        torch.testing.assert_close(actual, expected, rtol=0, atol=0)
