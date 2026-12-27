@@ -8,6 +8,7 @@ import pytest
 from repro.sota_data.ink_agreement import (
     change_agreement,
     ink_loss_bounds,
+    ink_loss_components,
     ink_rank_changes,
     shared_ink_contrast,
 )
@@ -154,17 +155,18 @@ def test_no_pairs_have_no_scores_and_large_counts_are_exact():
     )
 
 
-def test_rank_changes_require_two_aligned_byte_maps_and_boolean_masks():
+@pytest.mark.parametrize("measure", [ink_rank_changes, ink_loss_components])
+def test_labeled_maps_require_two_aligned_byte_maps_and_boolean_masks(measure):
     a = np.zeros((2, 3), np.uint8)
     mask = a == 0
     for bad in (a.T, a.ravel(), np.ma.array(a), a.astype(int), a[:0]):
         with pytest.raises(ValueError):
-            ink_rank_changes(a, bad, ink=mask, known=mask)
+            measure(a, bad, ink=mask, known=mask)
     for bad in (mask.T, None, a, np.ma.array(mask)):
         with pytest.raises(ValueError):
-            ink_rank_changes(a, a, ink=mask, known=bad)
+            measure(a, a, ink=mask, known=bad)
         with pytest.raises(ValueError):
-            ink_rank_changes(a, a, ink=bad, known=mask)
+            measure(a, a, ink=bad, known=mask)
 
 
 def test_loss_bounds_share_each_unknown_across_checkpoints():
@@ -218,3 +220,45 @@ def test_loss_bounds_check_both_stacks_and_masks():
             ink_loss_bounds(a, a, ink=bad, known=mask)
         with pytest.raises(ValueError):
             ink_loss_bounds(a, a, ink=mask, known=bad)
+
+
+def test_better_mean_can_hide_worse_centered_error():
+    before = np.array([[0, 128]], np.uint8)
+    after = np.array([[80, 175]], np.uint8)
+    ink = np.array([[False, True]])
+    change = ink_loss_components(before, after, ink=ink, known=np.ones_like(ink))
+    assert change is not None
+    assert change.mean_offset == -(127**2) / 510**2
+    assert change.spread + change.alignment > 0
+    assert sum(change) == pytest.approx((2 * 80**2 - 127**2) / (2 * 255**2))
+
+
+def test_loss_components_match_population_moments_on_known_cells():
+    rng = np.random.default_rng(2933)
+    before, after = rng.integers(256, size=(2, 27, 19), dtype=np.uint8)
+    ink, known = rng.random((2, 27, 19)) > 0.3
+
+    def moments(image):
+        p = image[known] / 255
+        y = ink[known].astype(float)
+        return np.array([(p - y).mean() ** 2, p.var(), -2 * np.cov(p, y, ddof=0)[0, 1]])
+
+    change = ink_loss_components(before, after, ink=ink, known=known)
+    assert change is not None
+    assert np.allclose(change, moments(after) - moments(before), atol=1e-14, rtol=0)
+    assert ink_loss_components(before, after, ink=ink ^ ~known, known=known) == change
+    assert ink_loss_components(after, before, ink=ink, known=known) == tuple(
+        -x for x in change
+    )
+    same = ink_loss_components(before, before, ink=ink, known=known)
+    assert same == (0, 0, 0)
+
+
+def test_loss_components_allow_one_class_or_no_labels():
+    before = np.zeros((512, 256), np.uint8)
+    after = np.full_like(before, 255)
+    mask = after > 0
+    assert ink_loss_components(before, after, ink=mask, known=~mask) is None
+    assert ink_loss_components(before, after, ink=mask, known=mask) == (-1, 0, 0)
+    after[::2] = 0
+    assert ink_loss_components(before, after, ink=~mask, known=mask) == (0.25, 0.25, 0)

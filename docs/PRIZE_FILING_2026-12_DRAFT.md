@@ -181,6 +181,9 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     A small net change in ROC AUC can also hide reversals. On the same labeled cells,
     [count ink–bare pairs that switch order](REPOSITORY_AUDIT.md#count-ink-ranking-gains-and-losses-separately)
     in each direction before averaging across checkpoints.
+    A lower squared error can also come from a shift in the mean prediction.
+    [Separate that shift from changes in spatial error](REPOSITORY_AUDIT.md#separate-mean-shifts-from-spatial-ink-error)
+    on the same labeled cells before attributing a gain to better localization.
   * **Budgeting for level 0.** Flat inference [defaults to 50% overlap](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L1685-L1698)
     with Hann blending. For 128 × 128 patches, a 512 × 512 crop takes 49 patches before occupancy filtering,
     compared with 16 patches at `--overlap 0`. The same area centered in a 1024 × 1024 input takes
