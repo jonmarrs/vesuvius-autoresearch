@@ -11178,3 +11178,37 @@ the weight on the remaining fine draws alone. Keep results private
 for owner review. Matching tilts can hide different losses. Testing
 surface quality still needs an accepted link affected by the edit
 and independent sheet labels.
+
+## Check whether an ink cutoff transfers after a depth rebuild
+
+A rebuild can preserve the ranking of ink above bare papyrus and
+still change a binary mask. In this synthetic example both maps
+rank the two ink cells first. Keeping the old cutoff misses one.
+
+```python
+import numpy as np
+from repro.sota_data.ink_agreement import held_out_ink_thresholds
+
+old = np.array([[[180, 160, 80]], [[190, 150, 90]]], dtype=np.uint8)
+rebuilt = old - 30
+ink = np.array([[[True, True, False]]] * 2)
+known = np.ones_like(ink)
+before = held_out_ink_thresholds(old, ink=ink, known=known)
+after = held_out_ink_thresholds(rebuilt, ink=ink, known=known)
+assert before == (150, 160) and after == (120, 130)
+assert (rebuilt[0] >= before[0]).sum() == 1
+assert (rebuilt[0] >= after[0]).sum() == 2
+```
+
+Stack disjoint regions from one checkpoint and input version.
+For each excluded region, pool the other regions' known cells.
+Use the highest byte cutoff that maximizes ink F1, including
+scores equal to the cutoff. A missing training class gives `None`.
+Hold supervision, validation and CT support fixed across versions.
+
+First compare the two maps on the excluded region at the old cutoff.
+Then change only the cutoff on the rebuilt map. Report the fraction
+called ink and compare F1 with labeling every known cell ink. A large
+positive fraction can yield high F1 even with little discrimination.
+Keep refusals separate and retain the matched prefix and spatial
+controls in the [private comparison](preregistration/2026-12-26_ink_threshold_transfer.md).
