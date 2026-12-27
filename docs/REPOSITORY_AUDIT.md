@@ -11068,3 +11068,37 @@ known the helper returns `None`. For incomplete labels, also
 Keep the [paired measurements](preregistration/2026-12-26_ink_brier_components.md)
 private for owner review. These diagnostics leave calibration on new
 regions and reading quality open.
+
+## Time the duplicate share used to rank fiber jobs
+
+The [retained fit replay](../reports/afv_generator_seam_cost.md#how-many-fitted-cubes-need-to-stay-available)
+leaves a time margin for computing the untrimmed duplicate shares,
+retaining fits and cleaning up skipped work. Include resampling and
+neighbor queries when timing the ranking. Sorting precomputed scores
+alone omits the work of finding nearby paths.
+
+At `9fc9dad2`, both the whole-zone and clipped calculations gathered
+the owner of every neighbor into a new array for each sample. The
+[shared scorer](../scripts/afv_generator_block_seams.py) now checks
+two indices. Each fiber occupies a contiguous range in its family's
+tree. A query finds at least itself, and a sorted list contains an
+outside index exactly when its first or last index falls outside
+that range. Keep the full tree and original index ranges even for
+fibers with no queries in the clip.
+
+For example, a fiber just outside the box contributes no queries,
+but all samples on the inner fiber have a neighbor exactly at the
+radius. The third fiber is isolated.
+
+```python
+import numpy as np
+from scripts.afv_generator_block_seams import duplicated_share
+
+paths = [np.array([[0, y, 0], [4, y, 0]]) for y in (-1.5, 0, 5)]
+box = np.array([0, 0, -1]), np.array([5, 6, 1])
+assert duplicated_share(paths, [0, 0, 0], bounds=box) == 0.5
+```
+
+Keep the [paired pilot timings](preregistration/2026-12-26_fiber_share_time.md)
+private for owner review. The larger jobs still need direct measurements
+of scoring time, storage and cleanup before claiming a runtime saving.
