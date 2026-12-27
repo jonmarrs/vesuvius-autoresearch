@@ -11385,3 +11385,27 @@ including scoring, cleanup and temporary storage. Keep the
 [three-job pilot](preregistration/2026-12-27_deferred_trim.md)
 private for owner review. The eight larger jobs still need measured
 overhead and peak memory before claiming a saving.
+
+### Check fitter response before skipping a trim
+
+A schedule can keep the same number of paths and still change the
+points the spiral fitter uses. For each independent job record one
+scalar before and after trim at the same spacing and in the same
+frame. Fix the selection from untrimmed scores before inspecting
+either loss. For example, with synthetic radius losses, trimming
+only jobs b and c reverses the sign of the mean change.
+
+```python
+from repro.fibers.seam_cost import trim_response
+
+pairs = {"a": (4.0, 1.0), "b": (1.0, 2.0), "c": (7.0, 7.0)}
+print(trim_response(pairs, {"b", "c"}))
+```
+
+Trimming all jobs changes the mean by −2/3. The selected schedule
+changes it by +1/3 because job a keeps its original loss. The mean
+absolute gap from trimming everything is (3 + 0 + 0) / 3 = 1.
+Taking absolute differences per job also catches changes that cancel
+in the mean. Keep the [three-job replay](preregistration/2026-12-27_trim_fit.md)
+private for owner review. A surface comparison still needs a common
+anatomical frame and independent reference geometry.

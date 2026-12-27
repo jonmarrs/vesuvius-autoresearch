@@ -4,11 +4,11 @@ import hashlib
 import json
 from bisect import bisect_left, bisect_right, insort
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence, Set
 from decimal import Decimal
 from fractions import Fraction
 from itertools import combinations, permutations
-from math import ceil, comb, floor
+from math import ceil, comb, floor, isfinite
 from pathlib import Path
 from typing import NamedTuple
 
@@ -226,6 +226,38 @@ def _ranked(cubes: list[dict]) -> list[dict]:
     return sorted(
         cubes, key=lambda c: (-c["rows"]["main"]["duplicated_share"], c["cube"])
     )
+
+
+class TrimResponse(NamedTuple):
+    """Mean changes from no trim, and mean absolute gap from full trim."""
+
+    all_change: Fraction
+    selected_change: Fraction
+    mean_absolute_gap: Fraction
+
+
+def trim_response(
+    pairs: Mapping[str, tuple[float, float]], selected: Set[str]
+) -> TrimResponse:
+    """Compare one fitter scalar on independent jobs with fixed equal weights.
+
+    Supply (untrimmed, trimmed) values for every job, including skipped ones.
+    Keep skipped jobs at their untrimmed values in the selective schedule.
+    """
+    if not pairs or not selected <= pairs.keys():
+        raise ValueError("expected a nonempty batch containing every selected job")
+    full = partial = gap = Fraction(0)
+    for job, (before, after) in pairs.items():
+        if not isfinite(before) or not isfinite(after):
+            raise ValueError("expected finite paired observations")
+        change = Fraction(after) - Fraction(before)
+        full += change
+        if job in selected:
+            partial += change
+        else:
+            gap += abs(change)
+    n = len(pairs)
+    return TrimResponse(full / n, partial / n, gap / n)
 
 
 def priority_summary(cubes: list[dict]) -> str:

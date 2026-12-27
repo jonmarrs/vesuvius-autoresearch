@@ -132,6 +132,9 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     [finding nearby fibers](REPOSITORY_AUDIT.md#time-the-duplicate-share-used-to-rank-fiber-jobs)
     on every cube. A [deferred trim](REPOSITORY_AUDIT.md#defer-a-seam-trim-without-fitting-the-blocks-again)
     lets the ranking use cleaned paths while retaining the fitted blocks. The selected four still added two switching paths.
+    Before treating a faster schedule as equivalent, [check the fitter response](REPOSITORY_AUDIT.md#check-fitter-response-before-skipping-a-trim)
+    on every job, including those left untrimmed. Path counts alone cannot show
+    whether the same points reach the fitter.
     [No rule selecting jobs at or above a duplicate share cutoff](../reports/afv_generator_seam_cost.md#can-a-duplicate-share-cutoff-decide-one-job-at-a-time)
     kept half the net crossing gain within half the trim time on Scroll 3.
     Looking back at the timings and hand traces, four sets of four cubes kept at least half

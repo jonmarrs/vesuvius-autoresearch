@@ -2,6 +2,7 @@
 
 from collections import Counter
 from decimal import Decimal
+from fractions import Fraction
 from itertools import combinations, permutations
 
 import pytest
@@ -849,3 +850,33 @@ def test_worst_discard_bounds_against_all_orders_and_retained_subsets():
                             seam_cost._interval(rank)
                             == batch.split(" | ")[2 if use_main else 4]
                         )
+
+
+def test_selective_trim_can_reverse_the_mean_response():
+    pairs = {"a": (4.0, 1.0), "b": (1.0, 2.0), "c": (7.0, 7.0)}
+    response = seam_cost.trim_response(pairs, {"b", "c"})
+    assert response.all_change == Fraction(-2, 3)
+    assert response.selected_change == Fraction(1, 3)
+    assert response.mean_absolute_gap == 1
+    assert seam_cost.trim_response(pairs, set(pairs)) == (
+        response.all_change,
+        response.all_change,
+        0,
+    )
+
+
+def test_omitted_changes_cannot_cancel_in_absolute_gap():
+    pairs = {"a": (-2.0, 1.0), "b": (1.0, -2.0)}
+    assert seam_cost.trim_response(pairs, set()) == (0, 0, 3)
+
+
+def test_trim_response_rejects_missing_or_nonfinite_jobs_even_when_skipped():
+    with pytest.raises(ValueError):
+        seam_cost.trim_response({}, set())
+    with pytest.raises(ValueError):
+        seam_cost.trim_response({"a": (0.0, 1.0)}, {"missing"})
+    for bad in (float("inf"), float("nan")):
+        with pytest.raises(ValueError):
+            seam_cost.trim_response({"a": (bad, 0.0)}, set())
+        with pytest.raises(ValueError):
+            seam_cost.trim_response({"a": (0.0, bad)}, set())
