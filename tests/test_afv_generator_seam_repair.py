@@ -1749,3 +1749,93 @@ def test_the_addendum_3_record_does_not_run_with_a_confirmation_cube_missing(
     record, _ = _record_checked(tmp_path, monkeypatch, drop=(cube,))
     assert record["missing"] == [f"confirm/{cube}"] and record["problems"] == []
     assert record["verdict"] == "DOES_NOT_RUN" and record["scroll3"]["cubes"] == 8
+
+
+def test_pending_joins_fit_once_and_restore_hook_on_failure(monkeypatch):
+    events = []
+    _generator_modules(monkeypatch, {"field0": []}, events)
+    low, high = np.zeros(3, int), np.full(3, 2)
+    blocks = [
+        (
+            low,
+            high,
+            low,
+            high,
+            np.zeros((2, 2, 2), np.uint8),
+            lambda: np.zeros((2, 2, 2, 3), np.uint8),
+        )
+    ]
+
+    def uncovered(*args):
+        return [1, 2]
+
+    def trim(root, held, reach, finish, main):
+        events.append(("trim", len(held)))
+        module._uncovered([], [], 2)
+        return None
+
+    module = types.SimpleNamespace(
+        Stitcher=sys.modules[f"{GENERATOR}.extend.stitch"].Stitcher,
+        _uncovered=uncovered,
+        trim_zone=trim,
+    )
+    main, run = sr.prepare_joins(blocks, module, low, high, _Black())
+    assert main == ["cleaned"]
+    assert [event[0] for event in events] == ["fit", "add", "clean", "close"]
+    assert module._uncovered is uncovered
+    written, check = run()
+    assert written is main
+    assert check == {"kept": False, "rounds": 1, "failed_by_round": [2]}
+    assert events[-1] == ("trim", 1)
+    assert sum(e[0] == "fit" for e in events) == 1
+    assert module._uncovered is uncovered
+
+    def fail(*args):
+        raise RuntimeError("trim failed")
+
+    module.trim_zone = fail
+    _, run = sr.prepare_joins(blocks, module, low, high, _Black())
+    with pytest.raises(RuntimeError, match="trim failed"):
+        run()
+    assert module._uncovered is uncovered
+
+
+def test_pending_joins_keep_separate_fits_without_retaining_input_blocks(monkeypatch):
+    import weakref
+
+    events = []
+    splines = {f"field{i}": [("H", np.array([[0, 0, i], [1, 1, i]]))] for i in (0, 1)}
+    _generator_modules(monkeypatch, splines, events)
+
+    def trim(root, held, reach, finish, main):
+        assert root.parent.is_dir()
+        _, _, _, traces, (origin, _) = held[0]
+        assert origin[0] == reach[0][0]
+        assert traces is splines[f"field{origin[0]}"]
+        return traces
+
+    module = types.SimpleNamespace(
+        Stitcher=sys.modules[f"{GENERATOR}.extend.stitch"].Stitcher,
+        _uncovered=None,
+        trim_zone=trim,
+    )
+    low = np.zeros(3, int)
+
+    def prepare(i):
+        low[0] = i
+        field = np.full((2, 2, 2, 3), i, np.uint8)
+        blocks = [
+            (low, low + 2, low, [2] * 3, np.ones((2, 2, 2), np.uint8), lambda: field)
+        ]
+        return weakref.ref(field), sr.prepare_joins(
+            blocks, module, low, low + 2, _Black()
+        )
+
+    first, second = prepare(0), prepare(1)
+    low[0] = 99
+    for i, (ref, (_, run)) in ((1, second), (0, first)):
+        assert ref() is None
+        written, check = run()
+        assert written is splines[f"field{i}"]
+        assert check == {"kept": True, "rounds": 0, "failed_by_round": []}
+    assert sum(e[0] == "fit" for e in events) == 2

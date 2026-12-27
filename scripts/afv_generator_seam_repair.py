@@ -1151,10 +1151,13 @@ def kept_main(
     return out
 
 
-def stitch_joins(blocks, joins, reach_low_xyz, reach_high_xyz, black):
-    """`cli.generate` at the joins-only head (a18fa07c1), without --extend: each block stitched as main does once it
-    is fitted, main's fibers written, then trim_zone on every block's splines as fitted, which returns the fibers
-    written from the accepted trims or None. Returns main's fibers there, the fibers written, and how the check went."""
+def prepare_joins(blocks, joins, reach_low_xyz, reach_high_xyz, black):
+    """Return cleaned untrimmed paths and a deferred trim of the same fitted blocks.
+
+    Keep the paths and this job's black mask unchanged until the decision.
+    Drop the callable to release a skipped fit. Run trims serially because
+    counting failures temporarily replaces the stitcher's module hook.
+    """
     from vesuvius.afv_spline_generator.cleanup import clean
 
     def finish(zone):
@@ -1162,45 +1165,62 @@ def stitch_joins(blocks, joins, reach_low_xyz, reach_high_xyz, black):
             zone.stitched(), bs.MAX_JOIN_ANGLE, bs.MIN_LENGTH, black, bs.BLACK_DISTANCE
         )
 
-    failed_by_round: list[int] = []
-    own = joins._uncovered
-
-    def counted(fibers, written, radius, *rest, **named):
-        failed = own(fibers, written, radius, *rest, **named)
-        failed_by_round.append(len(failed))
-        return failed
-
     held = []
-    start = time.perf_counter()
     with tempfile.TemporaryDirectory(prefix="afv-stitch-") as scratch:
         st = joins.Stitcher(scratch)
         try:
             for i, (low, high, origin, size, ct_block, field) in enumerate(blocks):
                 block = (f"block-{i}", low.tolist(), (high - low).tolist(),
                          xd.fit_block(i, low, high, ct_block, field, black),
-                         (np.asarray(origin), np.asarray(origin) + np.asarray(size)))  # fmt: skip
+                         (np.array(origin), np.asarray(origin) + np.asarray(size)))  # fmt: skip
                 st.add_block(*block)
                 held.append(block)
             main = finish(st)
         finally:
             st.close()
-        stitched = time.perf_counter()
-        joins._uncovered = counted
-        try:
-            trimmed = joins.trim_zone(
-                Path(scratch) / "trim",
-                held,
-                (reach_low_xyz, reach_high_xyz),
-                finish,
-                main,
-            )
-        finally:
-            joins._uncovered = own
-    written = main if trimmed is None else trimmed
-    check = {"kept": trimmed is not None, "rounds": len(failed_by_round), "failed_by_round": failed_by_round,
-             "seconds": {"fit_stitch_and_write": round(stitched - start, 1),
-                         "trim_zone": round(time.perf_counter() - stitched, 1),
-                         "total": round(time.perf_counter() - start, 1)}}  # fmt: skip
+
+    reach = np.array(reach_low_xyz), np.array(reach_high_xyz)
+
+    def trim():
+        failed_by_round: list[int] = []
+        own = joins._uncovered
+
+        def counted(fibers, written, radius, *rest, **named):
+            failed = own(fibers, written, radius, *rest, **named)
+            failed_by_round.append(len(failed))
+            return failed
+
+        with tempfile.TemporaryDirectory(prefix="afv-trim-") as scratch:
+            joins._uncovered = counted
+            try:
+                trimmed = joins.trim_zone(
+                    Path(scratch) / "trim", held, reach, finish, main
+                )
+            finally:
+                joins._uncovered = own
+        return main if trimmed is None else trimmed, {
+            "kept": trimmed is not None,
+            "rounds": len(failed_by_round),
+            "failed_by_round": failed_by_round,
+        }
+
+    return main, trim
+
+
+def stitch_joins(blocks, joins, reach_low_xyz, reach_high_xyz, black):
+    """`cli.generate` at the joins-only head (a18fa07c1), without --extend: each block stitched as main does once it
+    is fitted, main's fibers written, then trim_zone on every block's splines as fitted, which returns the fibers
+    written from the accepted trims or None. Returns main's fibers there, the fibers written, and how the check went."""
+    start = time.perf_counter()
+    main, trim = prepare_joins(blocks, joins, reach_low_xyz, reach_high_xyz, black)
+    stitched = time.perf_counter()
+    written, check = trim()
+    end = time.perf_counter()
+    check["seconds"] = {
+        "fit_stitch_and_write": round(stitched - start, 1),
+        "trim_zone": round(end - stitched, 1),
+        "total": round(end - start, 1),
+    }
     return main, written, check
 
 

@@ -11354,3 +11354,34 @@ For a shared cutoff, intersect the ranges from all required regions.
 This is a retrospective upper bound on what threshold selection can
 achieve. Keep the [paired study](preregistration/2026-12-27_ink_cutoff_limits.md)
 private and report held-out performance separately.
+
+## Defer a seam trim without fitting the blocks again
+
+The [retained fit replay](../reports/afv_generator_seam_cost.md#how-many-fitted-cubes-need-to-stay-available)
+assumes a job can be scored and trimmed later without repeating its
+initial fit. The immediate runner used to return only after trimming.
+For separate jobs, use [prepare_joins](../scripts/afv_generator_seam_repair.py)
+to get the cleaned paths and a callable that holds their fitted blocks.
+
+```python
+main, trim = prepare_joins(blocks, joins, low, high, black)
+score = duplicated_share([np.asarray(p["points"], float) for p in main],
+                         [p["family"] for p in main])
+pending[job] = (score, main, trim)
+del trim
+```
+
+For a selected job call `pending.pop(job)[2]()` to get the final paths
+and trim checks. For a skipped job keep `pending.pop(job)[1]`. A
+rejected trim returns the original cleaned paths. Run trims serially.
+Use a separate exterior mask per job and leave it and the cleaned
+paths unchanged while the decision is pending. Each pending callable
+keeps the fitted blocks in memory until its last reference is released.
+
+The immediate runner still returns both outputs and its timing record.
+Initial scratch cleanup now falls inside the first stage. The trim
+stage uses a fresh temporary directory. Compare complete batch times
+including scoring, cleanup and temporary storage. Keep the
+[three-job pilot](preregistration/2026-12-27_deferred_trim.md)
+private for owner review. The eight larger jobs still need measured
+overhead and peak memory before claiming a saving.
