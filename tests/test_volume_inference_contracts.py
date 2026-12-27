@@ -2596,3 +2596,40 @@ def test_mirrored_views_run_and_add_in_the_order_the_recipe_records(grad):
     assert seen == recipe == ["none", "x", "y", "xy"]
     torch.testing.assert_close(ink, ink_sum[:, 0] / 4, rtol=0, atol=0)
     torch.testing.assert_close(fiber, fiber_sum[:, 0] / 4, rtol=0, atol=0)
+
+
+# --- review of #655: an ink-only run refuses every malformed fiber output, not only a nonfinite one ---
+@pytest.mark.parametrize(
+    "malformed,message",
+    [
+        pytest.param(lambda fiber: fiber.int(), "floating", id="int_fiber"),
+        pytest.param(lambda fiber: fiber.exp() / 0, "finite", id="inf"),
+        pytest.param(lambda fiber: fiber[:, :, 0], "dimensions", id="no_z"),
+        pytest.param(lambda fiber: fiber[:, :, None], "dimensions", id="6d"),
+        pytest.param(lambda fiber: fiber[:1], "dimensions", id="fiber_batch"),
+        pytest.param(
+            lambda fiber: fiber.repeat(1, 2, 1, 1, 1), "dimensions", id="channels"
+        ),
+        pytest.param(lambda fiber: fiber[:, :, :0], "dimensions", id="z0"),
+        pytest.param(lambda fiber: fiber[..., 1:], "dimensions", id="width"),
+    ],
+)
+@pytest.mark.parametrize("disable_tta", [True, False])
+def test_ink_only_inference_still_refuses_malformed_fiber_logits(
+    malformed, message, disable_tta
+):
+    """#655 skips fiber's probability when a run publishes no fiber, and its audit entry says the forward and its
+    validation still check both logits. Its test gives NaN fiber logits only. A fiber head of the wrong shape or dtype
+    means the checkpoint is not the model the run takes it for, whether or not fiber is exported."""
+    batch = torch.zeros((2, 1, 3, 4, 5))
+    calls = []
+
+    def model(values, *, return_fiber):
+        calls.append(values)
+        return values.mean(dim=2), malformed(values.clone())
+
+    with pytest.raises(ValueError, match=f"model output .*{message}"):
+        multitask_probabilities(
+            model, batch, disable_tta=disable_tta, include_fiber=False
+        )
+    assert len(calls) == 1
