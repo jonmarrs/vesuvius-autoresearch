@@ -2553,3 +2553,46 @@ def test_mirror_pass_releases_unaligned_probabilities_before_next_forward(
     assert ink.untyped_storage() is probabilities[0]()
     torch.testing.assert_close(ink, batch.mean(dim=2).sigmoid()[:, 0], rtol=0, atol=0)
     assert (fiber is not None) is include_fiber
+
+
+# --- review of #653: the unmirrored view and then the mirrors, in the order the recipe records ---
+@pytest.mark.parametrize("grad", [False, True])
+def test_mirrored_views_run_and_add_in_the_order_the_recipe_records(grad):
+    """#653 keeps the unmirrored view first and the three mirrors "in their original order", which the recipe
+    publishes as tta_mirrors. Float32 addition is not associative, so another order can change the last bit of a
+    plane, and the recipe would name an order the maps were not made in. Swapping x and y here changes one fiber
+    pixel of twelve."""
+    recipe = multitask_inference_recipe(False, False)["tta_mirrors"]
+    flips = {"none": (), "x": (-1,), "y": (-2,), "xy": (-2, -1)}
+    batch = torch.arange(24, dtype=torch.float32).reshape(1, 1, 2, 3, 4) / 7
+
+    def generator(seed):
+        return torch.Generator().manual_seed(seed)
+
+    logits = {
+        name: (
+            4 * torch.randn(1, 1, 3, 4, generator=generator(k)),
+            4 * torch.randn(1, 1, 2, 3, 4, generator=generator(10 + k)),
+        )
+        for k, name in enumerate(flips)
+    }
+    seen = []
+
+    def model(values, *, return_fiber):
+        name = next(n for n, d in flips.items() if torch.equal(values, batch.flip(d)))
+        seen.append(name)
+        return logits[name]
+
+    ink_sum = fiber_sum = None
+    for name in recipe:
+        ink, fiber = logits[name]
+        ink = torch.sigmoid(ink).flip(flips[name])
+        fiber = torch.sigmoid(fiber.mean(dim=2)).flip(flips[name])
+        ink_sum = ink if ink_sum is None else ink_sum + ink
+        fiber_sum = fiber if fiber_sum is None else fiber_sum + fiber
+    with torch.set_grad_enabled(grad):
+        ink, fiber = multitask_probabilities(model, batch)
+
+    assert seen == recipe == ["none", "x", "y", "xy"]
+    torch.testing.assert_close(ink, ink_sum[:, 0] / 4, rtol=0, atol=0)
+    torch.testing.assert_close(fiber, fiber_sum[:, 0] / 4, rtol=0, atol=0)
