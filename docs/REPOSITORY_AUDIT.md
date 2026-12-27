@@ -11318,3 +11318,39 @@ from the output to the traces. It cannot establish reference coverage,
 traversal order or physical identity. Keep the
 [paired comparison](preregistration/2026-12-27_seam_distance.md)
 private for owner review.
+
+## Check whether any ink cutoff can meet both targets
+
+A [held-out cutoff](#check-false-positives-on-bare-papyrus-after-an-ink-rebuild)
+can miss a recall target even when another cutoff would work.
+Use the scored region's own labels only after recording the held-out
+result. The following synthetic map has two ink and three bare cells.
+Allowing 10% false positives permits zero mistakes on three bare cells.
+
+```python
+import numpy as np
+from repro.sota_data.ink_agreement import ink_cutoff_limits
+
+scores = np.array([[190, 180, 180, 180, 0]], dtype=np.uint8)
+ink = np.array([[True, True, False, False, False]])
+known = np.ones_like(ink)
+limits = ink_cutoff_limits(scores, ink=ink, known=known,
+                           max_fp_percent=10, min_recall_percent=50)
+assert limits == (181, 190)
+scores[0, 0] = 180
+limits = ink_cutoff_limits(scores, ink=ink, known=known,
+                           max_fp_percent=10, min_recall_percent=50)
+assert limits == (181, 180)
+```
+
+Scores at the cutoff count as ink. In the first case every cutoff
+from 181 through 190 works. In the second, recovering any ink
+requires including both bare cells tied at 180. When `min_for_fp`
+exceeds `max_for_recall`, changing the cutoff alone cannot meet
+both targets. A missing class gives `None`. Keep 256 as an integer
+for a cutoff that calls nothing ink.
+
+For a shared cutoff, intersect the ranges from all required regions.
+This is a retrospective upper bound on what threshold selection can
+achieve. Keep the [paired study](preregistration/2026-12-27_ink_cutoff_limits.md)
+private and report held-out performance separately.
