@@ -7,6 +7,7 @@ import pytest
 
 from repro.sota_data.ink_agreement import (
     change_agreement,
+    ink_detail_loss,
     ink_loss_bounds,
     ink_loss_components,
     ink_rank_changes,
@@ -262,3 +263,64 @@ def test_loss_components_allow_one_class_or_no_labels():
     assert ink_loss_components(before, after, ink=mask, known=mask) == (-1, 0, 0)
     after[::2] = 0
     assert ink_loss_components(before, after, ink=~mask, known=mask) == (0.25, 0.25, 0)
+
+
+def test_same_cell_mean_can_hide_opposite_ink_locations():
+    coarse = np.zeros((1, 1), np.uint8)
+    ink = np.zeros((4, 4), bool)
+    ink[0, 0] = True
+    known = np.ones_like(ink)
+    native = ink.astype(np.uint8) * 255
+    aligned = ink_detail_loss(coarse, native, ink=ink, known=known)
+    wrong = ink_detail_loss(coarse, native[::-1, ::-1], ink=ink, known=known)
+    assert aligned == (1, -1 / 256, -15 / 256, -1 / 8)
+    assert wrong == (1, -1 / 256, 17 / 256, 1 / 8)
+    known[-1, -1] = False
+    assert ink_detail_loss(coarse, native, ink=ink, known=known) is None
+
+
+def test_detail_matches_direct_pixel_scores_on_complete_footprints():
+    rng = np.random.default_rng(42)
+    coarse = rng.integers(256, size=(8, 11), dtype=np.uint8)
+    native = rng.integers(256, size=(32, 44), dtype=np.uint8)
+    ink, known = rng.random((2, 32, 44)) > np.array([0.5, 0.04])[:, None, None]
+    scores = []
+    for (y, x), value in np.ndenumerate(coarse):
+        cell = np.s_[4 * y : 4 * y + 4, 4 * x : 4 * x + 4]
+        if known[cell].all():
+            p = native[cell] / 255
+            label = ink[cell]
+            scores.append(
+                [
+                    np.mean((prediction - label) ** 2)
+                    for prediction in (value / 255, p.mean(), p, p[::-1, ::-1])
+                ]
+            )
+    result = ink_detail_loss(coarse, native, ink=ink, known=known)
+    assert result is not None and 0 < result.cells == len(scores) < coarse.size
+    c, pooled, direct, rotated = np.mean(scores, axis=0)
+    assert result[1:] == pytest.approx((pooled - c, direct - pooled, direct - rotated))
+
+
+def test_detail_uses_wide_sums_and_keeps_rotation_inside_each_cell():
+    coarse = np.zeros((2, 50), np.uint8)
+    native = np.full((8, 200), 255, np.uint8)
+    ink = np.zeros_like(native, bool)
+    ink[:4] = True
+    native[:4:2] = 0
+    result = ink_detail_loss(coarse, native, ink=ink, known=np.ones_like(ink))
+    assert result == (100, 0.125, 0.125, 0.0)
+
+
+def test_detail_requires_native_masks_and_matching_resolution():
+    coarse = np.zeros((1, 2), np.uint8)
+    native = np.zeros((4, 8), np.uint8)
+    known = native == 0
+    for bad in (native.T, native[:, :-1], np.ma.array(native), native.astype(float)):
+        with pytest.raises(ValueError):
+            ink_detail_loss(coarse, bad, ink=known, known=known)
+    for bad in (coarse == 0, native, np.ma.array(known)):
+        with pytest.raises(ValueError):
+            ink_detail_loss(coarse, native, ink=bad, known=known)
+        with pytest.raises(ValueError):
+            ink_detail_loss(coarse, native, ink=known, known=bad)

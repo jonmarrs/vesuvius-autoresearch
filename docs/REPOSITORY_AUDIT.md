@@ -11102,3 +11102,45 @@ assert duplicated_share(paths, [0, 0, 0], bounds=box) == 0.5
 Keep the [paired pilot timings](preregistration/2026-12-26_fiber_share_time.md)
 private for owner review. The larger jobs still need direct measurements
 of scoring time, storage and cleanup before claiming a runtime saving.
+
+## Check ink detail within each coarse cell
+
+A native retry can put ink in the wrong corner of a 4×4 cell without
+changing its average score. To check whether the extra detail helps,
+compare both maps against native labels on exactly the same pixels.
+Include mixed cells even when only one pixel has ink.
+
+```python
+import numpy as np
+from repro.sota_data.ink_agreement import ink_detail_loss
+
+coarse = np.zeros((1, 1), dtype=np.uint8)
+native = np.zeros((4, 4), dtype=np.uint8)
+native[0, 0] = 255
+ink = native > 0
+known = np.ones_like(ink)
+a = ink_detail_loss(coarse, native, ink=ink, known=known)
+b = ink_detail_loss(coarse, native[::-1, ::-1], ink=ink, known=known)
+assert a is not None and b is not None
+assert a.mean_change == b.mean_change
+assert a.detail_change < 0 < b.detail_change
+```
+
+Use aligned level 2 and level 0 byte maps for one checkpoint. Mark
+a pixel known only with supervision, validation and CT support. A
+missing pixel excludes its entire cell. The helper returns `None`
+if no complete cells remain. Check alignment and depth separately.
+
+Measure squared error at each native pixel. First replace each coarse
+score with the unrounded mean of its 16 native predictions. Then restore
+the individual predictions. The two changes, `mean_change` and
+`detail_change`, sum to the change in pixel Brier score. Negative
+values indicate lower error. The separate `vs_rotated` control subtracts
+the error after turning predictions 180 degrees within each cell from
+the native error. This preserves the distribution of scores in each cell.
+
+On uniformly labeled cells the detail term is the within-cell prediction
+variance. It cannot improve the score. Report mixed cells separately
+and keep the [comparison](preregistration/2026-12-26_ink_detail.md)
+private for owner review. Label agreement alone cannot establish better
+reading quality.
