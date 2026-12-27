@@ -536,6 +536,10 @@ several scrolls' new volumes and tested on PHerc. 1447, which Reader V3, Reader 
 the old volume, 0.857 on the new (`NOT_SETTLED`, +0.0072, interval -0.0025 to +0.0173; [report](../reports/reader_v5_on_1447.md), finding 160). Reader V3 gains +0.0101 and `ink_9um` +0.0312; only the last is clear of 0. V5's own
 finder of the layer order turns w058 the wrong way round, where it reads at chance: run it with `--direction both`. Next, finding 161 tunes V5 on the new volumes of four scrolls and pieces and must beat 0.857 here.
 
+**Both of these findings used ink labels that were 7 pixels out of place (found December 26).** villa's finer ink maps, shrunk to a coarse canvas, lie 7.2 to 7.6 pixels too far down and right (villa issue #2243). With the key
+in its place finding 158 stands: 0.1307 to 0.1898, +0.0591; sharpening the old volume recovers 8.4% of it. Finding 159's readers learned from the wrong place too and will be trained again; until then its maps say the same (0.3848 to
+0.4300). **Anyone who shrinks these maps to make labels should place them first:** `repro/new_reconstruction/place_label.py`.
+
 **The twice-denser snap reads the same as the fit's own grid at the known place (November 21).** At PHerc. 211's
 winner surface, finding 121's four windings subdivided twice before the snap give r 0.8168 against 0.8267 for the
 same route on the fit's grid (`DENSE_READS_SAME`, as predicted; change −0.0099, margin 0.02;

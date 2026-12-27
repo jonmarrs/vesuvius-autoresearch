@@ -110,3 +110,13 @@ def test_the_gap_in_training_loss_stays():
     assert g["0-1000"] < g["1000-2000"] < min(v for k, v in g.items() if int(k.split("-")[0]) >= 2000)  # fmt: skip
     assert (f"{g['2000-4000']:.4f} in steps 2,000 to 4,000, {g['6000-9000']:.4f} in steps 6,000 to 9,000, "
             f"{g['12000-15000']:.4f} in the last 3,000") in REPORT  # fmt: skip
+
+
+def test_the_first_runs_against_the_key_in_its_place():
+    c = RECORD["first_runs_on_corrected_key"]
+    assert c["described_only"] and "will be trained again" in REPORT
+    for name, short in (("PHerc0009B", "**PHerc. 0009B**"), ("PHerc0343P", "PHerc. 0343P")):  # fmt: skip
+        r, p, t = c[name], c[name]["interval_papyrus"], c[name]["interval_training"]
+        row = (f"| {short} | {r['mean_r']['old']:.4f} | {r['mean_r']['new']:.4f} | {r['change']:+.4f} | "
+               f"{p['low']:+.4f} to {p['high']:+.4f} | {t['low']:+.4f} to {t['high']:+.4f} |")  # fmt: skip
+        assert row in REPORT, row

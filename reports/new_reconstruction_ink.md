@@ -1,5 +1,23 @@
 # villa's new reconstructions show more ink to an existing reader, and it is not just sharpness (2026-12-25)
 
+**Corrected on 2026-12-27: the answer key was 7 pixels out of place. The verdict stands, and the gain is a little larger.** villa's finer ink maps, shrunk to the size of the coarse canvas, lie 7.2 to 7.6 pixels too far down and to the right, because of how the finer
+meshes were made (villa issue #2243, found by evilaliv3 in October; we had missed it). We solved the place of each map from the two published meshes and scored the same maps again
+(`docs/preregistration/2026-12-27_displaced_labels.md`, commit `fb8b1d24`, pushed before the new scores were made). In the CT itself, 0.6 pixels down and 0.2 across are left in the median, 2.25 at most.
+
+| mean r, key in its place | old volume | new volume | change | 95% interval | surfaces that improved |
+|---|---|---|---|---|---|
+| **`ink_9um`, all 26** | 0.1307 | **0.1898** | **+0.0591** | +0.0524 to +0.0656 | 25 of 26 |
+| PHerc. 0009B | 0.1569 | 0.2300 | +0.0731 | +0.0644 to +0.0817 | 18 of 18 |
+| PHerc. 0343P | 0.0716 | 0.0991 | +0.0275 | +0.0177 to +0.0371 | 7 of 8 |
+| Reader V3, all 26 (described) | 0.4251 | 0.4294 | +0.0043 | −0.0012 to +0.0099 | 17 of 26 |
+
+**One thing reads differently: the sharpness check is now `IN_BETWEEN`.** Making the old volume as sharp as the new still recovers next to nothing, 0.084 of the gain (interval on the change −0.0017 to +0.0093). But the new volume made as soft as the old keeps 0.646 of it, just
+under the two thirds the plan asked for; it was 0.677, just over. On 0343P alone it keeps 0.415. So sharpening does not bring the gain to an old volume, and part of the gain does lie in the finest detail of the new one.
+
+**One guard below was too narrow.** It said that errors of position cannot make this gain, and had tried one voxel. The key was off by seven. That error was the same for both volumes, so it lowered both scores and did not make the gain.
+
+*Everything below is as first published, with the key where it was.*
+
 Finding 158. On 2026-12-23 villa published new reconstructions of 19 scrolls and pieces, made from the same X-ray projections as the old ones. This is the registered test of whether ink reads
 better in them: `docs/preregistration/2026-12-25_new_reconstruction_ink.md` (commit `ad89a1e0`, pushed before any ink map of a new volume was made). Record: `reports/new_reconstruction_ink.json`.
 The maps and layers stay on this machine.
