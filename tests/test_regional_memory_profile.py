@@ -909,3 +909,52 @@ def test_ensemble_of_three_takes_each_tile_mean_before_its_window(
         np.testing.assert_array_equal(
             np.load(output / f"region_{task}.npy"), np.full((11, 13), 0.5)
         )
+
+
+# --- review of #647: the host copy's storage, not only its array, is released before staging ---
+def test_single_releases_host_mask_storage_before_the_mask_destination_is_validated(
+    tmp_path, monkeypatch
+):
+    """#647's test follows the host array object. A host tensor the caller kept would let that object go but hold
+    its storage, which for the 4096 x 4096 mask the audit measured is 16 MiB."""
+    run, argv, _, _, _ = setup_prediction(tmp_path, monkeypatch, "single")
+    argv.extend(["--artifact_stem", "region"])
+    argv.remove("--skip_active_learning")
+
+    original_cpu = torch.Tensor.cpu
+    score = active_learning_sampler.identify_uncertain_patches
+    validate = uncertainty_artifacts.validate_destination
+    device_mask = []
+    host_storage = []
+    live_at_validation = []
+
+    def observe_score(plane, **kwargs):
+        mask = score(plane, **kwargs)
+        device_mask.append(ref(mask.untyped_storage()))
+        return mask
+
+    def copy_to_host(tensor, *args, **kwargs):
+        result = original_cpu(tensor, *args, **kwargs)
+        if device_mask and device_mask[0]() is tensor.untyped_storage():
+            # A CUDA-to-CPU transfer owns distinct storage.
+            result = result.clone()
+            host_storage.append(ref(result.untyped_storage()))
+        return result
+
+    def observe_destination(*args, **kwargs):
+        live_at_validation.append(host_storage[0]() is not None)
+        return validate(*args, **kwargs)
+
+    monkeypatch.setattr(
+        active_learning_sampler, "identify_uncertain_patches", observe_score
+    )
+    monkeypatch.setattr(torch.Tensor, "cpu", copy_to_host)
+    monkeypatch.setattr(
+        uncertainty_artifacts, "validate_destination", observe_destination
+    )
+    run()
+
+    assert len(host_storage) == 1
+    assert live_at_validation == [False, False]
+    metadata = json.loads((tmp_path / "out" / "region_meta.json").read_text())
+    assert metadata["uncertainty_export"]["status"] == "EXPORTED"
