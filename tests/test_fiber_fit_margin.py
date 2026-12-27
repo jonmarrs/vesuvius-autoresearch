@@ -7,13 +7,14 @@ import pytest
 
 from scripts.fiber_fit_margin import (
     common_tilt_margin,
+    matching_strip_weights,
     shared_tilt_check,
     tilt_components,
     tilt_transfer,
 )
 
-LEFT = {-1: (10, 1), 1: (10, 2)}
-RIGHT = {1: (10, 1), -1: (10, 2)}
+LEFT = {-1.0: (10, 1), 1.0: (10, 2)}
+RIGHT = {1.0: (10, 1), -1.0: (10, 2)}
 ZERO = Fraction(0)
 
 
@@ -216,3 +217,65 @@ def test_component_losses_reproduce_each_arm_even_when_totals_cancel():
         tilt_components(*pair, choice._replace(before_slope=3))
     with pytest.raises(ValueError, match="winding"):
         tilt_components(shifted, {0.0: (2, 1), 1.0: (1, 1)}, choice)
+
+
+def test_one_weight_must_match_every_draw_with_the_same_tie_rule():
+    # To select slope 1 instead of 0 requires weight > 5/2.
+    source = {0.0: (0, 5), 1.0: (2, 1)}
+    target = {0.0: (0, 7), 1.0: (2, 1)}
+    a = (source, target)
+    assert matching_strip_weights({"a": a}) == (Fraction(5, 2), None, False, False)
+    # On a different grid slope 0 wins at the boundary as well.
+    b = ({0.0: (0, 2), -1.0: (1, 1)}, {0.0: (0, 2), -1.0: (1, 1)})
+    assert matching_strip_weights({"a": a, "b": b}) == (Fraction(5, 2), 5, False, True)
+    assert matching_strip_weights({"a": a, "c": (source, source)}) is None
+    assert matching_strip_weights({"reverse": (target, source)}) == (
+        0,
+        Fraction(5, 3),
+        True,
+        True,
+    )
+
+
+def test_strip_weight_can_be_a_single_point_or_exclude_zero():
+    # All three losses tie at 5, and the zero slope wins only at that point.
+    source = {-1.0: (3, 1), 0.0: (2, 2), 1.0: (1, 3)}
+    target = {**source, 0.0: (2, 0)}
+    assert matching_strip_weights({"one": (source, target)}) == (5, 5, True, True)
+    # Equal absolute slopes favor the negative one at weight zero.
+    assert matching_strip_weights({"one": (RIGHT, RIGHT)}) == (0, None, False, False)
+    assert matching_strip_weights({"one": (LEFT, LEFT)}) == (0, None, True, False)
+
+
+def test_weight_cannot_rescue_dominated_or_tie_losing_target():
+    tied = {-1.0: (10, 1), 1.0: (10, 1)}
+    assert matching_strip_weights({"one": (tied, RIGHT)}) is None
+    dominated = {0.0: (0, 1), 1.0: (1, 1)}
+    target = {0.0: (0, 5), 1.0: (1, 1)}
+    assert matching_strip_weights({"one": (dominated, target)}) is None
+    # Even after an infeasible draw, a mismatched input must fail validation.
+    with pytest.raises(ValueError):
+        matching_strip_weights({"one": (tied, RIGHT), "two": (LEFT, {})})
+    with pytest.raises(ValueError):
+        matching_strip_weights({})
+
+
+def test_strip_weight_range_matches_direct_selection_on_small_grids():
+    slopes = (-1.0, 0.0, 1.0)
+    for strip in product(range(3), repeat=3):
+        source = {s: (abs(s), r) for s, r in zip(slopes, strip, strict=True)}
+        for desired in slopes:
+            target = {s: (abs(s), 0 if s == desired else 4) for s in slopes}
+            region = matching_strip_weights({"a": (source, target)})
+            for weight in map(Fraction, (0, 1, 2, 2.5, 3, 5, 6)):
+                actual = min(
+                    slopes,
+                    key=lambda s: (5 * source[s][0] + weight * source[s][1], abs(s), s),
+                )
+                feasible = False
+                if region is not None:
+                    a, b, lo, hi = region
+                    feasible = (weight > a or (weight == a and lo)) and (
+                        b is None or weight < b or (weight == b and hi)
+                    )
+                assert feasible == (actual == desired)

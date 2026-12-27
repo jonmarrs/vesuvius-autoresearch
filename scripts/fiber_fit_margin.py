@@ -211,3 +211,64 @@ def tilt_components(
         split(before, choice.before_slope, choice.before_gain),
         split(after, choice.after_slope, choice.after_gain),
     )
+
+
+class StripWeightRange(NamedTuple):
+    """Exact feasible interval. An absent upper bound means unbounded."""
+
+    lower: Fraction
+    upper: Fraction | None
+    include_lower: bool
+    include_upper: bool
+
+
+def matching_strip_weights(
+    draws: Mapping[str, tuple[Curve, Curve]],
+) -> StripWeightRange | None:
+    """Find one range of original strip weights matching all edited choices.
+
+    Keep winding weight 5 on both arms and edited strip weight 2. The
+    original strip weight must be nonnegative. Each pair shares its
+    winding samples and slope grid, but different pairs may use different
+    grids. Respect the same deterministic ties as _best. Return None
+    when no single weight selects every target.
+    """
+    if not draws:
+        raise ValueError("expected at least one paired draw")
+    lower = Fraction(0)
+    upper: Fraction | None = None
+    include_lower, include_upper = True, False
+    possible = True
+    for original, edited in draws.values():
+        _, scores = _paired_losses(original, edited)
+        target = _best(scores)
+        winding, strip = map(Fraction, original[target])
+        for slope, (w, r) in original.items():
+            # The target must satisfy coefficient * weight <= gap.
+            # Equality only works if the target wins the slope tie.
+            coefficient = strip - Fraction(r)
+            gap = _WINDING_WEIGHT * (Fraction(w) - winding)
+            ties = (abs(target), target) <= (abs(slope), slope)
+            if coefficient == 0:
+                if gap < 0 or (gap == 0 and not ties):
+                    possible = False
+                continue
+            bound = gap / coefficient
+            if coefficient < 0:
+                if bound > lower:
+                    lower, include_lower = bound, ties
+                elif bound == lower:
+                    include_lower &= ties
+            elif upper is None or bound < upper:
+                upper, include_upper = bound, ties
+            elif bound == upper:
+                include_upper &= ties
+
+    if not possible or (
+        upper is not None
+        and (
+            lower > upper or (lower == upper and not (include_lower and include_upper))
+        )
+    ):
+        return None
+    return StripWeightRange(lower, upper, include_lower, include_upper)
