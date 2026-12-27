@@ -750,3 +750,64 @@ def test_boolean_snapshot_allocates_only_its_own_mask_sized_array():
     assert not np.shares_memory(values, mask)
     np.testing.assert_array_equal(values, mask)
     assert mask.nbytes <= peak < 1.5 * mask.nbytes
+
+
+# --- review of #645: one capture block and one comparison block, and only the capture is read ---
+@pytest.mark.parametrize(
+    "dtype,size,foreground",
+    [
+        (np.uint8, 3 * 262_144, 255),
+        (np.float32, 3 * 262_144, 1),
+        (np.float64, 1_000, 1),
+    ],
+)
+def test_numeric_snapshot_allocates_one_block_of_each_buffer_sized_to_the_mask(
+    dtype, size, foreground
+):
+    """#645 reuses one capture block in the mask's dtype and one boolean comparison block across all blocks, each no
+    larger than the mask. A copy per block or a float64 capture adds at least a quarter MiB on a three-block mask, and
+    full-size blocks for a small mask add over 2 MiB."""
+    import tracemalloc
+
+    mask = np.zeros((1, 1, size), dtype=dtype)
+    mask[0, 0, [5, size // 2, size - 1]] = foreground
+    block = min(size, 262_144)
+    tracemalloc.start()
+    try:
+        values = uncertainty_artifacts._binary_mask_snapshot(mask, mask.shape)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    np.testing.assert_array_equal(values, mask != 0)
+    buffers = values.nbytes + block * (mask.itemsize + 1)
+    assert buffers <= peak < buffers + 65_536
+
+
+def test_a_value_changed_to_an_invalid_one_after_conversion_is_not_read_back(
+    tmp_path, monkeypatch
+):
+    """The mirror of #608's case: the encoding is read from the captured block, so a valid value the caller changes
+    after conversion neither fails the check nor reaches the store."""
+    mask = np.zeros((4, 5), dtype=np.uint8)
+    mask[1, 2] = 1
+    not_equal = np.not_equal
+    converted = []
+
+    def change_after_conversion(values, encoding, **kwargs):
+        result = not_equal(values, encoding, **kwargs)
+        if encoding == 0 and not converted:
+            converted.append(int(np.count_nonzero(result)))
+            mask[1, 2] = 7
+        return result
+
+    monkeypatch.setattr(np, "not_equal", change_after_conversion)
+    record = export_for_proofreader(mask, tmp_path / "mask")
+
+    assert converted == [1] and mask[1, 2] == 7
+    assert record["uncertain_voxels"] == 1
+    expected = np.zeros((1, 4, 5), dtype=np.float32)
+    expected[0, 1, 2] = 1
+    np.testing.assert_array_equal(
+        zarr.open(str(tmp_path / "mask"), mode="r")[:], expected
+    )
