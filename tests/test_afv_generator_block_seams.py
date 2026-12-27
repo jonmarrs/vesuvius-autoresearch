@@ -33,6 +33,41 @@ def test_duplicated_share_counts_length_beside_another_fiber_of_the_same_family(
     )  # 3 voxels apart
 
 
+def test_share_uses_full_fiber_offsets_even_if_queries_are_clipped():
+    # The first fiber has no queries but is exactly at the inclusive radius
+    # from the second. The last is isolated and must not count itself.
+    fibers = [along_x(0, 8, y=y) for y in (-1.5, 0, 5)]
+    bounds = np.array([2, 0, 47]), np.array([6, 6, 49])
+    assert bs.duplicated_share(fibers, [0] * 3, bounds=bounds) == 0.5
+    assert bs.duplicated_share(fibers[::-1], [0] * 3, bounds=bounds) == 0.5
+    assert bs.duplicated_share(fibers, [0] * 3, bounds=(bounds[0], bounds[0])) == 0
+    assert bs.duplicated_share([], []) == 0
+
+
+@pytest.mark.parametrize("clip", [False, True])
+def test_duplicate_share_matches_direct_distances_for_interleaved_families(clip):
+    rng = np.random.default_rng(2711)
+    fibers = [rng.normal(size=(i + 2, 3)) * 3 for i in range(7)]
+    fibers.append(fibers[0].copy())
+    families = [0, 1, 2, 0, 1, 0, 1, 0]
+    points = [bs.dense(fiber)[0] for fiber in fibers]
+    lo, hi = np.full(3, -2.0), np.full(3, 2.0)
+    hits = count = 0
+    for i, p in enumerate(points):
+        if clip:
+            p = p[np.all((lo <= p) & (p < hi), axis=1)]
+        matched = np.zeros(len(p), bool)
+        for j, q in enumerate(points):
+            if i != j and families[i] == families[j]:
+                distances = np.linalg.norm(p[:, None, :] - q, axis=2)
+                matched |= np.any(distances <= bs.DUPLICATE, axis=1)
+        hits += int(matched.sum())
+        count += len(p)
+    bounds = (lo, hi) if clip else None
+    assert 0 < hits < count
+    assert bs.duplicated_share(fibers, families, bounds=bounds) == hits / count
+
+
 def test_a_crossing_is_whole_broken_or_lost():
     ref = [along_x(20, 236)]
     xs = bs.crossings(ref, [0], 256)

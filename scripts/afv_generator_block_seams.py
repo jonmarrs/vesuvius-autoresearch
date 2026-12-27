@@ -256,21 +256,37 @@ def pair_overlap(
     return direction(first, second), direction(second, first)
 
 
-def duplicated_share(fibers: list[np.ndarray], families: list[int]) -> float:
-    """Share of written length within DUPLICATE voxels of a different fiber of the same family."""
+def duplicated_share(
+    fibers: list[np.ndarray],
+    families: list[int],
+    *,
+    bounds: tuple[np.ndarray, np.ndarray] | None = None,
+) -> float:
+    """Fraction of samples near a different fiber of the same family.
+
+    Optional half-open XYZ bounds restrict queries, never neighbors.
+    """
     from scipy.spatial import cKDTree
 
-    dup = total = 0.0
+    dup = total = 0
     for fam in set(families):
         idx = [i for i, f in enumerate(families) if f == fam]
         pts = [dense(fibers[i])[0] for i in idx]
-        allp = np.concatenate(pts)
-        own = np.concatenate([np.full(len(p), k) for k, p in enumerate(pts)])
-        tree = cKDTree(allp)
-        for k, p in enumerate(pts):
-            near = tree.query_ball_point(p, DUPLICATE)
-            dup += sum(bool(np.any(own[n] != k)) for n in near)
-            total += len(p)
+        tree = cKDTree(np.concatenate(pts))
+        start = 0
+        for p in pts:
+            stop = start + len(p)
+            if bounds is not None:
+                lo, hi = bounds
+                p = p[np.all((p >= lo) & (p < hi), axis=1)]
+            if len(p):
+                # A query always finds itself. This fiber occupies [start, stop)
+                # in the full tree, so only the extremes of the sorted indices
+                # can be needed to detect a neighbor from another fiber.
+                near = tree.query_ball_point(p, DUPLICATE, return_sorted=True)
+                dup += sum(ids[0] < start or ids[-1] >= stop for ids in near)
+                total += len(p)
+            start = stop
     return dup / total if total else 0.0
 
 
