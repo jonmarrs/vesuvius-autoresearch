@@ -364,6 +364,29 @@ def ink_detail_loss(
     )
 
 
+def _check_region_scores(scores: np.ndarray) -> None:
+    if (
+        not isinstance(scores, np.ndarray)
+        or np.ma.isMaskedArray(scores)
+        or scores.dtype != np.uint8
+        or scores.ndim != 3
+        or scores.shape[0] < 2
+        or not scores.size
+    ):
+        raise ValueError("expected at least two nonempty unmasked 2D byte maps")
+
+
+def _training_counts(scores: np.ndarray, mask: np.ndarray) -> np.ndarray:
+    """Pool byte histograms, leaving out each region in turn."""
+    hist = np.stack(
+        [
+            np.bincount(image[keep], minlength=256)
+            for image, keep in zip(scores, mask, strict=True)
+        ]
+    )
+    return hist.sum(axis=0, dtype=np.int64) - hist
+
+
 def held_out_ink_thresholds(
     scores: np.ndarray, *, ink: np.ndarray, known: np.ndarray
 ) -> tuple[int | None, ...]:
@@ -374,30 +397,15 @@ def held_out_ink_thresholds(
     highest tied cutoff. Return None for a fold missing either training
     class. Separate checkpoints and input versions before selection.
     """
-    if (
-        not isinstance(scores, np.ndarray)
-        or np.ma.isMaskedArray(scores)
-        or scores.dtype != np.uint8
-        or scores.ndim != 3
-        or scores.shape[0] < 2
-        or not scores.size
-    ):
-        raise ValueError("expected at least two nonempty unmasked 2D byte maps")
+    _check_region_scores(scores)
     _check_mask(ink, scores.shape)
     _check_mask(known, scores.shape)
 
-    def training_counts(mask: np.ndarray) -> np.ndarray:
-        hist = np.stack(
-            [
-                np.bincount(image[keep], minlength=256)
-                for image, keep in zip(scores, mask, strict=True)
-            ]
-        )
-        return hist.sum(axis=0, dtype=np.int64) - hist
-
     cutoffs: list[int | None] = []
     for positives, negatives in zip(
-        training_counts(known & ink), training_counts(known & ~ink), strict=True
+        _training_counts(scores, known & ink),
+        _training_counts(scores, known & ~ink),
+        strict=True,
     ):
         n = int(positives.sum())
         if not n or not negatives.any():
@@ -413,4 +421,33 @@ def held_out_ink_thresholds(
             if tp * best_total > best_tp * (n + predicted):
                 best_tp, best_total, cutoff = tp, n + predicted, t
         cutoffs.append(cutoff)
+    return tuple(cutoffs)
+
+
+def held_out_background_thresholds(
+    scores: np.ndarray, *, bare: np.ndarray, max_fp_percent: int
+) -> tuple[int | None, ...]:
+    """Find the lowest cutoff meeting a false positive limit on other regions.
+
+    Stack disjoint byte maps as (region, y, x). Mark only known bare cells
+    in bare. Pool those cells outside each test region and call scores at
+    or above the cutoff ink. A cutoff of 256 calls nothing ink. None means
+    there were no training negatives. Test rates can exceed the limit.
+    """
+    if type(max_fp_percent) is not int or not 0 <= max_fp_percent <= 100:
+        raise ValueError("expected an integer percentage from 0 to 100")
+    _check_region_scores(scores)
+    _check_mask(bare, scores.shape)
+    cutoffs: list[int | None] = []
+    for counts in _training_counts(scores, bare):
+        total = int(counts.sum())
+        if not total:
+            cutoffs.append(None)
+            continue
+        # Exclude enough of the lowest scores to stay within the budget.
+        # Taking the whole last bin keeps tied bytes together.
+        required = total - total * max_fp_percent // 100
+        cutoffs.append(
+            int(np.searchsorted(counts.cumsum(), required)) + 1 if required else 0
+        )
     return tuple(cutoffs)

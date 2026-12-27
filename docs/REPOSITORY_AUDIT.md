@@ -11245,3 +11245,37 @@ allowed. Fewer than 42 interior samples gives `None`. A run measures
 proximity on this grid and cannot establish fiber identity. Keep the
 [paired results](preregistration/2026-12-26_seam_trace_order.md)
 private for owner review.
+
+## Check false positives on bare papyrus after an ink rebuild
+
+A cutoff that limits false positives on one region can miss every
+ink cell on another. In this example the last cell in each region
+is ink. Each cutoff allows one false positive among the four bare
+cells in the **other** region.
+
+```python
+import numpy as np
+from repro.sota_data.ink_agreement import held_out_background_thresholds
+
+scores = np.array([[[100, 90, 80, 70, 120]],
+                   [[200, 190, 180, 170, 210]]], dtype=np.uint8)
+bare = np.array([[[True, True, True, True, False]]] * 2)
+cuts = held_out_background_thresholds(scores, bare=bare, max_fp_percent=25)
+assert cuts == (191, 91)
+assert not (scores[0] >= cuts[0]).any()
+assert (scores[1] >= cuts[1]).all()
+```
+
+Stack disjoint regions from one input and checkpoint. Mark only
+known bare cells with `known & ~ink`. Pool these cells outside each
+test region. Take the lowest integer cutoff that meets the limit,
+counting ties at the cutoff as ink. Keep 256 as an integer since
+it rejects every byte. Skip a fold with no training negatives
+(`None`).
+
+On the excluded region report both the fraction of known bare cells
+called ink and the fraction of known ink recovered. Subtract the
+first from the second to get Youden's J. Both constant masks score
+zero when both classes are present. Keep the
+[comparison and controls](preregistration/2026-12-27_ink_false_positives.md)
+private for owner review.
