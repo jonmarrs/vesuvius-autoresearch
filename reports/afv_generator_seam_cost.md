@@ -383,6 +383,89 @@ the policy within a connected zone.
 | 1 and 5, 256³ | High | 3 | 720 | 720 / 0 | 0 | -26.50 to -25.90 |
 | 1 and 5, 256³ | Low | 3 | 720 | 720 / 0 | 0 | -32.80 to -32.20 |
 
+## Can a different eviction rule save a slot?
+
+**One slot cannot guarantee a saving on the eight Scroll 3 jobs.**
+When the four selected cubes arrive first, even keeping the most
+expensive fit costs at least 21.75 seconds more than trimming every
+cube once. With two slots the rank rule still saves at least **23.70
+seconds** in every order when we charge a complete main run for each
+skipped or discarded fit. That leaves less room for ranking and storage
+than the original 40.80 seconds.
+
+Both [registered predictions](../docs/preregistration/2026-12-26_seam_discard_cost.md)
+held for the high half. Keep the same four jobs and the same tradeoff
+of 79 net additional whole crossings and two more switching paths.
+The smaller jobs give a warning about using the original margin. On
+the 256³ high half with one slot, a saving of at least 1.10 seconds
+in the worst order became a loss of at least 2.30 seconds.
+
+### Why the first four arrivals matter
+
+At halfway no cube has four others ranked below it. Under the
+[existing rule](#how-many-fitted-cubes-need-to-stay-available) none
+can be trimmed yet. If all four eventual winners have arrived, one
+slot forces at least three refits. Even knowing which fit would cost
+most to repeat cannot avoid that expense. This bound requires keeping
+the selection fixed, with no speculative trims, partial fits or
+offloading.
+
+With two slots, the two highest ranked jobs can never be evicted.
+Each has at most one better competitor. When the four winners arrive
+first, the rank rule discards the other two. This is the worst case
+because every discarded fit costs time. Replaying all orders gives
+the same bounds.
+
+### What happens if discarded work includes cleanup?
+
+The initial timer stops [before scratch cleanup](../scripts/afv_generator_seam_repair.py#L1154-L1203).
+As a sensitivity check, replace it with the same cube's
+[main run](../scripts/afv_generator_join_line.py#L73-L76), which
+[removes its scratch directory](../scripts/afv_generator_cross_block_duplicates.py#L145-L173).
+Main ran first and the implementations differ. The change cannot
+isolate cleanup time or bound actual performance.
+
+For example, under the main proxy, the four skipped runs cost 292.1
+seconds. The two discarded fits add 70.2 and 76.4 seconds. The four
+selected full runs cancel against the same runs in the baseline.
+Subtract the skipped cubes' full runs (462.9 seconds) to get −24.2
+seconds. The ten remaining timers each contribute ±0.05 seconds.
+
+Each cell below gives the difference from trimming all jobs once,
+in seconds, with rounding limits. Positive values cost extra time.
+**Best** gives the lower bound on worst cost by keeping the most
+expensive selected fits in hindsight. **Rank** gives the worst cost
+of keeping the highest ranked undecided fits. Initial and Main use
+the two charges above. Low reverses the ranking including ties.
+Neither calculation measures peak memory or live speedup.
+
+| Scrolls, size | Half | Slots | Initial best | Initial rank | Main best | Main rank |
+|---|---|---:|---:|---:|---:|---:|
+| 3, 512³ | High | 0 | +96.80 to +98.00 | +96.80 to +98.00 | +116.80 to +118.00 | +116.80 to +118.00 |
+| 3, 512³ | High | 1 | +21.75 to +22.85 | +21.75 to +22.85 | +37.85 to +38.95 | +37.85 to +38.95 |
+| 3, 512³ | High | 2 | -53.20 to -52.20 | -41.80 to -40.80 | -38.50 to -37.50 | -24.70 to -23.70 |
+| 3, 512³ | High | 3 | -122.05 to -121.15 | -110.65 to -109.75 | -108.65 to -107.75 | -94.85 to -93.95 |
+| 3, 512³ | High | 4 | -185.60 to -184.80 | -185.60 to -184.80 | -171.20 to -170.40 | -171.20 to -170.40 |
+| 3, 512³ | Low | 0 | +85.80 to +87.00 | +85.80 to +87.00 | +105.80 to +107.00 | +105.80 to +107.00 |
+| 3, 512³ | Low | 1 | +11.65 to +12.75 | +24.95 to +26.05 | +26.05 to +27.15 | +42.25 to +43.35 |
+| 3, 512³ | Low | 2 | -60.00 to -59.00 | -45.90 to -44.90 | -48.40 to -47.40 | -32.20 to -31.20 |
+| 3, 512³ | Low | 3 | -130.85 to -129.95 | -117.55 to -116.65 | -122.55 to -121.65 | -106.35 to -105.45 |
+| 3, 512³ | Low | 4 | -191.70 to -190.90 | -191.70 to -190.90 | -186.10 to -185.30 | -186.10 to -185.30 |
+| 1 and 5, 512³ | High | 0 | +80.20 to +80.80 | +80.20 to +80.80 | +88.20 to +88.80 | +88.20 to +88.80 |
+| 1 and 5, 512³ | High | 1 | +12.45 to +12.95 | +12.85 to +13.35 | +17.15 to +17.65 | +20.55 to +21.05 |
+| 1 and 5, 512³ | High | 2 | -54.90 to -54.50 | -54.90 to -54.50 | -50.50 to -50.10 | -50.50 to -50.10 |
+| 1 and 5, 512³ | Low | 0 | +25.70 to +26.30 | +25.70 to +26.30 | +33.70 to +34.30 | +33.70 to +34.30 |
+| 1 and 5, 512³ | Low | 1 | -38.55 to -38.05 | -38.55 to -38.05 | -32.35 to -31.85 | -32.35 to -31.85 |
+| 1 and 5, 512³ | Low | 2 | -94.70 to -94.30 | -94.70 to -94.30 | -91.10 to -90.70 | -91.10 to -90.70 |
+| 1 and 5, 256³ | High | 0 | +12.95 to +13.85 | +12.95 to +13.85 | +17.55 to +18.45 | +17.55 to +18.45 |
+| 1 and 5, 256³ | High | 1 | -1.90 to -1.10 | -1.90 to -1.10 | +2.30 to +3.10 | +2.30 to +3.10 |
+| 1 and 5, 256³ | High | 2 | -14.45 to -13.75 | -13.95 to -13.25 | -10.85 to -10.15 | -10.55 to -9.85 |
+| 1 and 5, 256³ | High | 3 | -26.50 to -25.90 | -26.50 to -25.90 | -23.70 to -23.10 | -23.70 to -23.10 |
+| 1 and 5, 256³ | Low | 0 | +4.45 to +5.35 | +4.45 to +5.35 | +9.05 to +9.95 | +9.05 to +9.95 |
+| 1 and 5, 256³ | Low | 1 | -8.70 to -7.90 | -7.80 to -7.00 | -4.60 to -3.80 | -4.60 to -3.80 |
+| 1 and 5, 256³ | Low | 2 | -20.95 to -20.25 | -20.95 to -20.25 | -17.85 to -17.15 | -17.85 to -17.15 |
+| 1 and 5, 256³ | Low | 3 | -32.80 to -32.20 | -32.80 to -32.20 | -31.00 to -30.40 | -31.00 to -30.40 |
+
 ## Can a duplicate share cutoff decide one job at a time?
 
 **Selecting jobs at or above a duplicate share cutoff never kept

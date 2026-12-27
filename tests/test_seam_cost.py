@@ -2,7 +2,7 @@
 
 from collections import Counter
 from decimal import Decimal
-from itertools import permutations
+from itertools import combinations, permutations
 
 import pytest
 
@@ -125,6 +125,7 @@ def test_frozen_table_matches_report():
     assert seam_cost.budget_erl_table() in text
     assert seam_cost.refit_table() in text
     assert seam_cost.retention_table() in text
+    assert seam_cost.discard_table() in text
     assert seam_cost.cutoff_table() in text
     assert seam_cost.merge_budget_table() in text
     assert seam_cost.table(losses=True) in text
@@ -782,3 +783,69 @@ def test_scroll3_slot_limits_and_worst_orders():
     table = seam_cost.retention_table()
     assert "| 3, 512³ | High | 1 | 40320 | 39744 / 0 | 3 | +21.75 to +22.85 |" in table
     assert "| 3, 512³ | High | 2 | 40320 | 40320 / 0 | 2 | -41.80 to -40.80 |" in table
+
+
+def test_discard_bound_keeps_the_expensive_fit_only_in_hindsight():
+    jobs = [
+        staged(3, 1, "1", "3"),
+        staged(3, 1, "3", "1"),
+        staged(1, 1, "1", "1"),
+        staged(1, 1, "1", "1"),
+    ]
+    # Two skipped initial fits cost 2 against 4 for full lines.
+    # Discarding rank 1 costs 3, while discarding rank 0 costs 1.
+    best, rank = seam_cost._discard_bounds(jobs, 1, use_main=False)
+    assert best == (Decimal("-1.25"), Decimal("-0.75"))
+    assert rank == (Decimal("0.75"), Decimal("1.25"))
+    assert seam_cost._discard_bounds(jobs, 1, use_main=True) == (best, best)
+    for slots in (-1, 3):
+        with pytest.raises(ValueError):
+            seam_cost._discard_bounds(jobs, slots, use_main=True)
+
+
+def _replay_delta(ranked, use_main, refits):
+    half = len(ranked) // 2
+    full = [job["seconds"]["line"] for job in ranked]
+    run = sum(full[:half])
+    for i, job in enumerate(ranked):
+        if i >= half or i in refits:
+            run += (
+                job["seconds"]["main"] if use_main else seam_cost._stage_times(job)[0]
+            )
+    # The selected complete runs cancel against the same timers in full.
+    radius = Decimal("0.05") * (2 * half + len(refits))
+    return run - sum(full) - radius, run - sum(full) + radius
+
+
+def test_worst_discard_bounds_against_all_orders_and_retained_subsets():
+    for _, cubes in seam_cost._checked_groups():
+        high = seam_cost._ranked(cubes)
+        half = len(high) // 2
+        for slots in range(half + 1):
+            refits = {
+                seam_cost._refits(p, slots) for p in permutations(range(len(high)))
+            }
+            for ranked in (high, high[::-1]):
+                for use_main in (False, True):
+                    best, rank = seam_cost._discard_bounds(
+                        ranked, slots, use_main=use_main
+                    )
+                    gaps = [
+                        _replay_delta(ranked, use_main, missed) for missed in refits
+                    ]
+                    assert rank == (
+                        max(lo for lo, _ in gaps),
+                        max(hi for _, hi in gaps),
+                    )
+                    assert best == min(
+                        _replay_delta(ranked, use_main, missed)
+                        for missed in combinations(range(half), half - slots)
+                    )
+                    if slots in (0, half):
+                        assert best == rank
+                    if (use_main and slots == 0) or (not use_main and slots == half):
+                        batch = seam_cost.refit_summary(cubes, reverse=ranked != high)
+                        assert (
+                            seam_cost._interval(rank)
+                            == batch.split(" | ")[2 if use_main else 4]
+                        )

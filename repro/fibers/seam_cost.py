@@ -914,6 +914,46 @@ def retention_table() -> str:
     return "\n".join(lines)
 
 
+def _discard_bounds(
+    ranked: list[dict], slots: int, *, use_main: bool
+) -> tuple[tuple[Decimal, Decimal], tuple[Decimal, Decimal]]:
+    """Worst-order cost difference for ideal retention and rank retention."""
+    half = _half_size(ranked)
+    if not 0 <= slots <= half:
+        raise ValueError("expected zero to half the batch in slots")
+    costs = [c["seconds"]["main"] if use_main else _stage_times(c)[0] for c in ranked]
+    # When winners arrive first, none can qualify by halfway. Even
+    # keeping the most expensive winners leaves half - slots to refit.
+    winners = costs[:half]
+    cheapest = sorted(winners)[: half - slots]
+    # The first 'slots' ranks are safe in every order. When winners arrive
+    # first, rank retention discards every other winner by halfway.
+    skipped = sum(costs[half:], Decimal(0))
+    timers = len(ranked) - slots
+    return (
+        _overhead(skipped + sum(cheapest, Decimal(0)), timers, ranked[half:]),
+        _overhead(skipped + sum(winners[slots:], Decimal(0)), timers, ranked[half:]),
+    )
+
+
+def discard_table() -> str:
+    lines = [
+        "| Scrolls, size | Half | Slots | Initial best | Initial rank | Main best | Main rank |",
+        "|---|---|---:|---:|---:|---:|---:|",
+    ]
+    for label, cubes in _checked_groups():
+        ranked = _ranked(cubes)
+        for side, jobs in (("High", ranked), ("Low", ranked[::-1])):
+            for slots in range(_half_size(jobs) + 1):
+                cells = [
+                    _interval(bounds)
+                    for use_main in (False, True)
+                    for bounds in _discard_bounds(jobs, slots, use_main=use_main)
+                ]
+                lines.append(f"| {label} | {side} | {slots} | {' | '.join(cells)} |")
+    return "\n".join(lines)
+
+
 def share_cutoff(training: list[dict]) -> Decimal:
     """Exact median of the recorded main shares on an even calibration group."""
     half = _half_size(training)
@@ -1074,6 +1114,7 @@ if __name__ == "__main__":
         budget_erl_table(),
         refit_table(),
         retention_table(),
+        discard_table(),
         cutoff_table(),
         merge_budget_table(),
         table(losses=True),

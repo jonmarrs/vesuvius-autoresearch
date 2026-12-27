@@ -124,8 +124,11 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     trimming all eight once. This assumes the first run discards the fitted splines.
     In a [replay with room for two fitted cubes plus the active job](../reports/afv_generator_seam_cost.md#how-many-fitted-cubes-need-to-stay-available),
     trimming those same four jobs cost at least 40.8 seconds less than trimming all eight
-    once across all 40,320 orders, before ranking, storage and extra cleanup. Those costs
-    and peak memory remain unmeasured on these eight cubes. Ranking includes
+    once across all 40,320 orders, before ranking, storage and extra cleanup.
+    [Charging a complete untrimmed run](../reports/afv_generator_seam_cost.md#can-a-different-eviction-rule-save-a-slot)
+    for each skipped or discarded fit reduced that margin to 23.7 seconds. With one slot,
+    even keeping the most expensive fit lost time when the selected four arrived first.
+    The replay leaves actual overhead and peak memory unmeasured. Ranking includes
     [finding nearby fibers](REPOSITORY_AUDIT.md#time-the-duplicate-share-used-to-rank-fiber-jobs)
     on every cube. The selected four still added two switching paths.
     [No rule selecting jobs at or above a duplicate share cutoff](../reports/afv_generator_seam_cost.md#can-a-duplicate-share-cutoff-decide-one-job-at-a-time)
