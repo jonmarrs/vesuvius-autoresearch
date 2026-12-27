@@ -11049,8 +11049,9 @@ assert sum(parts) < 0
 assert parts.mean_offset < 0 < parts.spread + parts.alignment
 ```
 
-For each checkpoint, divide the byte values by 255 and use the same
-known cells in both maps. The helper returns changes after minus before.
+Pass the original uint8 maps for each checkpoint with the same known
+cells in both maps. The helper scales the scores to the 0–1 range
+internally and reports each change as the new value minus the old one.
 
 - `mean_offset` tracks the squared difference between the mean
   prediction and the fraction of cells labeled ink.
