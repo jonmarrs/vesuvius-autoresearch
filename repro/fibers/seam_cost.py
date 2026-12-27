@@ -2,11 +2,12 @@
 
 import hashlib
 import json
-from bisect import bisect_left, bisect_right
+from bisect import bisect_left, bisect_right, insort
+from collections import Counter
 from collections.abc import Callable, Sequence
 from decimal import Decimal
 from fractions import Fraction
-from itertools import combinations
+from itertools import combinations, permutations
 from math import ceil, comb, floor
 from pathlib import Path
 from typing import NamedTuple
@@ -847,6 +848,72 @@ def refit_table() -> str:
     return "\n".join(ranked) + "\n\n" + "\n".join(subsets)
 
 
+def _refits(order: tuple[int, ...], slots: int) -> tuple[int, ...]:
+    """Return selected ranks that need another fit. Smaller ranks win.
+
+    Use ranks only to compare jobs already seen. Scores survive eviction,
+    but the corresponding fit cannot be recovered without rerunning it.
+    """
+    half = len(order) // 2
+    pending: list[int] = []
+    held: set[int] = set()
+    missed = []
+    for seen, job in enumerate(order, 1):
+        insort(pending, job)
+        held.add(job)
+        if seen > half:
+            # Each arrival now guarantees one more winner and one more
+            # loser, even if every unseen job ranks above (or below) both.
+            winner = pending.pop(0)
+            if winner not in held:
+                missed.append(winner)
+            held.discard(winner)
+            held.discard(pending.pop())
+        # Only the active job can have increased the number of fits.
+        if len(held) > slots:
+            held.remove(max(held))
+    return tuple(sorted(missed))
+
+
+def _retention_summary(ranked: Sequence[dict], counts: Counter[tuple[int, ...]]) -> str:
+    half = len(ranked) // 2
+    initial = [_stage_times(c)[0] for c in ranked]
+    skipped = sum(initial[half:], Decimal(0))
+    definite = possible = 0
+    gaps = []
+    for refits, orders in counts.items():
+        # Selected line totals cancel even for refits. For those jobs
+        # only the discarded initial stage remains in the difference.
+        screen = skipped + sum((initial[i] for i in refits), Decimal(0))
+        gap = _overhead(screen, half + len(refits), ranked[half:])
+        gaps.append(gap)
+        if gap[1] < 0:
+            definite += orders
+        elif gap[0] < 0:
+            possible += orders
+    worst = max(lo for lo, _ in gaps), max(hi for _, hi in gaps)
+    return f"{definite} / {possible} | {max(map(len, counts))} | {_interval(worst)}"
+
+
+def retention_table() -> str:
+    """Replay the fixed batches with slots counted between arrivals."""
+    lines = [
+        "| Scrolls, size | Half | Slots | Orders | Savings definite / possible only | Most refits | Worst Δ s |",
+        "|---|---|---:|---:|---:|---:|---:|",
+    ]
+    for label, cubes in _checked_groups():
+        ranked = _ranked(cubes)
+        for slots in range(_half_size(cubes) + 1):
+            # Enumerate relative ranks once for both complementary policies.
+            counts = Counter(_refits(p, slots) for p in permutations(range(len(cubes))))
+            for side, jobs in (("High", ranked), ("Low", ranked[::-1])):
+                row = _retention_summary(jobs, counts)
+                lines.append(
+                    f"| {label} | {side} | {slots} | {sum(counts.values())} | {row} |"
+                )
+    return "\n".join(lines)
+
+
 def share_cutoff(training: list[dict]) -> Decimal:
     """Exact median of the recorded main shares on an even calibration group."""
     half = _half_size(training)
@@ -1006,6 +1073,7 @@ if __name__ == "__main__":
         scroll3_trim_table(),
         budget_erl_table(),
         refit_table(),
+        retention_table(),
         cutoff_table(),
         merge_budget_table(),
         table(losses=True),

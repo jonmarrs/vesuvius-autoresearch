@@ -313,6 +313,76 @@ time even allowing for rounding. This rules out savings under this
 accounting on these recorded runs. It cannot predict live timings or
 justify selectively refitting parts of a connected zone.
 
+## How many fitted cubes need to stay available?
+
+**Two retained fits plus the active cube left at least 40.8 seconds
+for overhead in all 40,320 Scroll 3 orders.** With only one retained
+fit, 576 orders lost time. The worst required up to 22.85 seconds
+more than trimming every cube once. With no retention, 18,816 orders
+(46.7%) saved time. Both [registered predictions](../docs/preregistration/2026-12-26_seam_retained_fits.md)
+held for the high half. The same four jobs still gained 79 whole
+crossings and added two switching paths.
+
+The [earlier refit estimate](#does-screening-before-a-second-fit-save-time)
+waited for all scores before refitting. Here each job starts with the
+reviewed line's initial pass. Keep its duplicate share even if its fit
+is discarded. Once four jobs rank below a cube, that cube must be in
+the top four. Trim it immediately if available, otherwise refit it
+once at the end. Release any cube with four jobs ahead of it. Keep
+the highest ranked remaining fits that fit in the available slots.
+Even with zero slots, a late arrival can qualify immediately.
+
+For example, if the four highest shares arrive first, two slots keep
+the top two fits and the next two require refitting. In the opposite
+order the four winners qualify on arrival. Neither order requires
+knowing future scores. Each slot holds one job's fitted blocks between
+arrivals. Actual sizes and peak memory use are unknown.
+
+Charge the full line total for each selected job. Add the initial
+timer for each skipped job and each discarded fit that must be
+repeated. Subtract the cost of trimming all jobs, cancelling selected
+line totals. The worst difference bounds the largest overhead across
+orders with ±0.05 seconds per remaining timer. The two counts show
+definite savings and additional orders where rounding allows savings.
+A tie saves nothing. At full retention the difference matches the
+earlier reuse estimate.
+
+High uses the original ranking. Low reverses it, including ties.
+For Scrolls 1 and 5, the first limit with savings in every order was
+two slots for High and one for Low at 512³, and one for either at
+256³. These are modeled margins before scoring, storing fits and
+cleaning up discarded or skipped runs. On the smaller cubes the
+margin for High could be just 1.10 seconds. Permutations reuse single
+timings. They give no live speedup estimate or evidence for applying
+the policy within a connected zone.
+
+| Scrolls, size | Half | Slots | Orders | Savings definite / possible only | Most refits | Worst Δ s |
+|---|---|---:|---:|---:|---:|---:|
+| 3, 512³ | High | 0 | 40320 | 18816 / 0 | 4 | +96.80 to +98.00 |
+| 3, 512³ | Low | 0 | 40320 | 18816 / 0 | 4 | +85.80 to +87.00 |
+| 3, 512³ | High | 1 | 40320 | 39744 / 0 | 3 | +21.75 to +22.85 |
+| 3, 512³ | Low | 1 | 40320 | 39744 / 0 | 3 | +24.95 to +26.05 |
+| 3, 512³ | High | 2 | 40320 | 40320 / 0 | 2 | -41.80 to -40.80 |
+| 3, 512³ | Low | 2 | 40320 | 40320 / 0 | 2 | -45.90 to -44.90 |
+| 3, 512³ | High | 3 | 40320 | 40320 / 0 | 1 | -110.65 to -109.75 |
+| 3, 512³ | Low | 3 | 40320 | 40320 / 0 | 1 | -117.55 to -116.65 |
+| 3, 512³ | High | 4 | 40320 | 40320 / 0 | 0 | -185.60 to -184.80 |
+| 3, 512³ | Low | 4 | 40320 | 40320 / 0 | 0 | -191.70 to -190.90 |
+| 1 and 5, 512³ | High | 0 | 24 | 4 / 0 | 2 | +80.20 to +80.80 |
+| 1 and 5, 512³ | Low | 0 | 24 | 16 / 0 | 2 | +25.70 to +26.30 |
+| 1 and 5, 512³ | High | 1 | 24 | 20 / 0 | 1 | +12.85 to +13.35 |
+| 1 and 5, 512³ | Low | 1 | 24 | 24 / 0 | 1 | -38.55 to -38.05 |
+| 1 and 5, 512³ | High | 2 | 24 | 24 / 0 | 0 | -54.90 to -54.50 |
+| 1 and 5, 512³ | Low | 2 | 24 | 24 / 0 | 0 | -94.70 to -94.30 |
+| 1 and 5, 256³ | High | 0 | 720 | 396 / 0 | 3 | +12.95 to +13.85 |
+| 1 and 5, 256³ | Low | 0 | 720 | 558 / 0 | 3 | +4.45 to +5.35 |
+| 1 and 5, 256³ | High | 1 | 720 | 720 / 0 | 2 | -1.90 to -1.10 |
+| 1 and 5, 256³ | Low | 1 | 720 | 720 / 0 | 2 | -7.80 to -7.00 |
+| 1 and 5, 256³ | High | 2 | 720 | 720 / 0 | 1 | -13.95 to -13.25 |
+| 1 and 5, 256³ | Low | 2 | 720 | 720 / 0 | 1 | -20.95 to -20.25 |
+| 1 and 5, 256³ | High | 3 | 720 | 720 / 0 | 0 | -26.50 to -25.90 |
+| 1 and 5, 256³ | Low | 3 | 720 | 720 / 0 | 0 | -32.80 to -32.20 |
+
 ## Can a duplicate share cutoff decide one job at a time?
 
 **Selecting jobs at or above a duplicate share cutoff never kept
