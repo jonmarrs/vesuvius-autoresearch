@@ -560,3 +560,35 @@ def test_transition_margins_reproduce_registered_crossing_counts():
     assert {
         k: sum(row[k] for row in matrix.values()) for k in matrix
     } == bs.crossing_kinds(windows, line, [0, 0, 0])
+
+
+def test_trace_order_needs_two_separate_ten_voxel_runs():
+    a, b = along_x(0, 20), along_x(20.5, 40.5)
+    path = along_x(0, 40.5)
+    # Exactly 21 samples in each run. Each inner endpoint is 0.5
+    # closer to its own reference than to the opposite one.
+    assert bs.interior_trace_order(path, a, b) == (True, False)
+    assert bs.interior_trace_order(path[::-1], a, b) == (False, True)
+    assert bs.interior_trace_order(path, b[::-1], a) == (False, True)
+    assert bs.interior_trace_order(path[:-1], a, b) is None
+    # A tie at x=20 shortens the first run by half a voxel.
+    assert bs.interior_trace_order(path, a, along_x(20, 40.5)) == (False, False)
+
+
+def test_trace_order_counts_both_directions_with_same_endpoints():
+    a, b = along_x(0, 100), along_x(0, 100, y=52)
+    path = np.array(
+        [
+            [0, 48, 48],
+            [30, 48, 48],
+            [30, 52, 48],
+            [70, 52, 48],
+            [70, 48, 48],
+            [100, 48, 48],
+        ]
+    )
+    assert bs.interior_trace_order(path, a, b) == (True, True)
+    assert bs.interior_trace_order(a, a, b) == (False, False)
+    assert bs.interior_trace_order(path, a, a) == (False, False)
+    with pytest.raises(ValueError, match="polyline"):
+        bs.interior_trace_order(a, b, np.zeros((2, 3)))

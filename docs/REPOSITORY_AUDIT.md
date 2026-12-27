@@ -11212,3 +11212,36 @@ called ink and compare F1 with labeling every known cell ink. A large
 positive fraction can yield high F1 even with little discrimination.
 Keep refusals separate and retain the matched prefix and spatial
 controls in the [private comparison](preregistration/2026-12-26_ink_threshold_transfer.md).
+
+## Check both traces inside a seam path
+
+The [pair sweep](../scripts/afv_generator_join_line_pairs.py) flags
+a written path when opposite ends lie nearer different hand traces.
+A brief turn near one end can trigger that warning. Conversely, a
+path can follow the other trace and return before the last window.
+
+```python
+import numpy as np
+from scripts.afv_generator_block_seams import interior_trace_order
+
+a = np.array([[0, 0, 0], [100, 0, 0]])
+b = a + [0, 4, 0]
+path = np.array([[0, 0, 0], [30, 0, 0], [30, 4, 0],
+                 [70, 4, 0], [70, 0, 0], [100, 0, 0]])
+assert interior_trace_order(path, a, b) == (True, True)
+assert interior_trace_order(path[:4], a, b) == (True, False)
+```
+
+The first flag means a sustained run near A followed by one near B.
+The second means B followed by A. Compare the flag matching the
+endpoint order on the **same path**. Keep the original endpoint
+counts and report matching ends with interior changes separately.
+
+Supply ordered XYZ polylines in one voxel frame. Exclude ten voxels
+at each end. On the centered half-voxel grid, a run needs at least
+21 consecutive samples within two voxels of one trace and at least
+half a voxel closer to it than to the other. Gaps between runs are
+allowed. Fewer than 42 interior samples gives `None`. A run measures
+proximity on this grid and cannot establish fiber identity. Keep the
+[paired results](preregistration/2026-12-26_seam_trace_order.md)
+private for owner review.
