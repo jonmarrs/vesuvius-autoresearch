@@ -235,6 +235,8 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     before drawing conclusions from changes in the TIFF.
     For binary masks, [test the existing cutoff](REPOSITORY_AUDIT.md#check-whether-an-ink-cutoff-transfers-after-a-depth-rebuild)
     on both maps before adjusting it. Keep the scored region out of cutoff selection.
+    Report ink recall alongside [false positives on bare papyrus](REPOSITORY_AUDIT.md#check-false-positives-on-bare-papyrus-after-an-ink-rebuild).
+    A limit set on other regions can fail on the region being scored.
     If the log shows zero patches on a known nonempty region, the [all-zero TIFF](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L1447-L1458)
     can come from scheduling alone. Restore the scan chunks or read the verified level-0 array directly
     to bypass the group scan. This is a local cache precaution. The depth check does not verify occupancy.

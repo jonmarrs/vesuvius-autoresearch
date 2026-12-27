@@ -7,6 +7,7 @@ import pytest
 
 from repro.sota_data.ink_agreement import (
     change_agreement,
+    held_out_background_thresholds,
     held_out_ink_thresholds,
     ink_detail_loss,
     ink_loss_bounds,
@@ -375,3 +376,48 @@ def test_threshold_requires_aligned_unmasked_region_stacks():
             held_out_ink_thresholds(a, ink=bad_mask, known=mask)
         with pytest.raises(ValueError):
             held_out_ink_thresholds(a, ink=mask, known=bad_mask)
+
+
+def test_background_cutoff_excludes_test_region_and_keeps_whole_ties():
+    scores = np.array([[[255, 255, 1, 0]], [[70, 40, 40, 20]]], np.uint8)
+    bare = np.ones_like(scores, dtype=bool)
+    # Exactly one false positive allowed. The first training region
+    # requires calling nothing ink, even at the brightest possible byte.
+    assert held_out_background_thresholds(scores, bare=bare, max_fp_percent=25) == (
+        41,
+        256,
+    )
+    bare[0] = False
+    assert held_out_background_thresholds(scores, bare=bare, max_fp_percent=25) == (
+        41,
+        None,
+    )
+
+
+@pytest.mark.parametrize("limit", [0, 5, 10, 20, 50, 100])
+def test_background_thresholds_match_direct_sweep_on_uneven_support(limit):
+    rng = np.random.default_rng(411)
+    scores = rng.integers(0, 256, (4, 7, 6), dtype=np.uint8)
+    bare = rng.random(scores.shape) < 0.6
+    bare[0, 1:] = False
+    cutoffs = held_out_background_thresholds(scores, bare=bare, max_fp_percent=limit)
+    for i, cutoff in enumerate(cutoffs):
+        train = bare.copy()
+        train[i] = False
+        values = scores[train].astype(int)
+        assert cutoff == next(
+            t for t in range(257) if 100 * (values >= t).sum() <= limit * len(values)
+        )
+
+
+def test_background_threshold_requires_valid_percent_and_bare_mask():
+    scores = np.zeros((2, 3, 4), np.uint8)
+    bare = scores == 0
+    for limit in (-1, 101, True, 0.1):
+        with pytest.raises(ValueError):
+            held_out_background_thresholds(scores, bare=bare, max_fp_percent=limit)
+    for bad in (bare[0], np.ma.array(bare), scores):
+        with pytest.raises(ValueError):
+            held_out_background_thresholds(scores, bare=bad, max_fp_percent=10)
+    with pytest.raises(ValueError):
+        held_out_background_thresholds(scores[:1], bare=bare[:1], max_fp_percent=10)
