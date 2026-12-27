@@ -2528,7 +2528,7 @@ def test_mirror_pass_releases_unaligned_probabilities_before_next_forward(
     monkeypatch, include_fiber
 ):
     """#651's test follows the aligned probabilities, the flips' outputs. A view's sigmoid output is needed only until
-    it is flipped. Kept under another name, it would hold a second tile's worth of storage at the next forward, which
+    it is flipped. Kept under another name, it would hold another plane of storage through the next forward, which
     that test does not see. The first view's outputs become the sums and stay."""
     sigmoid = torch.sigmoid
     probabilities = []
