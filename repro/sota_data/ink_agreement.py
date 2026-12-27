@@ -162,15 +162,9 @@ class InkRankChanges(NamedTuple):
         )
 
 
-def ink_rank_changes(
-    before: np.ndarray, after: np.ndarray, *, ink: np.ndarray, known: np.ndarray
-) -> InkRankChanges:
-    """Count ranking changes for a single checkpoint on aligned 2D byte maps.
-
-    Higher values predict ink. A strict reversal moves one unit of credit.
-    Moving into or out of a tie moves half a unit. Unchanged pairs stay
-    in the denominator. No pair matrix is materialized.
-    """
+def _check_labeled_maps(
+    before: np.ndarray, after: np.ndarray, ink: np.ndarray, known: np.ndarray
+) -> None:
     for image in (before, after):
         if (
             not isinstance(image, np.ndarray)
@@ -184,6 +178,18 @@ def ink_rank_changes(
         raise ValueError("prediction shapes differ")
     _check_mask(ink, before.shape)
     _check_mask(known, before.shape)
+
+
+def ink_rank_changes(
+    before: np.ndarray, after: np.ndarray, *, ink: np.ndarray, known: np.ndarray
+) -> InkRankChanges:
+    """Count ranking changes for a single checkpoint on aligned 2D byte maps.
+
+    Higher values predict ink. A strict reversal moves one unit of credit.
+    Moving into or out of a tie moves half a unit. Unchanged pairs stay
+    in the denominator. No pair matrix is materialized.
+    """
+    _check_labeled_maps(before, after, ink, known)
 
     def histogram(mask: np.ndarray) -> np.ndarray:
         index = before[mask].astype(np.int64) * 256 + after[mask]
@@ -251,4 +257,46 @@ def ink_loss_bounds(
         (observed + int(np.minimum(if_bare, if_ink).sum(dtype=np.int64))) / total,
         (observed + int(np.maximum(if_bare, if_ink).sum(dtype=np.int64))) / total,
         observed / (scale * count) if count else None,
+    )
+
+
+class InkLossComponents(NamedTuple):
+    """Additive contributions to the known-cell Brier change."""
+
+    mean_offset: float
+    spread: float
+    alignment: float
+
+
+def ink_loss_components(
+    before: np.ndarray, after: np.ndarray, *, ink: np.ndarray, known: np.ndarray
+) -> InkLossComponents | None:
+    """Split one checkpoint's Brier change (after minus before) on known cells.
+
+    Use aligned 2D uint8 predictions scaled by 255 and boolean label and
+    support masks. Return changes in squared mean residual, prediction
+    variance and minus twice prediction-label covariance. The last two
+    sum to the change in residual variance because labels are fixed.
+    Use population moments. Return None if no labels are known.
+    """
+    _check_labeled_maps(before, after, ink, known)
+    labels = ink[known]
+    n = labels.size
+    if not n:
+        return None
+
+    # Express labels in byte units. Use Python integers for products
+    # of sums, which can overflow int64 on large maps.
+    target = 255 * int(np.count_nonzero(labels))
+    a = after[known].astype(np.int32)
+    b = before[known].astype(np.int32)
+    sa, sb = int(a.sum(dtype=np.int64)), int(b.sum(dtype=np.int64))
+    delta = a - b
+    squares = int((delta * (a + b)).sum(dtype=np.int64))
+    cross = 255 * int(delta[labels].sum(dtype=np.int64))
+    scale = (255 * n) ** 2
+    return InkLossComponents(
+        ((sa - target) ** 2 - (sb - target) ** 2) / scale,
+        (n * squares - (sa**2 - sb**2)) / scale,
+        -2 * (n * cross - (sa - sb) * target) / scale,
     )

@@ -11026,3 +11026,44 @@ If no positions have labels, only the bounds are available.
 Keep the [paired results](preregistration/2026-12-26_ink_loss_bounds.md)
 private for owner review. The bounds apply to the chosen pixels.
 They leave whole-surface performance and reading quality open.
+
+## Separate mean shifts from spatial ink error
+
+When [ink rankings change](#count-ink-ranking-gains-and-losses-separately)
+after a depth retry, check the size of the errors too. The Brier score
+averages squared differences between predicted probabilities and labels.
+It can improve even when the map separates ink from bare papyrus less
+clearly. In this example the gap shrinks from 128 to 95 byte levels,
+but the new mean matches the ink fraction exactly.
+
+```python
+import numpy as np
+from repro.sota_data.ink_agreement import ink_loss_components
+
+before = np.array([[0, 128]], dtype=np.uint8)
+after = np.array([[80, 175]], dtype=np.uint8)
+ink = np.array([[False, True]])
+parts = ink_loss_components(before, after, ink=ink, known=np.ones_like(ink))
+assert parts is not None
+assert sum(parts) < 0
+assert parts.mean_offset < 0 < parts.spread + parts.alignment
+```
+
+For each checkpoint, divide the byte values by 255 and use the same
+known cells in both maps. The helper returns changes after minus before.
+
+- `mean_offset` tracks the squared difference between the mean
+  prediction and the fraction of cells labeled ink.
+- `spread` tracks prediction variance.
+- `alignment` tracks minus twice the covariance of prediction and label.
+  A more positive covariance lowers this term.
+
+The last two terms sum to the change in residual variance because the
+labels stay fixed. All three sum to the Brier change up to rounding.
+Average checkpoint contributions within a region. If no labels are
+known the helper returns `None`. For incomplete labels, also
+[bound the change over all cells](#bound-ink-error-when-validation-labels-are-missing).
+
+Keep the [paired measurements](preregistration/2026-12-26_ink_brier_components.md)
+private for owner review. These diagnostics leave calibration on new
+regions and reading quality open.
