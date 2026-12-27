@@ -332,3 +332,241 @@ def test_the_chain_runs_each_arm_with_its_registered_shift():
     assert "\narm cross 333 -68\n" in text
     assert 'FL_AXIS="$OUT/axis.json" bash "$BAND/run_fit.sh" "$FIT"' in text
     assert "BETWEEN_Z=(7700 8000 8400 8800 9100)" in text
+
+
+# --- review of #658: the axis, sheet counts, distance bins, geometric line and commands at their edges ---
+def test_the_axis_is_y_then_x_whatever_the_order_of_its_points():
+    """`axis_at` sorts the control points by z before interpolating, so an axis need not list them in order."""
+    top_first = [
+        {"x": 110.0, "y": 190.0, "z": 9000},
+        {"x": 100.0, "y": 200.0, "z": 7000},
+    ]
+    axis = at.axis_at(top_first)
+    np.testing.assert_allclose(axis(8000), [195.0, 105.0])
+    np.testing.assert_allclose(axis([7000, 9000]), [[200.0, 190.0], [100.0, 110.0]])
+
+
+def test_every_pixel_on_the_segment_is_sampled():
+    """One sample a pixel or closer, so a one-pixel sheet is never stepped over: alternate pixels are a run each.
+    The ends are pixel centres: a sample computed on a whole pixel can land just below it."""
+    mask = np.zeros((1, 51), bool)
+    mask[0, ::2] = True
+    assert at.crossings(mask, np.array([0.5, 0.5]), np.array([0.5, 50.5]), gap=1) == 26
+
+
+def test_a_sheet_under_the_published_axis_is_counted():
+    """What lies before the segment counts as background, so a sheet the published axis sits on is crossed."""
+    mask = np.zeros((1, 12), bool)
+    mask[0, [0, 1, 6]] = True
+    assert at.crossings(mask, np.array([0.0, 0.0]), np.array([0.0, 11.0])) == 2
+
+
+def test_a_point_is_read_in_the_level_2_pixel_that_holds_it():
+    """Level-2 pixel i holds voxels 4i to 4i + 3, so voxel 11 (pixel coordinate 2.75) is read in pixel 2, not 3."""
+    mask = np.zeros((5, 12), bool)
+    mask[2, 4:6] = True
+    assert (
+        at.crossings(mask, np.array([11.0, 0.0]) / 4, np.array([11.0, 44.0]) / 4) == 1
+    )
+
+
+def test_a_segment_past_the_plane_reads_only_the_plane():
+    """Samples off the plane are background: none before it wraps round to the far side, and none past it fails."""
+    mask = np.zeros((3, 10), bool)
+    mask[1, [2, 8, 9]] = True
+    assert at.crossings(mask, np.array([1.0, -5.0]), np.array([1.0, 14.0])) == 2
+
+
+def test_the_described_count_is_the_median_over_the_slices(tmp_path):
+    zarr = pytest.importorskip("zarr")
+    planes = np.stack([_rings(n) for n in (1, 2, 8)]).astype(np.uint8) * 255
+    store = zarr.open_group(str(tmp_path / "slab.zarr"), mode="w")
+    store.create_dataset("2", data=planes, chunks=(3, 129, 129))
+    hand = {
+        "control_points": [
+            {"x": 64 * 4, "y": 64 * 4, "z": 0},
+            {"x": 64 * 4, "y": 64 * 4, "z": 100},
+        ]
+    }
+    out = at.between(tmp_path / "slab.zarr", hand, at.shift(hand, 0, 50 * 4), [0, 4, 8])
+    assert [row["sheets"] for row in out["by_z"].values()] == [1, 2, 8]
+    assert out["sheets_median"] == 2.0
+
+
+def test_the_bins_and_the_outer_range_are_half_open_and_agree():
+    """A winding on an edge goes to the bin above it, and the registered 1,000 to 1,500 voxels is the 1000-1500 bin.
+    Bins of several windings give their median."""
+    distances = {
+        "w0": 0.0,
+        "w1": 499.9,
+        "w2": 500.0,
+        "w3": 1000.0,
+        "w4": 1200.0,
+        "w5": 1499.9,
+        "w6": 1500.0,
+    }
+    excess = {
+        "w0": 0.1,
+        "w1": 0.3,
+        "w2": 0.5,
+        "w3": 0.1,
+        "w4": 0.2,
+        "w5": 0.9,
+        "w6": 0.0,
+    }
+    out = at.by_distance(
+        {"windings": {w: {"excess": e} for w, e in excess.items()}}, distances
+    )
+    assert out["bins"] == {
+        "0-500": {"windings": 2, "excess_median": 0.2},
+        "500-1000": {"windings": 1, "excess_median": 0.5},
+        "1000-1500": {"windings": 3, "excess_median": 0.2},
+        "1500-": {"windings": 1, "excess_median": 0.0},
+    }
+    assert (out["outer_windings"], out["outer_excess_median"]) == (3, 0.2)
+
+
+def test_a_scored_winding_without_a_distance_is_left_out():
+    """`winding_distances` skips a winding with no valid node, which the quality step may still have scored."""
+    quality = {"windings": {"w0": {"excess": 0.4}, "w1": {"excess": 0.2}}}
+    out = at.by_distance(quality, {"w1": 1200.0})
+    assert out["bins"]["1000-1500"] == {"windings": 1, "excess_median": 0.2}
+    assert (out["outer_windings"], out["outer_excess_median"]) == (1, 0.2)
+
+
+@pytest.mark.parametrize(
+    ("published", "shifted", "line"),
+    [
+        ((26, 0.1895), (10, 0.1595), "OUTER_WINDINGS_HOLD"),
+        ((26, 0.1895), (10, 0.1594), "OUTER_WINDINGS_DEGRADE"),
+        ((26, 0.1895), (28, 0.17), "OUTER_WINDINGS_HOLD"),
+        ((26, 0.1895), (9, 0.3), "OUTER_NOT_MEASURED"),
+        ((26, 0.1895), (0, None), "OUTER_NOT_MEASURED"),
+        ((0, None), (28, 0.2), "OUTER_NOT_MEASURED"),
+    ],
+)
+def test_the_geometric_line_at_its_registered_edges(published, shifted, line):
+    """At least 0.1895 - 0.03 = 0.1595 holds; fewer than 10 of the moved-axis fit's windings, or no score on either
+    side, is not measured."""
+    published = dict(
+        zip(("outer_windings", "outer_excess_median"), published, strict=True)
+    )
+    shifted = dict(zip(("outer_windings", "outer_excess_median"), shifted, strict=True))
+    assert at.outer_verdict(published, shifted) == line
+
+
+def test_the_unreached_record_is_relabelled_and_a_missing_record_fails(
+    tmp_path, monkeypatch
+):
+    calls = []
+
+    def unreached(argv):
+        calls.append(argv[0])
+        Path(argv[1]).write_text(json.dumps(at.f137.unreached({"w010": 9})))
+        return 0
+
+    monkeypatch.setattr(at.f137, "main", unreached)
+    out = tmp_path / "compare.json"
+    assert at.main(["unreached", str(out), str(tmp_path / "choose.json")]) == 0
+    record = json.loads(out.read_text())
+    assert (record["finding"], record["verdict"], record["f137_verdict"]) == (
+        141,
+        "AXIS_DOES_NOT_READ",
+        "WRONG_HAND_DOES_NOT_READ",
+    )
+    assert record["registered"]["wrong"]["cell_share"] == 0.0 and calls == ["unreached"]
+
+    monkeypatch.setattr(at.f137, "main", lambda argv: 0)  # exits 0, writes nothing
+    assert at.main(["compare", str(tmp_path / "none.json")]) == 1
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["compare.json"]
+
+
+def test_the_summary_reads_a_record_without_a_verdict_as_not_run_and_each_arm_s_own_line(
+    tmp_path,
+):
+    (tmp_path / "long.json").write_text(
+        json.dumps({"verdict": "AXIS_READS_ALIKE", "registered": {}})
+    )
+    (tmp_path / "cross.json").write_text(json.dumps({"finding": 141}))
+    (tmp_path / "long_geometry.json").write_text(
+        json.dumps({"outer_verdict": "OUTER_WINDINGS_DEGRADE"})
+    )
+    out = tmp_path / "summary.json"
+    argv = ["summary", str(out), str(tmp_path / "long.json"), str(tmp_path / "cross.json"),
+            "--geometry", str(tmp_path / "long_geometry.json"), str(tmp_path / "cross_geometry.json")]  # fmt: skip
+    assert at.main(argv) == 0
+    record = json.loads(out.read_text())
+    assert record["verdict"] == "DOES_NOT_RUN"
+    assert record["arms"] == {
+        "long": {
+            "verdict": "AXIS_READS_ALIKE",
+            "registered": {},
+            "outer_verdict": "OUTER_WINDINGS_DEGRADE",
+        },
+        "cross": {
+            "verdict": "DOES_NOT_RUN",
+            "registered": None,
+            "outer_verdict": "OUTER_NOT_MEASURED",
+        },
+    }
+    text = out.read_text()
+    assert at.main(argv) == 2 and out.read_text() == text  # written once
+
+
+def test_the_geometry_command_measures_the_moved_axis_fit_against_the_published_one(
+    tmp_path, monkeypatch
+):
+    """Both fits' windings are placed from the published axis, each from its own meshes and scored by its own
+    quality record; the moved-axis fit's median is judged against the published-axis fit's."""
+    fits = {
+        "published": {f"w{i:03d}": 0.3 for i in range(10)},
+        "shifted": {f"w{i:03d}": 0.2 for i in range(100, 112)},
+    }
+    for name, excess in fits.items():
+        quality = {"windings": {w: {"excess": e} for w, e in excess.items()}}
+        (tmp_path / f"{name}.json").write_text(json.dumps(quality))
+        (tmp_path / name).mkdir()
+    (tmp_path / "hand.json").write_text(json.dumps(HAND))
+    seen = []
+
+    def distances(mesh_dir, hand):
+        seen.append((Path(mesh_dir).name, hand))
+        return dict.fromkeys(fits[Path(mesh_dir).name], 1200.0)
+
+    monkeypatch.setattr(at, "winding_distances", distances)
+    out = tmp_path / "geometry.json"
+    argv = ["geometry", str(out), str(tmp_path / "hand.json"), str(tmp_path / "published.json"),
+            str(tmp_path / "published"), str(tmp_path / "shifted.json"), str(tmp_path / "shifted")]  # fmt: skip
+    assert at.main(argv) == 0
+    record = json.loads(out.read_text())
+    assert seen == [("published", HAND), ("shifted", HAND)]
+    published, shifted = record["published_axis_fit"], record["shifted_fit"]
+    assert (published["outer_windings"], published["outer_excess_median"]) == (10, 0.3)
+    assert (shifted["outer_windings"], shifted["outer_excess_median"]) == (12, 0.2)
+    assert record["outer_verdict"] == "OUTER_WINDINGS_DEGRADE"
+
+
+def test_each_raw_winding_s_distance_is_the_median_over_its_valid_nodes(tmp_path):
+    """Nodes are x, y, z and the axis gives y, x. Spliced copies, other folders and missing nodes are left out."""
+    tifffile = pytest.importorskip("tifffile")
+    axis = {
+        "control_points": [
+            {"x": 100.0, "y": 200.0, "z": 0},
+            {"x": 100.0, "y": 200.0, "z": 100},
+        ]
+    }
+
+    def write(name, nodes):
+        (tmp_path / name).mkdir()
+        xyz = np.array(nodes, np.float32).reshape(1, -1, 3)
+        for k, c in enumerate("xyz"):
+            tifffile.imwrite(tmp_path / name / f"{c}.tif", xyz[..., k])
+
+    write(
+        "w000", [(110, 200, 5), (120, 200, 5), (190, 200, 5), (-1, -1, -1)]
+    )  # 10, 20 and 90 voxels off
+    write("w000_spliced", [(500, 200, 5)])
+    write("v001", [(500, 200, 5)])
+    write("w002", [(-1, -1, -1)])
+    (tmp_path / "w003").write_text("not a winding")
+    assert at.winding_distances(tmp_path, axis) == {"w000": 20.0}
