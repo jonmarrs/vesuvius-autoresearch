@@ -1,10 +1,13 @@
 """Signed comparisons of saved prediction changes across checkpoints."""
 
+from itertools import product
+
 import numpy as np
 import pytest
 
 from repro.sota_data.ink_agreement import (
     change_agreement,
+    ink_loss_bounds,
     ink_rank_changes,
     shared_ink_contrast,
 )
@@ -162,3 +165,56 @@ def test_rank_changes_require_two_aligned_byte_maps_and_boolean_masks():
             ink_rank_changes(a, a, ink=mask, known=bad)
         with pytest.raises(ValueError):
             ink_rank_changes(a, a, ink=bad, known=mask)
+
+
+def test_loss_bounds_share_each_unknown_across_checkpoints():
+    before = np.array([[[0]], [[255]]], dtype=np.uint8)
+    unknown = np.zeros((1, 1), dtype=bool)
+    assert ink_loss_bounds(before, before[::-1], ink=unknown, known=unknown) == (
+        0,
+        0,
+        None,
+    )
+
+
+def test_loss_bounds_match_every_binary_completion():
+    rng = np.random.default_rng(2711)
+    before, after = rng.integers(256, size=(2, 2, 2, 3), dtype=np.uint8)
+    ink = rng.integers(2, size=(2, 3), dtype=bool)
+    for bits in product([False, True], repeat=6):
+        known = np.array(bits).reshape(2, 3)
+        actual = ink_loss_bounds(before, after, ink=ink, known=known)
+        values = []
+        for fill in product([False, True], repeat=int((~known).sum())):
+            labels = ink.copy()
+            labels[~known] = fill
+            loss = (after / 255 - labels) ** 2 - (before / 255 - labels) ** 2
+            values.append(loss.mean())
+            if known.any():
+                assert actual.known_change == pytest.approx(loss[:, known].mean())
+            else:
+                assert actual.known_change is None
+        assert actual.lower == pytest.approx(min(values))
+        assert actual.upper == pytest.approx(max(values))
+
+
+def test_loss_bounds_include_unknowns_and_use_wide_sums():
+    before = np.zeros((2, 256, 512), np.uint8)
+    after = np.full_like(before, 255)
+    known = np.zeros(before.shape[1:], bool)
+    known[:192] = True
+    assert ink_loss_bounds(before, after, ink=known, known=known) == (-1, -0.5, -1)
+    assert ink_loss_bounds(after, before, ink=known, known=known) == (0.5, 1, 1)
+
+
+def test_loss_bounds_check_both_stacks_and_masks():
+    a = np.zeros((2, 1, 3), np.uint8)
+    mask = a[0] == 0
+    for bad in (a[0], a[:, :, :2], a.astype(float), np.ma.array(a)):
+        with pytest.raises(ValueError):
+            ink_loss_bounds(a, bad, ink=mask, known=mask)
+    for bad in (mask.T, a[0], np.ma.array(mask)):
+        with pytest.raises(ValueError):
+            ink_loss_bounds(a, a, ink=bad, known=mask)
+        with pytest.raises(ValueError):
+            ink_loss_bounds(a, a, ink=mask, known=bad)

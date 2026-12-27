@@ -211,8 +211,10 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     using the verified portion of the scan. Even with a complete scan, [check the native layers under skipped patches](REPOSITORY_AUDIT.md#check-native-input-under-skipped-ink-patches)
     and whether overlapping patches still cover the same positions. Even with full coverage, dropping a patch
     can change blending. When comparing native retries over overlapping regions, [count each parent pixel once](REPOSITORY_AUDIT.md#count-changed-ink-predictions-once-per-parent-pixel).
-    If the log shows zero patches on a
-    known nonempty region, the [all-zero TIFF](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L1447-L1458)
+    For a label check, verify supervision as well as the validation mask. Where labels are missing,
+    [bound the change in error](REPOSITORY_AUDIT.md#bound-ink-error-when-validation-labels-are-missing)
+    before drawing conclusions from changes in the TIFF.
+    If the log shows zero patches on a known nonempty region, the [all-zero TIFF](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L1447-L1458)
     can come from scheduling alone. Restore the scan chunks or read the verified level-0 array directly
     to bypass the group scan. This is a local cache precaution. The depth check does not verify occupancy.
   * **Its case in practice:** flat ink inference and the ink dataset, on villa's published ink surface volumes. A

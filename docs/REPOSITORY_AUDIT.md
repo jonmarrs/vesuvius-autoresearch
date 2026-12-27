@@ -10986,3 +10986,43 @@ The [comparison plan](preregistration/2026-12-26_ink_omitted_predictions.md)
 keeps the refusal separate from either retry. Preserve the measurements
 for owner review. A change in output on selected inputs alone cannot
 establish a reading gain.
+
+## Bound ink error when validation labels are missing
+
+When [native ink retries](#count-changed-ink-predictions-once-per-parent-pixel)
+disagree, a validation mask can include positions without supervision.
+Treating a blank ink label there as bare papyrus can make a prediction
+of zero look correct by construction. Check supervision, validation
+and CT support separately. Keep unknown positions in the comparison
+and give each position one label shared by every prediction.
+
+For example, both checkpoints correct a mistake on the first pixel.
+On the second, unlabeled pixel the checkpoints swap decisions.
+Whichever label is true, one checkpoint gains and the other loses
+there. Averaging separate worst cases would allow zero improvement.
+The actual mean error must fall by half a point on a zero-to-one scale.
+
+```python
+import numpy as np
+from repro.sota_data.ink_agreement import ink_loss_bounds
+
+before = np.array([[[0, 0]], [[0, 255]]], dtype=np.uint8)
+after = np.array([[[255, 255]], [[255, 0]]], dtype=np.uint8)
+known = np.array([[True, False]])
+result = ink_loss_bounds(before, after, ink=known, known=known)
+assert result.lower == result.upper == -0.5
+assert result.known_change == -1
+```
+
+Use two aligned checkpoints and [count each position once](#count-changed-ink-predictions-once-per-parent-pixel).
+The helper averages changes in squared probability error (Brier score)
+across checkpoints. For classification error, encode decisions as
+0 and 255 first. Negative changes favor the second run. At an unknown
+position, compute the change for each possible label and take the
+smaller and larger values after combining the checkpoints. Average
+these endpoints with the fixed contributions from known positions.
+If no positions have labels, only the bounds are available.
+
+Keep the [paired results](preregistration/2026-12-26_ink_loss_bounds.md)
+private for owner review. The bounds apply to the chosen pixels.
+They leave whole-surface performance and reading quality open.
