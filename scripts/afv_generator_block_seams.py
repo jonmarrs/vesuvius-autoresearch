@@ -185,19 +185,17 @@ def ordered_trace_match(reference: np.ndarray, path: np.ndarray) -> bool:
     return matches(ref) or matches(ref[::-1])
 
 
-def interior_neighbor_span(
-    path: np.ndarray, assigned: np.ndarray, neighbor: np.ndarray
-) -> float | None:
-    """Longest interior run near a neighbor, in voxels, for an endpoint-assigned path.
+_INTERIOR_STEP = 0.5
+_INTERIOR_SPAN = 10.0
 
-    Supply ordered XYZ polylines in one voxel frame. Exclude ten voxels
-    at each end. Return None if a ten-voxel run cannot fit. A run spans
-    its first to last sample within two voxels of the neighbor and at
-    least half a voxel nearer to it. This measures proximity only.
-    """
+
+def _interior_distances(
+    path: np.ndarray, assigned: np.ndarray, neighbor: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """Distances to both sampled references on a common interior grid."""
     from scipy.spatial import cKDTree
 
-    step, end_window, min_span = 0.5, 10.0, 10.0
+    step, end_window = _INTERIOR_STEP, 10.0
 
     def sample(line: np.ndarray, *, interior: bool = False) -> np.ndarray:
         points = _polyline(line)
@@ -206,7 +204,7 @@ def interior_neighbor_span(
         if interior:
             # Center a half-voxel grid so reversing the path keeps its samples.
             available = length - 2 * end_window
-            if available < min_span:
+            if available < _INTERIOR_SPAN:
                 return np.empty((0, 3))
             intervals = int(np.floor(available / step))
             at = length / 2 + (np.arange(intervals + 1) - intervals / 2) * step
@@ -217,12 +215,54 @@ def interior_neighbor_span(
 
     own, other = sample(assigned), sample(neighbor)
     middle = sample(path, interior=True)
-    if not len(middle):
-        return None
-    near = cKDTree(other).query(middle)[0]
-    hit = (near <= 2.0) & (near + 0.5 <= cKDTree(own).query(middle)[0])
+    return cKDTree(own).query(middle)[0], cKDTree(other).query(middle)[0]
+
+
+def _nearer_runs(near: np.ndarray, far: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Start indices and arc spans of consecutive, unambiguous samples."""
+    hit = (near <= 2.0) & (near + 0.5 <= far)
     edges = np.flatnonzero(np.diff(np.r_[False, hit, False]))
-    return float((edges[1::2] - edges[::2] - 1).max(initial=0)) * step
+    starts = edges[::2]
+    return starts, (edges[1::2] - starts - 1) * _INTERIOR_STEP
+
+
+def interior_neighbor_span(
+    path: np.ndarray, assigned: np.ndarray, neighbor: np.ndarray
+) -> float | None:
+    """Longest interior run near a neighbor, in voxels, for an endpoint-assigned path.
+
+    Supply ordered XYZ polylines in one voxel frame. Exclude ten voxels
+    at each end. Return None if a ten-voxel run cannot fit. A run spans
+    its first to last sample within two voxels of the neighbor and at
+    least half a voxel nearer to it. This measures proximity only.
+    """
+    own, other = _interior_distances(path, assigned, neighbor)
+    if not len(own):
+        return None
+    _, spans = _nearer_runs(other, own)
+    return float(spans.max(initial=0))
+
+
+def interior_trace_order(
+    path: np.ndarray, a: np.ndarray, b: np.ndarray
+) -> tuple[bool, bool] | None:
+    """Check for ten-voxel interior runs in (A then B, B then A) order.
+
+    Use the same grid, radius and margin as interior_neighbor_span.
+    Gaps are allowed between runs. A return trip can support both
+    orders. Return None if two disjoint runs cannot fit on the grid.
+    """
+    da, db = _interior_distances(path, a, b)
+    if len(da) < 2 * (1 + _INTERIOR_SPAN / _INTERIOR_STEP):
+        return None
+    first, span_a = _nearer_runs(da, db)
+    second, span_b = _nearer_runs(db, da)
+    first = first[span_a >= _INTERIOR_SPAN]
+    second = second[span_b >= _INTERIOR_SPAN]
+    if not len(first) or not len(second):
+        return False, False
+    # The positive margin makes the two sets of runs disjoint.
+    return bool(first[0] < second[-1]), bool(second[0] < first[-1])
 
 
 def pair_overlap(

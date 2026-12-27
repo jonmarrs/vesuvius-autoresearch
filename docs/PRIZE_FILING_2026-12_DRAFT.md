@@ -158,6 +158,8 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     Distance alone cannot establish an error, and the counts cannot identify lost fibers.
     A [local fit check](REPOSITORY_AUDIT.md#check-whether-a-strip-weight-change-can-reproduce-a-fitted-tilt)
     asks whether changing the fiber weight alone can reproduce a tilt selected after a trim.
+    In the separate constructed pair tests, [check both traces inside each path](REPOSITORY_AUDIT.md#check-both-traces-inside-a-seam-path)
+    before interpreting an endpoint warning as a switch.
     We have no evidence of a better fitted surface.
   * Villa closed it on 2026-12-21, after 14 days without activity (00:16 Pacific,
     [December 21 UTC snapshot](../reports/evidence/villa_open_prs_2026-12-21.json)).
