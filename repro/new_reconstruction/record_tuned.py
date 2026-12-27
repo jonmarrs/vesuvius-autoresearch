@@ -16,10 +16,11 @@ from pathlib import Path
 import numpy as np
 
 REGISTRATION = "docs/preregistration/2026-12-26_tuned_reader.md"
-REGISTERED, CHOSEN = "a12a16fb", "39ad5fde"
+AMENDMENT = "docs/preregistration/2026-12-27_displaced_labels.md"
+REGISTERED, AMENDED, CHOSEN = "a12a16fb", "fb8b1d24", "dea475b6"
 RATE, STEPS, SEEDS = 1e-4, 10_000, ("1", "2", "3")
 EXPECTED = {
-    "tuned_on_new_against_v5": {"FIRST_READS_BETTER": 0.35, "NOT_SETTLED": 0.35, "SECOND_READS_BETTER": 0.20, "ABOUT_THE_SAME": 0.10},
+    "tuned_on_new_against_v5": {"FIRST_READS_BETTER": 0.40, "NOT_SETTLED": 0.35, "SECOND_READS_BETTER": 0.13, "ABOUT_THE_SAME": 0.12},
     "tuned_on_new_against_tuned_on_old": {"FIRST_READS_BETTER": 0.40, "NOT_SETTLED": 0.45},
 }  # fmt: skip
 PLACES = ("w058", "w060", "w047")
@@ -83,6 +84,8 @@ def checks(tuning: Path) -> dict:
 
 def record(data: Path) -> dict:
     t = data / "tuning"
+    if (data / "labels").resolve().name != "labels_placed":
+        raise SystemExit("these runs did not learn from the labels in their place")
     files = ("run_1447.json", "run_w047.json", "after_1447.json", "after_w047.json")
     if missing := [f for f in files if not (t / f).exists()]:
         raise SystemExit(f"not there yet: {missing}")
@@ -91,7 +94,7 @@ def record(data: Path) -> dict:
     main = found["run_1447"]
     if main["seeds"] != list(SEEDS) or main["where"] != "1447" or main["gain_line"] != 0.01:  # fmt: skip
         raise SystemExit("run_1447.json is not the registered test")
-    return {"finding": 161, "registration": REGISTRATION, "registration_commit": REGISTERED, "settings_chosen_in_commit": CHOSEN,
+    return {"finding": 161, "registration": REGISTRATION, "registration_commit": REGISTERED, "amendment": AMENDMENT, "amendment_commit": AMENDED, "settings_chosen_in_commit": CHOSEN,
             "verdicts": {q: main[q]["verdict"] for q in EXPECTED}, "expected": EXPECTED,
             "settings": {"rate": RATE, "steps": STEPS, "seeds": list(SEEDS), "pilot": pilot(t / "logs")}, "checks": checks(t), "runs": runs, **found,
             "v5_layer_order": order_after(t / "logs"), "files_sha256": {f: sha256(t / f) for f in files}}  # fmt: skip

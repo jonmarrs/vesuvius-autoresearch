@@ -21,6 +21,8 @@ def put(path: Path, what) -> None:
 @pytest.fixture
 def data(tmp_path):
     t = tmp_path / "tuning"
+    (tmp_path / "labels_placed").mkdir()
+    (tmp_path / "labels").symlink_to("labels_placed")
     read = {"read": "x.npy", "layer_order": {"would_turn": False, "forward": 0.6, "reverse": 0.3}}  # fmt: skip
     for arm in ("old", "new"):
         for s in "123":
@@ -68,15 +70,26 @@ def test_what_is_missing_is_refused(data):
         rec.record(data)
 
 
+def test_runs_on_the_displaced_labels_are_refused(data):
+    (data / "labels").unlink()
+    (data / "labels").mkdir()
+    with pytest.raises(SystemExit, match="labels in their place"):
+        rec.record(data)
+
+
 def test_a_reading_that_was_not_made_afresh_is_refused(data):
     put(data / "tuning" / "logs" / "read_new_2_w058.log", {"already": "w058.npy"})
     with pytest.raises(SystemExit, match="read_new_2_w058"):
         rec.record(data)
 
 
-def test_what_it_calls_registered_is_in_the_registration():
-    text = " ".join((ROOT / rec.REGISTRATION).read_text().split())
+def test_what_it_calls_registered_is_in_the_registration_and_its_amendment():
+    first_text, text = (" ".join((ROOT / f).read_text().split()) for f in (rec.REGISTRATION, rec.AMENDMENT))  # fmt: skip
     first, second = rec.EXPECTED.values()
-    assert f"question 1, `FIRST_READS_BETTER` {first['FIRST_READS_BETTER']:.0%}, `NOT_SETTLED` {first['NOT_SETTLED']:.0%}, `SECOND_READS_BETTER` {first['SECOND_READS_BETTER']:.0%}, `ABOUT_THE_SAME` {first['ABOUT_THE_SAME']:.0%}" in text  # fmt: skip
-    assert f"Question 2, `FIRST_READS_BETTER` {second['FIRST_READS_BETTER']:.0%}, `NOT_SETTLED` {second['NOT_SETTLED']:.0%}" in text  # fmt: skip
-    assert "rate 1e-4, 10,000 steps" in text and (rec.RATE, rec.STEPS) == (1e-4, 10_000)
+    assert "question 1 (tuned on new against V5): " + ", ".join(f"`{k}` {v:.0%}" for k, v in first.items()) in text  # fmt: skip
+    assert "Question 2: " + ", ".join(f"`{k}` {v:.0%}" for k, v in second.items()) in text  # fmt: skip
+    for t in (first_text, text):
+        assert "rate 1e-4, 10,000 steps" in t and (rec.RATE, rec.STEPS) == (
+            1e-4,
+            10_000,
+        )
