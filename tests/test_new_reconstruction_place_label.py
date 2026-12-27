@@ -1,5 +1,6 @@
 """The finer map goes where the papyrus it was read on is (villa issue #2243), and what is measured has the right sign."""
 
+import importlib.util
 import sys
 from pathlib import Path
 
@@ -90,9 +91,20 @@ def test_the_scan_is_read_from_the_map_s_name():
     assert place.rendering(name) == "2.399um-0.22m-78keV-volume-20260102150214.zarr"
 
 
-def test_the_corrected_folder_differs_only_in_its_labels(tmp_path, monkeypatch):
-    import compare
+@pytest.fixture
+def compare(monkeypatch):
+    """Finding 158's compare.py: another study's module of that name may be loaded already, and is put back."""
+    path = Path(place.__file__).with_name("compare.py")
+    spec = importlib.util.spec_from_file_location("compare", path)
+    module = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, "compare", module)
+    spec.loader.exec_module(module)
+    return module
 
+
+def test_the_corrected_folder_differs_only_in_its_labels(
+    tmp_path, monkeypatch, compare
+):
     data, ink = (
         tmp_path / "data",
         np.arange(80 * 60, dtype=np.uint32).reshape(80, 60) % 251,
