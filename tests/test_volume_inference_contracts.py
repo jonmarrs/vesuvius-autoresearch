@@ -2520,3 +2520,36 @@ def test_integer_shard_planes_divide_as_plain_division(reuse_values):
     assert actual.dtype == expected.dtype == torch.float32
     torch.testing.assert_close(actual, expected, rtol=0, atol=0)
     torch.testing.assert_close((values, weights), before, rtol=0, atol=0)
+
+
+# --- review of #651: each mirror pass's probabilities are gone by the next forward, before alignment as well ---
+@pytest.mark.parametrize("include_fiber", [True, False])
+def test_mirror_pass_releases_unaligned_probabilities_before_next_forward(
+    monkeypatch, include_fiber
+):
+    """#651's test follows the aligned probabilities, the flips' outputs. A view's sigmoid output is needed only until
+    it is flipped. Kept under another name, it would hold a second tile's worth of storage at the next forward, which
+    that test does not see. The first view's outputs become the sums and stay."""
+    sigmoid = torch.sigmoid
+    probabilities = []
+    per_view = 2 if include_fiber else 1
+
+    def observe_sigmoid(logits):
+        probability = sigmoid(logits)
+        probabilities.append(ref(probability.untyped_storage()))
+        return probability
+
+    def model(batch, *, return_fiber):
+        assert all(storage() is None for storage in probabilities[per_view:])
+        return batch.mean(dim=2), batch.square()
+
+    batch = torch.arange(24, dtype=torch.float32).reshape(1, 1, 2, 3, 4) / 12
+    monkeypatch.setattr(torch, "sigmoid", observe_sigmoid)
+    with torch.no_grad():
+        ink, fiber = multitask_probabilities(model, batch, include_fiber=include_fiber)
+
+    assert len(probabilities) == 4 * per_view
+    assert all(storage() is None for storage in probabilities[per_view:])
+    assert ink.untyped_storage() is probabilities[0]()
+    torch.testing.assert_close(ink, batch.mean(dim=2).sigmoid()[:, 0], rtol=0, atol=0)
+    assert (fiber is not None) is include_fiber
