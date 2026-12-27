@@ -11144,3 +11144,37 @@ variance. It cannot improve the score. Report mixed cells separately
 and keep the [comparison](preregistration/2026-12-26_ink_detail.md)
 private for owner review. Label agreement alone cannot establish better
 reading quality.
+
+## Check whether a strip weight change can reproduce a fitted tilt
+
+An edited fiber can shift a local fit by one slope step. Could the
+original fiber give the same tilt if the fit gave it more weight?
+Use the same winding samples and slope grid on both routes. Each
+slope maps to a pair of losses for winding and the fiber strip.
+
+```python
+from fractions import Fraction
+from scripts.fiber_fit_margin import matching_strip_weights
+
+original = {0.0: (0, 5), 1.0: (2, 1)}
+edited = {0.0: (0, 7), 1.0: (2, 1)}
+weights = matching_strip_weights({"draw": (original, edited)})
+assert weights == (Fraction(5, 2), None, False, False)
+```
+
+Here the score is five times winding loss plus twice strip loss.
+The edit moves the minimum from slope 0 to slope 1. The original
+also picks 1 for any strip weight above 2.5. At exactly 2.5, both
+scores are 12.5 and slope 0 wins. Ties favor the smaller absolute
+slope, then the smaller signed slope.
+
+The result gives lower and upper bounds followed by two flags
+indicating which endpoints qualify. A missing upper bound means
+the range extends indefinitely. A result of `None` means no single
+nonnegative weight works for every pair. Include unchanged routes
+to test whether the same weight preserves their choices. For the
+[held-out check](preregistration/2026-12-26_tilt_weight.md), select
+the weight on the remaining fine draws alone. Keep results private
+for owner review. Matching tilts can hide different losses. Testing
+surface quality still needs an accepted link affected by the edit
+and independent sheet labels.
