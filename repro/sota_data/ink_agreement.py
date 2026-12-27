@@ -362,3 +362,55 @@ def ink_detail_loss(
         (after - pooled) / scale,
         (after - rotated) / scale,
     )
+
+
+def held_out_ink_thresholds(
+    scores: np.ndarray, *, ink: np.ndarray, known: np.ndarray
+) -> tuple[int | None, ...]:
+    """Choose a byte cutoff for each region using only the other regions.
+
+    Stack disjoint, aligned regions as (region, y, x). Pool known cells,
+    maximizing ink F1 with scores >= cutoff counted as ink. Prefer the
+    highest tied cutoff. Return None for a fold missing either training
+    class. Separate checkpoints and input versions before selection.
+    """
+    if (
+        not isinstance(scores, np.ndarray)
+        or np.ma.isMaskedArray(scores)
+        or scores.dtype != np.uint8
+        or scores.ndim != 3
+        or scores.shape[0] < 2
+        or not scores.size
+    ):
+        raise ValueError("expected at least two nonempty unmasked 2D byte maps")
+    _check_mask(ink, scores.shape)
+    _check_mask(known, scores.shape)
+
+    def training_counts(mask: np.ndarray) -> np.ndarray:
+        hist = np.stack(
+            [
+                np.bincount(image[keep], minlength=256)
+                for image, keep in zip(scores, mask, strict=True)
+            ]
+        )
+        return hist.sum(axis=0, dtype=np.int64) - hist
+
+    cutoffs: list[int | None] = []
+    for positives, negatives in zip(
+        training_counts(known & ink), training_counts(known & ~ink), strict=True
+    ):
+        n = int(positives.sum())
+        if not n or not negatives.any():
+            cutoffs.append(None)
+            continue
+        # Sweep down to include whole ties. Compare TP / (actual + predicted)
+        # using Python integers so even large cross products stay exact.
+        best_tp, best_total, cutoff = 0, 1, 255
+        tp = predicted = 0
+        for t in range(255, -1, -1):
+            tp += int(positives[t])
+            predicted += int(positives[t]) + int(negatives[t])
+            if tp * best_total > best_tp * (n + predicted):
+                best_tp, best_total, cutoff = tp, n + predicted, t
+        cutoffs.append(cutoff)
+    return tuple(cutoffs)

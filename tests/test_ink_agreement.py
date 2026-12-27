@@ -7,6 +7,7 @@ import pytest
 
 from repro.sota_data.ink_agreement import (
     change_agreement,
+    held_out_ink_thresholds,
     ink_detail_loss,
     ink_loss_bounds,
     ink_loss_components,
@@ -324,3 +325,53 @@ def test_detail_requires_native_masks_and_matching_resolution():
             ink_detail_loss(coarse, native, ink=bad, known=known)
         with pytest.raises(ValueError):
             ink_detail_loss(coarse, native, ink=known, known=bad)
+
+
+def test_threshold_uses_only_other_regions_and_keeps_highest_tie():
+    # On the first row, picking the 200 alone and picking all four
+    # tie at F1 = 2/3. On the second row only threshold 255 is perfect.
+    scores = np.array([[[200, 20, 40, 60]], [[255, 255, 254, 0]]], np.uint8)
+    ink = np.array([[[True, True, False, False]]] * 2)
+    known = np.ones_like(ink)
+    assert held_out_ink_thresholds(scores, ink=ink, known=known) == (255, 200)
+    scores[0] = 0
+    assert held_out_ink_thresholds(scores, ink=ink, known=known) == (255, 0)
+    known[0] = False
+    assert held_out_ink_thresholds(scores, ink=ink, known=known) == (255, None)
+    known[0] = ink[0]
+    assert held_out_ink_thresholds(scores, ink=ink, known=known) == (255, None)
+
+
+def test_thresholds_match_direct_pooled_f1_on_uneven_support():
+    from fractions import Fraction
+
+    rng = np.random.default_rng(123)
+    scores = rng.integers(0, 256, (5, 7, 6), dtype=np.uint8)
+    ink = rng.random(scores.shape) < 0.4
+    known = rng.random(scores.shape) < 0.8
+    known[1, 2:] = False
+    cutoffs = held_out_ink_thresholds(scores, ink=ink, known=known)
+    for i, cutoff in enumerate(cutoffs):
+        train = known.copy()
+        train[i] = False
+        y = ink[train]
+        best = []
+        for t in range(256):
+            pred = scores[train] >= t
+            best.append(
+                (Fraction(2 * int((pred & y).sum()), int(pred.sum() + y.sum())), t)
+            )
+        assert cutoff == max(best)[1]
+
+
+def test_threshold_requires_aligned_unmasked_region_stacks():
+    a = np.zeros((2, 3, 4), np.uint8)
+    mask = a > 0
+    for bad in (a[0], a[:1], a[:, :0], a.astype(float), np.ma.array(a)):
+        with pytest.raises(ValueError):
+            held_out_ink_thresholds(bad, ink=mask, known=mask)
+    for bad_mask in (mask[0], np.ma.array(mask), a):
+        with pytest.raises(ValueError):
+            held_out_ink_thresholds(a, ink=bad_mask, known=mask)
+        with pytest.raises(ValueError):
+            held_out_ink_thresholds(a, ink=mask, known=bad_mask)
