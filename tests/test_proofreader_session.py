@@ -3505,3 +3505,55 @@ def test_a_source_recheck_refuses_a_tree_that_lost_an_entry_its_parent_does_not_
         sessions._recheck_source_states(
             {"ct": (tmp_path, saved)}, sessions.DEFAULT_LIMITS, "receipt creation"
         )
+
+
+# --- review of #695: links are never walked, and each byte limit admits a source that meets it ---
+
+
+@pytest.mark.parametrize("linked", ["before_listing", "after_listing"])
+def test_a_directory_link_in_a_source_is_never_walked(tmp_path, monkeypatch, linked):
+    """A link listed in a source directory is refused as a file, since the walk queues only directories. A directory
+    swapped for a link after its parent was listed is refused when the walk reaches it. Neither link is listed."""
+    root, outside = tmp_path / "ct.zarr", tmp_path / "outside"
+    root.mkdir()
+    outside.mkdir()
+    (outside / "0.0").write_bytes(b"voxels")
+    if linked == "before_listing":
+        (root / "0").symlink_to(outside, target_is_directory=True)
+    else:
+        (root / "0").mkdir()
+    root, scanned, scan = root.resolve(), [], os.scandir
+
+    @contextmanager
+    def track_scan(path):
+        scanned.append(Path(path))
+        with scan(path) as entries:
+            yield entries
+        if Path(path) == root and not (root / "0").is_symlink():
+            (root / "0").rmdir()
+            (root / "0").symlink_to(outside, target_is_directory=True)
+
+    monkeypatch.setattr(os, "scandir", track_scan)
+    with pytest.raises(ValueError) as refused:
+        sessions._fingerprint_source(root, sessions.DEFAULT_LIMITS)
+
+    if linked == "before_listing":
+        kind = "output must be a nonsymlink regular file without hard links"
+    else:
+        kind = "must be a nonsymlink directory"
+    assert str(refused.value) == f"proofreader source {kind}: {root / '0'}"
+    assert scanned == [root]
+
+
+@pytest.mark.parametrize("limit", ["max_file_bytes", "max_source_bytes"])
+def test_a_source_that_meets_a_byte_limit_is_fingerprinted(tmp_path, limit):
+    (tmp_path / ".zarray").write_bytes(b"{}")
+    (tmp_path / "0.0.0").write_bytes(b"voxels")
+    meets = 6 if limit == "max_file_bytes" else 8
+
+    report, _ = sessions._fingerprint_source(
+        tmp_path, sessions.limits(**{limit: meets})
+    )
+    assert (report["file_count"], report["encoded_bytes"]) == (2, 8)
+    with pytest.raises(ValueError, match=f"^proofreader source exceeds {limit}$"):
+        sessions._fingerprint_source(tmp_path, sessions.limits(**{limit: meets - 1}))
