@@ -155,6 +155,60 @@ class Annotation:
         return out
 
 
+def strip_trace_support(
+    points: np.ndarray, edges: np.ndarray, owners: np.ndarray, *, radius: float
+) -> tuple[int, frozenset[int]]:
+    """Count supported strip points and return IDs supporting every point.
+
+    Supply retained points and hand-traced edge endpoints in one voxel frame.
+    Include all IDs within radius, even at ties. Do not interpolate the strip.
+    """
+    if not math.isfinite(radius) or radius < 0:
+        raise ValueError("expected a finite nonnegative radius")
+    if any(np.ma.isMaskedArray(x) for x in (points, edges, owners)):
+        raise ValueError("expected unmasked coordinates and IDs")
+    if (
+        points.ndim != 2
+        or not len(points)
+        or points.shape[1:] != (3,)
+        or edges.ndim != 3
+        or edges.shape[1:] != (2, 3)
+        or owners.shape != (len(edges),)
+        or owners.dtype.kind not in "iu"
+    ):
+        raise ValueError(
+            "expected strip points, edge pairs and one integer ID per edge"
+        )
+    for xyz in (points, edges):
+        if xyz.dtype.kind not in "iuf" or not np.isfinite(xyz).all():
+            raise ValueError("expected finite real coordinates")
+
+    points = np.asarray(points, dtype=float)
+    # Reject only edges whose bounding box misses the expanded strip box.
+    keep = np.all(
+        (edges.max(axis=1) >= points.min(axis=0) - radius)
+        & (edges.min(axis=1) <= points.max(axis=0) + radius),
+        axis=1,
+    )
+    start, end = np.asarray(edges[keep], dtype=float).transpose(1, 0, 2)
+    ids = owners[keep]
+    direction = end - start
+    length2 = np.einsum("ij,ij->i", direction, direction)
+
+    covered = 0
+    common: set[int] | None = None
+    for point in points:
+        delta = point - start
+        dot = np.einsum("ij,ij->i", delta, direction)
+        # A degenerate segment projects to its sole endpoint.
+        t = np.divide(dot, length2, out=np.zeros_like(dot), where=length2 > 0)
+        distance = np.linalg.norm(delta - t.clip(0, 1)[:, None] * direction, axis=1)
+        hits = set(ids[distance <= radius].tolist())
+        covered += bool(hits)
+        common = hits if common is None else common & hits
+    return covered, frozenset(common or ())
+
+
 def side_fiber(owners: np.ndarray) -> int | None:
     """The annotated fiber a side follows: the one holding at least SIDE_MIN and SIDE_SHARE of its samples."""
     hit = owners[owners >= 0]

@@ -229,3 +229,48 @@ def test_source_ids_reject_more_ids_than_annotated_fibers():
     # An extra ID would shift no index, but it means the IDs came from another list.
     with pytest.raises(ValueError, match="one source ID"):
         ji.Annotation([_fiber_zyx(0, 100, 10, 10)], source_ids=[91, 64])
+
+
+def test_strip_support_intersects_all_hits_instead_of_assigning_nearest():
+    points = np.array([[0, 0, 0], [10, 0, 0]])
+    edges = np.array(
+        [
+            [[0, 0, 0], [1, 0, 0]],
+            [[9, 0, 0], [10, 0, 0]],
+            [[-1, 2, 0], [11, 2, 0]],
+        ]
+    )
+    ids = np.array([4, 5, 6])
+    assert ji.strip_trace_support(points, edges, ids, radius=1) == (2, set())
+    assert ji.strip_trace_support(points, edges, ids, radius=2) == (2, {6})
+    # Two edges from one ID can support different points on the strip.
+    ids[1] = 4
+    assert ji.strip_trace_support(points, edges, ids, radius=2) == (2, {4, 6})
+
+
+def test_strip_support_uses_only_retained_points_and_clips_to_segments():
+    points = np.array([[0, 0, 0], [10, 0, 0]])
+    edges = np.array([[[0, 0, 0], [0, 0, 0]], [[6, 0, 0], [9, 0, 0]]])
+    ids = np.array([5, 5])
+    assert ji.strip_trace_support(points, edges, ids, radius=0) == (1, set())
+    assert ji.strip_trace_support(points, edges, ids, radius=1) == (2, {5})
+    assert ji.strip_trace_support(points, edges[:0], ids[:0], radius=1) == (0, set())
+
+
+def test_strip_support_requires_complete_geometry_and_one_id_per_edge():
+    p = np.zeros((2, 3))
+    e = p[None]
+    ids = np.array([1])
+    for points, edges, owners, radius in [
+        (p[:0], e, ids, 1),
+        (p, p, ids, 1),
+        (p, e, ids[:0], 1),
+        (p, e, ids.astype(float), 1),
+        (p, e, ids, -1),
+        (p, e, ids, np.nan),
+        (p + np.nan, e, ids, 1),
+        (p, e + np.inf, ids, 1),
+        (np.ma.array(p, mask=True), e, ids, 1),
+    ]:
+        with pytest.raises(ValueError):
+            ji.strip_trace_support(points, edges, owners, radius=radius)

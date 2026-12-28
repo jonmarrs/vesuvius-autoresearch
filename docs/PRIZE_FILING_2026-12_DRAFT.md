@@ -168,6 +168,8 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     In the separate constructed pair tests, [check both traces inside each path](REPOSITORY_AUDIT.md#check-both-traces-inside-a-seam-path)
     before interpreting an endpoint warning as a switch. A path can stay near the pair while
     leaving each individual trace. [Check the whole path against one trace at a time](REPOSITORY_AUDIT.md#check-whether-one-trace-stays-close-to-the-whole-path).
+    For the fitter, [check whether a single hand trace supports all retained points](REPOSITORY_AUDIT.md#check-retained-fitter-points-against-one-hand-trace).
+    Different traces can account for different points on the same strip.
     We have no evidence of a better fitted surface.
   * Villa closed it on 2026-12-21, after 14 days without activity (00:16 Pacific,
     [December 21 UTC snapshot](../reports/evidence/villa_open_prs_2026-12-21.json)).
