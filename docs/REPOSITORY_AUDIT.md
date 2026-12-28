@@ -1,6 +1,47 @@
 # Repository audit and remaining decisions
 
-See the [December 12 integrated review](#integrated-project-review-2026-12-12-utc) for current fixes, evidence and open decisions.
+## Project review of December 28, 2026
+
+Base `7c6926fd`. The inventory read and hashed 4,015 regular files and
+checked the Villa submodule at `ccb43181`. All 1,378 Python sources compiled
+and 269 shell files passed Bash syntax checks. The YAML and TOML files and
+the lock parsed. Four of 534 JSON files failed strict numeric parsing.
+They match the [historical catalogue](../reports/HISTORICAL_ARTIFACTS.md).
+The manual review focused on scoring, data loading, reproducibility and
+publication. File coverage does not establish scientific validity.
+
+### Corrections and evidence
+
+| Workflow | Reproduction | Change |
+| --- | --- | --- |
+| [Ink offsets](../tests/test_ink_offset_coherence.py) | Moving only the last slice left one lag vector constant. Comparing every shuffled correlation to NaN returned p = 0. With four usable slices the CLI also indexed a missing field. | Keep every pair in the report. Write JSON null for undefined statistics and withhold significance unless the observation and all 1,000 registered draws are defined. Keep the draw order for later pairs. |
+| [Ink depth](../tests/test_ink_depth_profile.py) | A disjoint window gave −19 slices of overlap. For a 16-bit TIFF at 60,000, a CT slice at 234 beat the exact match because only the TIFF had been shifted to bytes. An absent class produced nonfinite scores. | Count zero overlap, reject missing classes and ambiguous matches, and compare layers on the same high-byte scale. Keep contrast on the original scale. Reject missing chunks when Zarr has no defined fill. |
+| Depth profile cost | Sampling both classes from the same three strips read and filtered six strips. | Filter each occupied strip once. The synthetic check reads three strips and compares the sampled means and AUC to full-plane filtering with the original seed and two-row halo. |
+| [Calibration and ablation](../tests/test_ink_ablation.py) | Clipping converted infinity to a valid input. An implausible home rate returned success. A zero home rate without a reference yielded a ratio using a fabricated denominator. | Share preprocessing, check finiteness before clipping and exit unsuccessfully on failed calibration or an undefined ratio. |
+| [Validation pooling](../tests/test_pooled_seg_metrics.py) | Reshaping a patch or splitting just the predictions into two patches could leave identical flat lengths and a plausible score. | Check pair counts, shapes and values before scoring. Keep the shared ScrollGT metric source unchanged. |
+| [Research entry points](../tests/test_research_script_imports.py) | Four modules read arguments, loaded local study dependencies or wrote artifacts at import. A missing corpus could replace the audit report with an empty list. | Run only on explicit invocation. The corpus audit accepts `--spiral-out` and refuses an empty scan. |
+| [Default-zone smoke](../tests/test_afv_generator_default_zone.py) | Smoke and real jobs used the same context and field names. A partial smoke setup could invoke real prediction. The verdict command accepted a synthetic record. | Start smoke preparation in an empty directory, mark it before writing, and require all eight fields. The real launcher and verdict step refuse marked work. Direct smoke scoring labels its result. A cache hit no longer requires loading the network. |
+
+These are synthetic checks. No historical score, filing claim, model weight or
+registered comparison changed. Use separate work directories for different
+inputs. A marker cannot identify older work or files copied without it.
+
+### Decisions still open
+
+| Priority | Review item | Recommended next step |
+| --- | --- | --- |
+| High | [Zone field reuse](../scripts/afv_generator_default_zone.py) still keys real cached predictions by block number. A different context, model or crop could reuse stale fields in a shared directory. | Verify existing cache provenance before reuse. Decide how to migrate to per-field manifests covering CT, checkpoint, crop and prediction settings without discarding expensive historical results. |
+| High | The [December draft](PRIZE_FILING_2026-12_DRAFT.md) still lacks independent surface-quality evidence for the seam change and a production incidence estimate for the depth refusal. The [strategy](RESEARCH_STRATEGY.md) flags the closure of First Letters. | Select a new research priority. Register independent controls before new measurements and retain the disclosure limits. |
+| High | [Training reads](../scripts/training/config.py) default to permissive recovery. The local Fr47 and Fr143 volumes and labels were absent. The [proofreader workflow](PROOFREADER_SESSION_RECORDS.md) still needs an agreed mapping from reviewed regions to training labels. | Test strict reads on pinned originals and settle label semantics, coordinate registration and the allowed failure budget before changing defaults. |
+| High | The [shared scorer](../src/vesuvius_autoresearch/detector/metrics.py) accepts a NaN label as background when called directly. [Detector evaluation](../src/vesuvius_autoresearch/detector/scoring.py) and training have their own checks. [Two-repository parity](../tests/test_metrics_contract_sync.py) constrains changes. | Coordinate any change to the raw metric with ScrollGT. Check historical callers and retain mask semantics. |
+| Medium | Three expected failures document a [partial TIFF pair](../tests/test_band_submission.py), a [sampler left running](../tests/test_studio_depth_sweep.py) and an [upstream channel-axis error](../tests/test_mutex_data_contracts.py). | Version replacements for registered scripts and verify a compatible upstream loader separately. Keep the original reproductions. |
+| Medium | The [seam diagnostic](../scripts/afv_generator_seam_diag.py) runs at import and is pinned by hash. The [sheet-switch probe](../scripts/inject_sheet_switches.py) suppresses all post-init errors on the radial path. | Use an isolated process for the pinned diagnostic. Check the patch class and cached geometry against a known displacement before relying on that probe. |
+| High | GitHub reported ten default-branch dependency alerts on push, three critical and three high. The alert API returned HTTP 403, so affected packages and applicability remain unverified. | Triage the [dependency alerts](https://github.com/jonmarrs/vesuvius-autoresearch/security/dependabot) by affected manifest and runtime. Test updates on the intended CUDA host. Representative GPU memory, production throughput and the full image remain unverified. |
+| Lower | The base scan found absolute machine path strings in 94 non-archive scripts and package files, including comments. Two same-winding analyses repeat a verdict function. | Prioritize portable commands. Confirm the two analysis versions should evolve together before extracting shared code. |
+| Lower | Twelve groups of nonempty files were byte-identical. They include licenses, Zarr headers, submission copies, retired launchers, two spiral smoke scripts and candidate 009/010 fiber labels. The tracked `run.log.old` is about 11 MiB. | Verify label provenance and set a retention policy for old logs and copies. No duplicate was deleted solely on a hash match. |
+
+See also the [December 12 integrated review](#integrated-project-review-2026-12-12-utc)
+and [earlier owner decisions](#items-for-owner-review) for the original evidence.
 
 The first pass started at `cc9dda42acdacaea39769ea56d0e8edd29d630b3`. The
 follow-up includes main `f00cfc45` (the accepted November strategy and canvas

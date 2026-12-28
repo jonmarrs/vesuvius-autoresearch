@@ -7,6 +7,7 @@ import ast
 import hashlib
 import importlib.util
 import json
+import os
 import statistics
 import subprocess
 import sys
@@ -330,7 +331,7 @@ FIBERS_XYZ = {  # block 0's splines, absolute x, y, z; the cube is [6, 14) on ea
 }
 
 
-def run_small(tmp_path, monkeypatch, seen, fail=None):
+def run_small(tmp_path, monkeypatch, seen, fail=None, *, smoke=False):
     """dz.run on the shrunk zone, the stand-ins recording into SEEN; FAIL names a gate check to break."""
     for name, value in SMALL.items():
         monkeypatch.setattr(dz, name, value)
@@ -420,7 +421,12 @@ def run_small(tmp_path, monkeypatch, seen, fail=None):
     }  # fmt: skip
     for name, module in modules.items():
         monkeypatch.setitem(sys.modules, name, module)
-    args = types.SimpleNamespace(context=tmp_path / "context.npy", work=tmp_path / "work", pr=tmp_path,
+    if smoke:
+        ctx_path = tmp_path / "work" / "context.npy"
+        (tmp_path / "context.npy").rename(ctx_path)
+    else:
+        ctx_path = tmp_path / "context.npy"
+    args = types.SimpleNamespace(context=ctx_path, work=tmp_path / "work", pr=tmp_path,
                                  villa=tmp_path, main="7e6b82164", patched_stitch=stitch, device="cpu")  # fmt: skip
     dz.run(args)
     return json.loads((args.work / "result.json").read_text())
@@ -520,3 +526,61 @@ def test_the_launcher_parses():
         subprocess.run(["bash", "-n", str(launcher)], capture_output=True).returncode
         == 0
     )
+
+
+def test_smoke_work_cannot_feed_the_zone_launcher(tmp_path):
+    (tmp_path / "zone-smoke.txt").touch()
+    launcher = dz.ROOT / "repro/fibers/run_afv_generator_default_zone.sh"
+
+    result = subprocess.run(
+        ["bash", str(launcher)],
+        env={
+            **os.environ,
+            "WORK": str(tmp_path),
+            "VILLA": "unused",
+            "PATCHED": "unused",
+        },
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode != 0 and "smoke" in result.stderr
+    assert "ZONE_START" not in result.stdout
+
+
+def test_smoke_cannot_mix_in_real_predictions(tmp_path, monkeypatch):
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / "zone-smoke.txt").touch()
+    seen = watched()
+    with pytest.raises(SystemExit, match="smoke"):
+        run_small(tmp_path, monkeypatch, seen)
+    assert not seen.networks and not seen.predicted
+
+
+def test_smoke_record_is_not_a_zone_verdict(tmp_path, monkeypatch):
+    r = result(0.20, 0.08, (40.0, 45.0), (50, 52))
+    r["smoke"] = True
+    (tmp_path / "result.json").write_text(json.dumps(r))
+    out = tmp_path / "record.json"
+    monkeypatch.setattr(
+        sys, "argv", ["zone", "verdict", "--work", str(tmp_path), "--out", str(out)]
+    )
+    with pytest.raises(SystemExit, match="smoke"):
+        dz.main()
+    assert not out.exists()
+
+
+def test_complete_smoke_scores_cached_fields_without_loading_network(
+    tmp_path, monkeypatch
+):
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / "zone-smoke.txt").write_text("ready\n")
+    for i in range(8):
+        np.save(work / f"prob_block_{i}.npy", np.zeros((12, 12, 12, 3), np.uint8))
+    seen = watched()
+    result = run_small(tmp_path, monkeypatch, seen, smoke=True)
+    assert not seen.networks and not seen.predicted
+    assert result["smoke"] is True
+    with pytest.raises(SystemExit, match="smoke"):
+        dz.verdict(result)

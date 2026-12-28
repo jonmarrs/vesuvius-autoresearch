@@ -21,9 +21,9 @@ import json
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 import numpy as np
-import zarr
 from PIL import Image
 from scipy.ndimage import uniform_filter
 from scipy.stats import rankdata
@@ -33,6 +33,8 @@ sys.path.insert(0, _REPO)
 
 from scripts.training.config import ExperimentConfig  # noqa: E402
 from vesuvius_autoresearch.core.inference_constants import DEPTH_MARGIN  # noqa: E402
+from vesuvius_autoresearch.core.local_zarr import open_local_zarr
+from vesuvius_autoresearch.core.volume_paths import select_local_zarr_array
 from vesuvius_autoresearch.detector.config import DetectorConfig  # noqa: E402
 
 Image.MAX_IMAGE_PIXELS = None
@@ -53,15 +55,29 @@ def fragment_dir(uri):
 
 
 def level0(uri):
-    z = zarr.open(os.path.join(_REPO, uri), "r")
-    return z["0"] if isinstance(z, zarr.Group) else z
+    path = select_local_zarr_array(Path(_REPO) / uri)
+    z = open_local_zarr(path, require_defined_chunks=True)
+    if not hasattr(z, "shape") or len(z.shape) != 3 or min(z.shape) < 1:
+        raise ValueError(f"{uri}: expected nonempty ZYX volume")
+    if z.dtype.kind != "u" or z.dtype.itemsize not in (1, 2):
+        raise ValueError(f"{uri}: expected uint8 or uint16 CT")
+    return z
+
+
+def _byte_plane(image):
+    """Compare both legacy byte and full-depth imports on the same scale."""
+    if image.dtype.kind != "u" or image.dtype.itemsize not in (1, 2):
+        raise ValueError("expected uint8 or uint16 CT")
+    return image if image.dtype.itemsize == 1 else image >> 8
 
 
 def layer_mapping(z, frag_dir, frag):
     """Best-matching zarr slice for a few layer TIFFs, by mean absolute difference."""
-    _, h, w = z.shape
+    depth, h, w = z.shape
+    if depth < 2:
+        raise ValueError("need at least two slices for layer matching")
     ys, xs = slice(h // 2, h // 2 + CROP), slice(w // 2, w // 2 + CROP)
-    stack = np.asarray(z[:, ys, xs]).astype(np.int16)
+    stack = _byte_plane(np.asarray(z[:, ys, xs])).astype(np.int16)
     sources = [
         (os.path.join(frag_dir, "surface_volume"), (16, 17, 32, 48)),
         (os.path.join(_REPO, DetectorConfig.data_root, frag, "layers"), (17, 30, 42)),
@@ -72,11 +88,16 @@ def layer_mapping(z, frag_dir, frag):
             path = os.path.join(folder, f"{layer}.tif")
             if not os.path.exists(path):
                 continue
-            img = np.asarray(Image.open(path))[ys, xs]
-            if img.dtype == np.uint16:
-                img = img >> 8
+            with Image.open(path) as image:
+                if image.size != (w, h) or len(image.getbands()) != 1:
+                    raise ValueError(
+                        f"{path}: expected a grayscale layer matching the CT dimensions"
+                    )
+                img = _byte_plane(np.asarray(image)[ys, xs])
             err = np.abs(stack - img.astype(np.int16)).mean(axis=(1, 2))
             order = np.argsort(err)
+            if err[order[0]] == err[order[1]]:
+                raise ValueError(f"{path}: ambiguous layer match")
             rows.append(
                 {
                     "tif": os.path.relpath(path, _REPO),
@@ -95,25 +116,38 @@ def contrast_by_slice(z, frag_dir, rng):
     mask = np.asarray(Image.open(os.path.join(frag_dir, "mask.png"))) > 0
     if label.shape != (h, w) or mask.shape != (h, w):
         raise ValueError(f"label {label.shape} / mask {mask.shape} vs volume {z.shape}")
-    ink = np.flatnonzero(label & mask)
-    background = np.flatnonzero(~label & mask)
+    # Draw in the original order, then share each filtered strip across classes.
+    samples = {}
     values = {}
-    for name, pool in (("ink", ink), ("background", background)):
-        idx = np.sort(rng.choice(pool, min(SAMPLES, len(pool)), replace=False))
-        ys, xs = np.divmod(idx, w)
-        out = np.empty((depth, len(idx)), np.float32)
-        for y0 in range(0, h, STRIP):
-            sel = (ys >= y0) & (ys < y0 + STRIP)
-            if not sel.any():
-                continue
-            lo, hi = max(0, y0 - 2), min(h, y0 + STRIP + 2)
-            block = uniform_filter(
-                np.asarray(z[:, lo:hi, :]).astype(np.float32),
-                size=(1, 5, 5),
-                mode="nearest",
+    counts = {}
+    for name, positive in (("ink", True), ("background", False)):
+        pool = np.flatnonzero((label == positive) & mask)
+        if not len(pool):
+            raise ValueError(
+                f"{frag_dir}: need both ink and background inside the mask"
             )
-            out[:, sel] = block[:, ys[sel] - lo, xs[sel]]
-        values[name] = out
+        counts[name] = len(pool)
+        idx = np.sort(rng.choice(pool, min(SAMPLES, len(pool)), replace=False))
+        del pool
+        samples[name] = np.divmod(idx, w)
+        values[name] = np.empty((depth, len(idx)), np.float32)
+    for y0 in range(0, h, STRIP):
+        spans = {
+            name: slice(*np.searchsorted(ys, [y0, y0 + STRIP]))
+            for name, (ys, _) in samples.items()
+        }
+        if all(span.start == span.stop for span in spans.values()):
+            continue
+        lo, hi = max(0, y0 - 2), min(h, y0 + STRIP + 2)
+        block = uniform_filter(
+            np.asarray(z[:, lo:hi, :], dtype=np.float32),
+            size=(1, 5, 5),
+            mode="nearest",
+        )
+        for name, (ys, xs) in samples.items():
+            span = spans[name]
+            values[name][:, span] = block[:, ys[span] - lo, xs[span]]
+        del block
     per_slice = [
         {
             "zarr_slice": k,
@@ -124,7 +158,7 @@ def contrast_by_slice(z, frag_dir, rng):
         for k in range(depth)
     ]
     return {
-        "ink_prevalence_in_mask": round(len(ink) / int(mask.sum()), 4),
+        "ink_prevalence_in_mask": round(counts["ink"] / sum(counts.values()), 4),
         "sampled_pixels": [len(values["ink"][0]), len(values["background"][0])],
         "per_slice": per_slice,
     }
@@ -134,6 +168,10 @@ def window_coverage(depth, num_layers, slices, band):
     """Shares of protocol v2's possible window positions containing each slice,
     and how much of each window lies inside ``band`` ([start, end) zarr slices)."""
     read = num_layers + 2 * DEPTH_MARGIN
+    if depth < read:
+        raise ValueError(
+            f"depth {depth} cannot supply a full {read}-slice protocol v2 window"
+        )
     starts = range(0, depth - read + 1)
     val = [(z0 + DEPTH_MARGIN, z0 + DEPTH_MARGIN + num_layers) for z0 in starts]
     train = [
@@ -144,7 +182,7 @@ def window_coverage(depth, num_layers, slices, band):
         return [sum(lo <= k < hi for lo, hi in windows), len(windows)]
 
     def inside(windows):
-        overlap = [min(hi, band[1]) - max(lo, band[0]) for lo, hi in windows]
+        overlap = [max(0, min(hi, band[1]) - max(lo, band[0])) for lo, hi in windows]
         return {
             "entirely_inside": [sum(o == num_layers for o in overlap), len(windows)],
             "min_slices_inside": min(overlap),
@@ -181,6 +219,8 @@ def main():
     for uri in [*config.uris, config.val_uri]:
         frag_dir = fragment_dir(uri)
         frag = os.path.basename(frag_dir)
+        if frag in result["fragments"]:
+            raise ValueError(f"duplicate fragment name: {frag}")
         z = level0(uri)
         print(f"{frag}: {z.shape}", flush=True)
         entry = {"uri": uri, "shape": list(z.shape)}
@@ -209,9 +249,8 @@ def main():
             band,
         )
         result["fragments"][frag] = entry
-    with open(args.out, "w") as f:
-        json.dump(result, f, indent=1)
-        f.write("\n")
+    payload = json.dumps(result, indent=1, allow_nan=False)
+    Path(args.out).write_text(payload + "\n")
     print(f"wrote {args.out}")
 
 

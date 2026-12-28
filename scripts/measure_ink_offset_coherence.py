@@ -49,7 +49,7 @@ def slice_shift(a: np.ndarray, b: np.ndarray, max_bins: int) -> float | None:
 
 
 def lag1(x: np.ndarray) -> float:
-    if len(x) < 3 or x.std() == 0:
+    if len(x) < 3 or np.ptp(x[:-1]) == 0 or np.ptp(x[1:]) == 0:
         return float("nan")
     return float(np.corrcoef(x[:-1], x[1:])[0, 1])
 
@@ -65,19 +65,31 @@ def coherence(H_a: np.ndarray, H_b: np.ndarray, rng: np.random.Generator) -> dic
         if s is not None:
             shifts.append(s)
     shifts = np.array(shifts, dtype=float)
-    if len(shifts) < 5:
-        return {"n_slices": int(len(shifts)), "lag1": float("nan"), "p": float("nan")}
-    obs = lag1(shifts)
-    null = np.array([lag1(rng.permutation(shifts)) for _ in range(N_SHUFFLE)])
-    null = null[np.isfinite(null)]
-    p = float((null >= obs).mean()) if len(null) else float("nan")
-    return {
-        "n_slices": int(len(shifts)),
-        "lag1": obs,
-        "p": p,
-        "null_mean": float(null.mean()) if len(null) else float("nan"),
-        "shift_range_bins": [float(shifts.min()), float(shifts.max())],
+    result: dict = {
+        "n_slices": len(shifts),
+        "lag1": None,
+        "p": None,
+        "null_mean": None,
+        "valid_shuffles": 0,
+        "shift_range_bins": [float(shifts.min()), float(shifts.max())]
+        if len(shifts)
+        else None,
     }
+    if len(shifts) < 5:
+        return result
+    obs = lag1(shifts)
+    # Keep consuming the registered draws even for an undefined observation.
+    # Later pairs use this same generator.
+    null = np.array([lag1(rng.permutation(shifts)) for _ in range(N_SHUFFLE)])
+    result["valid_shuffles"] = int(np.isfinite(null).sum())
+    if np.isfinite(obs):
+        result["lag1"] = obs
+    # Dropping undefined permutations would change the registered denominator.
+    if result["valid_shuffles"] == N_SHUFFLE:
+        result["null_mean"] = float(null.mean())
+        if np.isfinite(obs):
+            result["p"] = float((null >= obs).mean())
+    return result
 
 
 def main() -> int:
@@ -114,18 +126,23 @@ def main() -> int:
             r = coherence(maps[a], maps[b], rng)
             r.update(a=a, b=b)
             rows.append(r)
-            v = (
-                "COHERENT"
-                if (r["p"] == r["p"] and r["p"] < 0.05)
-                else "not significant"
-            )
+            if r["p"] is None:
+                print(
+                    f"{a + ' vs ' + b:<30}{r['n_slices']:>7}  undefined "
+                    f"({r['valid_shuffles']}/{N_SHUFFLE} valid shuffles)"
+                )
+                continue
+            v = "COHERENT" if r["p"] < 0.05 else "not significant"
             print(
                 f"{a + ' vs ' + b:<30}{r['n_slices']:>7}{r['lag1']:>9.3f}"
                 f"{r['null_mean']:>8.3f}{r['p']:>8.3f}  {v}"
             )
 
-    ok = [r for r in rows if r["p"] == r["p"] and r["p"] < 0.05]
-    print(f"\n{len(ok)} of {len(rows)} pairs coherent at p < 0.05")
+    tested = [r for r in rows if r["p"] is not None]
+    ok = [r for r in tested if r["p"] < 0.05]
+    print(
+        f"\n{len(ok)} of {len(tested)} tested pairs coherent at p < 0.05, {len(rows) - len(tested)} undefined"
+    )
     print("registered rule: coherent -> consistent with ink moving with a continuous")
     print("surface, and inconsistent with independent detector noise.")
 
@@ -139,6 +156,7 @@ def main() -> int:
                     "pairs": rows,
                 },
                 indent=1,
+                allow_nan=False,
             )
             + "\n"
         )

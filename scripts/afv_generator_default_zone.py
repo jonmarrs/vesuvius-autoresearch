@@ -144,6 +144,18 @@ def fetch(args) -> None:
 
 
 def run(args) -> None:
+    work = args.work
+    marker = work / "zone-smoke.txt"
+    smoke = marker.exists()
+    if smoke or (args.context.resolve().parent / marker.name).exists():
+        if (
+            not smoke
+            or args.context.resolve() != (work / "context.npy").resolve()
+            or marker.read_text() != "ready\n"
+            or not all((work / f"prob_block_{i}.npy").is_file() for i in range(8))
+        ):
+            raise SystemExit("incomplete or mismatched zone smoke inputs")
+
     import torch
     import zarr
 
@@ -157,7 +169,6 @@ def run(args) -> None:
     from vesuvius.afv_spline_generator.predict import predict_fibers
     from vesuvius.afv_spline_generator.splines import extract_splines, threshold_to_u8
 
-    work = args.work
     work.mkdir(parents=True, exist_ok=True)
     problems = bs.identity(args.pr, args.villa, args.main, args.patched_stitch)
     if (
@@ -188,14 +199,20 @@ def run(args) -> None:
     # A failed check means no verdict whatever the run gives: stop before the fields are predicted.
     if problems:
         raise SystemExit(f"gate failed: {problems}")
-    network, patch = cli.load_network(folder, device)
+    loaded = None
     threshold = threshold_to_u8(bs.THRESHOLD)
     timing = {}
 
     def predicted(i: int, sl) -> np.ndarray:
+        nonlocal loaded
         f = work / f"prob_block_{i}.npy"
         if f.exists():
             return np.load(f)
+        if smoke:
+            raise SystemExit(f"missing smoke field {i}")
+        if loaded is None:
+            loaded = cli.load_network(folder, device)
+        network, patch = loaded
         t = time.time()
         p = predict_fibers(
             network, np.asarray(ct[sl]), patch, device=device, mirror=False
@@ -275,6 +292,8 @@ def run(args) -> None:
     out["patched_stitch_sha256"] = hashlib.sha256(
         args.patched_stitch.read_bytes()
     ).hexdigest()
+    if smoke:
+        out["smoke"] = True
     out["timing_s"] = timing
     out["settings"] = {"threshold": bs.THRESHOLD, "margin": cli.BLOCK_MARGIN, "mirror": False, "extend": False,
                        "max_join_angle": bs.MAX_JOIN_ANGLE, "min_length": bs.MIN_LENGTH,
@@ -286,6 +305,8 @@ def run(args) -> None:
 
 def verdict(r: dict) -> dict:
     """The registered decision rule, applied to one result."""
+    if r.get("smoke"):
+        raise SystemExit("a smoke result cannot establish a zone verdict")
     m, p = r["rows"]["main"], r["rows"]["patched"]
     checks = {
         "P1_main_zone_duplicated_share": [m["zone"]["duplicated_share"], m["zone"]["duplicated_share"] >= 0.05],
@@ -339,6 +360,8 @@ def main() -> None:
     elif args.cmd == "run":
         run(args)
     else:
+        if (args.work / "zone-smoke.txt").exists():
+            raise SystemExit("smoke work cannot establish a zone verdict")
         if args.out.exists():
             raise SystemExit(f"{args.out} exists: the record is written once")
         r = json.loads((args.work / "result.json").read_text())

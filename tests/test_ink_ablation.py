@@ -235,3 +235,47 @@ def test_calibration_cannot_count_nan_as_background(monkeypatch):
             ((0,), (0,)),
             "cpu",
         )
+
+
+@pytest.mark.parametrize("member,home", [("it5", 0.001), ("it0", 0.0)])
+def test_failed_calibration_does_not_report_success_or_a_ratio(
+    monkeypatch, capsys, member, home
+):
+    from scripts import measure_calibration_transfer as calibration
+
+    monkeypatch.setattr(
+        sys, "argv", ["measure", "--models", "models", "--member", member]
+    )
+    monkeypatch.setattr(calibration, "load_member", lambda *args: None)
+    monkeypatch.setattr(
+        calibration,
+        "rates",
+        lambda model, url, *args: [(0, 0, home if url == calibration.HOME else 0.5)],
+    )
+    with pytest.raises(SystemExit) as exc:
+        calibration.main()
+    assert exc.value.code != 0
+    assert "calibration shift home" not in capsys.readouterr().out
+
+
+def test_nonfinite_ct_cannot_saturate_at_the_clip_ceiling():
+    from scripts import measure_calibration_transfer as calibration
+
+    for prep in (runner.prep, calibration.prep):
+        with pytest.raises(ValueError, match="finite"):
+            prep(np.array([0.0, np.inf]))
+
+
+def test_ablations_cli_finds_preprocessing_in_isolated_mode(tmp_path):
+    import subprocess
+    from pathlib import Path
+
+    result = subprocess.run(
+        [sys.executable, "-I", str(Path(runner.__file__).resolve()), "--help"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "--batch" in result.stdout
