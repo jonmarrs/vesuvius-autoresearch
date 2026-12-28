@@ -389,9 +389,9 @@ the policy within a connected zone.
 When the four selected cubes arrive first, even keeping the most
 expensive fit costs at least 21.75 seconds more than trimming every
 cube once. With two slots the rank rule still saves at least **23.70
-seconds** in every order when we charge a complete main run for each
-skipped or discarded fit. That leaves less room for ranking and storage
-than the original 40.80 seconds.
+seconds** in every order when we charge addendum 10's complete main
+run for each skipped or discarded fit. The [earlier main timings](#does-the-saving-survive-a-second-untrimmed-timing)
+erase that clear margin.
 
 Both [registered predictions](../docs/preregistration/2026-12-26_seam_discard_cost.md)
 held for the high half. Keep the same four jobs and the same tradeoff
@@ -465,6 +465,71 @@ Neither calculation measures peak memory or live speedup.
 | 1 and 5, 256³ | Low | 1 | -8.70 to -7.90 | -7.80 to -7.00 | -4.60 to -3.80 | -4.60 to -3.80 |
 | 1 and 5, 256³ | Low | 2 | -20.95 to -20.25 | -20.95 to -20.25 | -17.85 to -17.15 | -17.85 to -17.15 |
 | 1 and 5, 256³ | Low | 3 | -32.80 to -32.20 | -32.80 to -32.20 | -31.00 to -30.40 | -31.00 to -30.40 |
+
+## Does the saving survive a second untrimmed timing?
+
+**Two slots no longer give a clear saving on Scroll 3.** The
+[registered prediction](../docs/preregistration/2026-12-28_seam_repeat_cost.md)
+for two slots failed. The one-slot prediction held. With the four
+highest duplicate shares selected, one slot costs at least 37.55 extra
+seconds in the worst order under the rank policy. Three slots plus
+the active job leave at least 74.35 seconds before ranking and storage
+costs across these timing choices. The selection still gains 79 whole
+crossings and adds two switching paths.
+
+With two slots and all four winners first, charge two discarded fits
+and four skipped jobs. Their six untrimmed runs took 438.7 seconds in
+[addendum 10](afv_generator_join_line.json) and 463.3 seconds in
+[addendum 9](afv_generator_join_identity_gate.json). The four skipped
+line runs took 462.9 seconds in addendum 10. The selected line runs
+cancel. With ten timers rounded to tenths, the earlier charges give
+a difference of +0.4 ± 0.5 seconds. Even the sign is uncertain.
+
+Both studies timed the same untrimmed operation first. We checked the
+cube IDs, geometry and full main score rows before substituting times.
+All line times and scores come from addendum 10. We vary only the
+time charged for skipped jobs and discarded fits. Each column gives the worst order's
+difference in seconds from trimming all once. Negative means faster.
+The last column allows either recorded main time separately on each
+charged cube. The extremes use the cheaper and costlier choices on
+every charge, including rounding.
+
+| Scrolls, size | Half | Slots | Main 10 | Main 9 | Either per job |
+|---|---|---:|---:|---:|---:|
+| 3, 512³ | High | 0 | +116.80 to +118.00 | +156.50 to +157.70 | +116.50 to +158.00 |
+| 3, 512³ | High | 1 | +37.85 to +38.95 | +67.05 to +68.15 | +37.55 to +68.45 |
+| 3, 512³ | High | 2 | -24.70 to -23.70 | -0.10 to +0.90 | -25.00 to +1.20 |
+| 3, 512³ | High | 3 | -94.85 to -93.95 | -75.55 to -74.65 | -95.15 to -74.35 |
+| 3, 512³ | High | 4 | -171.20 to -170.40 | -154.30 to -153.50 | -171.50 to -153.20 |
+| 3, 512³ | Low | 0 | +105.80 to +107.00 | +145.50 to +146.70 | +105.50 to +147.00 |
+| 3, 512³ | Low | 1 | +42.25 to +43.35 | +75.75 to +76.85 | +41.95 to +77.15 |
+| 3, 512³ | Low | 2 | -32.20 to -31.20 | -2.60 to -1.60 | -32.50 to -1.30 |
+| 3, 512³ | Low | 3 | -106.35 to -105.45 | -83.85 to -82.95 | -106.65 to -82.65 |
+| 3, 512³ | Low | 4 | -186.10 to -185.30 | -163.30 to -162.50 | -186.10 to -162.50 |
+| 1 and 5, 512³ | High | 0 | +88.20 to +88.80 | +97.40 to +98.00 | +88.20 to +98.00 |
+| 1 and 5, 512³ | High | 1 | +20.55 to +21.05 | +24.95 to +25.45 | +20.55 to +25.45 |
+| 1 and 5, 512³ | High | 2 | -50.50 to -50.10 | -46.80 to -46.40 | -50.50 to -46.40 |
+| 1 and 5, 512³ | Low | 0 | +33.70 to +34.30 | +42.90 to +43.50 | +33.70 to +43.50 |
+| 1 and 5, 512³ | Low | 1 | -32.35 to -31.85 | -26.45 to -25.95 | -32.35 to -25.95 |
+| 1 and 5, 512³ | Low | 2 | -91.10 to -90.70 | -85.60 to -85.20 | -91.10 to -85.20 |
+| 1 and 5, 256³ | High | 0 | +17.55 to +18.45 | +17.45 to +18.35 | +15.35 to +20.55 |
+| 1 and 5, 256³ | High | 1 | +2.30 to +3.10 | +1.50 to +2.30 | +0.10 to +4.50 |
+| 1 and 5, 256³ | High | 2 | -10.55 to -9.85 | -10.95 to -10.25 | -12.35 to -8.45 |
+| 1 and 5, 256³ | High | 3 | -23.70 to -23.10 | -24.30 to -23.70 | -25.50 to -21.90 |
+| 1 and 5, 256³ | Low | 0 | +9.05 to +9.95 | +8.95 to +9.85 | +6.85 to +12.05 |
+| 1 and 5, 256³ | Low | 1 | -4.60 to -3.80 | -3.60 to -2.80 | -5.70 to -1.70 |
+| 1 and 5, 256³ | Low | 2 | -17.85 to -17.15 | -18.05 to -17.35 | -18.95 to -16.25 |
+| 1 and 5, 256³ | Low | 3 | -31.00 to -30.40 | -30.50 to -29.90 | -31.40 to -29.50 |
+
+The reversed ranking still saved at least 1.30 seconds with two slots
+on Scroll 3. On both confirmation groups the high half needed two
+slots for a clear saving across these choices. The 256³ high half
+with one slot lost at least 0.10 seconds in the worst order.
+
+The two runs can differ in machine load or cache state. Matching
+scores cannot verify historical field bytes. The range covers the
+two observed charges per job and display rounding only. It gives no
+bound on future timings, peak memory or surface quality.
 
 ## Can a duplicate share cutoff decide one job at a time?
 

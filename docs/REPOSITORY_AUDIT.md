@@ -106,6 +106,16 @@ Reference loading precedes the arm timers. Checking field hashes runs inside
 both timers on new runs. The original timing and score records are unchanged.
 Paired reads cannot establish the origin of historical predictions.
 
+### Recheck the cost of retaining two fitted cubes
+
+The [second timing check](../reports/afv_generator_seam_cost.md#does-the-saving-survive-a-second-untrimmed-timing)
+reproduced the 23.70-second margin with addendum 10 main times. Replacing
+six untrimmed charges with their addendum 9 counterparts added 24.6 seconds.
+The two-slot prediction failed. The [test](../tests/test_seam_cost.py)
+checks all timing combinations against the calculated limits for both
+rankings and all three groups. Measure ranking, storage and peak memory
+on the same jobs before recommending a schedule.
+
 ### Decisions still open
 
 | Priority | Review item | Recommended next step |
