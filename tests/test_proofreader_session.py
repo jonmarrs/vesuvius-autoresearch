@@ -3482,3 +3482,26 @@ def test_the_decode_threshold_counts_bytes_not_voxels(tmp_path, monkeypatch, ove
     )
     assert isinstance(values, np.memmap) == (over and hasattr(os, "posix_fallocate"))
     np.testing.assert_array_equal(values, expected)
+
+
+# --- review of #693: a source recheck counts the entries it walks, so a lost entry is not missed ---
+
+
+def test_a_source_recheck_refuses_a_tree_that_lost_an_entry_its_parent_does_not_show(
+    tmp_path,
+):
+    """Removing a file updates its directory's times, but within one coarse timestamp tick it need not. Then every
+    entry walked still matches the saved inventory, and only their count shows that one of them is gone."""
+    for name in ("0.0.0", "0.0.1"):
+        (tmp_path / name).write_bytes(b"voxels")
+    _, snapshot = sessions._fingerprint_source(tmp_path, sessions.DEFAULT_LIMITS)
+    assert sessions._inventory_matches(tmp_path, sessions.DEFAULT_LIMITS, snapshot)
+    saved = dict(snapshot, **{"0.0.2": snapshot["0.0.1"]})
+
+    assert not sessions._inventory_matches(tmp_path, sessions.DEFAULT_LIMITS, saved)
+    with pytest.raises(
+        ValueError, match="^recorded CT changed during receipt creation$"
+    ):
+        sessions._recheck_source_states(
+            {"ct": (tmp_path, saved)}, sessions.DEFAULT_LIMITS, "receipt creation"
+        )
