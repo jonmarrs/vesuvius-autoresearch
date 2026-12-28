@@ -26,11 +26,32 @@ These are synthetic checks. No historical score, filing claim, model weight or
 registered comparison changed. Use separate work directories for different
 inputs. A marker cannot identify older work or files copied without it.
 
+### Resuming the default zone
+
+On December 28, the [synthetic zone tests](../tests/test_afv_generator_default_zone.py)
+reproduced reuse of eight predictions after changing a single CT voxel outside
+the labeled cube. The core check still passed. The runner could report the
+new context hash beside scores from the old fields.
+
+The [default-zone runner](../scripts/afv_generator_default_zone.py) now records
+`zone-fields.json` in each new real work directory. It checks the full CT
+hash, model revision and snapshot files, CLI and predictor source, ordered
+crop bounds, device and mirroring. It checks each loaded array's shape,
+dtype and digest before spline extraction. Keep inputs fixed and run one
+writer per directory. A complete synthetic resume loaded no network. Removing
+one field before a resume cost one prediction. Both controls reproduced both
+score rows. Losing a field between variants stops the comparison.
+
+Use a fresh `WORK` if provenance is missing or differs. Preserve the old
+directory for review. Do not infer its origin from the current inputs.
+This adds hashing work to future runs. It does not validate the archived
+fields, change the registered decision or measure GPU cost or surface quality.
+
 ### Decisions still open
 
 | Priority | Review item | Recommended next step |
 | --- | --- | --- |
-| High | [Zone field reuse](../scripts/afv_generator_default_zone.py) still keys real cached predictions by block number. A different context, model or crop could reuse stale fields in a shared directory. | Verify existing cache provenance before reuse. Decide how to migrate to per-field manifests covering CT, checkpoint, crop and prediction settings without discarding expensive historical results. |
+| High | Historical zone fields predate the [resume checks](#resuming-the-default-zone). Downstream analyses that load arrays directly still rely on original provenance. | Keep those work directories intact. Verify their inputs independently before making a new comparison. |
 | High | The [December draft](PRIZE_FILING_2026-12_DRAFT.md) still lacks independent surface-quality evidence for the seam change and a production incidence estimate for the depth refusal. The [strategy](RESEARCH_STRATEGY.md) flags the closure of First Letters. | Select a new research priority. Register independent controls before new measurements and retain the disclosure limits. |
 | High | [Training reads](../scripts/training/config.py) default to permissive recovery. The local Fr47 and Fr143 volumes and labels were absent. The [proofreader workflow](PROOFREADER_SESSION_RECORDS.md) still needs an agreed mapping from reviewed regions to training labels. | Test strict reads on pinned originals and settle label semantics, coordinate registration and the allowed failure budget before changing defaults. |
 | High | The [shared scorer](../src/vesuvius_autoresearch/detector/metrics.py) accepts a NaN label as background when called directly. [Detector evaluation](../src/vesuvius_autoresearch/detector/scoring.py) and training have their own checks. [Two-repository parity](../tests/test_metrics_contract_sync.py) constrains changes. | Coordinate any change to the raw metric with ScrollGT. Check historical callers and retain mask semantics. |
