@@ -797,3 +797,99 @@ def test_record_checks_and_keeps_zone_field_hashes(saved_run, damage):
         assert any("field" in error for error in record["problems"])
     else:
         assert record["zone"]["zone_fields"] == result["zone_fields"]
+
+
+# Keep the score rows fixed and change a single cached input. A changed
+# prediction or malformed reference must stop both studies from publishing.
+# Control: two reads per block, one points lookup for all three fibers.
+@pytest.mark.parametrize("group", ["scroll3", "confirm"])
+@pytest.mark.parametrize("change", ["control", "between", "offset", "short"])
+def test_cube_reads(tmp_path, monkeypatch, group, change):
+    import hashlib
+    import sys
+    from types import SimpleNamespace
+
+    cube = "test_4"
+    monkeypatch.setitem(line.sr.SETS, group, ((cube,), "unused"))
+    args = SimpleNamespace(
+        set=group,
+        cube=cube,
+        fields=tmp_path,
+        out=tmp_path / "out",
+        a9=tmp_path / "a9.json",
+        line=tmp_path / "a9.json",
+    )
+    args.a9.write_text(json.dumps({"cubes": {group: {cube: {"rows": {"main": {}}}}}}))
+    ct = np.zeros((4, 4, 4), np.uint8)
+    if change == "short":
+        ct = ct[:-1]
+    monkeypatch.setattr(line, "load", lambda args: None)
+    monkeypatch.setattr(line.sc, "cube_image", lambda name: ct)
+    monkeypatch.setattr(line.sc, "ground_truth", lambda name: None)
+    monkeypatch.setattr(line.ji, "annotation_of", lambda *a: None)
+    monkeypatch.setitem(sys.modules, "zarr", SimpleNamespace(open=lambda *a, **kw: ct))
+    monkeypatch.setitem(
+        sys.modules,
+        "scrollgt.fibers.target",
+        SimpleNamespace(load_fiber_target=lambda path: (None, None, None)),
+    )
+    origins = [(x, y, z) for z in (0, 2) for y in (0, 2) for x in (0, 2)]
+    cli = SimpleNamespace(
+        BLOCK_MARGIN=0, zone_blocks=lambda *a: [(o, [2] * 3) for o in origins]
+    )
+    monkeypatch.setitem(
+        sys.modules, "vesuvius.afv_spline_generator", SimpleNamespace(cli=cli)
+    )
+
+    fields = tmp_path / cube
+    fields.mkdir()
+    hashes = {}
+    for i in range(8):
+        data = np.full((2, 2, 2, 3), i, np.uint8)
+        path = fields / f"prob_real_{i}.npy"
+        np.save(path, data)
+        hashes[path.name] = hashlib.sha256(data).hexdigest()
+    points = np.arange(18).reshape(6, 3) / 6
+    offsets = [0, 2, 4, 5 if change == "offset" else 6]
+    np.savez(
+        fields / "one_main_fibers.npz", points=points, offsets=offsets, family=[0, 1, 0]
+    )
+    reads = []
+    get = np.lib.npyio.NpzFile.__getitem__
+
+    def count(archive, key):
+        reads.append(key)
+        return get(archive, key)
+
+    monkeypatch.setattr(np.lib.npyio.NpzFile, "__getitem__", count)
+
+    def arms(blocks, *a):
+        for arm in line.ARMS:
+            if arm == "line" and change == "between":
+                np.save(fields / "prob_real_0.npy", data)
+            for *_, read in blocks:
+                read()
+        return {"main": {}}, {}, {"line": {"main_identical": True}}, {}
+
+    monkeypatch.setattr(line, "arms", arms)
+    out = args.out / group / cube / "result.json"
+    if change == "control":
+        line.cube(args)
+        assert reads.count("points") == 1
+        assert json.loads(out.read_text())["cube_fields_sha256"] == hashes
+    else:
+        with pytest.raises(SystemExit, match="gate failed"):
+            line.cube(args)
+        assert not out.exists()
+
+
+@pytest.mark.parametrize(
+    "key,value", [("size", 256), ("block", 128), ("cube_fields_sha256", {})]
+)
+def test_saved_cube_inputs(saved_run, key, value):
+    path = next((saved_run.out / "scroll3").rglob("result.json"))
+    row = json.loads(path.read_text())
+    row[key] = value
+    path.write_text(json.dumps(row))
+    line.record(saved_run)
+    assert json.loads(saved_run.record.read_text())["verdict"] == "DOES_NOT_RUN"

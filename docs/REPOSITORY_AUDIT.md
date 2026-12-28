@@ -74,11 +74,38 @@ have no such evidence. The two positive controls passed. The nine changed-input
 cases stopped before producing a zone result. No original study was rerun.
 Field hashing takes place inside each arm's timed reads on future runs.
 
+### Paired cube reads for the join-line comparison
+
+The [cube command](../scripts/afv_generator_join_line.py) used to reopen
+each prediction for the second arm without checking that its values matched
+the first read. [Synthetic checks](../tests/test_afv_generator_join_line.py)
+for both the Scroll 3 and confirmation sets changed one field while keeping
+the score rows fixed. Both comparisons passed on the old code. They now
+stop before writing a result. New rows record all eight field hashes.
+The final report checks their names and format when present, and checks
+the cube and block sizes against the registered cube name.
+
+The single-block reference supplies the denominator for the crossing count.
+The loader now checks its offsets and families and reads the point array
+once. The old loader accessed the entire array once per fiber and retained
+each copy through a slice. The synthetic three-fiber case went from three
+array reads to one. For the [eight Scroll 3 cubes](../reports/afv_generator_block_seams.json)
+and [ten confirmation cubes](../reports/afv_generator_seam_confirmation.json)
+in [addendum 10](../reports/afv_generator_join_line.json), summing
+`rows["one/main"]["written"]` gives 4,055 and 2,158 fibers respectively.
+For references of those sizes, the old code would request the point array
+6,213 times across 18 jobs. The new code requests it 18 times. These are
+array access counts. No disk throughput or wall time was measured.
+
+Reference loading precedes the arm timers. Checking field hashes runs inside
+both timers on new runs. The original timing and score records are unchanged.
+Paired reads cannot establish the origin of historical predictions.
+
 ### Decisions still open
 
 | Priority | Review item | Recommended next step |
 | --- | --- | --- |
-| High | Historical zone fields predate the [resume checks](#resuming-the-default-zone). The [join-line check](#checking-the-join-line-comparison) covers paired zone reads. Earlier addenda and standalone cube reads still rely on original provenance. | Keep those work directories intact. Verify their inputs independently before making a new comparison. |
+| High | Historical zone fields predate the [resume checks](#resuming-the-default-zone). The join-line comparison checks [zone](#checking-the-join-line-comparison) and [cube](#paired-cube-reads-for-the-join-line-comparison) reads. Earlier addenda still rely on original provenance. | Keep those work directories intact. Verify their inputs independently before making a new comparison. |
 | High | The [December draft](PRIZE_FILING_2026-12_DRAFT.md) still lacks independent surface-quality evidence for the seam change and a production incidence estimate for the depth refusal. The [strategy](RESEARCH_STRATEGY.md) flags the closure of First Letters. | Select a new research priority. Register independent controls before new measurements and retain the disclosure limits. |
 | High | [Training reads](../scripts/training/config.py) default to permissive recovery. The local Fr47 and Fr143 volumes and labels were absent. The [proofreader workflow](PROOFREADER_SESSION_RECORDS.md) still needs an agreed mapping from reviewed regions to training labels. | Test strict reads on pinned originals and settle label semantics, coordinate registration and the allowed failure budget before changing defaults. |
 | High | The [shared scorer](../src/vesuvius_autoresearch/detector/metrics.py) accepts a NaN label as background when called directly. [Detector evaluation](../src/vesuvius_autoresearch/detector/scoring.py) and training have their own checks. [Two-repository parity](../tests/test_metrics_contract_sync.py) constrains changes. | Coordinate any change to the raw metric with ScrollGT. Check historical callers and retain mask semantics. |
