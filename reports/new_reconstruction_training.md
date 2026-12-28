@@ -1,16 +1,35 @@
 # A reader trained from nothing on villa's new volumes finds more ink on papyrus it never saw (2026-12-25)
 
-**Under correction, 2026-12-27: these readers learned from ink labels that were 7 pixels out of place, and were scored against the same ones.** The cause is that of finding 158 (`reports/new_reconstruction_ink.md`, villa issue #2243). Both volumes had the same wrong labels, so the
-comparison was even, but its numbers are not final. All 12 runs will be trained again on labels in their place, by the same rule (`docs/preregistration/2026-12-27_displaced_labels.md`), and that will be the finding.
+**Corrected on 2026-12-28: all 12 readers were trained again, on ink labels in their right place. The verdict stands, `NEW_TEACHES_MORE`, and the gain is larger.** The first 12 had learned from labels 7.2 to 7.6 pixels too far down and to the right, and
+were scored against the same ones (villa issue #2243, as in `reports/new_reconstruction_ink.md`). Everything else was kept: programs, layers, seeds, 15,000 steps, score and rule (`docs/preregistration/2026-12-27_displaced_labels.md`, commit `fb8b1d24`,
+pushed before the new runs). I had given this verdict 88%. **The table here is the finding.**
 
-Until then, the maps of the runs below, scored against the key in its place, say the same (described, not the registered number):
+| mean r with the finer scan's ink, on unseen papyrus | trained on and reading the old volume | trained on and reading the new volume | change | interval, other papyrus | interval, other training runs |
+|---|---|---|---|---|---|
+| **PHerc. 0009B (registered)** | 0.3916 | **0.4436** | **+0.0520** | +0.0458 to +0.0573 | +0.0416 to +0.0624 |
+| PHerc. 0343P (described) | 0.1957 | 0.2312 | +0.0355 | +0.0263 to +0.0444 | +0.0256 to +0.0454 |
 
-| mean r, key in its place | old volume | new volume | change | interval, other papyrus | interval, other training runs |
+The gain on 0009B is 13% of the old score. As before, all 36 of its parts improved in all three seeds, and in each half the weakest run on the new volume beats the strongest on the old. The six pairs of runs gained between 0.0353 and 0.0618.
+
+| 0009B, mean r of the three seeds | old | new |
+|---|---|---|
+| trained low, scored high | 0.3787, 0.3760, 0.3725 | 0.4395, 0.4230, 0.4342 |
+| trained high, scored low | 0.3991, 0.4156, 0.4075 | 0.4550, 0.4509, 0.4589 |
+
+**On 0343P the gain is less uneven than it was.** 15 of its 16 parts improved (14 before). It still leans on `20250511003658`, which gained 0.068 and 0.116, but without that surface the mean gain is now 0.027, where it was 0.017.
+
+**The gap in training loss still does not close:** 0.0083 in steps 2,000 to 4,000, 0.0086 in steps 6,000 to 9,000, 0.0086 in the last 3,000.
+
+**How much was the key, and how much the training?** The first readers' own maps, scored against the key in its place (described, not the registered number), give a gain between the two. So on 0009B about a quarter of the rise from +0.0427 to +0.0520 is the key and the rest came with the new training. Six pairs cannot settle whether that rest is more than the difference between one set of runs and another:
+
+| mean r, key in its place, readers trained on displaced labels | old volume | new volume | change | interval, other papyrus | interval, other training runs |
 |---|---|---|---|---|---|
 | **PHerc. 0009B** | 0.3848 | 0.4300 | +0.0452 | +0.0388 to +0.0511 | +0.0392 to +0.0513 |
 | PHerc. 0343P | 0.1933 | 0.2189 | +0.0256 | +0.0163 to +0.0343 | +0.0160 to +0.0352 |
 
-*Everything below is as first published.*
+What is said under "What it means" and "Limits" below holds for the new runs too.
+
+*Everything below is as first published, from the readers trained on displaced labels.*
 
 Finding 159, the registered follow-up to finding 158 (`reports/new_reconstruction_ink.md`). Registration: `docs/preregistration/2026-12-25_new_reconstruction_equal_training.md`, commit `2ce6a4c1`,
 pushed before any network was trained on a new volume. Record: `reports/new_reconstruction_training.json`. The maps stay on this machine and the weights were not kept.
