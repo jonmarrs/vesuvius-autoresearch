@@ -1208,14 +1208,31 @@ def prepare_joins(blocks, joins, reach_low_xyz, reach_high_xyz, black):
     return main, trim
 
 
-def ranked_joins(order, prepare, *, count: int):
+def _refit_join(job, prepare, original):
+    """Rebuild one discarded winner and release its fit before the next job."""
+    paths, trim = prepare(job)
+    if len(paths) != len(original) or any(
+        a["family"] != b["family"] or not np.array_equal(a["points"], b["points"])
+        for a, b in zip(paths, original, strict=True)
+    ):
+        raise ValueError(f"changed untrimmed paths on refit of {job!r}")
+    final, checks = trim()
+    return original, final if checks["kept"] else original, checks
+
+
+def ranked_joins(order, prepare, *, count: int, fit_slots: int | None = None):
     """Trim the highest duplicate shares, breaking ties by lower job ID.
 
     For each distinct, sortable job ID, prepare(job) must return the
     prepare_joins pair for an independent zone. Return the per-job
     (untrimmed, final, checks) records and scores. Skips have no checks.
-    At most min(count, n - count) fits wait between jobs.
+    By default at most min(count, n - count) fits wait between jobs.
+    fit_slots caps pending fits, excluding the active job and saved paths.
+    Under a tighter cap, prepare may run twice for selected jobs. Use
+    identical inputs, fresh masks and deterministic fits on each call.
     """
+    if fit_slots is not None and (type(fit_slots) is not int or fit_slots < 0):
+        raise ValueError("fit_slots must be a nonnegative integer or None")
     order = tuple(order)
     n = len(order)
     if type(count) is not int or not 0 <= count <= n or len(set(order)) != n:
@@ -1225,6 +1242,7 @@ def ranked_joins(order, prepare, *, count: int):
 
     ranked = []
     pending = {}
+    refits = []
     outputs = {}
     scores = {}
     for seen, job in enumerate(order, 1):
@@ -1240,10 +1258,22 @@ def ranked_joins(order, prepare, *, count: int):
         # and at least seen - (n - count) must win. Each bound grows by
         # one per arrival. Release the loser before starting a trim.
         if seen > count:
-            del pending[ranked.pop()[1]]
+            pending.pop(ranked.pop()[1], None)
         if seen > n - count:
             _, winner = ranked.pop(0)
-            outputs[winner] = (outputs[winner][0], *pending.pop(winner)())
+            if winner in pending:
+                outputs[winner] = (outputs[winner][0], *pending.pop(winner)())
+            else:
+                refits.append(winner)
+
+        # Only the new arrival can put us over the limit. Keep the score
+        # of an evicted job in the ranking until its outcome is certain.
+        if fit_slots is not None and len(pending) > fit_slots:
+            evict = next(j for _, j in reversed(ranked) if j in pending)
+            del pending[evict]
+
+    for winner in refits:
+        outputs[winner] = _refit_join(winner, prepare, outputs[winner][0])
     return outputs, scores
 
 

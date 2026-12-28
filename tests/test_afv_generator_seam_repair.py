@@ -2320,3 +2320,131 @@ def test_ranked_joins_releases_decided_fits_before_the_next_job(monkeypatch):
 def test_ranked_joins_rejects_invalid_batch_before_fitting(order, count):
     with pytest.raises(ValueError):
         sr.ranked_joins(order, lambda _: pytest.fail("unexpected fit"), count=count)
+
+
+def test_ranked_refits_follow_replay(monkeypatch):
+    """All Scroll 3 arrival orders, using archived shares and synthetic paths."""
+    import weakref
+    from collections import Counter
+    from itertools import permutations
+
+    from repro.fibers import seam_cost
+
+    cubes = seam_cost._ranked(dict(seam_cost._checked_groups())["3, 512³"])
+    shares = [c["rows"]["main"]["duplicated_share"] for c in cubes]
+    jobs = [c["cube"] for c in cubes]
+    ranks = {job: i for i, job in enumerate(jobs)}
+    monkeypatch.setattr(
+        sr.bs, "duplicated_share", lambda paths, families: shares[int(paths[0][0, 0])]
+    )
+    live = weakref.WeakSet()
+    peak = Counter()
+    counts = {limit: Counter() for limit in (None, 2, 3)}
+
+    def run(order, limit):
+        prepared, trimmed = [], []
+        cap = 4 if limit is None else limit
+
+        def prepare(job):
+            assert len(live) <= cap
+            prepared.append(job)
+            i = ranks[job]
+            paths = [{"family": i % 2, "points": [[i, 0, 0], [i, 1, 0]]}]
+
+            def trim():
+                trimmed.append(job)
+                return (paths if i == 3 else paths + paths), {"kept": i != 3}
+
+            live.add(trim)
+            assert len(live) <= cap + 1
+            peak[cap] = max(peak[cap], len(live))
+            return paths, trim
+
+        kwargs = {} if limit is None else {"fit_slots": limit}
+        result, scores = sr.ranked_joins(order, prepare, count=4, **kwargs)
+        assert not live
+        assert prepared[:8] == list(order)
+        assert sorted(trimmed) == sorted(jobs[:4])
+        refits = tuple(sorted(ranks[job] for job in prepared[8:]))
+        if limit is None:
+            assert not refits
+        else:
+            assert refits == seam_cost._refits(
+                tuple(ranks[job] for job in order), limit
+            )
+        counts[limit][len(refits)] += 1
+        return result, scores
+
+    for order in permutations(jobs):
+        control = run(order, None)
+        for limit in (2, 3):
+            assert run(order, limit) == control
+    print("Peak live fits including active:", dict(peak))
+    for limit, histogram in counts.items():
+        print("Slots", limit, "orders by refits", dict(sorted(histogram.items())))
+    assert peak == {4: 5, 2: 3, 3: 4}
+    assert counts == {
+        None: {0: 40320},
+        2: {0: 30528, 1: 9216, 2: 576},
+        3: {0: 39744, 1: 576},
+    }
+
+
+@pytest.mark.parametrize("change", ["family", "coordinate", "order", "count"])
+def test_ranked_refit_refuses_changed_paths(monkeypatch, change):
+    monkeypatch.setattr(sr.bs, "duplicated_share", lambda *args: 0.5)
+    prepared = []
+
+    def prepare(job):
+        paths = [{"family": 0, "points": [[0, i, 0], [1, i, 0]]} for i in range(2)]
+        if job in prepared:
+            if change == "family":
+                paths[0]["family"] = 1
+            elif change == "coordinate":
+                paths[0]["points"][0][0] = 0.001
+            elif change == "order":
+                paths.reverse()
+            else:
+                paths.pop()
+        prepared.append(job)
+        return paths, lambda: pytest.fail("changed fit reached trim")
+
+    with pytest.raises(ValueError, match="changed untrimmed"):
+        sr.ranked_joins(["a", "b"], prepare, count=1, fit_slots=0)
+    assert prepared == ["a", "b", "a"]
+
+
+@pytest.mark.parametrize("limit", [-1, True, 1.5])
+def test_ranked_refit_invalid_limit(limit):
+    with pytest.raises(ValueError, match="fit_slots"):
+        sr.ranked_joins(
+            [1], lambda _: pytest.fail("unexpected fit"), count=1, fit_slots=limit
+        )
+
+
+def test_ranked_refit_zero_slots_keeps_original_paths_on_rejection():
+    prepared, trimmed = [], []
+    originals = {}
+
+    def prepare(job):
+        prepared.append(job)
+        paths = [
+            {"family": 0, "points": np.array([[0, y, 0], [1, y, 0]])}
+            for y in (0, 3 if job == "c" else 1)
+        ]
+        originals.setdefault(job, paths)
+
+        def trim():
+            trimmed.append(job)
+            return (paths if job == "b" else paths[:1]), {"kept": job != "b"}
+
+        return paths, trim
+
+    outputs, scores = sr.ranked_joins("bac", prepare, count=2, fit_slots=0)
+    assert scores == {"a": 1.0, "b": 1.0, "c": 0.0}
+    assert prepared == ["b", "a", "c", "b"]
+    assert trimmed == ["a", "b"]
+    assert len(outputs["a"][1]) == 1
+    assert outputs["b"][0] is outputs["b"][1] is originals["b"]
+    assert outputs["b"][2] == {"kept": False}
+    assert outputs["c"][2] is None

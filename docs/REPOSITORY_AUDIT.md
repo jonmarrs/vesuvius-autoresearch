@@ -116,6 +116,46 @@ checks all timing combinations against the calculated limits for both
 rankings and all three groups. Measure ranking, storage and peak memory
 on the same jobs before recommending a schedule.
 
+### Limit pending fits in the ranked seam runner
+
+The [three-slot timing estimate](../reports/afv_generator_seam_cost.md#does-the-saving-survive-a-second-untrimmed-timing)
+assumed that a discarded winner could be fitted again. The previous
+[runner](../scripts/afv_generator_seam_repair.py) could keep four fits
+between arrivals and had no refit path. For independent jobs with
+reproducible inputs, use the optional limit.
+
+```python
+outputs, scores = ranked_joins(order, prepare, count=4, fit_slots=3)
+```
+
+When the limit would be exceeded, the runner drops the lowest ranked
+available undecided fit and keeps the score and cleaned paths. It
+refits discarded winners once, after all arrivals. Use a fresh mask
+and the same verified inputs and deterministic fitter on each call.
+Do not mutate returned paths or hold extra references to the callbacks.
+A change in the ordered families or coordinates stops the refit before
+trimming. Matching cleaned paths alone cannot verify the underlying
+splines. Omit the limit to avoid refits.
+
+The [registered comparison](preregistration/2026-12-28_ranked_refits.md)
+used the eight published Scroll 3 duplicate shares at recorded precision
+and synthetic paths. Both predictions about refit limits held. Across
+all orders the selected jobs, paths, scores and checks matched the
+default runner. The refitted jobs matched the [cost replay](../repro/fibers/seam_cost.py).
+The [test](../tests/test_afv_generator_seam_repair.py) tracked live trim
+callbacks by weak reference. None remained at return.
+
+| Pending limit | Peak including active | Orders with zero refits | One refit | Two refits |
+| --- | ---: | ---: | ---: | ---: |
+| Default | 5 | 40,320 | 0 | 0 |
+| 3 | 4 | 39,744 | 576 | 0 |
+| 2 | 3 | 30,528 | 9,216 | 576 |
+
+These counts describe permutations of the same eight scores. Live jobs
+use the full precision of their own scores. Retained outputs still take
+space. Verify real refits and fitter responses and measure peak resident
+memory and total time on the original jobs before relying on the estimate.
+
 ### Decisions still open
 
 | Priority | Review item | Recommended next step |
@@ -11539,8 +11579,8 @@ Deciding both as soon as possible leaves at most min(k, n − k)
 pending fits between arrivals, plus the active job during preparation.
 
 This still retains the cleaned outputs. For four trims out of eight,
-allow four pending fits. The [two-slot model](../reports/afv_generator_seam_cost.md#how-many-fitted-cubes-need-to-stay-available)
-allows refits, which this runner avoids. Check actual peak resident
+allow four pending fits to avoid refits. A [lower limit](#limit-pending-fits-in-the-ranked-seam-runner)
+allows the refits in the [two-slot model](../reports/afv_generator_seam_cost.md#how-many-fitted-cubes-need-to-stay-available). Check actual peak resident
 memory separately. Keep the [three-job comparison](preregistration/2026-12-27_fit_release.md)
 private for owner review.
 
