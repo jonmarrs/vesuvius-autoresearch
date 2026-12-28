@@ -3223,3 +3223,65 @@ def test_a_source_changed_after_it_is_hashed_leaves_no_receipt(
     assert str(refused.value) == message
     assert hashed == [ct.resolve(), labels.resolve()]
     assert not (root / sessions.RECORD_NAME).exists()
+
+
+# --- review of #675: a TIFF is refused from its own captured size before decoding or parsing ---
+
+
+@pytest.mark.parametrize("missing", [0, 1])
+def test_a_tiff_cut_inside_its_last_strip_is_refused_before_decoding(
+    tmp_path, monkeypatch, missing
+):
+    """Written page by page, each page's strip follows its directory, so the last strip ends the file. Cut one byte
+    short, the last strip table reaches past the captured bytes, and the checker refuses the file from the table,
+    without decoding it. Whole, the file decodes to its planes."""
+    path = tmp_path / "crop.tif"
+    edge = 8
+    expected = np.arange(edge**3, dtype=np.uint16).reshape((edge,) * 3)
+    with tifffile.TiffWriter(path) as tiff:
+        for plane in expected:
+            tiff.write(plane, photometric="minisblack", metadata=None, contiguous=False)
+    raw = path.read_bytes()
+    with tifffile.TiffFile(path) as tiff:
+        (offset,), (count,) = tiff.pages[-1].dataoffsets, tiff.pages[-1].databytecounts
+    assert offset + count == len(raw)
+    path.write_bytes(raw[: len(raw) - missing])
+    limit = sessions.DEFAULT_LIMITS["max_file_bytes"]
+    if missing:
+        monkeypatch.setattr(
+            sessions,
+            "_decode_tiff",
+            lambda *args: pytest.fail("decoded a TIFF cut short"),
+        )
+        with pytest.raises(
+            ValueError, match="invalid or incomplete proofreader TIFF data"
+        ):
+            sessions._capture_tiff(path, edge, limit, "image")
+    else:
+        values, record = sessions._capture_tiff(path, edge, limit, "image")
+        np.testing.assert_array_equal(values, expected)
+        assert record == {"bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
+
+
+def test_a_tiff_over_the_byte_limit_is_refused_before_it_is_parsed(
+    tmp_path, monkeypatch
+):
+    """The limit bounds the encoded file, not only its decoded voxels. A small crop with a long description is
+    refused once the file exceeds the limit, before tifffile opens the snapshot, and accepted at its exact size."""
+    path = tmp_path / "crop.tif"
+    edge = 8
+    expected = np.zeros((edge,) * 3, np.uint16)
+    tifffile.imwrite(path, expected, photometric="minisblack", description="x" * 4096)
+    size = path.stat().st_size
+    assert expected.nbytes < size - 1
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            tifffile,
+            "TiffFile",
+            lambda *args, **kwargs: pytest.fail("parsed a TIFF over the limit"),
+        )
+        with pytest.raises(ValueError, match=f"input exceeds {size - 1} bytes"):
+            sessions._capture_tiff(path, edge, size - 1, "image")
+    values, record = sessions._capture_tiff(path, edge, size, "image")
+    np.testing.assert_array_equal(values, expected)
+    assert record["bytes"] == size
