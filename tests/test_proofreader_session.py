@@ -3346,3 +3346,36 @@ def test_a_region_of_another_shape_never_matches():
     assert sessions._crop_arrays_equal(crop, crop.copy(), scratch)
     assert not sessions._crop_arrays_equal(crop, np.zeros((1, 4, 4), np.uint8), scratch)
     assert not sessions._crop_arrays_equal(crop, np.zeros((4, 4, 3), np.uint8), scratch)
+
+
+# --- review of #682: signed byte labels are bounded before their scan, Boolean labels need no bound ---
+
+
+@pytest.mark.parametrize(("dtype", "expected_status"), [("i1", 1), ("bool", 0)])
+def test_recorded_launch_bounds_signed_byte_labels_but_not_boolean_ones(
+    inputs, monkeypatch, capsys, dtype, expected_status
+):
+    """An int8 label can hold values below 0, so its range is scanned, and its 8 KiB decoded chunk is refused at a
+    4 KiB limit before any read. A Boolean label cannot leave 0..255: it is neither scanned nor bounded."""
+    from volume_cartographer_wrapper.volume import FastLocalVolume
+
+    _, labels, output = inputs
+    array = zarr.open(
+        str(labels), mode="w", shape=(8, 16, 16), chunks=(8, 32, 32), dtype=dtype
+    )
+    array[:] = 1
+    reads = []
+    get_chunk = FastLocalVolume.get_chunk
+
+    def track_read(self, *args, **kwargs):
+        reads.append(self.path)
+        return get_chunk(self, *args, **kwargs)
+
+    monkeypatch.setattr(FastLocalVolume, "get_chunk", track_read)
+    status, configs = _launch(inputs, monkeypatch, extra=("--max-file-bytes", "4096"))
+    assert status == expected_status and reads == []
+    if expected_status:
+        assert not configs and not output.exists()
+        assert "decoded label chunk exceeds max_file_bytes" in capsys.readouterr().err
+    else:
+        assert configs and (output / sessions.RECORD_NAME).is_file()
