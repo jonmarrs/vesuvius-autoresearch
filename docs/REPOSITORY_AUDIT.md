@@ -11386,6 +11386,33 @@ including scoring, cleanup and temporary storage. Keep the
 private for owner review. The eight larger jobs still need measured
 overhead and peak memory before claiming a saving.
 
+### Release a fit when its rank is settled
+
+Waiting for every score can retain all fitted blocks at once.
+Use `ranked_joins(order, prepare, count=k)` for independent jobs
+with distinct, sortable IDs. The callback `prepare(job)` should
+return the pair from `prepare_joins` above without keeping another
+reference to the trim callable. The runner scores each job once
+and selects the highest duplicate shares, breaking ties by lower ID.
+It returns two dictionaries keyed by job ID. The first contains
+`(untrimmed, final, checks)` and the second contains the scores.
+Skipped jobs have `checks is None`. A rejected trim has
+`checks["kept"] == False` and still uses a selection slot.
+
+For two trims out of three jobs, the better of the first two is
+guaranteed a place even if the third ranks first. Trim that winner
+immediately. Only one fit waits for the third job. More generally,
+after seeing s of n jobs, at least s − k must be skipped and at least
+s − (n − k) must be selected whenever those bounds are positive.
+Deciding both as soon as possible leaves at most min(k, n − k)
+pending fits between arrivals, plus the active job during preparation.
+
+This still retains the cleaned outputs. For four trims out of eight,
+allow four pending fits. The [two-slot model](../reports/afv_generator_seam_cost.md#how-many-fitted-cubes-need-to-stay-available)
+allows refits, which this runner avoids. Check actual peak resident
+memory separately. Keep the [three-job comparison](preregistration/2026-12-27_fit_release.md)
+private for owner review.
+
 ### Check fitter response before skipping a trim
 
 A schedule can keep the same number of paths and still change the

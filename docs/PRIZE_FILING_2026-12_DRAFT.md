@@ -132,6 +132,9 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     [finding nearby fibers](REPOSITORY_AUDIT.md#time-the-duplicate-share-used-to-rank-fiber-jobs)
     on every cube. A [deferred trim](REPOSITORY_AUDIT.md#defer-a-seam-trim-without-fitting-the-blocks-again)
     lets the ranking use cleaned paths while retaining the fitted blocks. The selected four still added two switching paths.
+    To avoid refits, [release fitted blocks as soon as each decision is certain](REPOSITORY_AUDIT.md#release-a-fit-when-its-rank-is-settled).
+    For four selections out of eight this can still require four pending fits plus
+    the active job. The number of fits alone cannot establish peak memory.
     Before treating a faster schedule as equivalent, [check the fitter response](REPOSITORY_AUDIT.md#check-fitter-response-before-skipping-a-trim)
     on every job, including those left untrimmed. Path counts alone cannot show
     whether the same points reach the fitter.

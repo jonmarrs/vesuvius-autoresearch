@@ -36,6 +36,7 @@ import statistics
 import sys
 import tempfile
 import time
+from bisect import insort
 from pathlib import Path
 
 import numpy as np
@@ -1205,6 +1206,45 @@ def prepare_joins(blocks, joins, reach_low_xyz, reach_high_xyz, black):
         }
 
     return main, trim
+
+
+def ranked_joins(order, prepare, *, count: int):
+    """Trim the highest duplicate shares, breaking ties by lower job ID.
+
+    For each distinct, sortable job ID, prepare(job) must return the
+    prepare_joins pair for an independent zone. Return the per-job
+    (untrimmed, final, checks) records and scores. Skips have no checks.
+    At most min(count, n - count) fits wait between jobs.
+    """
+    order = tuple(order)
+    n = len(order)
+    if type(count) is not int or not 0 <= count <= n or len(set(order)) != n:
+        raise ValueError(
+            "expected distinct jobs and a trim count from zero to batch size"
+        )
+
+    ranked = []
+    pending = {}
+    outputs = {}
+    scores = {}
+    for seen, job in enumerate(order, 1):
+        paths, pending[job] = prepare(job)
+        outputs[job] = (paths, paths, None)
+        scores[job] = bs.duplicated_share(
+            [np.asarray(p["points"], float) for p in paths],
+            [p["family"] for p in paths],
+        )
+        insort(ranked, (-scores[job], job))
+
+        # Among the first 'seen' jobs, at least seen - count must lose
+        # and at least seen - (n - count) must win. Each bound grows by
+        # one per arrival. Release the loser before starting a trim.
+        if seen > count:
+            del pending[ranked.pop()[1]]
+        if seen > n - count:
+            _, winner = ranked.pop(0)
+            outputs[winner] = (outputs[winner][0], *pending.pop(winner)())
+    return outputs, scores
 
 
 def stitch_joins(blocks, joins, reach_low_xyz, reach_high_xyz, black):

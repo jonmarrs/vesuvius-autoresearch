@@ -2266,3 +2266,57 @@ def test_the_addendum_4_commands_take_the_gated_arguments(monkeypatch, cmd, own)
     assert (a.out, a.pr, a.pr1934, a.checked, a.joins, a.a3) == tuple(
         Path(p) for p in "opqcjx"
     )
+
+
+def test_ranked_joins_releases_decided_fits_before_the_next_job(monkeypatch):
+    import itertools
+    import weakref
+
+    scores = {0: 0.2, 1: 0.1, 2: 0.7, 3: 0.2, 4: 0.7}
+    ranked = sorted(scores, key=lambda job: (-scores[job], job))
+    monkeypatch.setattr(
+        sr.bs, "duplicated_share", lambda paths, families: scores[families[0]]
+    )
+
+    def check_order(order, count):
+        live = weakref.WeakSet()
+        prepared = []
+        trimmed = []
+
+        def prepare(job):
+            seen = len(prepared)
+            undecided = min(seen, len(order) - seen, count, len(order) - count)
+            assert len(live) == undecided
+            prepared.append(job)
+            paths = [{"points": [[job, 0, 0]], "family": job}]
+
+            def trim():
+                trimmed.append(job)
+                return paths if job == 2 else [], {"kept": job != 2}
+
+            live.add(trim)
+            return paths, trim
+
+        outputs, measured = sr.ranked_joins(order, prepare, count=count)
+        assert not live
+        assert prepared == list(order)
+        assert measured == scores
+        assert sorted(trimmed) == sorted(ranked[:count])
+        for job in order:
+            before, after, check = outputs[job]
+            assert before[0]["family"] == job
+            if job in trimmed:
+                assert check == {"kept": job != 2}
+                assert after == (before if job == 2 else [])
+            else:
+                assert after is before and check is None
+
+    for order in itertools.permutations(scores):
+        for count in range(len(order) + 1):
+            check_order(order, count)
+
+
+@pytest.mark.parametrize("order,count", [([0, 0], 1), ([0], -1), ([0], 2), ([0], True)])
+def test_ranked_joins_rejects_invalid_batch_before_fitting(order, count):
+    with pytest.raises(ValueError):
+        sr.ranked_joins(order, lambda _: pytest.fail("unexpected fit"), count=count)
