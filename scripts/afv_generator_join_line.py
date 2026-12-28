@@ -15,6 +15,7 @@ Usage (the generator's venv, CPU), with ARGS = --out DIR --pr PKG_2434 --pr1934 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import statistics
@@ -169,6 +170,52 @@ def cube(args) -> None:
     print(f"{args.cube}: {problems or 'reproduced'}", flush=True)
 
 
+def zone_digests(work, recorded, reference, crops):
+    """Bind a new run to its producer. Only the published result predates manifests."""
+    path = work / "zone-fields.json"
+    if not path.exists() and recorded == reference:
+        # No independent hashes survive for finding 107. Pin each main read
+        # in memory so the other arm must at least consume identical bytes.
+        return {}
+    try:
+        raw = path.read_bytes()
+        manifest = json.loads(raw)
+    except (OSError, ValueError) as exc:
+        raise SystemExit(f"gate failed: unreadable zone manifest: {exc}") from exc
+    if hashlib.sha256(raw).hexdigest() != recorded.get("zone_fields_sha256"):
+        raise SystemExit("gate failed: zone manifest differs from the producer result")
+    inputs = manifest.get("inputs") if isinstance(manifest, dict) else None
+    expected = {
+        "version": 1,
+        "context_sha256": reference["context_sha256"],
+        "crops_xyz": [[lo.tolist(), hi.tolist()] for _, _, lo, hi in crops],
+        **{
+            k: reference["settings"][k]
+            for k in ("device", "mirror", "model", "revision")
+        },
+    }
+    if not isinstance(inputs, dict) or any(
+        inputs.get(k) != v for k, v in expected.items()
+    ):
+        raise SystemExit("gate failed: zone prediction inputs differ from finding 107")
+    digests = manifest.get("sha256")
+    if not isinstance(digests, dict) or set(digests) != {
+        f"prob_block_{i}.npy" for i in range(8)
+    }:
+        raise SystemExit("gate failed: incomplete zone field hashes")
+    return digests
+
+
+def paired_field(path, shape, digests):
+    import afv_generator_default_zone as dz
+
+    data = np.load(path)
+    digest = dz.field_digest(data, shape)
+    if digests.setdefault(path.name, digest) != digest:
+        raise SystemExit(f"gate failed: changed zone field {path.name}")
+    return data
+
+
 def zone(args) -> None:
     import afv_generator_default_zone as dz
 
@@ -177,6 +224,13 @@ def zone(args) -> None:
         raise SystemExit(f"{out_file} exists: the zone runs once")
     work = args.work
     recorded = json.loads((work / "result.json").read_text())
+    if recorded.get("smoke") or (work / "zone-smoke.txt").exists():
+        raise SystemExit(
+            "gate failed: smoke predictions cannot establish a zone comparison"
+        )
+    reference = json.loads(xd.RECORD_107.read_text())["result"]
+    if recorded["context_sha256"] != reference["context_sha256"]:
+        raise SystemExit("gate failed: the recorded scan is not finding 107's")
     missing = [i for i in range(8) if not (work / f"prob_block_{i}.npy").exists()]
     if missing or recorded["identity_problems"]:
         raise SystemExit(
@@ -193,7 +247,11 @@ def zone(args) -> None:
     shape_xyz = np.asarray(ct.shape[::-1])
     reach_low, reach_high = dz.read_box(shape_xyz)
     blocks = []
-    for i, (origin, size, low, high) in enumerate(dz.block_crops(cli, shape_xyz)):
+    crops = dz.block_crops(cli, shape_xyz)
+    if len(crops) != 8:
+        raise SystemExit("gate failed: expected eight zone crops")
+    digests = zone_digests(work, recorded, reference, crops)
+    for i, (origin, size, low, high) in enumerate(crops):
         sl = tuple(
             slice(int(a), int(b)) for a, b in zip(low[::-1], high[::-1], strict=True)
         )
@@ -204,7 +262,11 @@ def zone(args) -> None:
                 origin,
                 size,
                 np.asarray(ct[sl]),
-                (lambda i=i: np.load(work / f"prob_block_{i}.npy")),
+                (
+                    lambda i=i, shape=ct[sl].shape: paired_field(
+                        work / f"prob_block_{i}.npy", shape, digests
+                    )
+                ),
             )
         )
     skel, _, _ = load_fiber_target(bs.SG / "data" / f"fibers_{dz.CUBE}")
@@ -215,6 +277,10 @@ def zone(args) -> None:
     problems = gated_problems(rows, checks, a9["main"])
     out = _result(args, {"cube": dz.CUBE}, rows, kept, checks, seconds, problems)
     out["sha256"]["context"] = recorded["context_sha256"]
+    out["zone_fields"] = {
+        "manifest_sha256": recorded.get("zone_fields_sha256"),
+        "sha256": digests,
+    }
     out_file.parent.mkdir(parents=True, exist_ok=True)
     out_file.write_text(json.dumps(out, indent=1))
     print(f"zone: {problems or 'reproduced'}", flush=True)
@@ -501,9 +567,7 @@ def saved_problems(
         problems.append("wrong study or input")
     expected = {"line_stitch": LINE_STITCH_SHA256, **sr.PACKAGE_2434_SHA256}
     if group is None:
-        zone = json.loads(
-            (ROOT / "reports/afv_generator_default_zone.json").read_text()
-        )["result"]
+        zone = json.loads(xd.RECORD_107.read_text())["result"]
         expected["context"] = zone["context_sha256"]
     if result.get("sha256") != expected:
         problems.append("wrong stitcher, package or context hash")

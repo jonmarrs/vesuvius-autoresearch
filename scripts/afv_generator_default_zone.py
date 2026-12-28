@@ -172,6 +172,10 @@ def field_digest(p: np.ndarray, shape: tuple[int, ...]) -> str:
     return hashlib.sha256(np.ascontiguousarray(p)).hexdigest()
 
 
+def manifest_bytes(cache: dict) -> bytes:
+    return (json.dumps(cache, indent=2) + "\n").encode()
+
+
 def save_field(path: Path, p: np.ndarray, cache: dict) -> None:
     # Publish the digest before the array. An interruption can leave a missing
     # field, which is safe to regenerate. Never adopt a field without a digest.
@@ -179,7 +183,7 @@ def save_field(path: Path, p: np.ndarray, cache: dict) -> None:
         tmp = Path(scratch) / path.name
         np.save(tmp, p)
         manifest = Path(scratch) / "zone-fields.json"
-        manifest.write_text(json.dumps(cache, indent=2) + "\n")
+        manifest.write_bytes(manifest_bytes(cache))
         manifest.replace(path.parent / manifest.name)
         tmp.replace(path)
 
@@ -372,6 +376,8 @@ def run(args) -> None:
     ).hexdigest()
     if smoke:
         out["smoke"] = True
+    else:
+        out["zone_fields_sha256"] = hashlib.sha256(manifest_bytes(cache)).hexdigest()
     out["timing_s"] = timing
     out["settings"] = {"threshold": bs.THRESHOLD, "margin": cli.BLOCK_MARGIN, "mirror": mirror, "extend": False,
                        "max_join_angle": bs.MAX_JOIN_ANGLE, "min_length": bs.MIN_LENGTH,

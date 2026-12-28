@@ -108,7 +108,9 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     The 1,087.6 seconds include 468.7 seconds in the trim stage, which can repeat stitching.
     This comparison excludes model inference and final AFV export. The trim holds the zone's fitted
     splines in memory. For a repeat, [verify the cached fields](REPOSITORY_AUDIT.md#resuming-the-default-zone)
-    before comparing the two runs. The original timings predate these checks.
+    before comparing the two runs. The original timings predate the
+    [field checks on both reads](REPOSITORY_AUDIT.md#checking-the-join-line-comparison).
+    A repeat includes that work in both arms.
   * **Cost and effect on the same inputs.** On the [eight Scroll 3 cubes](../reports/afv_generator_seam_cost.md),
     cached processing took 936.8 seconds against 580.3. Whole crossings rose from 853 to 986
     and [lost crossings](../reports/afv_generator_seam_cost.md#how-much-did-lost-crossings-fall)

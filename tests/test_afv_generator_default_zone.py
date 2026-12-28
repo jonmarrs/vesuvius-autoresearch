@@ -613,6 +613,11 @@ def test_zone_resume_preserves_scores_and_reuses_valid_fields(
     seen = watched()
     again = run_small(tmp_path, monkeypatch, seen)
     assert first["rows"] == again["rows"]
+    assert (
+        first["zone_fields_sha256"]
+        == again["zone_fields_sha256"]
+        == dz.file_sha256(tmp_path / "work/zone-fields.json")
+    )
     assert len(seen.predicted) == len(seen.networks) == int(missing)
 
 
