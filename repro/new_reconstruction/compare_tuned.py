@@ -10,6 +10,7 @@ the training runs. Runs with the same seed are drawn as a pair.
     compare_tuned.py maps DATA SEGMENT MAP.npy ...             the score of each map of one of 0139's windings, printed
     compare_tuned.py others DATA 1447|SEGMENT RUNS OUT.json DIR ...   after the verdicts: other readers, one map a place
                                                                in each DIR, against Reader V5 on its better volume
+    compare_tuned.py verdict ... --blur 8                      described only: the same with every map blurred first
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from pathlib import Path
 
 import numpy as np
 from compare_labelled import DRAWS, GAIN, WINDINGS, auc, counts, labels_of
+from scipy.ndimage import gaussian_filter
 
 CELL = 4  # pixels a side of the cells in which a surface's labels say what is usable
 SURE_INK, SURE_BLANK = (
@@ -92,7 +94,12 @@ def pages(data: Path, runs: Path, where: str) -> dict:
     return out
 
 
-def score(data: Path, runs: Path, where: str) -> dict:
+def blurred(path: Path, sigma: float) -> np.ndarray:
+    m = np.load(path)
+    return gaussian_filter(m.astype(np.float32), sigma) if sigma else m
+
+
+def score(data: Path, runs: Path, where: str, blur: float = 0) -> dict:
     seeds = {a: sorted(p.name.split("_")[1] for p in runs.glob(f"{a}_*")) for a in ("old", "new")}  # fmt: skip
     if seeds["old"] != seeds["new"] or not seeds["old"]:
         raise SystemExit(f"the two arms do not have the same runs: {seeds}")
@@ -101,7 +108,7 @@ def score(data: Path, runs: Path, where: str) -> dict:
         for a in ("old", "new"):
             maps = {f"v5_{a}": [v5[a]], f"tuned_{a}": [runs / f"{a}_{s}" / f"{place}.npy" for s in seeds[a]]}  # fmt: skip
             for name, files in maps.items():
-                tables.setdefault(name, {})[place] = [counts(np.load(f), ink, use) for f in files]  # fmt: skip
+                tables.setdefault(name, {})[place] = [counts(blurred(f, blur), ink, use) for f in files]  # fmt: skip
     own = {a: float(np.mean([auc(t[0].sum(0)) for t in tables[f"v5_{a}"].values()])) for a in ("old", "new")}  # fmt: skip
     better = max(own, key=own.__getitem__)
     return {"seeds": seeds["new"], "v5_as_released": {a: round(v, 4) for a, v in own.items()}, "v5_better_on": better,
@@ -133,6 +140,7 @@ def main(argv: list[str] | None = None) -> int:
     for p in (v, o):
         p.add_argument("runs", type=Path)
         p.add_argument("out", type=Path)
+    v.add_argument("--blur", type=float, default=0, help="pixels")
     o.add_argument("folders", type=Path, nargs="+")
     m.add_argument("maps", type=Path, nargs="+")
     args = ap.parse_args(argv)
@@ -145,8 +153,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.out.exists():
         print(f"{args.out} exists")
         return 2
-    found = score(args.data, args.runs, args.where) if args.what == "verdict" else score_others(args.data, args.runs, args.where, args.folders)  # fmt: skip
-    result = {"gain_line": GAIN, "draws": DRAWS, "where": args.where, **found}
+    found = score(args.data, args.runs, args.where, args.blur) if args.what == "verdict" else score_others(args.data, args.runs, args.where, args.folders)  # fmt: skip
+    result = {
+        "gain_line": GAIN,
+        "draws": DRAWS,
+        "where": args.where,
+        **({"blur": args.blur} if getattr(args, "blur", 0) else {}),
+        **found,
+    }
     args.out.write_text(json.dumps(result, indent=1) + "\n")
     print(json.dumps(result))
     return 0

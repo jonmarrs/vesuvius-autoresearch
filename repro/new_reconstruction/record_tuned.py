@@ -97,6 +97,7 @@ def record(data: Path) -> dict:
     return {"finding": 161, "registration": REGISTRATION, "registration_commit": REGISTERED, "amendment": AMENDMENT, "amendment_commit": AMENDED, "settings_chosen_in_commit": CHOSEN,
             "verdicts": {q: main[q]["verdict"] for q in EXPECTED}, "expected": EXPECTED,
             "settings": {"rate": RATE, "steps": STEPS, "seeds": list(SEEDS), "pilot": pilot(t / "logs")}, "checks": checks(t), "runs": runs, **found,
+            "described_with_blurred_maps": {f.stem.split("_")[1]: json.loads(f.read_text()) for f in sorted(t.glob("blurred_*.json"))},
             "v5_layer_order": order_after(t / "logs"), "files_sha256": {f: sha256(t / f) for f in files}}  # fmt: skip
 
 
