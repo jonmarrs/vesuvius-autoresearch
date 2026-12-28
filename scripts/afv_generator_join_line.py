@@ -18,6 +18,7 @@ import argparse
 import hashlib
 import json
 import math
+import re
 import statistics
 import sys
 import time
@@ -170,6 +171,18 @@ def cube(args) -> None:
     print(f"{args.cube}: {problems or 'reproduced'}", flush=True)
 
 
+def valid_digest(value):
+    return isinstance(value, str) and re.fullmatch("[0-9a-f]{64}", value) is not None
+
+
+def valid_zone_hashes(digests):
+    return (
+        isinstance(digests, dict)
+        and set(digests) == {f"prob_block_{i}.npy" for i in range(8)}
+        and all(valid_digest(d) for d in digests.values())
+    )
+
+
 def zone_digests(work, recorded, reference, crops):
     """Bind a new run to its producer. Only the published result predates manifests."""
     path = work / "zone-fields.json"
@@ -199,9 +212,7 @@ def zone_digests(work, recorded, reference, crops):
     ):
         raise SystemExit("gate failed: zone prediction inputs differ from finding 107")
     digests = manifest.get("sha256")
-    if not isinstance(digests, dict) or set(digests) != {
-        f"prob_block_{i}.npy" for i in range(8)
-    }:
+    if not valid_zone_hashes(digests):
         raise SystemExit("gate failed: incomplete zone field hashes")
     return digests
 
@@ -569,6 +580,20 @@ def saved_problems(
     if group is None:
         zone = json.loads(xd.RECORD_107.read_text())["result"]
         expected["context"] = zone["context_sha256"]
+        # Published rows predate field digests. Validate new metadata before
+        # carrying it through a resumed run without access to the arrays.
+        if "zone_fields" in result:
+            fields = result["zone_fields"]
+            if (
+                not isinstance(fields, dict)
+                or set(fields) != {"manifest_sha256", "sha256"}
+                or not valid_zone_hashes(fields["sha256"])
+                or not (
+                    fields["manifest_sha256"] is None
+                    or valid_digest(fields["manifest_sha256"])
+                )
+            ):
+                problems.append("invalid zone field hashes")
     if result.get("sha256") != expected:
         problems.append("wrong stitcher, package or context hash")
     checks = result.get("checks")
@@ -665,6 +690,8 @@ def record(args) -> None:
     zone_out = None
     if valid:
         zone_out = {k: zone_result[k] for k in ("rows", "kept", "checks", "seconds")}
+        if "zone_fields" in zone_result:
+            zone_out["zone_fields"] = zone_result["zone_fields"]
         zone_out["gate_row"] = a9["zone"]["rows"]["gate"]
         zone_out["same_as_gate"] = zone_out["rows"]["line"] == zone_out["gate_row"]
     out = {"finding": 140, "addendum": 10,

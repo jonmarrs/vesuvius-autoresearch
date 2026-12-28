@@ -767,8 +767,33 @@ def test_zone_inputs(tmp_path, monkeypatch, change):
     out = args.out / "zone/result.json"
     if change in ("fresh", "archive"):
         line.zone(args)
-        assert json.loads(out.read_text())["reproduced"]
+        result = json.loads(out.read_text())
+        assert result["reproduced"]
+        assert result["zone_fields"] == {
+            "sha256": digests,
+            "manifest_sha256": archived.get("zone_fields_sha256"),
+        }
     else:
         with pytest.raises(SystemExit, match="gate failed"):
             line.zone(args)
         assert not out.exists()
+
+
+@pytest.mark.parametrize("damage", [None, "missing", "malformed"])
+def test_record_checks_and_keeps_zone_field_hashes(saved_run, damage):
+    path = saved_run.out / "zone/result.json"
+    result = json.loads(path.read_text())
+    hashes = {f"prob_block_{i}.npy": str(i) * 64 for i in range(8)}
+    result["zone_fields"] = {"manifest_sha256": None, "sha256": hashes}
+    if damage == "missing":
+        del hashes["prob_block_7.npy"]
+    elif damage == "malformed":
+        result["zone_fields"]["manifest_sha256"] = "unverified"
+    path.write_text(json.dumps(result))
+    line.record(saved_run)
+    record = json.loads(saved_run.record.read_text())
+    if damage:
+        assert record["verdict"] == "DOES_NOT_RUN"
+        assert any("field" in error for error in record["problems"])
+    else:
+        assert record["zone"]["zone_fields"] == result["zone_fields"]

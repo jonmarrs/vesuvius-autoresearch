@@ -68,8 +68,10 @@ Only the published finding 107 result can be replayed without a manifest.
 The first arm then supplies the field hashes for the second. This checks
 agreement between reads and cannot establish what was originally predicted.
 The zone comparison records the hashes with a null manifest digest in this
-case. The two positive controls passed. The nine changed-input cases now
-stop before producing a zone result. No original research data was rerun.
+case. The final report retains those hashes. On a saved row it can check
+their format and completeness without rereading the arrays. Older rows
+have no such evidence. The two positive controls passed. The nine changed-input
+cases stopped before producing a zone result. No original study was rerun.
 Field hashing takes place inside each arm's timed reads on future runs.
 
 ### Decisions still open
