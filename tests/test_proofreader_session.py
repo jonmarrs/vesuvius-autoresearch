@@ -3433,3 +3433,52 @@ def test_a_ct_read_of_another_type_does_not_match_even_with_equal_values():
     assert not matches(volume, crop, origin, wider, match_dtype=True)
     assert matches(volume, crop, origin, wider, match_dtype=False)
     assert matches(volume, crop, origin, big_endian, match_dtype=True)
+
+
+# --- review of #691: a contiguous TIFF on disk is mapped, and only a decode is sized in bytes ---
+
+
+@pytest.mark.parametrize("layout", ["pages", "separate_planes"])
+def test_a_contiguous_tiff_on_disk_is_read_through_its_snapshot(
+    tmp_path, monkeypatch, layout
+):
+    """A contiguous TIFF on disk is read through a read-only mapping of its snapshot and is never decoded, also when
+    its voxels end the file, as one page of separate planes does. Larger decodes also return a read-only mapping, so
+    only the decoder's absence tells the two apart."""
+    path = tmp_path / "crop.tif"
+    expected = np.arange(EDGE**3, dtype=">u2").reshape((EDGE,) * 3)
+    planes = {"planarconfig": "separate"} if layout == "separate_planes" else {}
+    tifffile.imwrite(path, expected, photometric="minisblack", **planes)
+    with tifffile.TiffFile(path) as tiff:
+        data_end = tiff.series[0].dataoffset + expected.nbytes
+    assert (data_end == path.stat().st_size) == (layout == "separate_planes")
+
+    def decode(*args):
+        raise AssertionError("a mappable TIFF was decoded")
+
+    monkeypatch.setattr(file_capture, "_CAPTURE_MEMORY_LIMIT", 1)
+    monkeypatch.setattr(sessions, "_decode_tiff", decode)
+    values, _ = sessions._capture_tiff(
+        path, EDGE, sessions.DEFAULT_LIMITS["max_file_bytes"], "image"
+    )
+    assert isinstance(values, np.memmap) and not values.flags.writeable
+    np.testing.assert_array_equal(values, expected)
+
+
+@pytest.mark.parametrize("over", [False, True])
+def test_the_decode_threshold_counts_bytes_not_voxels(tmp_path, monkeypatch, over):
+    """A TIFF that must be decoded goes to the reserved temporary mapping once its decoded bytes pass the threshold.
+    Here the 16-bit voxels stay under the threshold, and their bytes pass it only when `over` is set."""
+    path = tmp_path / "crop.tif"
+    expected = np.arange(EDGE**3, dtype=np.uint16).reshape((EDGE,) * 3)
+    with tifffile.TiffWriter(path) as writer:
+        for plane in expected:
+            writer.write(plane, photometric="minisblack", metadata=None)
+    threshold = expected.nbytes - 1 if over else expected.nbytes
+    assert expected.size < threshold
+    monkeypatch.setattr(sessions, "_TIFF_DECODE_MEMORY_LIMIT", threshold)
+    values, _ = sessions._capture_tiff(
+        path, EDGE, sessions.DEFAULT_LIMITS["max_file_bytes"], "label"
+    )
+    assert isinstance(values, np.memmap) == (over and hasattr(os, "posix_fallocate"))
+    np.testing.assert_array_equal(values, expected)
