@@ -390,3 +390,41 @@ def test_the_command_line_takes_the_near_axis_distance(tmp_path):
         "distance_voxels": 100.0,
         "near": False,
     }
+
+
+# --- review of #676: the axis distance follows a tilted axis, and the mark agrees with the distance shown ---
+
+
+def test_the_axis_distance_follows_a_tilted_axis_at_each_node_s_height():
+    """The axis moves 1 voxel in x for every 10 in z. A winding drawn at radius 300 round the axis's point at each
+    node's height is 300 from it; measured from the axis's first control point, it would be about 800 farther."""
+    tilted = np.array([[0.0, 20000.0], [500.0, 2500.0], [600.0, 600.0]])  # z, x, y
+    xyz, valid = _arc(QUARTER, ROWS, radius=300.0)
+    xyz[..., 0] += xyz[..., 2] / 10.0
+    assert bi.axis_distance(xyz, valid, tilted) == 300.0
+
+
+def test_the_mark_agrees_with_the_distance_shown_and_a_winding_with_no_node_is_marked(
+    tmp_path,
+):
+    """A winding is marked when its distance, as recorded to 0.1 voxel, is below the threshold: 999.96 is recorded as
+    1000.0 and is not marked at 1000, while 999.94 is recorded as 999.9 and is. A winding with no node has no
+    distance and is marked, as the rule in the record says."""
+    nodeless = np.zeros((len(ROWS), len(QUARTER)), bool)
+    windings = {
+        "w010": _arc(QUARTER, ROWS, radius=999.96),
+        "w011": _arc(QUARTER, ROWS, radius=999.94),
+        "w012": (_arc(QUARTER, ROWS)[0], nodeless),
+    }
+    out, finals, umbilicus = _summary(tmp_path, windings)
+    page = bi.build(out, finals, umbilicus, False, False, near_axis=1000.0).read_text()
+    record = json.loads((out / "near_axis.json").read_text())
+    assert record["windings"] == {
+        "w010": {"distance_voxels": 1000.0, "near": False},
+        "w011": {"distance_voxels": 999.9, "near": True},
+        "w012": {"distance_voxels": None, "near": True},
+    }
+    assert "or no node: marked unreliable" in record["rule"]
+    assert "The 2 windings nearer than 1000 voxels" in page
+    assert "<td>1000.0</td>" in page
+    assert f"<td><br><b>{bi.NEAR_AXIS_NOTE}</b></td>" in page

@@ -100,3 +100,16 @@ def test_an_axis_file_that_is_not_the_registered_one_is_refused(tmp_path):
     done, wrote = _axis_step(tmp_path, "", axis, sha="0" * 64)
     assert "rc=1" in done.stdout and wrote is None
     assert f"{axis} is not the registered axis" in done.stderr
+
+
+# --- review of #676: a copy that fails fails the axis step ---
+
+
+def test_an_axis_that_cannot_be_copied_fails_the_step(tmp_path):
+    """FL_AXIS naming a folder passes the step's non-empty check, but cp will not copy a folder without -r: the step
+    fails, and no axis is written for the band scripts to read."""
+    axis = tmp_path / "estimate"
+    (axis / "control_points").mkdir(parents=True)
+    done, wrote = _axis_step(tmp_path, "", axis)
+    assert f"AXIS {axis} sha256 " in done.stdout
+    assert "rc=1" in done.stdout and wrote is None
