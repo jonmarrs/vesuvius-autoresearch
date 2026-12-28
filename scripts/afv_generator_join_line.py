@@ -40,6 +40,10 @@ LINE_COMMIT = "a3ada154c"  # the owner's villa branch fiber-trim-join-identity (
 LINE_STITCH_SHA256 = "12e1560b87dbfcbfafdadc357d2b440df9dd1bf6a16f8773990447516f71eb21"
 JOIN_MEDIAN = 0.8
 ARMS = ("main", "line")
+REFERENCE_RECORDS = {
+    "scroll3": sc.RECORD_106,
+    "confirm": ROOT / "reports/afv_generator_seam_confirmation.json",
+}
 
 
 def load(args):
@@ -130,6 +134,37 @@ def _result(args, extra: dict, rows, kept, checks, seconds, problems) -> dict:
             "sha256": {"line_stitch": sr.sha(args.line), **sr.PACKAGE_2434_SHA256}}  # fmt: skip
 
 
+def reference_count(group: str, cube: str) -> int:
+    """Both studies saved one_main_fibers.npz from the same traces counted as written."""
+    record = json.loads(REFERENCE_RECORDS[group].read_text())
+    return record["cubes"][cube]["rows"]["one/main"]["written"]
+
+
+def crossing_reference(path: Path, expected_count: int):
+    """Load each NPZ member once. A slice must never silently truncate a fiber."""
+    with np.load(path) as ref:
+        points, offsets, family = ref["points"], ref["offsets"], ref["family"]
+    if (
+        points.ndim != 2
+        or points.shape[1] != 3
+        or points.dtype.kind not in "fiu"
+        or not np.isfinite(points).all()
+        or expected_count <= 0
+        or family.shape != (expected_count,)
+        or family.dtype.kind not in "iu"
+        or not np.isin(family, (0, 1)).all()
+        or offsets.shape != (len(family) + 1,)
+        or offsets.dtype.kind not in "iu"
+        or offsets[0] != 0
+        or offsets[-1] != len(points)
+        or np.any(offsets[1:] <= offsets[:-1])
+        or np.any(np.diff(offsets) < 2)
+    ):
+        raise SystemExit(f"gate failed: invalid single-block reference {path}")
+    fibers = [points[a:b] for a, b in zip(offsets[:-1], offsets[1:], strict=True)]
+    return fibers, family.tolist()
+
+
 def cube(args) -> None:
     cubes, _key = sr.SETS[args.set]
     if args.cube not in cubes:
@@ -149,22 +184,30 @@ def cube(args) -> None:
         skel, _, _ = load_fiber_target(bs.SG / "data" / f"fibers_{args.cube}")
     else:
         ct, skel = sc.cube_image(args.cube), sc.ground_truth(args.cube)
-    n = ct.shape[0]
+    n = sc.size_of(args.cube)
+    if ct.shape != (n,) * 3:
+        raise SystemExit(f"gate failed: {args.cube} CT shape {ct.shape}")
     fields = args.fields / args.cube
-    blocks = sc.blocks_of(
-        cli, "real", ct, lambda arm, i, sl: np.load(fields / f"prob_real_{i}.npy")
+    digests = {}
+
+    def read_field(arm, i, sl):
+        return paired_field(fields / f"prob_{arm}_{i}.npy", ct[sl].shape, digests)
+
+    blocks = sc.blocks_of(cli, "real", ct, read_field)
+    if len(blocks) != 8:
+        raise SystemExit("gate failed: expected eight cube crops")
+    reference = crossing_reference(
+        fields / "one_main_fibers.npz", reference_count(args.set, args.cube)
     )
-    blocks = [(lo, hi, o, s, c, (lambda i=i: np.load(fields / f"prob_real_{i}.npy")))
-              for i, (lo, hi, o, s, c, _f) in enumerate(blocks)]  # fmt: skip
-    ref = np.load(fields / "one_main_fibers.npz")
-    reference = ([ref["points"][a:b] for a, b in zip(ref["offsets"][:-1], ref["offsets"][1:], strict=True)],
-                 [int(f) for f in ref["family"]])  # fmt: skip
     annotation = ji.annotation_of(args.set, args.cube)
     rows, kept, checks, seconds = arms(
         blocks, line, np.zeros(3, int), np.asarray(ct.shape[::-1]),
         lambda fibers, families: sr.score(fibers, families, skel, reference, n), annotation, args.cube)  # fmt: skip
     problems = gated_problems(rows, checks, a9["main"])
-    out = _result(args, {"set": args.set, "cube": args.cube, "size": n, "block": n // 2},
+    if not valid_field_hashes(digests, "real"):
+        raise SystemExit("gate failed: incomplete cube field hashes")
+    out = _result(args, {"set": args.set, "cube": args.cube, "size": n, "block": n // 2,
+                         "cube_fields_sha256": digests},
                   rows, kept, checks, seconds, problems)  # fmt: skip
     out_file.parent.mkdir(parents=True, exist_ok=True)
     out_file.write_text(json.dumps(out, indent=1))
@@ -175,10 +218,10 @@ def valid_digest(value):
     return isinstance(value, str) and re.fullmatch("[0-9a-f]{64}", value) is not None
 
 
-def valid_zone_hashes(digests):
+def valid_field_hashes(digests, arm):
     return (
         isinstance(digests, dict)
-        and set(digests) == {f"prob_block_{i}.npy" for i in range(8)}
+        and set(digests) == {f"prob_{arm}_{i}.npy" for i in range(8)}
         and all(valid_digest(d) for d in digests.values())
     )
 
@@ -212,7 +255,7 @@ def zone_digests(work, recorded, reference, crops):
     ):
         raise SystemExit("gate failed: zone prediction inputs differ from finding 107")
     digests = manifest.get("sha256")
-    if not valid_zone_hashes(digests):
+    if not valid_field_hashes(digests, "block"):
         raise SystemExit("gate failed: incomplete zone field hashes")
     return digests
 
@@ -223,7 +266,7 @@ def paired_field(path, shape, digests):
     data = np.load(path)
     digest = dz.field_digest(data, shape)
     if digests.setdefault(path.name, digest) != digest:
-        raise SystemExit(f"gate failed: changed zone field {path.name}")
+        raise SystemExit(f"gate failed: changed prediction field {path.name}")
     return data
 
 
@@ -587,13 +630,22 @@ def saved_problems(
             if (
                 not isinstance(fields, dict)
                 or set(fields) != {"manifest_sha256", "sha256"}
-                or not valid_zone_hashes(fields["sha256"])
+                or not valid_field_hashes(fields["sha256"], "block")
                 or not (
                     fields["manifest_sha256"] is None
                     or valid_digest(fields["manifest_sha256"])
                 )
             ):
                 problems.append("invalid zone field hashes")
+    else:
+        n = sc.size_of(cube)
+        if result.get("size") != n or result.get("block") != n // 2:
+            problems.append("wrong cube size or block size")
+        # Published rows predate per-block hashes.
+        if "cube_fields_sha256" in result and not valid_field_hashes(
+            result["cube_fields_sha256"], "real"
+        ):
+            problems.append("invalid cube field hashes")
     if result.get("sha256") != expected:
         problems.append("wrong stitcher, package or context hash")
     checks = result.get("checks")
