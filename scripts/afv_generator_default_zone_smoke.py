@@ -8,33 +8,18 @@ the record's arm `same` rows (8 blocks cut from one field), main and patched.
 The smoke ran before finding 107's registration was pushed; its result.json is
 reports/evidence/afv_generator_default_zone_smoke_2026-11-08.json.
 
+Use a new or empty WORK for this smoke test. The real zone launcher refuses
+marked directories, including interrupted smoke preparations.
+
 Usage (the generator's venv): python -I scripts/afv_generator_default_zone_smoke.py WORK, then
   scripts/afv_generator_default_zone.py run --context WORK/context.npy --work WORK ... (as for the zone itself)
 """
 
+import argparse
 import sys
 from pathlib import Path
 
 import numpy as np
-import zarr
-
-work = Path(sys.argv[1])
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import afv_generator_default_zone as dz  # noqa: E402
-
-work.mkdir(parents=True, exist_ok=True)
-own = np.asarray(zarr.open(str(dz.bs.CT / f"{dz.CUBE}.zarr"), mode="r")[:])
-ctx = np.ones((dz.SIDE,) * 3, np.uint8)
-c = slice(dz.PAD, dz.PAD + dz.SIZE)
-ctx[c, c, c] = own
-np.save(work / "context.npy", ctx)
-del ctx
-one = np.load(
-    Path("/home/jon/openclaw-workspace/Neo-VM/spiral_out/afv_gen/block_seams")
-    / dz.CUBE
-    / "prob_one.npy",
-    mmap_mode="r",
-)
 
 
 class Cli:
@@ -54,21 +39,59 @@ class Cli:
         ]
 
 
-for i, (_, _, low, high) in enumerate(dz.block_crops(Cli, np.full(3, dz.SIDE))):
-    lo, hi = low[::-1], high[::-1]  # z, y, x
-    field = np.zeros((*(hi - lo), 3), np.uint8)
-    a, b = np.maximum(lo, dz.PAD), np.minimum(hi, dz.PAD + dz.SIZE)
-    if np.all(b > a):
-        field[
-            tuple(
-                slice(int(x - s0), int(y - s0))
-                for x, y, s0 in zip(a, b, lo, strict=True)
-            )
-        ] = one[
-            tuple(
-                slice(int(x - dz.PAD), int(y - dz.PAD))
-                for x, y in zip(a, b, strict=True)
-            )
-        ]
-    np.save(work / f"prob_block_{i}.npy", field)
-    print(i, lo, hi, "cube part", a - dz.PAD, b - dz.PAD, flush=True)
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("work", type=Path)
+    work = parser.parse_args().work
+    work.mkdir(parents=True, exist_ok=True)
+    if any(work.iterdir()):
+        raise SystemExit("use an empty directory for the smoke test")
+    import zarr
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import afv_generator_default_zone as dz
+
+    one = np.load(
+        Path("/home/jon/openclaw-workspace/Neo-VM/spiral_out/afv_gen/block_seams")
+        / dz.CUBE
+        / "prob_one.npy",
+        mmap_mode="r",
+    )
+
+    own = np.asarray(zarr.open(str(dz.bs.CT / f"{dz.CUBE}.zarr"), mode="r")[:])
+    if own.shape != (dz.SIZE,) * 3 or one.shape != (*own.shape, 3):
+        raise ValueError(
+            "expected a CT cube and a three-channel field on the same grid"
+        )
+    marker = work / "zone-smoke.txt"
+    marker.touch(exist_ok=False)
+    ctx = np.ones((dz.SIDE,) * 3, np.uint8)
+    c = slice(dz.PAD, dz.PAD + dz.SIZE)
+    ctx[c, c, c] = own
+    np.save(work / "context.npy", ctx)
+    del ctx, own
+
+    for i, (_, _, low, high) in enumerate(dz.block_crops(Cli, np.full(3, dz.SIDE))):
+        lo, hi = low[::-1], high[::-1]  # z, y, x
+        field = np.zeros((*(hi - lo), 3), np.uint8)
+        a, b = np.maximum(lo, dz.PAD), np.minimum(hi, dz.PAD + dz.SIZE)
+        if np.all(b > a):
+            field[
+                tuple(
+                    slice(int(x - s0), int(y - s0))
+                    for x, y, s0 in zip(a, b, lo, strict=True)
+                )
+            ] = one[
+                tuple(
+                    slice(int(x - dz.PAD), int(y - dz.PAD))
+                    for x, y in zip(a, b, strict=True)
+                )
+            ]
+        np.save(work / f"prob_block_{i}.npy", field)
+        del field
+        print(i, lo, hi, "cube part", a - dz.PAD, b - dz.PAD, flush=True)
+    marker.write_text("ready\n")
+
+
+if __name__ == "__main__":
+    main()

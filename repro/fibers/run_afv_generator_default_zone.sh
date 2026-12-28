@@ -14,6 +14,10 @@ PY=/home/jon/openclaw-workspace/Neo-VM/spiral_out/afv_gen/venv/bin/python
 PR=/home/jon/openclaw-workspace/Neo-VM/spiral_out/afv_gen/pr1934/vesuvius/src
 MAIN=7e6b82164d014ed485aa027011f31070923fc0a9
 SCRIPT="$REPO/scripts/afv_generator_default_zone.py"
+if [ -e "$WORK/zone-smoke.txt" ]; then
+  echo "Refusing smoke inputs for the real zone run. Choose a separate WORK." >&2
+  exit 1
+fi
 mkdir -p "$WORK"
 echo "ZONE_START $(git -C "$REPO" rev-parse HEAD) device $DEVICE $(date -Is)"
 if [ ! -f "$WORK/context.npy" ]; then
