@@ -869,3 +869,46 @@ def test_production_releases_the_model_when_the_last_batch_is_full(
     store = next(out.glob("*.zarr"))
     pixels = zarr.open_group(str(store), mode="r")["0"][:]
     np.testing.assert_array_equal(pixels, np.full((1, 11, 13), 127, np.uint8))
+
+
+# --- review of #669: a batch is weighted in place exactly when the product keeps the batch's dtype ---
+
+
+@pytest.mark.parametrize(
+    ("logit_dtype", "default_dtype", "in_place"),
+    [(torch.float64, torch.float32, True), (torch.float32, torch.float64, False)],
+)
+def test_production_weights_in_place_by_the_dtype_the_product_keeps(
+    tmp_path, monkeypatch, logit_dtype, default_dtype, in_place
+):
+    """The window takes the default dtype, as the accumulators do. A float64 batch weighted by a float32 window stays
+    float64, so it is weighted in place, though the two dtypes differ. A float32 batch weighted by a float64 window
+    would round its products if weighted in place, so it is weighted into new tiles instead."""
+    out, _, model = production_fixture(tmp_path, monkeypatch)
+    forward = model.forward
+    monkeypatch.setattr(model, "forward", lambda x: forward(x).to(logit_dtype) + 1)
+    sigmoid = torch.sigmoid
+    probabilities = []
+
+    def track_sigmoid(logits):
+        result = sigmoid(logits)
+        probabilities.append((result, result.clone()))
+        return result
+
+    monkeypatch.setattr(torch, "sigmoid", track_sigmoid)
+    previous = torch.get_default_dtype()
+    torch.set_default_dtype(default_dtype)
+    try:
+        production.production_predict()
+        window = production.hann2d(8, 8)
+    finally:
+        torch.set_default_dtype(previous)
+
+    assert model.batches == [4, 2]
+    assert window.dtype == default_dtype
+    for actual, initial in probabilities:
+        assert actual.dtype == logit_dtype
+        expected = initial[:, 0] * window if in_place else initial[:, 0]
+        assert torch.equal(actual[:, 0], expected)
+    pixels = zarr.open(str(next(out.glob("*.zarr")) / "0"), mode="r")[:]
+    np.testing.assert_array_equal(pixels, np.full((1, 11, 13), 186, np.uint8))
