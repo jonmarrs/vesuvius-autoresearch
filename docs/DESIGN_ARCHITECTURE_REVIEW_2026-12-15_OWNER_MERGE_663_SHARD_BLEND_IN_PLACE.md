@@ -107,14 +107,19 @@ Every failing id is this container's: it has no villa checkout.
 
 - **The code is unchanged.** Its mutants were run in a worktree, and the harness restored each one.
 - **The killing test for each mutant** is the first failure the harness met, which stops at the first failure.
+- **Main moved during validation.** The owner's #1262 merged while the full runs above were on `79573ca`. It
+  releases fitted fiber blocks in the seam-repair runner, and touches neither the inference helpers nor their tests.
+  On its merge, `7c8410c`, the 24 doc modules and the doc audit were run again with this record in place, and the 50
+  modules above, with the runner's test module, with the new tests. They give the same failing ids as main there, the
+  same passed counts but for the new tests, and the same unresolved references.
 - **Merged since round #232's baseline, and not reviewed:** #667, #669, #671, #673, #675, #676, #678, #680, #682, #684,
   #685, #688, #691, #693, #695, #698, #700, #702, #704, #706, #708, #710, #712, #714, #716, #718, #721, #723, #726,
   #728, #730, #732, #734, #736, #738, #740, #742, #744 to #772, #774 to #852, #854 to #865, #867 to #875, #879 to #883,
   #887, #889, #891 to #893, #895 to #902, #908 to #911, #913, #915, #918 to #920, #922, #923, #926, #928, #930 to #991,
   #993, #994, #996 to #998, #1000, #1001, #1003, #1005 to #1007, #1009, #1011 to #1019, #1025, #1027 to #1099, #1101 to
   #1103, #1105 to #1113, #1115, #1118 to #1121, #1123, #1125 to #1127, #1129 to #1131, #1134, #1135, #1138 to #1140,
-  #1146 to #1149, #1151, #1153, #1155 to #1157, #1159, #1161, #1163 to #1245, #1247 to #1249, #1251 to #1253, #1260.
-  #1100 and #1104 were reviewed while open (reviews 6431081004 and 6430810898), #1117 in round #319, and #1142 in
+  #1146 to #1149, #1151, #1153, #1155 to #1157, #1159, #1161, #1163 to #1245, #1247 to #1249, #1251 to #1253, #1260,
+  #1262. #1100 and #1104 were reviewed while open (reviews 6431081004 and 6430810898), #1117 in round #319, and #1142 in
   6435586629, posted just after it merged. The owner's #1128, #1133, #1143 and #1154 were reviewed while open, in
   6433370903, 6434020487, 6435586764 and 6443043855 and #1143's later commit in 6438393083, and merged on the commits
   reviewed. #1253 was reviewed while open, in 6522923273, and merged with one more commit, which loads
