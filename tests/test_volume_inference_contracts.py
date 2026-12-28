@@ -2681,3 +2681,32 @@ def test_mirrored_probabilities_backpropagate_when_gradients_are_enabled(include
         strict=True,
     ):
         torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+
+
+# --- review of #660: a complete plane divided in place gives the plain quotient in its own dtype and layout ---
+
+
+@pytest.mark.parametrize(
+    "dtype", [torch.float16, torch.bfloat16, torch.float32, torch.float64]
+)
+def test_complete_blend_divides_in_place_exactly_in_each_floating_dtype(dtype):
+    """The production and regional commands keep float32 planes, but the shared normalizer accepts any floating plane
+    whose dtype matches its weights. In place, each must divide by the weights as they are, not by a rounded copy, and
+    a transposed plane keeps its own layout."""
+    generator = torch.Generator().manual_seed(660)
+    values = (torch.rand((8, 4), generator=generator) * 3).to(dtype).T
+    weights = (torch.rand((8, 4), generator=generator) + 0.1).to(dtype).T
+    weights[0, 0] = 0.1
+    original_weights = weights.clone()
+    expected = values.clone() / weights
+    storage = values.untyped_storage().data_ptr()
+    stride = values.stride()
+
+    actual = inference_helpers.normalize_blend(values, weights, reuse_values=True)
+
+    assert actual is values
+    assert actual.untyped_storage().data_ptr() == storage
+    assert actual.stride() == stride
+    assert actual.dtype == dtype
+    torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+    torch.testing.assert_close(weights, original_weights, rtol=0, atol=0)
