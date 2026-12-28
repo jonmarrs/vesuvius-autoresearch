@@ -338,6 +338,8 @@ def run_small(tmp_path, monkeypatch, seen, fail=None, *, smoke=False):
     s, p = SMALL["SIZE"], SMALL["PAD"]
     ctx = np.random.default_rng(3).integers(0, 256, (SMALL["SIDE"],) * 3).astype(np.uint8)  # fmt: skip
     own = ctx[p : p + s, p : p + s, p : p + s].copy()
+    if fail == "halo":
+        ctx[0, 0, 0] ^= 1
     if fail == "core":
         own[0, 0, 0] ^= 1
     np.save(tmp_path / "context.npy", ctx)
@@ -388,18 +390,28 @@ def run_small(tmp_path, monkeypatch, seen, fail=None, *, smoke=False):
     def zone_blocks(origin, size, block):  # the #1934 head's, as the smoke copies it
         axes = [[(o + a, min(block, n - a)) for a in range(0, n, block)] for o, n in zip(origin, size, strict=True)]  # fmt: skip
         blocks = [([x, y, z], [sx, sy, sz]) for z, sz in axes[2] for y, sy in axes[1] for x, sx in axes[0]]  # fmt: skip
+        if fail == "order":
+            blocks.reverse()
         return blocks[:7] if fail == "crops" else blocks
 
     revision = "0" * 40 if fail == "revision" else bs.REVISION
+    model = tmp_path / "model"
+    model.mkdir(exist_ok=True)
+    (model / "weights").write_bytes(b"new" if fail == "weights" else b"old")
+    pkg = tmp_path / "vesuvius" / "afv_spline_generator"
+    pkg.mkdir(parents=True, exist_ok=True)
+    (pkg / "predict.py").write_bytes(b"new" if fail == "predictor" else b"old")
+    (pkg / "cli.py").touch()
+    provenance = {} if fail == "missing_revision" else {"revision": revision}
     cli = types.SimpleNamespace(
         zone_blocks=zone_blocks, BLOCK_MARGIN=SMALL["MARGIN"], DEFAULT_MODEL="model",
-        resolve_model=lambda model: ("folder", {"revision": revision}),
+        resolve_model=lambda name: (model, provenance),
         load_network=lambda folder, device: seen.networks.append(folder) or ("network", 64),
     )  # fmt: skip
 
     def predict_fibers(network, ct, patch, device, mirror):
         seen.predicted.append(ct.shape)
-        return np.zeros(ct.shape, np.uint8)
+        return np.zeros((*ct.shape, 3), np.uint8)
 
     modules = {
         "torch": types.SimpleNamespace(device=lambda d: d),
@@ -428,6 +440,8 @@ def run_small(tmp_path, monkeypatch, seen, fail=None, *, smoke=False):
         ctx_path = tmp_path / "context.npy"
     args = types.SimpleNamespace(context=ctx_path, work=tmp_path / "work", pr=tmp_path,
                                  villa=tmp_path, main="7e6b82164", patched_stitch=stitch, device="cpu")  # fmt: skip
+    if fail == "device":
+        args.device = "cuda"
     dz.run(args)
     return json.loads((args.work / "result.json").read_text())
 
@@ -584,3 +598,57 @@ def test_complete_smoke_scores_cached_fields_without_loading_network(
     assert result["smoke"] is True
     with pytest.raises(SystemExit, match="smoke"):
         dz.verdict(result)
+
+
+# Synthetic resume contract. Both variants use the same fields. A complete hit
+# loads no network, a partial hit predicts only the absent block, and changed
+# inputs or unverifiable fields must never replace the prior result.
+@pytest.mark.parametrize("missing", [False, True])
+def test_zone_resume_preserves_scores_and_reuses_valid_fields(
+    tmp_path, monkeypatch, missing
+):
+    first = run_small(tmp_path, monkeypatch, watched())
+    if missing:
+        (tmp_path / "work/prob_block_3.npy").unlink()
+    seen = watched()
+    again = run_small(tmp_path, monkeypatch, seen)
+    assert first["rows"] == again["rows"]
+    assert len(seen.predicted) == len(seen.networks) == int(missing)
+
+
+@pytest.mark.parametrize(
+    "change", ["halo", "order", "weights", "predictor", "device", "field"]
+)
+def test_zone_resume_refuses_stale_fields(tmp_path, monkeypatch, change):
+    run_small(tmp_path, monkeypatch, watched())
+    work = tmp_path / "work"
+    if change == "field":
+        field = work / "prob_block_0.npy"
+        data = np.load(field)
+        data[0, 0, 0, 1] ^= 1
+        np.save(field, data)
+    before = {p.name: p.read_bytes() for p in work.iterdir()}
+    seen = watched()
+    with pytest.raises(SystemExit, match="cache"):
+        run_small(tmp_path, monkeypatch, seen, change)
+    assert not seen.networks and not seen.predicted and not seen.labels
+    assert before == {p.name: p.read_bytes() for p in work.iterdir()}
+
+
+def test_zone_refuses_legacy_fields_before_filling_gaps(tmp_path, monkeypatch):
+    work = tmp_path / "work"
+    work.mkdir()
+    field = work / "prob_block_7.npy"
+    np.save(field, np.ones((12, 12, 12, 3), np.uint8))
+    seen = watched()
+    with pytest.raises(SystemExit, match="cache"):
+        run_small(tmp_path, monkeypatch, seen)
+    assert not seen.networks and not seen.predicted
+    assert list(work.iterdir()) == [field]
+
+
+def test_missing_revision_cannot_pass_the_model_gate(tmp_path, monkeypatch):
+    seen = watched()
+    with pytest.raises(SystemExit, match="model revision"):
+        run_small(tmp_path, monkeypatch, seen, "missing_revision")
+    assert not seen.networks and not seen.predicted

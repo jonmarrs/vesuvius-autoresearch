@@ -143,6 +143,47 @@ def fetch(args) -> None:
           f"{time.time() - t:.0f} s", flush=True)  # fmt: skip
 
 
+def zone_cache(work, inputs, count):
+    """Check all existing field identities before spending time on any missing block."""
+    path = work / "zone-fields.json"
+    cache = {"inputs": inputs, "sha256": {}}
+    if path.exists():
+        try:
+            cache = json.loads(path.read_text())
+        except (ValueError, OSError) as exc:
+            raise SystemExit(f"unreadable zone cache {path}: {exc}") from exc
+        if (
+            not isinstance(cache, dict)
+            or cache.get("inputs") != inputs
+            or not isinstance(cache.get("sha256"), dict)
+        ):
+            raise SystemExit("zone cache inputs differ or are invalid. Use a new WORK.")
+    for i in range(count):
+        field = work / f"prob_block_{i}.npy"
+        if field.exists() and field.name not in cache["sha256"]:
+            raise SystemExit(f"no cache provenance for {field}. Use a new WORK.")
+    return cache
+
+
+def field_digest(p: np.ndarray, shape: tuple[int, ...]) -> str:
+    # predict_fibers returns three channel-last uint8 probabilities per voxel.
+    if p.dtype != np.uint8 or p.shape != (*shape, 3):
+        raise SystemExit("invalid zone cache field shape or dtype")
+    return hashlib.sha256(np.ascontiguousarray(p)).hexdigest()
+
+
+def save_field(path: Path, p: np.ndarray, cache: dict) -> None:
+    # Publish the digest before the array. An interruption can leave a missing
+    # field, which is safe to regenerate. Never adopt a field without a digest.
+    with tempfile.TemporaryDirectory(dir=path.parent) as scratch:
+        tmp = Path(scratch) / path.name
+        np.save(tmp, p)
+        manifest = Path(scratch) / "zone-fields.json"
+        manifest.write_text(json.dumps(cache, indent=2) + "\n")
+        manifest.replace(path.parent / manifest.name)
+        tmp.replace(path)
+
+
 def run(args) -> None:
     work = args.work
     marker = work / "zone-smoke.txt"
@@ -192,13 +233,39 @@ def run(args) -> None:
     reach_low, reach_high = read_box(shape_xyz)
     device = torch.device(args.device)
     folder, provenance = cli.resolve_model(cli.DEFAULT_MODEL)
-    if provenance.get("revision", bs.REVISION) != bs.REVISION:
+    if provenance.get("revision") != bs.REVISION:
         problems.append(
             f"model revision {provenance.get('revision')} is not {bs.REVISION}"
         )
     # A failed check means no verdict whatever the run gives: stop before the fields are predicted.
     if problems:
         raise SystemExit(f"gate failed: {problems}")
+    context_sha256 = file_sha256(args.context)
+    mirror = False
+    if not smoke:
+        # Hash the resolved snapshot (including the nnU-Net plans and weights).
+        # Hugging Face snapshot entries can be symlinks into the blob store.
+        model_files = {
+            str(path.relative_to(folder)): file_sha256(path)
+            for path in folder.rglob("*")
+            if path.is_file()
+        }
+        if not model_files:
+            raise SystemExit("empty model snapshot cannot identify zone cache inputs")
+        pkg = args.pr / "vesuvius" / "afv_spline_generator"
+        inputs = {
+            "version": 1,
+            "context_sha256": context_sha256,
+            "model": cli.DEFAULT_MODEL,
+            "revision": bs.REVISION,
+            "model_files": model_files,
+            "predict_sha256": file_sha256(pkg / "predict.py"),
+            "cli_sha256": file_sha256(pkg / "cli.py"),
+            "device": args.device,
+            "mirror": mirror,
+            "crops_xyz": [[lo.tolist(), hi.tolist()] for _, _, lo, hi in crops],
+        }
+        cache = zone_cache(work, inputs, len(crops))
     loaded = None
     threshold = threshold_to_u8(bs.THRESHOLD)
     timing = {}
@@ -206,21 +273,28 @@ def run(args) -> None:
     def predicted(i: int, sl) -> np.ndarray:
         nonlocal loaded
         f = work / f"prob_block_{i}.npy"
-        if f.exists():
-            return np.load(f)
         if smoke:
-            raise SystemExit(f"missing smoke field {i}")
+            if not f.exists():
+                raise SystemExit(f"missing smoke field {i}")
+            return np.load(f)
+        digests = cache["sha256"]
+        if f.exists():
+            p = np.load(f)
+            if field_digest(p, ct[sl].shape) != digests.get(f.name):
+                raise SystemExit(
+                    f"zone cache checksum mismatch for {f}. Use a new WORK."
+                )
+            return p
         if loaded is None:
             loaded = cli.load_network(folder, device)
         network, patch = loaded
         t = time.time()
         p = predict_fibers(
-            network, np.asarray(ct[sl]), patch, device=device, mirror=False
+            network, np.asarray(ct[sl]), patch, device=device, mirror=mirror
         )
         timing[f"block_{i}"] = round(time.time() - t, 1)
-        tmp = f.with_suffix(".part.npy")
-        np.save(tmp, p)
-        tmp.rename(f)
+        digests[f.name] = field_digest(p, ct[sl].shape)
+        save_field(f, p, cache)
         print(f"block {i} predicted in {timing[f'block_{i}']} s", flush=True)
         return p
 
@@ -254,7 +328,7 @@ def run(args) -> None:
     skel, _, _ = load_fiber_target(bs.SG / "data" / f"fibers_{CUBE}")
     lo, hi = np.full(3, PAD), np.full(3, PAD + SIZE)
     out = {"cube": CUBE, "zone": ZONE, "block": BLOCK, "pad": PAD, "cut_end": cut_end, "identity_problems": problems,
-           "context_sha256": file_sha256(args.context), "rows": {}}  # fmt: skip
+           "context_sha256": context_sha256, "rows": {}}  # fmt: skip
     for variant in bs.VARIANTS:
         traces = generate(variant)
         fibers = [np.asarray(t["points"], np.float64) for t in traces]
@@ -295,7 +369,7 @@ def run(args) -> None:
     if smoke:
         out["smoke"] = True
     out["timing_s"] = timing
-    out["settings"] = {"threshold": bs.THRESHOLD, "margin": cli.BLOCK_MARGIN, "mirror": False, "extend": False,
+    out["settings"] = {"threshold": bs.THRESHOLD, "margin": cli.BLOCK_MARGIN, "mirror": mirror, "extend": False,
                        "max_join_angle": bs.MAX_JOIN_ANGLE, "min_length": bs.MIN_LENGTH,
                        "black_distance": bs.BLACK_DISTANCE, "model": cli.DEFAULT_MODEL, "revision": bs.REVISION,
                        "pr_head": bs.PR_HEAD, "villa_main": args.main, "device": args.device}  # fmt: skip
