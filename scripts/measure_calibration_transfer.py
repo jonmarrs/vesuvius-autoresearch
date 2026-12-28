@@ -60,8 +60,18 @@ DEPTH, TILE, SIZE = 62, 256, 1024
 SAMPLE_FRACTIONS = ((0.3, 0.45, 0.6), (0.35, 0.55))
 
 
-def prep(t):
-    return np.clip(t.astype(np.float32), 0.0, 200.0) / 255.0
+def prep(block):
+    """Apply the Quick-start scale to a fresh contiguous batch or tile."""
+    if block.dtype.kind not in "uif":
+        raise ValueError("expected finite real CT values")
+    tiles = block.astype(np.float32, order="C")
+    if block.dtype.kind == "f" and not (
+        np.isfinite(tiles.min()) and np.isfinite(tiles.max())
+    ):
+        raise ValueError("expected finite real CT values before clipping")
+    np.clip(tiles, 0.0, 200.0, out=tiles)
+    tiles /= 255.0
+    return tiles
 
 
 def checkpoint_directory():
@@ -169,7 +179,7 @@ def main():
         # Ratio tolerance, not absolute: the preview is on segment l_5 while the home
         # leg measures w011, so ink density differs between segments and an absolute
         # window was too tight to separate a data difference from a pipeline fault.
-        ratio = home / max(ref, 1e-9)
+        ratio = home / ref
         ok = 0.2 <= ratio <= 5.0
         print(
             f"published held-out reference for {args.member}: {ref:.4f}   "
@@ -178,8 +188,10 @@ def main():
         if not ok:
             print("  The home leg is far from this member's own published rate, so the")
             print("  cross-scroll comparison is not trustworthy. Fix that first.")
-            return
-    print(f"\ncalibration shift home -> held out: {away / max(home, 1e-9):.2f}x")
+            raise SystemExit(1)
+    if home == 0:
+        raise SystemExit("calibration shift undefined: zero home firing rate")
+    print(f"\ncalibration shift home -> held out: {away / home:.2f}x")
     print(
         "Ranking is a different property and does survive: the same members read Scroll 1"
     )

@@ -32,22 +32,19 @@ repro/ink_ablation/README.md.
 
 import argparse
 import time
+from typing import TYPE_CHECKING
 
 import fsspec
 import numpy as np
 import torch
 import zarr
 
+if TYPE_CHECKING or __package__:
+    from .measure_calibration_transfer import prep
+else:
+    from measure_calibration_transfer import prep
+
 DEPTH, TILE, OUT_TILE = 62, 256, 64
-CLIP_HI, SCALE = 200.0, 255.0  # the Quick-start convention
-
-
-def prep(block):
-    """The Quick-start convention: clip to [0, 200], then /255."""
-    tiles = block.astype(np.float32, order="C")
-    np.clip(tiles, 0.0, CLIP_HI, out=tiles)
-    tiles /= SCALE
-    return tiles
 
 
 @torch.no_grad()

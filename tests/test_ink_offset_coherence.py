@@ -89,3 +89,38 @@ def test_the_published_null_covers_every_pair():
         "all three baseline pairs must be reported, none dropped"
     )
     assert d["n_slices"] == 24 and d["n_shuffle"] == 1000
+
+
+@pytest.mark.parametrize("case", ["endpoint", "constant", "sparse", "partial_null"])
+def test_undefined_correlations_cannot_claim_coherence(
+    case, monkeypatch, tmp_path, capsys
+):
+    import json
+
+    a = np.zeros((24, 256))
+    a[:, 20] = 1
+    b = a.copy()
+    if case == "endpoint":
+        b[-1] = np.roll(b[-1], 2)
+    elif case == "sparse":
+        b[4:] = 0
+    elif case == "partial_null":
+        # A permutation can put the only different shift at one end.
+        b[8] = np.roll(b[8], 2)
+    maps = iter([a, b])
+    monkeypatch.setattr(mod, "volume_map", lambda path, axis: (next(maps), axis))
+    path = tmp_path / "report.json"
+    monkeypatch.setattr(
+        sys, "argv", ["measure", "--json", str(path), "--arms", "a", "b"]
+    )
+    with np.errstate(invalid="raise"):
+        assert mod.main() == 0
+    output = capsys.readouterr().out
+    assert "COHERENT" not in output
+    assert "undefined" in output
+    (row,) = json.loads(path.read_text(), parse_constant=pytest.fail)["pairs"]
+    assert row["n_slices"] == (4 if case == "sparse" else 24)
+    assert row["p"] is None
+    assert (row["lag1"] is None) == (case != "partial_null")
+    if case == "partial_null":
+        assert 0 < row["valid_shuffles"] < mod.N_SHUFFLE

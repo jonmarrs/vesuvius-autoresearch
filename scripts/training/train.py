@@ -684,6 +684,11 @@ def pooled_segmentation_metrics(all_probs, all_targets):
     detector's honest metric contract (single source of truth). Every pixel is
     valid here, so the mask is all-True. Returns {} when there are no patches.
     """
+    if len(all_probs) != len(all_targets) or any(
+        prob.shape != target.shape
+        for prob, target in zip(all_probs, all_targets, strict=True)
+    ):
+        raise ValueError("prediction and target patch counts and shapes must match")
     if not all_probs:
         return {}
     # Lazy import: keep module import light and side-effect-free for the loop.
@@ -691,6 +696,13 @@ def pooled_segmentation_metrics(all_probs, all_targets):
 
     prob = torch.cat([p.reshape(-1) for p in all_probs]).numpy()
     label = torch.cat([t.reshape(-1) for t in all_targets]).numpy()
+    for name, values in (("probabilities", prob), ("labels", label)):
+        if (
+            not values.size
+            or values.dtype.kind not in "buif"
+            or not (values.min() >= 0 and values.max() <= 1)
+        ):
+            raise ValueError(f"pooled {name} must be finite and in [0, 1]")
     mask = np.ones_like(label, dtype=bool)
     return segmentation_metrics(prob, label, mask)
 
