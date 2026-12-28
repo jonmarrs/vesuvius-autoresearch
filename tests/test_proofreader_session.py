@@ -3285,3 +3285,64 @@ def test_a_tiff_over_the_byte_limit_is_refused_before_it_is_parsed(
     values, record = sessions._capture_tiff(path, edge, size, "image")
     np.testing.assert_array_equal(values, expected)
     assert record["bytes"] == size
+
+
+# --- review of #680: crops are compared in bounded blocks whatever their layout ---
+
+
+def test_a_crop_on_one_storage_chunk_is_still_compared_in_bounded_blocks(
+    tmp_path, monkeypatch
+):
+    """On one storage chunk, the label TIFF and the edited-label read are each one contiguous array, which an
+    unbuffered loop would hand over whole. Each comparison still goes in blocks no larger than the scratch buffer."""
+    ct = _CT(np.arange(16**3, dtype=">u2").reshape((16,) * 3))
+    coords = ((0, 0, 0),)
+    progress = _exports(
+        tmp_path, ct, coords=coords, label=np.ones((EDGE,) * 3, dtype=np.int16)
+    )
+    edited = _edited_store(tmp_path, ct, crops=coords)
+    block_limit = 32
+    monkeypatch.setattr(sessions, "_CROP_COMPARE_BLOCK_VOXELS", block_limit)
+    equal = np.equal
+    sizes = []
+
+    def track_comparison(left, right, *args, **kwargs):
+        if kwargs.get("out") is not None:
+            sizes.append(left.size)
+        return equal(left, right, *args, **kwargs)
+
+    monkeypatch.setattr(np, "equal", track_comparison)
+    assert _verify_edited(tmp_path, progress, ct, edited)["pairs_verified"] == 1
+    assert max(sizes) == block_limit and sum(sizes) == 2 * EDGE**3
+
+    zarr.open_array(str(edited), mode="r+")[EDGE - 1, EDGE - 1, EDGE - 1] = 2
+    with pytest.raises(
+        ValueError, match="approved label TIFF differs from edited-label"
+    ):
+        _verify_edited(tmp_path, progress, ct, edited)
+
+
+def test_comparisons_go_in_blocks_of_262144_voxels(monkeypatch):
+    """docs/PROOFREADER_SESSION_RECORDS.md says comparisons operate on blocks of up to 262,144 voxels: two contiguous
+    regions of twice that are compared in two such blocks, each within a scratch buffer of that size."""
+    left = np.zeros((2, 512, 512), np.uint8)
+    right = left.copy()
+    equal = np.equal
+    sizes = []
+
+    def track_comparison(a, b, *args, **kwargs):
+        sizes.append(a.size)
+        return equal(a, b, *args, **kwargs)
+
+    monkeypatch.setattr(np, "equal", track_comparison)
+    assert sessions._crop_arrays_equal(left, right, np.empty(262_144, bool))
+    assert sizes == [262_144, 262_144]
+
+
+def test_a_region_of_another_shape_never_matches():
+    """A region of another shape is a mismatch, whether or not it would broadcast to the crop."""
+    crop = np.zeros((4, 4, 4), np.uint8)
+    scratch = np.empty(64, bool)
+    assert sessions._crop_arrays_equal(crop, crop.copy(), scratch)
+    assert not sessions._crop_arrays_equal(crop, np.zeros((1, 4, 4), np.uint8), scratch)
+    assert not sessions._crop_arrays_equal(crop, np.zeros((4, 4, 3), np.uint8), scratch)
