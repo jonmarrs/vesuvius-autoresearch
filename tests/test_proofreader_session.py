@@ -3379,3 +3379,35 @@ def test_recorded_launch_bounds_signed_byte_labels_but_not_boolean_ones(
         assert "decoded label chunk exceeds max_file_bytes" in capsys.readouterr().err
     else:
         assert configs and (output / sessions.RECORD_NAME).is_file()
+
+
+# --- review of #684: a recorded scan reads each storage chunk in one request, however large ---
+
+
+@pytest.mark.parametrize("fill", [None, 300])
+def test_recorded_scan_reads_a_chunk_over_the_regular_block_in_one_request(
+    inputs, monkeypatch, fill
+):
+    """A regular preflight splits a storage chunk of more than 64**3 voxels into smaller reads. A recorded launch reads
+    each chunk whole, as the doc says, also when every chunk must be scanned because the fill is undefined or out of
+    range."""
+    from volume_cartographer_wrapper.volume import FastLocalVolume
+
+    ct, labels, output = inputs
+    shape = (8, 8, 4100)  # one storage chunk of 262,400 voxels, just over 64**3
+    zarr.open(str(ct), mode="w", shape=shape, chunks=shape, dtype="u1")
+    array = zarr.open_array(
+        str(labels), mode="w", shape=shape, chunks=shape, dtype="u2", fill_value=fill
+    )
+    array[:] = 1
+    reads = []
+    get_chunk = FastLocalVolume.get_chunk
+
+    def track_read(self, *args):
+        reads.append((self.path, args))
+        return get_chunk(self, *args)
+
+    monkeypatch.setattr(FastLocalVolume, "get_chunk", track_read)
+    status, configs = _launch(inputs, monkeypatch)
+    assert status == 0 and configs and (output / sessions.RECORD_NAME).is_file()
+    assert reads == [(labels.resolve(), (0, 0, 0, *shape))]
