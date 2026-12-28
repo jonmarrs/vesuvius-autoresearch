@@ -541,8 +541,9 @@ finder of the layer order turns w058 the wrong way round, where it reads at chan
 released, on the new volume, and any later tuning must choose its settings on a scroll it leaves out.
 
 **Both of these findings used ink labels that were 7 pixels out of place (found December 26).** villa's finer ink maps, shrunk to a coarse canvas, lie 7.2 to 7.6 pixels too far down and right (villa issue #2243). With the key
-in its place finding 158 stands: 0.1307 to 0.1898, +0.0591; sharpening the old volume recovers 8.4% of it. Finding 159's readers learned from the wrong place too and will be trained again; until then its maps say the same (0.3848 to
-0.4300). **Anyone who shrinks these maps to make labels should place them first:** `repro/new_reconstruction/place_label.py`.
+in its place finding 158 stands: 0.1307 to 0.1898, +0.0591; sharpening the old volume recovers 8.4% of it. Finding 159's readers had learned from the wrong place too, so all 12 were
+trained again (December 28), and it stands: 0.3916 on the old volume, 0.4436 on the new (`NEW_TEACHES_MORE`, +0.0520, intervals +0.0458 to +0.0573 and +0.0416 to +0.0624). On PHerc. 0343P the gain is
++0.0355, or 0.027 without the surface it leans on. These replace the numbers given for both above. **Anyone who shrinks these maps to make labels should place them first:** `repro/new_reconstruction/place_label.py`.
 
 **The twice-denser snap reads the same as the fit's own grid at the known place (November 21).** At PHerc. 211's
 winner surface, finding 121's four windings subdivided twice before the snap give r 0.8168 against 0.8267 for the
