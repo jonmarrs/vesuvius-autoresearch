@@ -2529,3 +2529,39 @@ def test_ranked_refit_checks_hidden_fit(monkeypatch, change):
             sr.ranked_joins("ab", prepare, count=1, fit_slots=0)
         assert not trimmed
     assert calls == ["a", "b", "a"]
+
+
+@pytest.mark.parametrize("slots", [None, 0])
+def test_ranked_refit_hashes_only_evictions_and_their_refits(monkeypatch, slots):
+    # Equal scores with lower IDs first. Both winners arrive before the loser.
+    # The first is guaranteed at arrival two and the second at arrival three.
+    hashed, prepared, trimmed = [], [], []
+    digest = sr._DeferredTrim.fit_digest
+
+    def record(fit):
+        hashed.append(fit.held[0][3][0][1][0, 0])
+        return digest(fit)
+
+    monkeypatch.setattr(sr._DeferredTrim, "fit_digest", record)
+
+    def prepare(job):
+        prepared.append(job)
+        bounds = (np.zeros(3, int), np.ones(3, int))
+        points = np.array([[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]])
+        points[0, 0] = "abc".index(job) / 4
+        block = ("block-0", [0] * 3, [1] * 3, [("V", points)], bounds)
+
+        def trim():
+            trimmed.append(job)
+            return [], {"kept": False}
+
+        return [], sr._DeferredTrim(trim, [block], bounds)
+
+    sr.ranked_joins("abc", prepare, count=2, fit_slots=slots)
+    assert trimmed == ["a", "b"]
+    if slots is None:
+        assert prepared == list("abc")
+        assert not hashed
+    else:
+        assert prepared == list("abcab")
+        assert hashed == [0, 0.25, 0, 0.25]
