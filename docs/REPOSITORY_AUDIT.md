@@ -11409,3 +11409,38 @@ Taking absolute differences per job also catches changes that cancel
 in the mean. Keep the [three-job replay](preregistration/2026-12-27_trim_fit.md)
 private for owner review. A surface comparison still needs a common
 anatomical frame and independent reference geometry.
+
+## Test ink ranking at small offsets
+
+After a depth rebuild, check whether the change in ROC AUC depends on
+the alignment of labels and prediction maps. Moving the sampling window
+can also change which labels fall inside the image. Use the same label
+centers at every offset. Require valid input coverage throughout each
+center's search window, even where a neighbor has no class label.
+
+In this synthetic example, sampling both maps one column to the right
+relative to the fixed label positions reverses the apparent gain.
+
+```python
+import numpy as np
+from repro.sota_data.ink_agreement import ink_rank_offsets
+
+before = np.array([[0, 0, 1, 0]] * 3, dtype=np.uint8)
+after = 1 - before
+ink = np.array([[False, True, False, False]] * 3)
+known = np.ones_like(ink)
+changes = ink_rank_offsets(before, after, ink=ink, known=known,
+                           support=known, radius=1)
+assert changes[0, 0].net == 1
+assert changes[0, 1].net == -1
+```
+
+At offset (dy, dx), sample both maps at (row + dy, column + dx).
+No points wrap around. A missing class gives a net change of
+`None`. Report the original score and the restricted zero-offset
+score separately. Use the same offset for both checkpoints and all
+regions. Do not choose a correction by maximizing the score.
+
+Keep the [paired offset results](preregistration/2026-12-27_ink_registration.md)
+private for owner review. Determining a physical displacement requires
+independent geometry.
