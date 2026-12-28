@@ -42,6 +42,11 @@ import zarr
 if TYPE_CHECKING or __package__:
     from .measure_calibration_transfer import prep
 else:
+    import sys
+    from pathlib import Path
+
+    # Python -I omits the script directory. Only add our own resolved directory.
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
     from measure_calibration_transfer import prep
 
 DEPTH, TILE, OUT_TILE = 62, 256, 64

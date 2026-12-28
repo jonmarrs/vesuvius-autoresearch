@@ -264,3 +264,18 @@ def test_nonfinite_ct_cannot_saturate_at_the_clip_ceiling():
     for prep in (runner.prep, calibration.prep):
         with pytest.raises(ValueError, match="finite"):
             prep(np.array([0.0, np.inf]))
+
+
+def test_ablations_cli_finds_preprocessing_in_isolated_mode(tmp_path):
+    import subprocess
+    from pathlib import Path
+
+    result = subprocess.run(
+        [sys.executable, "-I", str(Path(runner.__file__).resolve()), "--help"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "--batch" in result.stdout
