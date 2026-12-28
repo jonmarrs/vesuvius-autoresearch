@@ -40,6 +40,10 @@ LINE_COMMIT = "a3ada154c"  # the owner's villa branch fiber-trim-join-identity (
 LINE_STITCH_SHA256 = "12e1560b87dbfcbfafdadc357d2b440df9dd1bf6a16f8773990447516f71eb21"
 JOIN_MEDIAN = 0.8
 ARMS = ("main", "line")
+REFERENCE_RECORDS = {
+    "scroll3": sc.RECORD_106,
+    "confirm": ROOT / "reports/afv_generator_seam_confirmation.json",
+}
 
 
 def load(args):
@@ -130,7 +134,13 @@ def _result(args, extra: dict, rows, kept, checks, seconds, problems) -> dict:
             "sha256": {"line_stitch": sr.sha(args.line), **sr.PACKAGE_2434_SHA256}}  # fmt: skip
 
 
-def crossing_reference(path: Path):
+def reference_count(group: str, cube: str) -> int:
+    """Both studies saved one_main_fibers.npz from the same traces counted as written."""
+    record = json.loads(REFERENCE_RECORDS[group].read_text())
+    return record["cubes"][cube]["rows"]["one/main"]["written"]
+
+
+def crossing_reference(path: Path, expected_count: int):
     """Load each NPZ member once. A slice must never silently truncate a fiber."""
     with np.load(path) as ref:
         points, offsets, family = ref["points"], ref["offsets"], ref["family"]
@@ -139,7 +149,8 @@ def crossing_reference(path: Path):
         or points.shape[1] != 3
         or points.dtype.kind not in "fiu"
         or not np.isfinite(points).all()
-        or family.ndim != 1
+        or expected_count <= 0
+        or family.shape != (expected_count,)
         or family.dtype.kind not in "iu"
         or not np.isin(family, (0, 1)).all()
         or offsets.shape != (len(family) + 1,)
@@ -185,7 +196,9 @@ def cube(args) -> None:
     blocks = sc.blocks_of(cli, "real", ct, read_field)
     if len(blocks) != 8:
         raise SystemExit("gate failed: expected eight cube crops")
-    reference = crossing_reference(fields / "one_main_fibers.npz")
+    reference = crossing_reference(
+        fields / "one_main_fibers.npz", reference_count(args.set, args.cube)
+    )
     annotation = ji.annotation_of(args.set, args.cube)
     rows, kept, checks, seconds = arms(
         blocks, line, np.zeros(3, int), np.asarray(ct.shape[::-1]),

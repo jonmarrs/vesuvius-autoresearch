@@ -86,8 +86,13 @@ The final report checks their names and format when present, and checks
 the cube and block sizes against the registered cube name.
 
 The single-block reference supplies the denominator for the crossing count.
-The loader now checks its offsets and families and reads the point array
-once. The old loader accessed the entire array once per fiber and retained
+The loader checks offsets and families and reads the point array once.
+Removing a whole fiber while keeping the offsets consistent still passed
+both synthetic comparisons during review. The loader now checks the fiber
+count against the original one-block row for each cube. This catches a
+missing fiber but cannot authenticate a same-length replacement.
+
+The old loader accessed the entire array once per fiber and retained
 each copy through a slice. The synthetic three-fiber case went from three
 array reads to one. For the [eight Scroll 3 cubes](../reports/afv_generator_block_seams.json)
 and [ten confirmation cubes](../reports/afv_generator_seam_confirmation.json)

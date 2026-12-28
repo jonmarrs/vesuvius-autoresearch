@@ -803,13 +803,20 @@ def test_record_checks_and_keeps_zone_field_hashes(saved_run, damage):
 # prediction or malformed reference must stop both studies from publishing.
 # Control: two reads per block, one points lookup for all three fibers.
 @pytest.mark.parametrize("group", ["scroll3", "confirm"])
-@pytest.mark.parametrize("change", ["control", "between", "offset", "short"])
+@pytest.mark.parametrize(
+    "change", ["control", "between", "offset", "short", "missing_fiber"]
+)
 def test_cube_reads(tmp_path, monkeypatch, group, change):
     import hashlib
     import sys
     from types import SimpleNamespace
 
     cube = "test_4"
+    source = tmp_path / "source.json"
+    source.write_text(
+        json.dumps({"cubes": {cube: {"rows": {"one/main": {"written": 3}}}}})
+    )
+    monkeypatch.setitem(line.REFERENCE_RECORDS, group, source)
     monkeypatch.setitem(line.sr.SETS, group, ((cube,), "unused"))
     args = SimpleNamespace(
         set=group,
@@ -851,8 +858,11 @@ def test_cube_reads(tmp_path, monkeypatch, group, change):
         hashes[path.name] = hashlib.sha256(data).hexdigest()
     points = np.arange(18).reshape(6, 3) / 6
     offsets = [0, 2, 4, 5 if change == "offset" else 6]
+    family = [0, 1, 0]
+    if change == "missing_fiber":
+        points, offsets, family = points[:4], offsets[:-1], family[:-1]
     np.savez(
-        fields / "one_main_fibers.npz", points=points, offsets=offsets, family=[0, 1, 0]
+        fields / "one_main_fibers.npz", points=points, offsets=offsets, family=family
     )
     reads = []
     get = np.lib.npyio.NpzFile.__getitem__
@@ -893,3 +903,38 @@ def test_saved_cube_inputs(saved_run, key, value):
     path.write_text(json.dumps(row))
     line.record(saved_run)
     assert json.loads(saved_run.record.read_text())["verdict"] == "DOES_NOT_RUN"
+
+
+@pytest.mark.parametrize("group,total", [("scroll3", 4055), ("confirm", 2158)])
+def test_registered_reference_counts(group, total):
+    cubes, _ = line.sr.SETS[group]
+    assert sum(line.reference_count(group, cube) for cube in cubes) == total
+
+
+def test_crossing_reference_preserves_order(tmp_path):
+    points = np.arange(21).reshape(7, 3)
+    path = tmp_path / "reference.npz"
+    np.savez(path, points=points, offsets=[0, 2, 5, 7], family=[1, 0, 0])
+    fibers, families = line.crossing_reference(path, 3)
+    assert families == [1, 0, 0]
+    assert [len(fiber) for fiber in fibers] == [2, 3, 2]
+    np.testing.assert_array_equal(np.concatenate(fibers), points)
+
+
+@pytest.mark.parametrize("damage", ["backwards", "single", "family", "nan"])
+def test_crossing_reference_invalid_arrays(tmp_path, damage):
+    points = np.zeros((7, 3))
+    offsets = np.array([0, 2, 5, 7], dtype=np.uint32)
+    families = [1, 0, 0]
+    if damage == "backwards":
+        offsets[1:3] = [5, 2]
+    elif damage == "single":
+        offsets[1] = 1
+    elif damage == "family":
+        families[0] = 2
+    else:
+        points[0, 0] = np.nan
+    path = tmp_path / "reference.npz"
+    np.savez(path, points=points, offsets=offsets, family=families)
+    with pytest.raises(SystemExit, match="invalid single-block reference"):
+        line.crossing_reference(path, 3)
