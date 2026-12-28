@@ -199,6 +199,9 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     A small net change in ROC AUC can also hide reversals. On the same labeled cells,
     [count ink–bare pairs that switch order](REPOSITORY_AUDIT.md#count-ink-ranking-gains-and-losses-separately)
     in each direction before averaging across checkpoints.
+    If label placement is uncertain, [test small offsets](REPOSITORY_AUDIT.md#test-ink-ranking-at-small-offsets)
+    using the same labeled cells throughout. A higher score at one offset
+    does not establish where the labels belong.
     A lower squared error can also come from a shift in the mean prediction.
     [Separate that shift from changes in spatial error](REPOSITORY_AUDIT.md#separate-mean-shifts-from-spatial-ink-error)
     on the same labeled cells before attributing a gain to better localization.

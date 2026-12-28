@@ -221,6 +221,43 @@ def ink_rank_changes(
     return InkRankChanges(pairs, gains, losses, half_gains, half_losses)
 
 
+def ink_rank_offsets(
+    before: np.ndarray,
+    after: np.ndarray,
+    *,
+    ink: np.ndarray,
+    known: np.ndarray,
+    support: np.ndarray,
+    radius: int,
+) -> dict[tuple[int, int], InkRankChanges]:
+    """Compare AUC changes at every integer offset in a square around zero.
+
+    At (dy, dx) both maps are sampled at (y + dy, x + dx) for label (y, x).
+    Keep only known centers with supported predictions at *every* offset.
+    Neighbors need valid input support but need not have a class label.
+    """
+    _check_labeled_maps(before, after, ink, known)
+    _check_mask(support, before.shape)
+    if type(radius) is not int or radius < 0 or 2 * radius >= min(before.shape):
+        raise ValueError("expected an integer radius leaving a complete window")
+
+    width = 2 * radius + 1
+    windows = np.lib.stride_tricks.sliding_window_view(support, (width, width))
+    h, w = windows.shape[:2]
+    center = np.s_[radius : radius + h, radius : radius + w]
+    keep = known[center] & windows.all(axis=(-2, -1))
+    return {
+        (y - radius, x - radius): ink_rank_changes(
+            before[y : y + h, x : x + w],
+            after[y : y + h, x : x + w],
+            ink=ink[center],
+            known=keep,
+        )
+        for y in range(width)
+        for x in range(width)
+    }
+
+
 class InkLossBounds(NamedTuple):
     """After minus before, averaged over checkpoints, then positions."""
 

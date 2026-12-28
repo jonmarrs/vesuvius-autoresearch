@@ -14,6 +14,7 @@ from repro.sota_data.ink_agreement import (
     ink_loss_bounds,
     ink_loss_components,
     ink_rank_changes,
+    ink_rank_offsets,
     shared_ink_contrast,
 )
 
@@ -488,3 +489,50 @@ def test_ink_limits_require_percentages_and_aligned_maps():
             ink_cutoff_limits(
                 scores, ink=y, known=m, max_fp_percent=10, min_recall_percent=20
             )
+
+
+def test_offsets_keep_one_label_set_without_wrapping_or_moving_holes():
+    before = np.arange(40, dtype=np.uint8).reshape(5, 8)
+    after = np.random.default_rng(37).integers(0, 5, before.shape, dtype=np.uint8)
+    support = np.ones_like(before, dtype=bool)
+    support[1, 1] = False
+    known = np.ones_like(support)
+    known[2, 5] = False
+    ink = before % 3 == 0
+    results = ink_rank_offsets(
+        before, after, ink=ink, known=known, support=support, radius=1
+    )
+    # Test every center and neighbor independently. Unknown neighbors with
+    # valid CT are allowed, but an unsupported neighbor excludes the center.
+    centers = [
+        (y, x)
+        for y, x in zip(*np.nonzero(known), strict=True)
+        if 0 < y < 4 and 0 < x < 7 and support[y - 1 : y + 2, x - 1 : x + 2].all()
+    ]
+    labels = np.array([[ink[y, x] for y, x in centers]])
+    assert set(results) == set(product(range(-1, 2), repeat=2))
+    for (dy, dx), result in results.items():
+        a, b = [
+            np.array([[image[y + dy, x + dx] for y, x in centers]])
+            for image in (before, after)
+        ]
+        assert result == ink_rank_changes(a, b, ink=labels, known=np.ones_like(labels))
+
+
+def test_offset_zero_and_no_supported_pairs():
+    image = np.array([[1, 0]], dtype=np.uint8)
+    ink = image > 0
+    known = np.ones_like(ink)
+    for support, net in [(known, -1), (ink, None), (~known, None)]:
+        result = ink_rank_offsets(
+            image, 1 - image, ink=ink, known=known, support=support, radius=0
+        )
+        assert result[0, 0].net == net
+
+
+@pytest.mark.parametrize("radius", [-1, True, 1.5, 2])
+def test_offset_radius_must_leave_a_complete_window(radius):
+    a = np.zeros((3, 5), np.uint8)
+    mask = a == 0
+    with pytest.raises(ValueError):
+        ink_rank_offsets(a, a, ink=mask, known=mask, support=mask, radius=radius)
