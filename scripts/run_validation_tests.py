@@ -285,6 +285,9 @@ VALIDATION_TESTS = [
     # Tests of a script the evidence chain runs by path, which the guard did not
     # see until 2026-10-22.
     "tests/test_villa_baselines_launchers.py",
+    # It writes a stand-in predict.py, the name of the loop's own predictor, so the
+    # guard counts it.
+    "tests/test_afv_generator_default_zone.py",
     "tests/test_cldice_loss.py",
     "tests/test_detector_metrics.py",
     "tests/test_fiber_direction_tiled.py",
