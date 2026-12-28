@@ -3411,3 +3411,25 @@ def test_recorded_scan_reads_a_chunk_over_the_regular_block_in_one_request(
     status, configs = _launch(inputs, monkeypatch)
     assert status == 0 and configs and (output / sessions.RECORD_NAME).is_file()
     assert reads == [(labels.resolve(), (0, 0, 0, *shape))]
+
+
+# --- review of #685: the CT comparison is type-strict on its own ---
+
+
+def test_a_ct_read_of_another_type_does_not_match_even_with_equal_values():
+    """The CT comparison refuses a storage chunk read in another type, in either byte order the same type passes, and
+    the edited-label comparison compares values across types. The TIFF capture checks the type too; this check does
+    not rely on it."""
+    crop = np.arange(8, dtype=np.uint16).reshape((2, 2, 2))
+    volume = SimpleNamespace(shape=crop.shape, chunks=crop.shape)
+
+    def wider(slices):
+        return crop.astype(np.int32)[slices]
+
+    def big_endian(slices):
+        return crop.astype(">u2")[slices]
+
+    matches, origin = sessions._zarr_crop_matches, (0, 0, 0)
+    assert not matches(volume, crop, origin, wider, match_dtype=True)
+    assert matches(volume, crop, origin, wider, match_dtype=False)
+    assert matches(volume, crop, origin, big_endian, match_dtype=True)
