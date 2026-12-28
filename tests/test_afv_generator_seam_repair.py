@@ -2463,3 +2463,105 @@ def test_ranked_refit_rejects_reused_buffer(monkeypatch):
 
     with pytest.raises(ValueError, match="changed untrimmed"):
         sr.ranked_joins("ab", prepare, count=1, fit_slots=0)
+
+
+@pytest.mark.parametrize(
+    "change", ["none", "point", "family", "order", "core", "reach", "origin"]
+)
+def test_ranked_refit_checks_hidden_fit(monkeypatch, change):
+    # Cleanup removes both short traces. The trim still receives them.
+    splines = {}
+    events = []
+    _generator_modules(monkeypatch, splines, events)
+    monkeypatch.setattr(sys.modules[f"{GENERATOR}.cleanup"], "clean", lambda *a: [])
+    trimmed = []
+
+    def trim(root, held, reach, finish, main):
+        trimmed.append(len(held[0][3]))
+        return None
+
+    module = types.SimpleNamespace(
+        Stitcher=sys.modules[f"{GENERATOR}.extend.stitch"].Stitcher,
+        _uncovered=None,
+        trim_zone=trim,
+    )
+    calls = []
+
+    def prepare(job):
+        refit = job in calls
+        calls.append(job)
+        low = np.zeros(3, int)
+        core, reach = low.copy(), low + 2
+        points = np.array([[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]])
+        traces = [("V", points), ("H", points + 0.25)]
+        if refit:
+            if change == "point":
+                points[0, 0] += 0.001
+            elif change == "family":
+                traces[0] = ("H", points)
+            elif change == "order":
+                traces.reverse()
+            elif change == "core":
+                core[0] += 1
+            elif change == "reach":
+                reach[1] += 1
+            elif change == "origin":
+                low[2] += 1
+        splines["field0"] = traces
+        ct = np.ones((2, 2, 2), np.uint8)
+        block = (
+            low,
+            low + 2,
+            core,
+            [2] * 3,
+            ct,
+            lambda: np.zeros((2, 2, 2, 3), np.uint8),
+        )
+        return sr.prepare_joins([block], module, np.zeros(3, int), reach, _Black())
+
+    if change == "none":
+        outputs, scores = sr.ranked_joins("ab", prepare, count=1, fit_slots=0)
+        assert scores == {"a": 0, "b": 0}
+        assert outputs["a"][2]["kept"] is False
+        assert trimmed == [2]
+    else:
+        with pytest.raises(ValueError, match="changed fitted"):
+            sr.ranked_joins("ab", prepare, count=1, fit_slots=0)
+        assert not trimmed
+    assert calls == ["a", "b", "a"]
+
+
+@pytest.mark.parametrize("slots", [None, 0])
+def test_ranked_refit_hashes_only_evictions_and_their_refits(monkeypatch, slots):
+    # Equal scores with lower IDs first. Both winners arrive before the loser.
+    # The first is guaranteed at arrival two and the second at arrival three.
+    hashed, prepared, trimmed = [], [], []
+    digest = sr._DeferredTrim.fit_digest
+
+    def record(fit):
+        hashed.append(fit.held[0][3][0][1][0, 0])
+        return digest(fit)
+
+    monkeypatch.setattr(sr._DeferredTrim, "fit_digest", record)
+
+    def prepare(job):
+        prepared.append(job)
+        bounds = (np.zeros(3, int), np.ones(3, int))
+        points = np.array([[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]])
+        points[0, 0] = "abc".index(job) / 4
+        block = ("block-0", [0] * 3, [1] * 3, [("V", points)], bounds)
+
+        def trim():
+            trimmed.append(job)
+            return [], {"kept": False}
+
+        return [], sr._DeferredTrim(trim, [block], bounds)
+
+    sr.ranked_joins("abc", prepare, count=2, fit_slots=slots)
+    assert trimmed == ["a", "b"]
+    if slots is None:
+        assert prepared == list("abc")
+        assert not hashed
+    else:
+        assert prepared == list("abcab")
+        assert hashed == [0, 0.25, 0, 0.25]
