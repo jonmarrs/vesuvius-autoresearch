@@ -43,5 +43,6 @@ choices out of 13, on pages the benchmark does not name, so this may be rare.
 ## Limits
 
 - Two windings with 57 labelled squares of 512 pixels. The interval is about 0.01 to each side, so a gain this small could not have been shown.
+- **The w058 mesh leaves the sheet in one stretch, and no label lies there** (added 2026-12-28). villa issue #3076 (mrluker) places it in rows 30 to 219, columns 250 to 360 of the mesh. The labels lie in columns 34 to 222, so none of the 3,862,224 labelled pixels is in it, and no score here changes.
 - One scroll, at one energy. No other place with ink labels drawn by people was tested.
 - Our 31 layers sit half a layer from the published 24. That alone moves V5's score by -0.003 and +0.002.

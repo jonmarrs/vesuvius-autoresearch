@@ -63,5 +63,6 @@ Going half the way back to V5 undoes most of the harm and keeps most of the gain
 ## Limits
 
 - One test scroll, two windings, 57 labelled squares of 512 pixels, three runs in each arm.
+- **The w058 mesh leaves the sheet in one stretch, and no label lies there** (added 2026-12-28). villa issue #3076 (mrluker) places it in rows 30 to 219, columns 250 to 360 of the mesh. The labels lie in columns 34 to 222, so none of the 3,862,224 labelled pixels is in it, and no score here changes.
 - One recipe. A gentler one, one with labels drawn by people, or one that holds on to V5's weights was not tried.
 - The labels of PHerc. 1447 were drawn on the old volume.
