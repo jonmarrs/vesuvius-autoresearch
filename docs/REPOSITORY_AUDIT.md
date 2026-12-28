@@ -136,8 +136,8 @@ Do not mutate returned paths or hold extra references to the callbacks.
 A change in the ordered families or coordinates stops the refit before
 trimming. The runner also hashes the original paths before and after
 preparation. In review, reusing a coordinate buffer had overwritten
-both sides of the comparison. Matching cleaned paths alone cannot
-verify the underlying splines. Omit the limit to avoid refits.
+both sides of the comparison. Also [check the fitted splines](#check-the-splines-before-trimming-a-refitted-job).
+Omit the limit to avoid refits.
 
 The [registered comparison](preregistration/2026-12-28_ranked_refits.md)
 used the eight published Scroll 3 duplicate shares at recorded precision
@@ -157,6 +157,28 @@ These counts describe permutations of the same eight scores. Live jobs
 use the full precision of their own scores. Retained outputs still take
 space. Verify real refits and fitter responses and measure peak resident
 memory and total time on the original jobs before relying on the estimate.
+
+### Check the splines before trimming a refitted job
+
+The reviewed trim uses every block's fitted splines. Cleanup can drop
+short traces from the paths used to rank jobs. In a [constructed check](../tests/test_afv_generator_seam_repair.py),
+both runs returned the same empty cleaned list. Changing a fitted
+point, family, trace order, block origin, core or zone reach still
+allowed the replacement fit to reach the trim in all six cases.
+
+The [runner](../scripts/afv_generator_seam_repair.py) now hashes the
+ordered splines and their geometry when it discards an undecided fit.
+It retains the digest and releases the callback. If that job wins, the
+new fit must match before trimming. All six changes stopped and the
+unchanged control passed. Jobs kept in memory need no spline hash.
+
+Return the pair from `prepare_joins` directly. Plain callbacks used
+to simulate scheduling expose no fitted blocks and only get the path
+checks. The digest does not cover the exterior mask or verify source
+provenance. Keep the same pinned inputs, code and fresh masks.
+The [three-job comparison](preregistration/2026-12-28_seam_refit_identity.md)
+checks this path on cached jobs. Keep the measurements private for
+owner review. Large-cube performance and surface accuracy remain open.
 
 ### Decisions still open
 
