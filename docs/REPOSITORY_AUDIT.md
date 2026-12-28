@@ -10501,3 +10501,1003 @@ Keep the source curves and results private for owner review. A check
 tolerance describes what the check can distinguish. Actual errors
 require independent loss values, and surface validation still requires
 an accepted link and separately traced reference geometry.
+
+## Check which original ink locations a retry recovers
+
+The [matched count](#measure-extra-inspection-area-at-matched-ink-counts)
+can hide complete displacement. With two equally marked tiles, the
+replacement ranking can match the original count in its first tile and
+still miss every original location.
+
+```python
+import numpy as np
+from repro.sota_data.ink_review_tiles import extra_review_tiles, extra_tiles_for_recovery
+
+base = np.array([[True, False]])
+order = np.array([1, 0])
+ink = np.ones_like(base)
+assert extra_review_tiles(base, order, ink=ink, known=ink) == (0, 0, 0)
+assert extra_tiles_for_recovery(base, order, ink=ink, known=ink, percent=90) == (1, 1, 1)
+```
+
+For the [registered replay](preregistration/2026-12-25_ink_retained_locations.md),
+compare the candidate's prefix with the same physical locations on
+the baseline grid. At 90% recovery the number of visited baseline ink
+pixels must be at least nine times the number still unvisited. The
+earliest possible success at a cutoff assigns missing baseline ink
+only to visited pixels. The latest assigns it only to unvisited pixels.
+These fills can change between cutoffs. For any fixed fill, success
+persists as the prefix grows, so the first possible success and last
+possible failure give attainable limits on the area needed.
+
+Keep measurements and filing language private for owner review.
+The proposed Villa #2933 check refuses inconsistent inputs. It cannot
+choose a replacement map. Revisiting the same pixels is a measure of
+spatial continuity between inspections and says nothing about whether
+the original selection was the best one to read.
+
+## Score a fiber fit's chosen tilts on another draw
+
+The [tolerance check](#check-whether-two-local-surface-fits-can-choose-the-same-tilt)
+keeps one draw of patch points fixed. Repeating the same change in
+tilt on another draw still leaves a question open. Would both fits
+prefer their own tilt if we scored the first pair on the second draw?
+
+Here both edits move one step. On the other draw both fits prefer
+the middle tilt. Each pair of numbers at a slope gives winding and
+strip loss.
+
+```python
+from scripts.fiber_fit_margin import tilt_transfer
+
+draws = {
+    "a": ({0: (0, 0), 1: (0, 1), 2: (1, 2)}, {0: (0, 2), 1: (0, 1), 2: (1, 0)}),
+    "b": ({0: (1, 0), 1: (0, 1), 2: (0, 2)}, {0: (1, 2), 1: (0, 1), 2: (0, 0)}),
+}
+scores = tilt_transfer(draws)
+assert scores["a", "b"] == (0, 1, -3, 7)
+assert scores["b", "a"] == (1, 2, 7, -3)
+```
+
+Read each row as the two tilts chosen on the first draw, then the
+loss each fit saves by choosing its own tilt over the other on the
+second draw. Keep negative values and ties. Follow the
+[registered comparison](preregistration/2026-12-25_tilt_transfer.md)
+and check the saved sample identities before scoring. Equal winding
+losses alone cannot establish identical samples.
+
+Keep measurements and filing notes private. These comparisons reuse
+the same route. The practical test still needs an automatically
+accepted link that changed and independent sheet labels.
+
+## Budget the next inspection after an ink map retry
+
+[Location recovery](#check-which-original-ink-locations-a-retry-recovers)
+uses labels to find a stopping point. A reviewer who already inspected
+some tiles can choose a fixed number of new ones without labels. Simply
+restarting at the top of the new ranking can spend that budget on
+tiles the reviewer already saw.
+
+Here the first retry tile repeats work. Continuing selects tile 2 and
+switching selects tile 3. Both selections add one tile.
+
+```python
+import numpy as np
+from repro.sota_data.ink_review_tiles import next_review_tiles
+
+seen = np.array([[True, True], [False, False]])
+original = np.arange(4)
+retry = np.array([0, 3, 1, 2])
+before = next_review_tiles(seen, original, budget=1)
+after = next_review_tiles(seen, retry, budget=1)
+assert np.flatnonzero(before).tolist() == [2]
+assert np.flatnonzero(after).tolist() == [3]
+```
+
+Use aligned grids and freeze both selections. Pass only the added tiles
+to `paired_ink_bounds` as `before[None]` and `after[None]`. Follow the
+[registered comparison](preregistration/2026-12-26_ink_unseen.md)
+for controls and missing labels. Keep the results and proposed filing
+language private. A refused group produces no ranking. A replacement
+input is a separate choice. Actual reading time remains unmeasured.
+
+## Compare separate fiber tilts with one shared tilt
+
+[Scoring one pair of tilts on another draw](#score-a-fiber-fits-chosen-tilts-on-another-draw)
+asks whether each fit prefers its own choice to the other's. A single
+tilt chosen jointly could beat both choices on the excluded draw.
+Here both training draws prefer separate tilts. The test draw favors
+the compromise.
+
+```python
+from scripts.fiber_fit_margin import shared_tilt_check
+
+left = {-1: (1, 0), 0: (1, 1), 1: (1, 4)}
+right = {-1: (1, 4), 0: (1, 1), 1: (1, 0)}
+middle = {-1: (1, 9), 0: (1, 0), 1: (1, 8)}
+draws = {"a": (left, right), "b": (left, right), "test": (middle, middle)}
+assert shared_tilt_check(draws)["test"] == (-1, 1, 0, 4, -18, -16)
+```
+
+The original, edited and shared choices are −1, 1 and 0. Separate
+choices save four loss units per training draw across the two fits.
+On the excluded draw they cost 18 and 16 more units respectively.
+Check distinct draw identities and matched samples before applying
+the [registered comparison](preregistration/2026-12-26_shared_tilt.md).
+Keep omitted vertices out of slope selection. Retain winding-only and copied
+inputs as controls.
+
+Keep results and filing suggestions private. A lower loss on resampled
+points cannot establish a better surface. The remaining validation
+needs a changed link that passes automatic acceptance and an independent
+reference for the sheet.
+
+## Check for jumps at native ink patch boundaries
+
+The [patch budget](PRIZE_FILING_2026-12_DRAFT.md) counts work before
+occupancy filtering. It cannot tell whether the cheaper prediction
+introduces abrupt changes where adjacent patches meet. Compare two
+native maps on the same disjoint reference grid, even when one run
+uses overlapping patches. Keep the same input, layer window, direction
+and checkpoint. Verify the actual calls, ROI and patch origins first.
+
+For a boundary at row 128, compare rows 127 and 128. Subtract the
+average absolute jumps across rows 95–96 and 159–160. This synthetic
+example has a falling step of 40 byte levels exactly at the boundary.
+
+```python
+import numpy as np
+from repro.sota_data.ink_seams import line_jumps
+
+image = np.full((256, 256), 100, dtype=np.uint8)
+image[128:] = 60
+assert line_jumps(image, patch_size=128, offset=32).excess == 40
+assert line_jumps(image, patch_size=128, offset=32, centers=True).excess == 0
+```
+
+Use complete patches starting at the image origin. For columns transpose
+the map and both label masks. To pool axes, add the counts and jump sums
+before dividing. With labels, omit the position if any of the three
+pairs includes an unknown pixel or crosses a label change. An empty
+comparison has no score. A real ink edge can coincide with a grid line.
+
+Keep the [registered controls](preregistration/2026-12-26_ink_seams.md)
+and record nulls. Keep measurements private for owner review. A change
+in both stride and blending cannot isolate either effect. Reading
+accuracy and time saved remain unmeasured.
+
+## Check ink ranking across patch boundaries
+
+The same-label jump check above excludes transitions. To test whether
+a smoother map ranks ink above bare papyrus, compare opposite labels
+at fixed distances across the same grid. Keep identical known pairs
+for both predictions. This synthetic map is perfectly smooth but ties
+on the only eligible pair.
+
+```python
+import numpy as np
+from repro.sota_data.ink_seams import transition_ranks
+
+image = np.full((256, 256), 100, dtype=np.uint8)
+ink = np.zeros((64, 64), dtype=bool)
+ink[30, 0] = True
+known = np.ones_like(ink)
+ranks = transition_ranks(image, ink=ink, known=known, patch_cells=32, depth=2)
+assert ranks == (0, 1, 0)
+assert ranks.score == 0.5
+```
+
+Each label covers 4×4 pixels. At pixel row 128 the boundary is cell
+line 32. Depth 2 compares cells in rows 30 and 33 by their exact byte
+sums. Transpose all three arrays for columns. Pool wins, ties and
+losses before scoring. A tie earns half credit. With no eligible pairs
+the score is undefined.
+
+Report pair counts by region and retain the [registered distances,
+patch centers and shifted controls](preregistration/2026-12-26_ink_transitions.md).
+Opposite endpoints can span multiple changes in label. Local ranking
+does not measure edge location or legibility. Keep the results and
+nulls private for owner review. Independent reading validation remains open.
+
+## Compare ink prediction changes across checkpoints
+
+A mean absolute difference can hide opposite changes at the same
+locations. In this synthetic example both checkpoints move by ten
+grayscale levels per pixel. Only one of the two pixels moves the
+same way.
+
+```python
+import numpy as np
+from repro.sota_data.ink_agreement import change_agreement
+
+before = np.full((2, 1, 2), 100, dtype=np.uint8)
+after = np.array([[[110, 90]], [[110, 110]]], dtype=np.uint8)
+score = change_agreement(before, after)
+assert score.shared_mean == 5
+assert score.fraction == 0.5
+```
+
+Match geometry and input hashes across checkpoints within each
+condition. Use parent outputs for truncated inputs. A loader refusal
+has no score. Count the smaller absolute change at pixels that move
+together and divide the sum by the mean absolute-change sum across
+checkpoints. If both maps stay fixed or the mask is empty, the
+fraction is undefined.
+
+Keep the [registered prefix and shift controls](preregistration/2026-12-26_ink_agreement.md).
+Shift both images from the second checkpoint together, leaving the
+mask fixed. Use `center=True` separately to remove each map's mean
+change before scoring. Keep results private for owner review.
+Agreement cannot establish better ink ranking or how often a
+truncated stack reaches inference.
+
+## Check shared changes against ink labels
+
+Two checkpoints can agree perfectly while reducing the contrast
+between ink and bare papyrus. Here both darken the ink pixel by ten
+levels and brighten the bare pixel by ten. Higher scores predict ink.
+
+```python
+import numpy as np
+from repro.sota_data.ink_agreement import change_agreement, shared_ink_contrast
+
+before = np.full((2, 1, 2), 100, dtype=np.uint8)
+after = np.array([[[90, 110]], [[90, 110]]], dtype=np.uint8)
+ink = np.array([[True, False]])
+known = np.ones_like(ink)
+assert change_agreement(before, after).fraction == 1
+assert shared_ink_contrast(before, after, ink=ink, known=known).difference == -20
+```
+
+Keep the sign of the smaller common change. Average over all known
+ink cells and subtract the corresponding mean on known bare cells.
+Include disagreements as zeros. A missing class leaves the contrast
+undefined. Compare with each checkpoint separately because this
+measures only the shared contribution to contrast.
+
+For the [registered label check](preregistration/2026-12-26_ink_contrast.md),
+shift **both** checkpoints together against fixed labels. Shifting
+only one tests agreement between checkpoints instead. Keep the earlier
+ranking results and the new comparison private for owner review.
+Independent reading validation remains open.
+
+## Separate patch and fiber losses on an excluded draw
+
+A resampled pair of surface patches can reuse the same fiber strip.
+A lower combined loss on the excluded draw can therefore hide a
+worse fit to its sampled patches. Keep the slopes chosen by the
+[combined fit](#compare-separate-fiber-tilts-with-one-shared-tilt)
+and check both contributions at those slopes.
+
+```python
+from scripts.fiber_fit_margin import shared_tilt_check, tilt_components
+
+original = {0: (1, 1), 1: (1, 6)}
+edited = {0: (1, 5), 1: (1, 1)}
+test = ({0: (1, 1), 1: (2, 6)}, {0: (1, 5), 1: (2, 1)})
+choice = shared_tilt_check({"train": (original, edited), "test": test})["test"]
+before, after = tilt_components(*test, choice)
+assert before == (0, 0)
+assert after.winding == -5 and after.strip == 8
+assert choice.after_gain == 3
+```
+
+Here the edited arm saves eight weighted units on the strip but
+loses five on winding. Fitting with winding alone would select slope
+zero for both arms and miss that tradeoff. Positive savings favor
+separate slopes over the common slope. Check the draw identities and
+[compare the full strip curves](preregistration/2026-12-26_tilt_components.md)
+before treating repeated values as new evidence. Keep the measurements
+private. Automatic link acceptance and independent sheet validation
+remain open.
+
+## Count the dense patches affected by an ink depth refusal
+
+The December draft at `dcb9a3b7` counts groups and gives aligned
+examples. Group size matters when budgeting a fallback. Even at a
+fixed overlap, multiplying by the nominal area ratio can miss the
+last row and column of patches.
+
+For example, take a synthetic native input of 2049 × 1025 and a
+level-2 input of 513 × 257. With 128-pixel patches and stride 64,
+the coarse grid needs eight by four starts. Its last two horizontal
+starts are 128 and 129. The native grid needs 32 by 16 starts.
+With stride 128 the ratio changes.
+
+```python
+from repro.sota_data.ink_roi import dense_patch_count
+
+for stride, expected in [(64, (32, 512)), (128, (15, 153))]:
+    counts = tuple(
+        dense_patch_count(shape, patch_size=128, stride=stride)
+        for shape in [(513, 257), (2049, 1025)]
+    )
+    assert counts == expected
+```
+
+For a region, supply the parent shape and half-open ROI in each
+level's pixels. Count one pass per group. Divide the sum for refused
+inputs by the sum for all inputs at the requested level. To budget
+a retry, compare the native and requested sums on the refused subset
+alone. Leave that ratio undefined when nothing is refused. Actual
+work also depends on occupancy, directions and checkpoints.
+
+**Check the reader before counting refusals.** The closed branch's
+[metadata lookup](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/volume_io.py#L51-L58)
+requires a Python dict. Passing a Zarr 2.18.3 group directly to
+`select_volume_level` skips the guard because its `attrs` is an
+Attributes object. Use [Villa's group reader](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vc_reader/src/vc_reader/reader/zarr_group.py#L29-L39)
+and include a known depth mismatch as a positive control. Compare with
+the guard disabled and with level 0. A skipped check can look like
+a clean pyramid. Keep the results of the [paired comparison](preregistration/2026-12-26_ink_census.md)
+private for owner review. Measured runtime on complete groups remains open.
+
+## Count ink ranking gains and losses separately
+
+The [December depth retry](PRIZE_FILING_2026-12_DRAFT.md) can change
+which planes reach the model. Net ROC AUC alone cannot tell how many
+ink–bare comparisons change on the resulting prediction. Here one
+ink cell overtakes the bare cell and the other drops below it. AUC
+stays at 0.5 even though both pairs reverse.
+
+```python
+import numpy as np
+from repro.sota_data.ink_agreement import ink_rank_changes
+
+before = np.array([[0, 255, 128]], dtype=np.uint8)
+after = np.array([[255, 0, 128]], dtype=np.uint8)
+ink = np.array([[True, True, False]])
+r = ink_rank_changes(before, after, ink=ink, known=np.ones_like(ink))
+assert r.pairs == 2 and r.gains == r.losses == 1
+assert r.net == 0 and r.gross == 1
+```
+
+Use one aligned map per arm and a single known-label mask. Strict
+reversals count one and moves into or out of ties count half. Net
+change subtracts losses from gains. Gross change adds them. Both
+divide by all known ink–bare pairs, including unchanged pairs, and
+are undefined if either class is missing.
+
+For the [registered comparison](preregistration/2026-12-26_ink_rank_pairs.md),
+score each checkpoint within each region first. Keep the prefix
+rebuild and spatial controls. A refusal produces no prediction to
+score. Keep measurements private for owner review. Large changes
+alone cannot establish an improvement in reading.
+
+## Bound ink patch counts with missing scan chunks
+
+The [level-0 retry](PRIZE_FILING_2026-12_DRAFT.md) can produce a
+nonempty prediction despite gaps in its local occupancy scan. The
+dense grid counts every origin. The [flat scheduler](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L303-L335)
+selects a patch if any cell under its footprint is occupied.
+
+In this synthetic example one of four patches has a known hit.
+A second patch overlaps an unverified cell. Treating the cell as
+empty gives one selection. Restoring it could double that count.
+
+```python
+import numpy as np
+from repro.sota_data.ink_roi import occupancy_patch_bounds
+
+scan = np.array([[True, False], [False, False]])
+known = np.array([[True, True], [True, False]])
+assert occupancy_patch_bounds(
+    (8, 8), scan, known=known, patch_size=4, stride=4
+) == (1, 2)
+```
+
+Use the complete scan grid shape, including missing chunks. Collapse
+depth with any nonzero voxel as a hit. Mark a cell known only if its
+occupancy is established independently of local fill values. Supply
+the full input dimensions at the requested resolution even for an ROI.
+This follows Villa's [rounded scale](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L411-L437)
+without a user mask. A complete scan gives equal bounds. With partial
+coverage, equal bounds also fix the selected origins. The model
+can still skip raw empty inputs.
+
+Keep the [paired scan results](preregistration/2026-12-26_ink_scan_budget.md)
+private for owner review. Runtime, native signal on skipped patches
+and ink quality on complete surfaces remain unmeasured here.
+
+## Check native input under skipped ink patches
+
+The [scan budget](#bound-ink-patch-counts-with-missing-scan-chunks)
+can give an exact patch count even when the scan does not represent
+all selected native planes. Villa [tests the raw patch before normalization](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L643-L655).
+A patch omitted at scheduling never reaches that test.
+
+Take three overlapping 2 × 2 patches across a synthetic input.
+The scan selects only the last one. Both omitted patches contain
+signal, with one shared position. The selected patch covers one
+of the three distinct positions in the omitted pair.
+
+```python
+import numpy as np
+from repro.sota_data.ink_roi import omitted_patch_signal
+
+signal = np.array([[1, 1, 1, 0], [0, 0, 0, 0]], dtype=bool)
+assert omitted_patch_signal(
+    signal, omitted={(0, 0), (0, 1)}, scheduled={(0, 2)}, patch_size=2
+) == (2, 3, 2)
+```
+
+Overlap can determine whether a hit remains covered. Suppose the
+scan detects only column 2, counting from zero, and a native hit
+lies in column 1. At stride 1 the middle patch reaches both columns.
+At stride 2 the middle patch disappears.
+
+```python
+import numpy as np
+from repro.sota_data.ink_roi import omitted_patch_signal
+
+signal = np.array([[0, 1, 0, 0], [0, 0, 0, 0]], dtype=bool)
+for scheduled, lost in [({(0, 1), (0, 2)}, 0), ({(0, 2)}, 1)]:
+    assert omitted_patch_signal(
+        signal, omitted={(0, 0)}, scheduled=scheduled, patch_size=2
+    ) == (1, 1, lost)
+```
+
+Use dense and scheduled origins from the same parent grid. Take
+their difference to find omissions. Verify all native chunks under
+these patches and collapse only the intended planes with any nonzero
+value as a hit. Include scheduled neighbors even when their origins
+lie outside the area under review. The helper uses one extra boolean
+grid the size of the input plane. Counts apply to the full patches.
+
+Keep the [native comparison](preregistration/2026-12-26_ink_native_coverage.md)
+private for owner review. An uncovered position with raw signal need
+not contain ink. A covered position can still lose a contribution
+to the blended prediction. The effect on reading remains open.
+
+## Count changed ink predictions once per parent pixel
+
+A [skipped patch with native signal](#check-native-input-under-skipped-ink-patches)
+can lose a contribution to Hann blending even when another patch
+covers every hit. Compare the level-0 group TIFF to a direct read
+of its verified native array, keeping the same parent grid. The
+[flat scheduler](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L411-L437)
+uses the scan only for the group when neither run has a user mask.
+
+Pooling overlapping ROI TIFFs by concatenation can bias the result.
+Here two synthetic regions share one column. The same pixel changes
+in both files. Counting bytes gives two changes in six observations.
+Counting parent positions gives one change in five pixels.
+
+```python
+import numpy as np
+from repro.sota_data.ink_roi import unique_roi_pixels
+
+group = np.zeros((2, 1, 3), dtype=np.uint8)
+direct = np.array([[[0, 0, 1]], [[1, 0, 0]]], dtype=np.uint8)
+keep = unique_roi_pixels([(0, 0), (0, 2)], group, direct)
+changed = group != direct
+assert (changed.sum(), changed.size) == (2, 6)
+assert (changed[keep].sum(), keep.sum()) == (1, 5)
+```
+
+Use one small set of equal-sized regions per parent, checkpoint and
+stride. Verify origins from the sidecars and match direction, layers
+and blending across runs. Include the raw signal mask as another
+stack, then intersect it with the returned mask to score only those
+positions. If repeated values conflict within a stack, investigate
+before pooling. The helper checks each pair of regions.
+
+The [comparison plan](preregistration/2026-12-26_ink_omitted_predictions.md)
+keeps the refusal separate from either retry. Preserve the measurements
+for owner review. A change in output on selected inputs alone cannot
+establish a reading gain.
+
+## Bound ink error when validation labels are missing
+
+When [native ink retries](#count-changed-ink-predictions-once-per-parent-pixel)
+disagree, a validation mask can include positions without supervision.
+Treating a blank ink label there as bare papyrus can make a prediction
+of zero look correct by construction. Check supervision, validation
+and CT support separately. Keep unknown positions in the comparison
+and give each position one label shared by every prediction.
+
+For example, both checkpoints correct a mistake on the first pixel.
+On the second, unlabeled pixel the checkpoints swap decisions.
+Whichever label is true, one checkpoint gains and the other loses
+there. Averaging separate worst cases would allow zero improvement.
+The actual mean error must fall by half a point on a zero-to-one scale.
+
+```python
+import numpy as np
+from repro.sota_data.ink_agreement import ink_loss_bounds
+
+before = np.array([[[0, 0]], [[0, 255]]], dtype=np.uint8)
+after = np.array([[[255, 255]], [[255, 0]]], dtype=np.uint8)
+known = np.array([[True, False]])
+result = ink_loss_bounds(before, after, ink=known, known=known)
+assert result.lower == result.upper == -0.5
+assert result.known_change == -1
+```
+
+Use two aligned checkpoints and [count each position once](#count-changed-ink-predictions-once-per-parent-pixel).
+The helper averages changes in squared probability error (Brier score)
+across checkpoints. For classification error, encode decisions as
+0 and 255 first. Negative changes favor the second run. At an unknown
+position, compute the change for each possible label and take the
+smaller and larger values after combining the checkpoints. Average
+these endpoints with the fixed contributions from known positions.
+If no positions have labels, only the bounds are available.
+
+Keep the [paired results](preregistration/2026-12-26_ink_loss_bounds.md)
+private for owner review. The bounds apply to the chosen pixels.
+They leave whole-surface performance and reading quality open.
+
+## Separate mean shifts from spatial ink error
+
+When [ink rankings change](#count-ink-ranking-gains-and-losses-separately)
+after a depth retry, check the size of the errors too. The Brier score
+averages squared differences between predicted probabilities and labels.
+It can improve even when the map separates ink from bare papyrus less
+clearly. In this example the gap shrinks from 128 to 95 byte levels,
+but the new mean matches the ink fraction exactly.
+
+```python
+import numpy as np
+from repro.sota_data.ink_agreement import ink_loss_components
+
+before = np.array([[0, 128]], dtype=np.uint8)
+after = np.array([[80, 175]], dtype=np.uint8)
+ink = np.array([[False, True]])
+parts = ink_loss_components(before, after, ink=ink, known=np.ones_like(ink))
+assert parts is not None
+assert sum(parts) < 0
+assert parts.mean_offset < 0 < parts.spread + parts.alignment
+```
+
+Pass the original uint8 maps for each checkpoint with the same known
+cells in both maps. The helper scales the scores to the 0–1 range
+internally and reports each change as the new value minus the old one.
+
+- `mean_offset` tracks the squared difference between the mean
+  prediction and the fraction of cells labeled ink.
+- `spread` tracks prediction variance.
+- `alignment` tracks minus twice the covariance of prediction and label.
+  A more positive covariance lowers this term.
+
+The last two terms sum to the change in residual variance because the
+labels stay fixed. All three sum to the Brier change up to rounding.
+Average checkpoint contributions within a region. If no labels are
+known the helper returns `None`. For incomplete labels, also
+[bound the change over all cells](#bound-ink-error-when-validation-labels-are-missing).
+
+Keep the [paired measurements](preregistration/2026-12-26_ink_brier_components.md)
+private for owner review. These diagnostics leave calibration on new
+regions and reading quality open.
+
+## Time the duplicate share used to rank fiber jobs
+
+The [retained fit replay](../reports/afv_generator_seam_cost.md#how-many-fitted-cubes-need-to-stay-available)
+leaves a time margin for computing the untrimmed duplicate shares,
+retaining fits and cleaning up skipped work. Include resampling and
+neighbor queries when timing the ranking. Sorting precomputed scores
+alone omits the work of finding nearby paths.
+
+At `9fc9dad2`, both the whole-zone and clipped calculations gathered
+the owner of every neighbor into a new array for each sample. The
+[shared scorer](../scripts/afv_generator_block_seams.py) now checks
+two indices. Each fiber occupies a contiguous range in its family's
+tree. A query finds at least itself, and a sorted list contains an
+outside index exactly when its first or last index falls outside
+that range. Keep the full tree and original index ranges even for
+fibers with no queries in the clip.
+
+For example, a fiber just outside the box contributes no queries,
+but all samples on the inner fiber have a neighbor exactly at the
+radius. The third fiber is isolated.
+
+```python
+import numpy as np
+from scripts.afv_generator_block_seams import duplicated_share
+
+paths = [np.array([[0, y, 0], [4, y, 0]]) for y in (-1.5, 0, 5)]
+box = np.array([0, 0, -1]), np.array([5, 6, 1])
+assert duplicated_share(paths, [0, 0, 0], bounds=box) == 0.5
+```
+
+Keep the [paired pilot timings](preregistration/2026-12-26_fiber_share_time.md)
+private for owner review. The larger jobs still need direct measurements
+of scoring time, storage and cleanup before claiming a runtime saving.
+
+## Check ink detail within each coarse cell
+
+A native retry can put ink in the wrong corner of a 4×4 cell without
+changing its average score. To check whether the extra detail helps,
+compare both maps against native labels on exactly the same pixels.
+Include mixed cells even when only one pixel has ink.
+
+```python
+import numpy as np
+from repro.sota_data.ink_agreement import ink_detail_loss
+
+coarse = np.zeros((1, 1), dtype=np.uint8)
+native = np.zeros((4, 4), dtype=np.uint8)
+native[0, 0] = 255
+ink = native > 0
+known = np.ones_like(ink)
+a = ink_detail_loss(coarse, native, ink=ink, known=known)
+b = ink_detail_loss(coarse, native[::-1, ::-1], ink=ink, known=known)
+assert a is not None and b is not None
+assert a.mean_change == b.mean_change
+assert a.detail_change < 0 < b.detail_change
+```
+
+Use aligned level 2 and level 0 byte maps for one checkpoint. Mark
+a pixel known only with supervision, validation and CT support. A
+missing pixel excludes its entire cell. The helper returns `None`
+if no complete cells remain. Check alignment and depth separately.
+
+Measure squared error at each native pixel. First replace each coarse
+score with the unrounded mean of its 16 native predictions. Then restore
+the individual predictions. The two changes, `mean_change` and
+`detail_change`, sum to the change in pixel Brier score. Negative
+values indicate lower error. The separate `vs_rotated` control subtracts
+the error after turning predictions 180 degrees within each cell from
+the native error. This preserves the distribution of scores in each cell.
+
+On uniformly labeled cells the detail term is the within-cell prediction
+variance. It cannot improve the score. Report mixed cells separately
+and keep the [comparison](preregistration/2026-12-26_ink_detail.md)
+private for owner review. Label agreement alone cannot establish better
+reading quality.
+
+## Check whether a strip weight change can reproduce a fitted tilt
+
+An edited fiber can shift a local fit by one slope step. Could the
+original fiber give the same tilt if the fit gave it more weight?
+Use the same winding samples and slope grid on both routes. Each
+slope maps to a pair of losses for winding and the fiber strip.
+
+```python
+from fractions import Fraction
+from scripts.fiber_fit_margin import matching_strip_weights
+
+original = {0.0: (0, 5), 1.0: (2, 1)}
+edited = {0.0: (0, 7), 1.0: (2, 1)}
+weights = matching_strip_weights({"draw": (original, edited)})
+assert weights == (Fraction(5, 2), None, False, False)
+```
+
+Here the score is five times winding loss plus twice strip loss.
+The edit moves the minimum from slope 0 to slope 1. The original
+also picks 1 for any strip weight above 2.5. At exactly 2.5, both
+scores are 12.5 and slope 0 wins. Ties favor the smaller absolute
+slope, then the smaller signed slope.
+
+The result gives lower and upper bounds followed by two flags
+indicating which endpoints qualify. A missing upper bound means
+the range extends indefinitely. A result of `None` means no single
+nonnegative weight works for every pair. Include unchanged routes
+to test whether the same weight preserves their choices. For the
+[held-out check](preregistration/2026-12-26_tilt_weight.md), select
+the weight on the remaining fine draws alone. Keep results private
+for owner review. Matching tilts can hide different losses. Testing
+surface quality still needs an accepted link affected by the edit
+and independent sheet labels.
+
+## Check whether an ink cutoff transfers after a depth rebuild
+
+A rebuild can preserve the ranking of ink above bare papyrus and
+still change a binary mask. In this synthetic example both maps
+rank the two ink cells first. Keeping the old cutoff misses one.
+
+```python
+import numpy as np
+from repro.sota_data.ink_agreement import held_out_ink_thresholds
+
+old = np.array([[[180, 160, 80]], [[190, 150, 90]]], dtype=np.uint8)
+rebuilt = old - 30
+ink = np.array([[[True, True, False]]] * 2)
+known = np.ones_like(ink)
+before = held_out_ink_thresholds(old, ink=ink, known=known)
+after = held_out_ink_thresholds(rebuilt, ink=ink, known=known)
+assert before == (150, 160) and after == (120, 130)
+assert (rebuilt[0] >= before[0]).sum() == 1
+assert (rebuilt[0] >= after[0]).sum() == 2
+```
+
+Stack disjoint regions from one checkpoint and input version.
+For each excluded region, pool the other regions' known cells.
+Use the highest byte cutoff that maximizes ink F1, including
+scores equal to the cutoff. A missing training class gives `None`.
+Hold supervision, validation and CT support fixed across versions.
+
+First compare the two maps on the excluded region at the old cutoff.
+Then change only the cutoff on the rebuilt map. Report the fraction
+called ink and compare F1 with labeling every known cell ink. A large
+positive fraction can yield high F1 even with little discrimination.
+Keep refusals separate and retain the matched prefix and spatial
+controls in the [private comparison](preregistration/2026-12-26_ink_threshold_transfer.md).
+
+## Check both traces inside a seam path
+
+The [pair sweep](../scripts/afv_generator_join_line_pairs.py) flags
+a written path when opposite ends lie nearer different hand traces.
+A brief turn near one end can trigger that warning. Conversely, a
+path can follow the other trace and return before the last window.
+
+```python
+import numpy as np
+from scripts.afv_generator_block_seams import interior_trace_order
+
+a = np.array([[0, 0, 0], [100, 0, 0]])
+b = a + [0, 4, 0]
+path = np.array([[0, 0, 0], [30, 0, 0], [30, 4, 0],
+                 [70, 4, 0], [70, 0, 0], [100, 0, 0]])
+assert interior_trace_order(path, a, b) == (True, True)
+assert interior_trace_order(path[:4], a, b) == (True, False)
+```
+
+The first flag means a sustained run near A followed by one near B.
+The second means B followed by A. Compare the flag matching the
+endpoint order on the **same path**. Keep the original endpoint
+counts and report matching ends with interior changes separately.
+
+Supply ordered XYZ polylines in one voxel frame. Exclude ten voxels
+at each end. On the centered half-voxel grid, a run needs at least
+21 consecutive samples within two voxels of one trace and at least
+half a voxel closer to it than to the other. Gaps between runs are
+allowed. Fewer than 42 interior samples gives `None`. A run measures
+proximity on this grid and cannot establish fiber identity. Keep the
+[paired results](preregistration/2026-12-26_seam_trace_order.md)
+private for owner review.
+
+## Check false positives on bare papyrus after an ink rebuild
+
+A cutoff that limits false positives on one region can miss every
+ink cell on another. In this example the last cell in each region
+is ink. Each cutoff allows one false positive among the four bare
+cells in the **other** region.
+
+```python
+import numpy as np
+from repro.sota_data.ink_agreement import held_out_background_thresholds
+
+scores = np.array([[[100, 90, 80, 70, 120]],
+                   [[200, 190, 180, 170, 210]]], dtype=np.uint8)
+bare = np.array([[[True, True, True, True, False]]] * 2)
+cuts = held_out_background_thresholds(scores, bare=bare, max_fp_percent=25)
+assert cuts == (191, 91)
+assert not (scores[0] >= cuts[0]).any()
+assert (scores[1] >= cuts[1]).all()
+```
+
+Stack disjoint regions from one input and checkpoint. Mark only
+known bare cells with `known & ~ink`. Pool these cells outside each
+test region. Take the lowest integer cutoff that meets the limit,
+counting ties at the cutoff as ink. Keep 256 as an integer since
+it rejects every byte. Skip a fold with no training negatives
+(`None`).
+
+On the excluded region report both the fraction of known bare cells
+called ink and the fraction of known ink recovered. Subtract the
+first from the second to get Youden's J. Both constant masks score
+zero when both classes are present. Keep the
+[comparison and controls](preregistration/2026-12-27_ink_false_positives.md)
+private for owner review.
+
+## Check whether one trace stays close to the whole path
+
+The [ordered run check](#check-both-traces-inside-a-seam-path)
+allows gaps between runs. To check a possible gap, ask two questions.
+Does the path ever leave both traces at once? Can a single trace
+stay close to the path throughout?
+
+```python
+import numpy as np
+from scripts.afv_generator_block_seams import seam_distance_bounds
+
+a = np.array([[0, 0, 0], [100, 0, 0]])
+b = a + [0, 3, 0]
+path = np.array([[0, 0, 0], [50, 0, 0], [50, 3, 0], [100, 3, 0]])
+bounds = seam_distance_bounds(path, a, b)
+assert bounds.union[1] <= 2
+assert bounds.fixed[0] > 2
+```
+
+Here the path stays within two voxels of the pair. Neither trace
+alone stays within two voxels of every point on the path. For
+`union`, choose the nearer trace at each point before taking the
+maximum distance. For `fixed`, take the maximum for each trace
+first and keep the smaller maximum.
+
+Both results give a lower and upper bound in voxels. Preserve
+vertices and subdivide every segment into steps of at most half
+a voxel. The nearest sample along a segment is at most a quarter
+voxel away. Subtract that much for possible reference sampling
+error and add it for possible peaks between path samples. If the
+lower bound is at or below the tolerance and the upper bound
+exceeds it, leave the decision unresolved.
+
+Supply XYZ polylines in a common voxel frame. This measures distance
+from the output to the traces. It cannot establish reference coverage,
+traversal order or physical identity. Keep the
+[paired comparison](preregistration/2026-12-27_seam_distance.md)
+private for owner review.
+
+## Check whether any ink cutoff can meet both targets
+
+A [held-out cutoff](#check-false-positives-on-bare-papyrus-after-an-ink-rebuild)
+can miss a recall target even when another cutoff would work.
+Use the scored region's own labels only after recording the held-out
+result. The following synthetic map has two ink and three bare cells.
+Allowing 10% false positives permits zero mistakes on three bare cells.
+
+```python
+import numpy as np
+from repro.sota_data.ink_agreement import ink_cutoff_limits
+
+scores = np.array([[190, 180, 180, 180, 0]], dtype=np.uint8)
+ink = np.array([[True, True, False, False, False]])
+known = np.ones_like(ink)
+limits = ink_cutoff_limits(scores, ink=ink, known=known,
+                           max_fp_percent=10, min_recall_percent=50)
+assert limits == (181, 190)
+scores[0, 0] = 180
+limits = ink_cutoff_limits(scores, ink=ink, known=known,
+                           max_fp_percent=10, min_recall_percent=50)
+assert limits == (181, 180)
+```
+
+Scores at the cutoff count as ink. In the first case every cutoff
+from 181 through 190 works. In the second, recovering any ink
+requires including both bare cells tied at 180. When `min_for_fp`
+exceeds `max_for_recall`, changing the cutoff alone cannot meet
+both targets. A missing class gives `None`. Keep 256 as an integer
+for a cutoff that calls nothing ink.
+
+For a shared cutoff, intersect the ranges from all required regions.
+This is a retrospective upper bound on what threshold selection can
+achieve. Keep the [paired study](preregistration/2026-12-27_ink_cutoff_limits.md)
+private and report held-out performance separately.
+
+## Defer a seam trim without fitting the blocks again
+
+The [retained fit replay](../reports/afv_generator_seam_cost.md#how-many-fitted-cubes-need-to-stay-available)
+assumes a job can be scored and trimmed later without repeating its
+initial fit. The immediate runner used to return only after trimming.
+For separate jobs, use [prepare_joins](../scripts/afv_generator_seam_repair.py)
+to get the cleaned paths and a callable that holds their fitted blocks.
+
+```python
+main, trim = prepare_joins(blocks, joins, low, high, black)
+score = duplicated_share([np.asarray(p["points"], float) for p in main],
+                         [p["family"] for p in main])
+pending[job] = (score, main, trim)
+del trim
+```
+
+For a selected job call `pending.pop(job)[2]()` to get the final paths
+and trim checks. For a skipped job keep `pending.pop(job)[1]`. A
+rejected trim returns the original cleaned paths. Run trims serially.
+Use a separate exterior mask per job and leave it and the cleaned
+paths unchanged while the decision is pending. Each pending callable
+keeps the fitted blocks in memory until its last reference is released.
+
+The immediate runner still returns both outputs and its timing record.
+Initial scratch cleanup now falls inside the first stage. The trim
+stage uses a fresh temporary directory. Compare complete batch times
+including scoring, cleanup and temporary storage. Keep the
+[three-job pilot](preregistration/2026-12-27_deferred_trim.md)
+private for owner review. The eight larger jobs still need measured
+overhead and peak memory before claiming a saving.
+
+### Release a fit when its rank is settled
+
+Waiting for every score can retain all fitted blocks at once.
+Use `ranked_joins(order, prepare, count=k)` for independent jobs
+with distinct, sortable IDs. The callback `prepare(job)` should
+return the pair from `prepare_joins` above without keeping another
+reference to the trim callable. The runner scores each job once
+and selects the highest duplicate shares, breaking ties by lower ID.
+It returns two dictionaries keyed by job ID. The first contains
+`(untrimmed, final, checks)` and the second contains the scores.
+Skipped jobs have `checks is None`. A rejected trim has
+`checks["kept"] == False` and still uses a selection slot.
+
+For two trims out of three jobs, the better of the first two is
+guaranteed a place even if the third ranks first. Trim that winner
+immediately. Only one fit waits for the third job. More generally,
+after seeing s of n jobs, at least s − k must be skipped and at least
+s − (n − k) must be selected whenever those bounds are positive.
+Deciding both as soon as possible leaves at most min(k, n − k)
+pending fits between arrivals, plus the active job during preparation.
+
+This still retains the cleaned outputs. For four trims out of eight,
+allow four pending fits. The [two-slot model](../reports/afv_generator_seam_cost.md#how-many-fitted-cubes-need-to-stay-available)
+allows refits, which this runner avoids. Check actual peak resident
+memory separately. Keep the [three-job comparison](preregistration/2026-12-27_fit_release.md)
+private for owner review.
+
+### Check fitter response before skipping a trim
+
+A schedule can keep the same number of paths and still change the
+points the spiral fitter uses. For each independent job record one
+scalar before and after trim at the same spacing and in the same
+frame. Fix the selection from untrimmed scores before inspecting
+either loss. For example, with synthetic radius losses, trimming
+only jobs b and c reverses the sign of the mean change.
+
+```python
+from repro.fibers.seam_cost import trim_response
+
+pairs = {"a": (4.0, 1.0), "b": (1.0, 2.0), "c": (7.0, 7.0)}
+print(trim_response(pairs, {"b", "c"}))
+```
+
+Trimming all jobs changes the mean by −2/3. The selected schedule
+changes it by +1/3 because job a keeps its original loss. The mean
+absolute gap from trimming everything is (3 + 0 + 0) / 3 = 1.
+Taking absolute differences per job also catches changes that cancel
+in the mean. Keep the [three-job replay](preregistration/2026-12-27_trim_fit.md)
+private for owner review. A surface comparison still needs a common
+anatomical frame and independent reference geometry.
+
+### Check retained fitter points against one hand trace
+
+The fitter thins a fiber path before using it. Check the retained
+points themselves against the annotated edges. Counting points near
+any trace can hide a change in which trace provides the support.
+
+```python
+import numpy as np
+from scripts.afv_generator_join_identity import strip_trace_support
+
+points = np.array([[0, 0, 0], [10, 0, 0]])
+edges = np.array([[[0, 0, 0], [1, 0, 0]],
+                  [[9, 0, 0], [10, 0, 0]],
+                  [[-1, 2, 0], [11, 2, 0]]])
+ids = np.array([4, 5, 6])
+assert strip_trace_support(points, edges, ids, radius=1) == (2, set())
+assert strip_trace_support(points, edges, ids, radius=2) == (2, {6})
+```
+
+Supply one trace ID per edge and use the same voxel frame for both
+arrays. At one voxel both points have a nearby edge, but no single
+trace supports both. At two voxels trace 6 supports both even though
+it is never nearest. The check includes ties and projects onto finite
+edges. Several edges of the same trace can support different points.
+
+Report strips with any missed point separately from those that need
+multiple traces to cover all points. Keep the [three-box replay](preregistration/2026-12-27_strip_support.md)
+private for owner review. Sparse samples cannot establish continuity
+between points or which sheet a strip belongs to.
+
+## Test ink ranking at small offsets
+
+After a depth rebuild, check whether the change in ROC AUC depends on
+the alignment of labels and prediction maps. Moving the sampling window
+can also change which labels fall inside the image. Use the same label
+centers at every offset. Require valid input coverage throughout each
+center's search window, even where a neighbor has no class label.
+
+In this synthetic example, sampling both maps one column to the right
+relative to the fixed label positions reverses the apparent gain.
+
+```python
+import numpy as np
+from repro.sota_data.ink_agreement import ink_rank_offsets
+
+before = np.array([[0, 0, 1, 0]] * 3, dtype=np.uint8)
+after = 1 - before
+ink = np.array([[False, True, False, False]] * 3)
+known = np.ones_like(ink)
+changes = ink_rank_offsets(before, after, ink=ink, known=known,
+                           support=known, radius=1)
+assert changes[0, 0].net == 1
+assert changes[0, 1].net == -1
+```
+
+At offset (dy, dx), sample both maps at (row + dy, column + dx).
+No points wrap around. A missing class gives a net change of
+`None`. Report the original score and the restricted zero-offset
+score separately. Use the same offset for both checkpoints and all
+regions. Do not choose a correction by maximizing the score.
+
+Keep the [paired offset results](preregistration/2026-12-27_ink_registration.md)
+private for owner review. Determining a physical displacement requires
+independent geometry.

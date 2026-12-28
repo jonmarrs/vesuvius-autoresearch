@@ -37,6 +37,7 @@ import tempfile
 import time
 from collections import Counter
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 
@@ -185,19 +186,17 @@ def ordered_trace_match(reference: np.ndarray, path: np.ndarray) -> bool:
     return matches(ref) or matches(ref[::-1])
 
 
-def interior_neighbor_span(
-    path: np.ndarray, assigned: np.ndarray, neighbor: np.ndarray
-) -> float | None:
-    """Longest interior run near a neighbor, in voxels, for an endpoint-assigned path.
+_INTERIOR_STEP = 0.5
+_INTERIOR_SPAN = 10.0
 
-    Supply ordered XYZ polylines in one voxel frame. Exclude ten voxels
-    at each end. Return None if a ten-voxel run cannot fit. A run spans
-    its first to last sample within two voxels of the neighbor and at
-    least half a voxel nearer to it. This measures proximity only.
-    """
+
+def _interior_distances(
+    path: np.ndarray, assigned: np.ndarray, neighbor: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """Distances to both sampled references on a common interior grid."""
     from scipy.spatial import cKDTree
 
-    step, end_window, min_span = 0.5, 10.0, 10.0
+    step, end_window = _INTERIOR_STEP, 10.0
 
     def sample(line: np.ndarray, *, interior: bool = False) -> np.ndarray:
         points = _polyline(line)
@@ -206,7 +205,7 @@ def interior_neighbor_span(
         if interior:
             # Center a half-voxel grid so reversing the path keeps its samples.
             available = length - 2 * end_window
-            if available < min_span:
+            if available < _INTERIOR_SPAN:
                 return np.empty((0, 3))
             intervals = int(np.floor(available / step))
             at = length / 2 + (np.arange(intervals + 1) - intervals / 2) * step
@@ -217,12 +216,87 @@ def interior_neighbor_span(
 
     own, other = sample(assigned), sample(neighbor)
     middle = sample(path, interior=True)
-    if not len(middle):
-        return None
-    near = cKDTree(other).query(middle)[0]
-    hit = (near <= 2.0) & (near + 0.5 <= cKDTree(own).query(middle)[0])
+    return cKDTree(own).query(middle)[0], cKDTree(other).query(middle)[0]
+
+
+def _nearer_runs(near: np.ndarray, far: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Start indices and arc spans of consecutive, unambiguous samples."""
+    hit = (near <= 2.0) & (near + 0.5 <= far)
     edges = np.flatnonzero(np.diff(np.r_[False, hit, False]))
-    return float((edges[1::2] - edges[::2] - 1).max(initial=0)) * step
+    starts = edges[::2]
+    return starts, (edges[1::2] - starts - 1) * _INTERIOR_STEP
+
+
+def interior_neighbor_span(
+    path: np.ndarray, assigned: np.ndarray, neighbor: np.ndarray
+) -> float | None:
+    """Longest interior run near a neighbor, in voxels, for an endpoint-assigned path.
+
+    Supply ordered XYZ polylines in one voxel frame. Exclude ten voxels
+    at each end. Return None if a ten-voxel run cannot fit. A run spans
+    its first to last sample within two voxels of the neighbor and at
+    least half a voxel nearer to it. This measures proximity only.
+    """
+    own, other = _interior_distances(path, assigned, neighbor)
+    if not len(own):
+        return None
+    _, spans = _nearer_runs(other, own)
+    return float(spans.max(initial=0))
+
+
+def interior_trace_order(
+    path: np.ndarray, a: np.ndarray, b: np.ndarray
+) -> tuple[bool, bool] | None:
+    """Check for ten-voxel interior runs in (A then B, B then A) order.
+
+    Use the same grid, radius and margin as interior_neighbor_span.
+    Gaps are allowed between runs. A return trip can support both
+    orders. Return None if two disjoint runs cannot fit on the grid.
+    """
+    da, db = _interior_distances(path, a, b)
+    if len(da) < 2 * (1 + _INTERIOR_SPAN / _INTERIOR_STEP):
+        return None
+    first, span_a = _nearer_runs(da, db)
+    second, span_b = _nearer_runs(db, da)
+    first = first[span_a >= _INTERIOR_SPAN]
+    second = second[span_b >= _INTERIOR_SPAN]
+    if not len(first) or not len(second):
+        return False, False
+    # The positive margin makes the two sets of runs disjoint.
+    return bool(first[0] < second[-1]), bool(second[0] < first[-1])
+
+
+class SeamDistanceBounds(NamedTuple):
+    """Lower and upper bounds in voxels for two directed path distances."""
+
+    union: tuple[float, float]
+    fixed: tuple[float, float]
+
+
+def seam_distance_bounds(
+    path: np.ndarray, a: np.ndarray, b: np.ndarray
+) -> SeamDistanceBounds:
+    """Bound the greatest distance along the path to either trace or one fixed trace.
+
+    Union permits changing the nearer trace anywhere. Fixed chooses the
+    better single trace for the entire path. Neither requires covering
+    the reference. Supply ordered XYZ polylines in the same voxel frame.
+    """
+    from scipy.spatial import cKDTree
+
+    points = sample_trace_vertices(path)
+    da, db = [cKDTree(sample_trace_vertices(ref)).query(points)[0] for ref in (a, b)]
+
+    # Every point lies within 0.25 voxel of a sample on its own line.
+    # Sampling references can inflate the maximum by that much, while
+    # sampling the path can miss a peak by at most the same amount.
+    def interval(peak: float) -> tuple[float, float]:
+        return max(0.0, peak - 0.25), peak + 0.25
+
+    return SeamDistanceBounds(
+        union=interval(float(np.minimum(da, db).max())),
+        fixed=interval(float(min(da.max(), db.max()))),
+    )
 
 
 def pair_overlap(
@@ -256,21 +330,37 @@ def pair_overlap(
     return direction(first, second), direction(second, first)
 
 
-def duplicated_share(fibers: list[np.ndarray], families: list[int]) -> float:
-    """Share of written length within DUPLICATE voxels of a different fiber of the same family."""
+def duplicated_share(
+    fibers: list[np.ndarray],
+    families: list[int],
+    *,
+    bounds: tuple[np.ndarray, np.ndarray] | None = None,
+) -> float:
+    """Fraction of samples near a different fiber of the same family.
+
+    Optional half-open XYZ bounds restrict queries, never neighbors.
+    """
     from scipy.spatial import cKDTree
 
-    dup = total = 0.0
+    dup = total = 0
     for fam in set(families):
         idx = [i for i, f in enumerate(families) if f == fam]
         pts = [dense(fibers[i])[0] for i in idx]
-        allp = np.concatenate(pts)
-        own = np.concatenate([np.full(len(p), k) for k, p in enumerate(pts)])
-        tree = cKDTree(allp)
-        for k, p in enumerate(pts):
-            near = tree.query_ball_point(p, DUPLICATE)
-            dup += sum(bool(np.any(own[n] != k)) for n in near)
-            total += len(p)
+        tree = cKDTree(np.concatenate(pts))
+        start = 0
+        for p in pts:
+            stop = start + len(p)
+            if bounds is not None:
+                lo, hi = bounds
+                p = p[np.all((p >= lo) & (p < hi), axis=1)]
+            if len(p):
+                # A query always finds itself. This fiber occupies [start, stop)
+                # in the full tree, so only the extremes of the sorted indices
+                # can be needed to detect a neighbor from another fiber.
+                near = tree.query_ball_point(p, DUPLICATE, return_sorted=True)
+                dup += sum(ids[0] < start or ids[-1] >= stop for ids in near)
+                total += len(p)
+            start = stop
     return dup / total if total else 0.0
 
 

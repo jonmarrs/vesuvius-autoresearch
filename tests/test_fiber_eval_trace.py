@@ -369,3 +369,20 @@ def test_precision_counts_a_voxel_exactly_at_the_tolerance():
     inst[16, 10, 6:45] = 1  # two voxels from the fiber's interior
     assert score_tracing(gt, inst, tolerance=2.0).as_row()["precision"] == 1.0
     assert score_tracing(gt, inst, tolerance=1.9).as_row()["precision"] == 0.0
+
+
+def test_same_merge_count_can_remove_different_amounts_of_run_credit():
+    gt = _three_fibers()
+    gt.fibers[2] = _straight_fiber(3, 16, 24, 5, 15)
+    # Keep the occupied grid fixed. Assign one ID to two long traces,
+    # then to one long and one short trace. Only the unshared run counts.
+    for shared_y, surviving_length in [(16, 10), (24, 40)]:
+        labels = np.zeros(SHAPE, dtype=np.int32)
+        labels[16, 8, 5:46] = 1
+        labels[16, 16, 5:46] = 1 if shared_y == 16 else 2
+        labels[16, 24, 5:16] = 1 if shared_y == 24 else 2
+        score = score_tracing(gt, labels, tolerance=0.0)
+        assert score.merges == score.merged_instances == 1
+        assert score.coverage == 1
+        assert score.erl == pytest.approx((40**2 + 40**2 + 10**2) / 90)
+        assert score.erl_merge_penalized == pytest.approx(surviving_length**2 / 90)

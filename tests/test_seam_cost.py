@@ -1,6 +1,9 @@
 """The filing must compare cost and crossing changes on the same cubes."""
 
+from collections import Counter
 from decimal import Decimal
+from fractions import Fraction
+from itertools import combinations, permutations
 
 import pytest
 
@@ -15,6 +18,56 @@ def cube(extra, gain, switches=0):
         "seconds": {"main": Decimal("1.0"), "line": Decimal("1.0") + extra},
         "rows": {"main": row(3, 1), "line": row(3 + gain, 1 + switches)},
     }
+
+
+def staged(extra, gain, fit, trim):
+    case = cube(extra, gain)
+    case["checks"] = {
+        "line": {
+            "seconds": {
+                "fit_stitch_and_write": Decimal(fit),
+                "trim_zone": Decimal(trim),
+                "total": case["seconds"]["line"],
+            }
+        }
+    }
+    return case
+
+
+def test_same_paired_cost_can_have_different_trim_costs():
+    faster = staged(1, 1, "0.8", "1.2")
+    slower = staged(1, 1, "1.2", "0.8")
+    assert seam_cost.summary([faster]) == seam_cost.summary([slower])
+    assert seam_cost.stage_summary([faster]) == (
+        "1.0 | 0.8 | 1.2 | 1.0 | +0.2 ± 0.15 | 1 / 0 / 0 | 1.20"
+    )
+    assert seam_cost.stage_summary([slower]) == (
+        "1.0 | 1.2 | 0.8 | 1.0 | -0.2 ± 0.15 | 0 / 0 / 1 | 0.80"
+    )
+
+
+def test_use_recorded_totals_and_keep_unresolved_gaps_and_losses():
+    cases = [staged(1, 3, "0.8", "1.1"), staged(1, -1, "1.1", "0.9")]
+    assert seam_cost.stage_summary(cases) == (
+        "2.0 | 1.9 | 2.0 | 2.0 | +0.0 ± 0.30 | 0 / 2 / 0 | 1.00"
+    )
+    assert seam_cost.stage_summary(cases[1:]).endswith(" | undefined")
+
+
+@pytest.mark.parametrize(
+    ("fit", "trim", "total"),
+    [
+        ("0", "2.0", "2.0"),
+        ("2.0", "0", "2.0"),
+        ("1.0", "1.1", "2.1"),
+        ("1.0", "1.2", "2.0"),
+    ],
+)
+def test_inconsistent_stage_timing_is_refused(fit, trim, total):
+    case = staged(1, 1, fit, trim)
+    case["checks"]["line"]["seconds"]["total"] = Decimal(total)
+    with pytest.raises(ValueError, match="stage"):
+        seam_cost.stage_summary([case])
 
 
 def test_pooled_cost_keeps_losses_and_switches():
@@ -67,11 +120,22 @@ def test_frozen_table_matches_report():
     report = seam_cost.SOURCE.with_name("afv_generator_seam_cost.md")
     text = report.read_text(encoding="utf-8")
     assert seam_cost.table() in text
+    assert seam_cost.stage_table() in text
+    assert seam_cost.priority_table() in text
+    assert seam_cost.scroll3_trim_table() in text
+    assert seam_cost.budget_erl_table() in text
+    assert seam_cost.refit_table() in text
+    assert seam_cost.retention_table() in text
+    assert seam_cost.discard_table() in text
+    assert seam_cost.cutoff_table() in text
+    assert seam_cost.merge_budget_table() in text
     assert seam_cost.table(losses=True) in text
     assert seam_cost.transition_table() in text
     assert seam_cost.coverage_table() in text
     assert seam_cost.split_table() in text
     assert seam_cost.voxel_table() in text
+    assert seam_cost.turnover_table() in text
+    assert seam_cost.penalty_table() in text
 
 
 @pytest.mark.parametrize("name", ["SOURCE", "GATE"])
@@ -157,14 +221,49 @@ def test_filing_reports_the_scroll3_four_voxel_range():
         "30,903 / 28,927 / 28,927 | 1,610 / 1,612 / 1,612 | 1,193 / 1,184 / 1,184 | 8 / 0 / 0 | 5 | 5 |"
         in seam_cost.split_table()
     )
+    assert (
+        "| 3, 512³ | 79 / 54 | 9 / 8 | +2 / +0 | 79 / 54 | 191.4 / 185.2 | 185.7 / 170.8 |"
+        in seam_cost.priority_table()
+    )
+    assert (
+        "| 3, 512³ | 4 | line | 54% to 55% | 45% to 46% | 2 / 0 / 2 | 3 / 0 / 2 |"
+        in seam_cost.budget_erl_table()
+    )
+    assert (
+        "| 3, 512³ | 2 | line | 67% to 69% | 31% to 33% | 4 / 0 / 0 | 5 / 0 / 0 |"
+        in seam_cost.budget_erl_table()
+    )
+    assert "only two kept half the penalized ERL gain" in entry
+    assert "kept 79 of 133 net additional" in entry
+    assert "used 191.4 of 376.6 trim seconds" in entry
+    assert "580.3 + 473.9 = 1,054.2 seconds" in entry
+    refits = seam_cost.refit_table()
+    assert (
+        "| 3, 512³ | High | 473.9 | 1054.2 | +116.80 to +118.00 | 751.6 | -185.60 to -184.80 |"
+        in refits
+    )
+    assert "| 3, 512³ | 4 | line | 256 | 13 | 0 / 0 | +27.25 to +28.55 |" in refits
     assert "fell from 30,903 to 28,927" in entry
     assert "Only five of the eight cubes had fewer splits" in entry
     assert (
         "| 3, 512³ | 4 | 1,026,961 | +1,558 | +1,168 to +1,361 | +197 to +390 |"
         in seam_cost.voxel_table()
     )
+    assert (
+        "| 3, 512³ | 4 | line | +3.50 to +3.53 | +1.59 to +1.62 | 45% to 46% |"
+        in seam_cost.penalty_table()
+    )
+    assert "45% to 46% of the raw gain" in entry
     assert "net 1,558 occupied voxels" in entry
     assert "197 to 390 beyond four voxels" in entry
+    assert (
+        "| 3, 512³ | line | +1,558 | 152 | 421 | 1,979 | 4/8 |"
+        in seam_cost.turnover_table()
+    )
+    assert (
+        "at least 421 locations lost predictions and at least 1,979 gained them"
+        in entry
+    )
     assert "3,782 to 4,195 more voxel lengths" in entry
     assert "four-voxel tolerance (84 to 95 extra seconds per 1,000" in entry
 
@@ -251,3 +350,533 @@ def test_rounding_can_leave_both_net_changes_unresolved():
     assert seam_cost.voxel_summary([case], 4) == (
         f"40,000 | +0 | -{width} to +{width} | -{width} to +{width} | 0 / 1 / 0 | 0 | 1/1"
     )
+
+
+def test_unchanged_total_and_four_voxel_count_can_hide_removals():
+    case = voxel_cube(100, "0.8")
+    case["rows"]["line"]["tol2"]["precision"] = Decimal("0.7")
+    assert seam_cost.voxel_summary([case], 4).startswith("100 | +0 | +0 to +0")
+    assert seam_cost.turnover_summary([case], "line") == "+0 | 0 | 10 | 10 | 1/1"
+
+
+def test_turnover_never_matches_locations_across_cubes():
+    # Opposite changes in each band cancel if occupancy is pooled first.
+    cases = [voxel_cube(90, "0.8"), voxel_cube(110, "0.8")]
+    assert seam_cost.turnover_summary(cases, "line") == "+0 | 10 | 10 | 10 | 0/2"
+
+
+def test_turnover_checks_nesting_even_for_the_control():
+    case = voxel_cube(100, "0.8")
+    case["rows"]["gate"]["tol2"]["precision"] = Decimal("0.81")
+    with pytest.raises(ValueError, match="nested"):
+        seam_cost.turnover_summary([case], "line")
+    with pytest.raises(ValueError, match="nested"):
+        seam_cost.voxel_summary([case], 4)
+
+
+def test_rounded_counts_cannot_maximize_adjacent_bands_independently():
+    # Both inner counts can be 19,998–20,002. The four-voxel ranges
+    # 29,998–30,002 and 29,994–29,997 force one removal and one addition.
+    # Separately the inner, middle and far bands can each appear unchanged
+    # or grow, but the first two cannot both do so with one inner count.
+    case = voxel_cube(40000, "0.7499")
+    rows = case["rows"]
+    rows["main"]["tol4"].update(pred_length=40000, precision=Decimal("0.75"))
+    for row in rows.values():
+        row["tol2"].update(pred_length=40000, precision=Decimal("0.5"))
+    assert seam_cost.turnover_summary([case], "line") == "+0 | 0 | 1 | 1 | 1/1"
+
+
+def test_three_bands_match_exhaustive_location_masks():
+    # Two possible locations per band. Group masks by their count records,
+    # then find the smallest losses and gains over all actual intersections.
+    masks: dict[tuple[int, int, int], list[set[int]]] = {}
+    for bits in range(64):
+        cells = {i for i in range(6) if bits & (1 << i)}
+        key = (len(cells), len(cells & {0, 1}), len(cells & {0, 1, 2, 3}))
+        masks.setdefault(key, []).append(cells)
+
+    def bounds(key):
+        total, inner, near = key
+        return (total, inner, inner), (total, near, near)
+
+    for a, left in masks.items():
+        for b, right in masks.items():
+            overlap = max(len(x & y) for x in left for y in right)
+            assert seam_cost._max_retained(bounds(a), bounds(b)) == overlap
+
+
+def penalty_cube(length, raw, penalized):
+    case = coverage_cube(length, "0.5")
+    for arm, row in case["rows"].items():
+        row["tol4"].update(erl=Decimal(20), erl_merge_penalized=Decimal(10))
+        if arm == "line":
+            row["tol4"]["erl"] += Decimal(raw)
+            row["tol4"]["erl_merge_penalized"] += Decimal(penalized)
+    return case
+
+
+def test_penalty_pools_weighted_differences_and_keeps_reversals():
+    # The penalized changes sum to zero unweighted. Weighted, they give
+    # 900 / 1,100 voxels and 900 / 2,200 of the raw gain.
+    cases = [penalty_cube(1000, 2, 1), penalty_cube(100, 2, -1)]
+    expected = "+1.98 to +2.02 | +0.80 to +0.83 | 40% to 42% | 1 | 0"
+    assert seam_cost.penalty_summary(cases, 4, "line") == expected
+    assert seam_cost.penalty_summary(cases[::-1], 4, "line") == expected
+    assert seam_cost.penalty_summary(cases, 4, "gate").endswith("undefined | 0 | 2")
+
+
+@pytest.mark.parametrize("raw", ["-1", "0", "0.01"])
+def test_no_ratio_without_definite_raw_gain(raw):
+    case = penalty_cube(100, raw, "-0.01")
+    assert seam_cost.penalty_summary([case], 4, "line").endswith("undefined | 0 | 1")
+
+
+def test_penalty_can_reverse_the_sign_of_a_pooled_gain():
+    case = penalty_cube(100, 1, -1)
+    assert seam_cost.penalty_summary([case], 4, "line").endswith(
+        "-103% to -97% | 1 | 0"
+    )
+
+
+def test_reject_impossible_penalized_score():
+    case = penalty_cube(100, 0, 11)
+    with pytest.raises(ValueError, match="merge penalty"):
+        seam_cost.penalty_summary([case], 4, "line")
+
+
+def test_report_names_each_cube_with_a_penalized_loss():
+    report = seam_cost.SOURCE.with_name("afv_generator_seam_cost.md").read_text(
+        encoding="utf-8"
+    )
+    section = report.split(
+        "## How much of the run-length gain survived the merge penalty?", 1
+    )[1].split("## Scope", 1)[0]
+    losses = {
+        cube["cube"]
+        for _, cubes in seam_cost._checked_groups()
+        for cube in cubes
+        for key in ("tol2", "tol4")
+        if cube["rows"]["line"][key]["erl_merge_penalized"]
+        < cube["rows"]["main"][key]["erl_merge_penalized"]
+    }
+    assert len(losses) == 4
+    for name in losses:
+        assert f"`{name}`" in section
+
+
+def priority_case(name, share, gain, trim, switches=0):
+    case = staged(Decimal(trim), gain, "1.0", trim)
+    case["cube"] = name
+    case["rows"]["main"]["duplicated_share"] = Decimal(share)
+    case["rows"]["line"]["switches"] += switches
+    case["rows"]["gate"] = case["rows"]["main"]
+    return case
+
+
+def test_priority_uses_main_and_cube_id_even_when_other_choice_is_better():
+    a = priority_case("a", "0.5", -1, "1.5", 1)
+    b = priority_case("b", "0.5", 3, "1.0", -1)
+    assert seam_cost.priority_summary([b, a]) == (
+        "-1 / 3 | -1 / 3 | +1 / -1 | 0 / 0 | 1.5 / 1.0 | 1.5 / 1.0"
+    )
+    assert seam_cost.subset_summary([a, b]) == "2 | 1 / 0 / 1 | 1 / 0 / 1"
+
+
+def test_half_budget_cancels_shared_timing_and_preserves_rounded_ties():
+    a = priority_case("a", "0.4", 2, "1.0", 1)
+    b = priority_case("b", "0.5", 2, "1.1")
+    # The lower trim time can only tie at worst. Both extra times can reverse.
+    assert seam_cost.subset_summary([a, b]) == "2 | 1 / 1 / 0 | 0 / 2 / 0"
+    assert seam_cost.priority_summary([a, b]).endswith("1.1 / 1.0 | 1.1 / 1.0")
+
+
+def test_fast_half_must_still_retain_half_the_gain():
+    a = priority_case("a", "0.5", 1, "1.0")
+    b = priority_case("b", "0.4", 2, "1.5")
+    assert seam_cost.subset_summary([a, b]) == "2 | 0 / 0 / 0 | 0 / 0 / 0"
+
+
+def test_half_budget_requires_positive_group_gain_and_cost():
+    a = priority_case("a", "0.4", 1, "1.0")
+    b = priority_case("b", "0.5", -1, "1.0")
+    with pytest.raises(ValueError, match="positive"):
+        seam_cost.subset_summary([a, b])
+    b["rows"]["line"]["crossings"]["whole"] = 3
+    b["seconds"]["main"] = Decimal("3.0")
+    with pytest.raises(ValueError, match="positive"):
+        seam_cost.subset_summary([a, b])
+    with pytest.raises(ValueError, match="even"):
+        seam_cost.priority_summary([a])
+
+
+def budget_case(name, share, trim, length, change, switches=0):
+    case = priority_case(name, share, 1, trim, switches)
+    case["rows"]["gate"] = case["rows"]["main"].copy()
+    for arm, row in penalty_cube(length, "2", change)["rows"].items():
+        case["rows"][arm]["tol4"] = row["tol4"]
+    return case
+
+
+def test_budget_erl_weights_by_hand_length_and_keeps_the_same_jobs():
+    # The fast, high-duplicate job passes the crossing test but delivers
+    # less than half the ERL gain despite the larger per-cube increase.
+    a = budget_case("a", "0.8", "1", 100, 2)
+    b = budget_case("b", "0.4", "2", 1000, 1)
+    assert seam_cost.budget_erl_summary([b, a], 4, "line") == (
+        "16% to 17% | 83% to 84% | 0 / 0 / 1 | 0 / 0 / 1"
+    )
+    a["rows"]["line"]["switches"] += 1
+    assert seam_cost.budget_erl_summary([b, a], 4, "line").endswith("— | —")
+
+
+def test_budget_erl_separates_score_rounding_from_timer_rounding():
+    a = budget_case("a", "0.5", "1.0", 100, 1)
+    b = budget_case("b", "0.5", "1.1", 100, 1)
+    assert seam_cost.budget_erl_summary([b, a], 4, "line") == (
+        "49% to 51% | 49% to 51% | 0 / 1 / 0 | —"
+    )
+
+
+def test_budget_erl_shares_can_exceed_one_and_require_positive_total():
+    a = budget_case("a", "0.5", "1", 100, 2)
+    b = budget_case("b", "0.5", "2", 100, -1)
+    assert seam_cost.budget_erl_summary([b, a], 4, "line") == (
+        "196% to 204% | -104% to -96% | 1 / 0 / 0 | 1 / 0 / 0"
+    )
+    with pytest.raises(ValueError, match="positive"):
+        seam_cost.budget_erl_summary([a, b], 4, "gate")
+
+
+def test_gate_scores_the_jobs_screened_by_the_reviewed_line():
+    a = budget_case("a", "0.8", "1", 100, 1)
+    b = budget_case("b", "0.4", "2", 100, 2)
+    # The earlier gate would exclude the fast job on switches alone.
+    a["rows"]["gate"]["switches"] += 1
+    a["rows"]["gate"]["tol4"]["erl_merge_penalized"] += 2
+    b["rows"]["gate"]["tol4"]["erl_merge_penalized"] += 1
+    assert seam_cost.budget_erl_summary([a, b], 4, "line").endswith(
+        "0 / 0 / 1 | 0 / 0 / 1"
+    )
+    assert seam_cost.budget_erl_summary([a, b], 4, "gate").endswith(
+        "1 / 0 / 0 | 1 / 0 / 0"
+    )
+
+
+def test_screen_cost_cancels_the_selected_line_timer():
+    a = budget_case("a", "0.9", "1.0", 100, 2)
+    b = budget_case("b", "0.4", "1.2", 100, 1)
+    # Paying main on both, then rerunning a, saves 0.2 seconds.
+    # The gap uses three rounded timers, not five. Reuse needs two.
+    assert seam_cost.refit_summary([b, a]) == (
+        "2.0 | 4.0 | -0.35 to -0.05 | 3.0 | -1.30 to -1.10"
+    )
+    assert seam_cost.refit_subset_summary([a, b], 4, "line") == (
+        "4 | 2 | 1 / 0 | -0.35 to -0.05"
+    )
+
+
+def test_refit_keeps_indeterminate_score_and_time_separate_from_savings():
+    a = budget_case("a", "0.9", "1.0", 100, 2)
+    b = budget_case("b", "0.4", "1.1", 100, 1)
+    assert seam_cost.refit_subset_summary([a, b], 4, "line") == (
+        "4 | 2 | 0 / 1 | -0.25 to +0.05"
+    )
+    b["rows"]["line"]["tol4"]["erl_merge_penalized"] += 1
+    # Both singletons now have uncertain ERL. The full set repeats both
+    # initial fits, so it cannot save time.
+    assert seam_cost.refit_subset_summary([a, b], 4, "line") == (
+        "4 | 1 | 0 / 2 | +1.90 to +2.10"
+    )
+
+
+def test_refit_rejects_nonpositive_gain_and_excludes_more_switches():
+    a = budget_case("a", "0.9", "1.0", 100, 2, switches=1)
+    b = budget_case("b", "0.4", "2.0", 100, 1)
+    assert seam_cost.refit_subset_summary([a, b], 4, "line") == "4 | 0 | 0 / 0 | —"
+    with pytest.raises(ValueError, match="positive"):
+        seam_cost.refit_subset_summary([a, b], 4, "gate")
+    for c in (a, b):
+        c["rows"]["line"]["crossings"]["whole"] = c["rows"]["main"]["crossings"][
+            "whole"
+        ]
+    with pytest.raises(ValueError, match="positive"):
+        seam_cost.refit_subset_summary([a, b], 4, "line")
+
+
+def test_refit_requires_strict_saving_after_rounding():
+    # Only a+b qualify. The three main timers and omitted line timer
+    # can absorb the entire 0.2 s margin. The upper endpoint ties.
+    jobs = [
+        budget_case("a", "0.9", "1.0", 100, 1),
+        budget_case("b", "0.7", "1.0", 100, 1),
+        budget_case("c", "0.4", "2.2", 100, 1, switches=1),
+    ]
+    assert seam_cost.refit_subset_summary(jobs, 4, "line") == (
+        "8 | 1 | 0 / 1 | -0.40 to +0.00"
+    )
+
+
+def test_transfer_median_and_selection_use_only_main_shares():
+    def job(share):
+        return {"rows": {"main": {"duplicated_share": Decimal(share)}}}
+
+    train = [job(v) for v in ("0.1", "0.7", "0.4999", "0.5000")]
+    cutoff = seam_cost.share_cutoff(train)
+    assert cutoff == Decimal("0.49995")
+    jobs = [job("0.4999"), job("0.5000"), job("0.5000")]
+    assert seam_cost.trim_indices(jobs, cutoff) == (1, 2)
+    assert seam_cost.trim_indices(jobs, Decimal("0.5")) == (1, 2)
+
+
+def test_cutoff_sweep_never_splits_ties():
+    a = budget_case("a", "0.8", "1.0", 100, 2)
+    b = budget_case("b", "0.8", "1.2", 100, 1)
+    # Selecting a alone would pass, but no cutoff can do it.
+    assert seam_cost.cutoff_sweep([a, b], 4, "line") == (2, 0, 0)
+    b["rows"]["main"]["duplicated_share"] = Decimal("0.7")
+    assert seam_cost.cutoff_sweep([a, b], 4, "line") == (3, 1, 0)
+    a["rows"]["line"]["switches"] += 1
+    assert seam_cost.cutoff_sweep([a, b], 4, "line") == (3, 0, 0)
+
+
+def test_cutoff_decisions_are_made_before_display_rounding():
+    a = budget_case("a", "0.8", "1.0", 100, 2)
+    b = budget_case("b", "0.7", "1.1", 100, 1)
+    # Half the whole gain and a worst-case tie on trim time both pass.
+    assert seam_cost.cutoff_sweep([a, b], 4, "line") == (3, 1, 0)
+    b["rows"]["line"]["tol4"]["erl_merge_penalized"] += 1
+    assert seam_cost.cutoff_sweep([a, b], 4, "line") == (3, 0, 1)
+    with pytest.raises(ValueError, match="positive"):
+        seam_cost.cutoff_sweep([a, b], 4, "gate")
+
+
+def test_cutoff_claim_has_no_gap_between_three_and_four_jobs():
+    groups = dict(seam_cost._checked_groups())
+    cubes = groups["3, 512³"]
+    ranked = seam_cost._ranked(cubes)
+    assert all(seam_cost._batch([job]).whole > 0 for job in ranked)
+    assert [
+        (seam_cost._batch(ranked[:n]).whole, seam_cost._batch(ranked[:n]).trim)
+        for n in (3, 4)
+    ] == [(60, Decimal("138.2")), (79, Decimal("191.4"))]
+    table = seam_cost.cutoff_table()
+    assert "| 3, 512³ | 0.25120 | High | 2/8 | 91.5 / 376.6 | 40 / 133 | +1 |" in table
+    assert "| 3, 512³ | 4 | line | 30% to 31% | pass fail fail fail |" in table
+    assert seam_cost.cutoff_sweep(cubes, 4, "line") == (9, 0, 0)
+
+
+def test_cutoff_time_tie_is_uncertain_even_with_clear_erl_gain():
+    a = budget_case("a", "0.8", "1.0", 100, 2)
+    b = budget_case("b", "0.7", "1.0", 100, 1)
+    # Equal displayed timers can hide a budget overrun.
+    assert seam_cost.cutoff_sweep([a, b], 4, "line") == (3, 0, 1)
+    # Reversing the selection loses the ERL test even if time could pass.
+    a["rows"]["main"]["duplicated_share"] = Decimal("0.6")
+    assert seam_cost.cutoff_sweep([a, b], 4, "line") == (3, 0, 0)
+
+
+def merge_job(name, trim, change, merges=0, switches=0):
+    job = budget_case(name, "0.5", trim, 100, change, switches)
+    for arm, row in job["rows"].items():
+        row["tol4"]["merges"] = 1 + (merges if arm == "line" else 0)
+    return job
+
+
+@pytest.mark.parametrize("field", ["merges", "switches"])
+def test_one_job_cannot_cancel_another_local_regression(field):
+    jobs = [
+        merge_job("a", "1", 2, **{field: 1}),
+        merge_job("b", "1", 2, **{field: -1}),
+        merge_job("c", "3", 1),
+    ]
+    # Only a+b can keep both gains inside half the trim time.
+    # The original screen excludes a+c only when a adds a switch.
+    original = 4 if field == "merges" else 3
+    assert seam_cost.merge_budget_summary(jobs, 4, "line") == (
+        f"{original} / 0, 1 / 0, 2.0 | 3 / 0, 1 / 0, 2.0 | 1 / 0, 0 / 0, 4.0"
+    )
+
+
+def test_merge_budget_keeps_ambiguous_choices_separate():
+    jobs = [merge_job("a", "1", 2, merges=1), merge_job("b", "1", 1)]
+    # Only a qualifies alone, but a timer tie is unresolved and a adds a merge.
+    assert seam_cost.merge_budget_summary(jobs, 4, "line") == (
+        "2 / 0, 0 / 1, 1.0 | 0 / 0, 0 / 0, — | 0 / 0, 0 / 0, —"
+    )
+
+
+def test_erl_uncertainty_survives_the_merge_screen():
+    jobs = [merge_job("a", "1", 1), merge_job("b", "2", 1)]
+    # Only a is within budget. Its ERL gain could be on either side of half.
+    assert (
+        seam_cost.merge_budget_summary(jobs, 4, "line").split(" | ")
+        == ["1 / 2, 0 / 1, 3.0"] * 3
+    )
+    jobs[0]["rows"]["line"]["tol4"]["merges"] = -1
+    with pytest.raises(ValueError, match="merge count"):
+        seam_cost.merge_budget_summary(jobs, 4, "line")
+
+
+def test_scroll3_local_merge_limit_and_pooled_exception():
+    jobs = seam_cost._ranked(dict(seam_cost._checked_groups())["3, 512³"])
+    merges = [seam_cost._merge_change(c, 4) for c in jobs]
+    switches = [seam_cost._batch([c]).switches for c in jobs]
+    safe = tuple(i for i in range(8) if merges[i] <= 0 and switches[i] <= 0)
+    assert safe == (0, 2, 4, 5, 7)
+    assert all(
+        change > Decimal("0.01")
+        for _, change in seam_cost._penalized_gains(jobs, 4, "line")
+    )
+    limit = seam_cost._cutoff_result(jobs, safe, 4, "line")
+    assert (limit.selected.whole, limit.share) == (89, "47% to 49%")
+    assert [merges[i] for i in (0, 4, 6)] == [0, -4, 2]
+    pooled = seam_cost._cutoff_result(jobs, (0, 4, 6), 4, "line")
+    assert pooled.tests == ("pass",) * 4
+    assert (pooled.selected.trim, pooled.selected.whole, pooled.share) == (
+        Decimal("164.2"),
+        72,
+        "50% to 52%",
+    )
+    assert seam_cost._cutoff_result(jobs, (0, 4, 6, 7), 4, "line").tests[0] == "?"
+    assert seam_cost.merge_budget_summary(jobs, 4, "line") == (
+        "13 / 0, 3 / 1, 164.2 | 9 / 0, 1 / 1, 164.2 | 0 / 0, 0 / 0, —"
+    )
+
+
+def test_retained_fits_match_explicit_decisions_on_each_prefix():
+    # Compare the pending-list shortcut with counting all jobs ranked
+    # above and below each candidate. An evicted fit cannot reappear.
+    for order in permutations(range(6)):
+        for slots in range(4):
+            held, seen, winners, missed = set(), set(), set(), set()
+            for job in order:
+                held.add(job)
+                seen.add(job)
+                chosen = {i for i in seen if sum(j > i for j in seen) >= 3}
+                rejected = {i for i in seen if sum(j < i for j in seen) >= 3}
+                missed.update(chosen - winners - held)
+                winners = chosen
+                held = set(sorted(held - chosen - rejected)[:slots])
+            assert winners == {0, 1, 2}
+            assert seam_cost._refits(order, slots) == tuple(sorted(missed))
+
+
+def test_retention_charges_only_discarded_fits_and_allows_immediate_selection():
+    jobs = [priority_case("a", "0.5", 1, "1.5"), priority_case("b", "0.5", 1, "1.0")]
+    assert seam_cost._refits((0, 1), 0) == (0,)
+    assert seam_cost._refits((1, 0), 0) == ()
+    # Refitting a gives a tie before rounding. Keeping it saves one second.
+    counts = Counter({(0,): 1, (): 1})
+    assert seam_cost._retention_summary(jobs, counts) == "1 / 1 | 1 | -0.15 to +0.15"
+    assert (
+        seam_cost._retention_summary(jobs[::-1], counts) == "2 / 0 | 1 | -0.65 to -0.35"
+    )
+    reuse = seam_cost._retention_summary(jobs, Counter({(): 2}))
+    assert reuse == "2 / 0 | 0 | -1.10 to -0.90"
+    assert seam_cost.refit_summary(jobs).endswith(reuse.split(" | ")[-1])
+
+
+def test_scroll3_slot_limits_and_worst_orders():
+    for slots in range(5):
+        assert seam_cost._refits(tuple(range(8)), slots) == tuple(range(slots, 4))
+        assert seam_cost._refits(tuple(reversed(range(8))), slots) == ()
+    table = seam_cost.retention_table()
+    assert "| 3, 512³ | High | 1 | 40320 | 39744 / 0 | 3 | +21.75 to +22.85 |" in table
+    assert "| 3, 512³ | High | 2 | 40320 | 40320 / 0 | 2 | -41.80 to -40.80 |" in table
+
+
+def test_discard_bound_keeps_the_expensive_fit_only_in_hindsight():
+    jobs = [
+        staged(3, 1, "1", "3"),
+        staged(3, 1, "3", "1"),
+        staged(1, 1, "1", "1"),
+        staged(1, 1, "1", "1"),
+    ]
+    # Two skipped initial fits cost 2 against 4 for full lines.
+    # Discarding rank 1 costs 3, while discarding rank 0 costs 1.
+    best, rank = seam_cost._discard_bounds(jobs, 1, use_main=False)
+    assert best == (Decimal("-1.25"), Decimal("-0.75"))
+    assert rank == (Decimal("0.75"), Decimal("1.25"))
+    assert seam_cost._discard_bounds(jobs, 1, use_main=True) == (best, best)
+    for slots in (-1, 3):
+        with pytest.raises(ValueError):
+            seam_cost._discard_bounds(jobs, slots, use_main=True)
+
+
+def _replay_delta(ranked, use_main, refits):
+    half = len(ranked) // 2
+    full = [job["seconds"]["line"] for job in ranked]
+    run = sum(full[:half])
+    for i, job in enumerate(ranked):
+        if i >= half or i in refits:
+            run += (
+                job["seconds"]["main"] if use_main else seam_cost._stage_times(job)[0]
+            )
+    # The selected complete runs cancel against the same timers in full.
+    radius = Decimal("0.05") * (2 * half + len(refits))
+    return run - sum(full) - radius, run - sum(full) + radius
+
+
+def test_worst_discard_bounds_against_all_orders_and_retained_subsets():
+    for _, cubes in seam_cost._checked_groups():
+        high = seam_cost._ranked(cubes)
+        half = len(high) // 2
+        for slots in range(half + 1):
+            refits = {
+                seam_cost._refits(p, slots) for p in permutations(range(len(high)))
+            }
+            for ranked in (high, high[::-1]):
+                for use_main in (False, True):
+                    best, rank = seam_cost._discard_bounds(
+                        ranked, slots, use_main=use_main
+                    )
+                    gaps = [
+                        _replay_delta(ranked, use_main, missed) for missed in refits
+                    ]
+                    assert rank == (
+                        max(lo for lo, _ in gaps),
+                        max(hi for _, hi in gaps),
+                    )
+                    assert best == min(
+                        _replay_delta(ranked, use_main, missed)
+                        for missed in combinations(range(half), half - slots)
+                    )
+                    if slots in (0, half):
+                        assert best == rank
+                    if (use_main and slots == 0) or (not use_main and slots == half):
+                        batch = seam_cost.refit_summary(cubes, reverse=ranked != high)
+                        assert (
+                            seam_cost._interval(rank)
+                            == batch.split(" | ")[2 if use_main else 4]
+                        )
+
+
+def test_selective_trim_can_reverse_the_mean_response():
+    pairs = {"a": (4.0, 1.0), "b": (1.0, 2.0), "c": (7.0, 7.0)}
+    response = seam_cost.trim_response(pairs, {"b", "c"})
+    assert response.all_change == Fraction(-2, 3)
+    assert response.selected_change == Fraction(1, 3)
+    assert response.mean_absolute_gap == 1
+    assert seam_cost.trim_response(pairs, set(pairs)) == (
+        response.all_change,
+        response.all_change,
+        0,
+    )
+
+
+def test_omitted_changes_cannot_cancel_in_absolute_gap():
+    pairs = {"a": (-2.0, 1.0), "b": (1.0, -2.0)}
+    assert seam_cost.trim_response(pairs, set()) == (0, 0, 3)
+
+
+def test_trim_response_rejects_missing_or_nonfinite_jobs_even_when_skipped():
+    with pytest.raises(ValueError):
+        seam_cost.trim_response({}, set())
+    with pytest.raises(ValueError):
+        seam_cost.trim_response({"a": (0.0, 1.0)}, {"missing"})
+    for bad in (float("inf"), float("nan")):
+        with pytest.raises(ValueError):
+            seam_cost.trim_response({"a": (bad, 0.0)}, set())
+        with pytest.raises(ValueError):
+            seam_cost.trim_response({"a": (0.0, bad)}, set())

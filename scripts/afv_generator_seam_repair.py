@@ -36,6 +36,7 @@ import statistics
 import sys
 import tempfile
 import time
+from bisect import insort
 from pathlib import Path
 
 import numpy as np
@@ -1151,10 +1152,13 @@ def kept_main(
     return out
 
 
-def stitch_joins(blocks, joins, reach_low_xyz, reach_high_xyz, black):
-    """`cli.generate` at the joins-only head (a18fa07c1), without --extend: each block stitched as main does once it
-    is fitted, main's fibers written, then trim_zone on every block's splines as fitted, which returns the fibers
-    written from the accepted trims or None. Returns main's fibers there, the fibers written, and how the check went."""
+def prepare_joins(blocks, joins, reach_low_xyz, reach_high_xyz, black):
+    """Return cleaned untrimmed paths and a deferred trim of the same fitted blocks.
+
+    Keep the paths and this job's black mask unchanged until the decision.
+    Drop the callable to release a skipped fit. Run trims serially because
+    counting failures temporarily replaces the stitcher's module hook.
+    """
     from vesuvius.afv_spline_generator.cleanup import clean
 
     def finish(zone):
@@ -1162,45 +1166,101 @@ def stitch_joins(blocks, joins, reach_low_xyz, reach_high_xyz, black):
             zone.stitched(), bs.MAX_JOIN_ANGLE, bs.MIN_LENGTH, black, bs.BLACK_DISTANCE
         )
 
-    failed_by_round: list[int] = []
-    own = joins._uncovered
-
-    def counted(fibers, written, radius, *rest, **named):
-        failed = own(fibers, written, radius, *rest, **named)
-        failed_by_round.append(len(failed))
-        return failed
-
     held = []
-    start = time.perf_counter()
     with tempfile.TemporaryDirectory(prefix="afv-stitch-") as scratch:
         st = joins.Stitcher(scratch)
         try:
             for i, (low, high, origin, size, ct_block, field) in enumerate(blocks):
                 block = (f"block-{i}", low.tolist(), (high - low).tolist(),
                          xd.fit_block(i, low, high, ct_block, field, black),
-                         (np.asarray(origin), np.asarray(origin) + np.asarray(size)))  # fmt: skip
+                         (np.array(origin), np.asarray(origin) + np.asarray(size)))  # fmt: skip
                 st.add_block(*block)
                 held.append(block)
             main = finish(st)
         finally:
             st.close()
-        stitched = time.perf_counter()
-        joins._uncovered = counted
-        try:
-            trimmed = joins.trim_zone(
-                Path(scratch) / "trim",
-                held,
-                (reach_low_xyz, reach_high_xyz),
-                finish,
-                main,
-            )
-        finally:
-            joins._uncovered = own
-    written = main if trimmed is None else trimmed
-    check = {"kept": trimmed is not None, "rounds": len(failed_by_round), "failed_by_round": failed_by_round,
-             "seconds": {"fit_stitch_and_write": round(stitched - start, 1),
-                         "trim_zone": round(time.perf_counter() - stitched, 1),
-                         "total": round(time.perf_counter() - start, 1)}}  # fmt: skip
+
+    reach = np.array(reach_low_xyz), np.array(reach_high_xyz)
+
+    def trim():
+        failed_by_round: list[int] = []
+        own = joins._uncovered
+
+        def counted(fibers, written, radius, *rest, **named):
+            failed = own(fibers, written, radius, *rest, **named)
+            failed_by_round.append(len(failed))
+            return failed
+
+        with tempfile.TemporaryDirectory(prefix="afv-trim-") as scratch:
+            joins._uncovered = counted
+            try:
+                trimmed = joins.trim_zone(
+                    Path(scratch) / "trim", held, reach, finish, main
+                )
+            finally:
+                joins._uncovered = own
+        return main if trimmed is None else trimmed, {
+            "kept": trimmed is not None,
+            "rounds": len(failed_by_round),
+            "failed_by_round": failed_by_round,
+        }
+
+    return main, trim
+
+
+def ranked_joins(order, prepare, *, count: int):
+    """Trim the highest duplicate shares, breaking ties by lower job ID.
+
+    For each distinct, sortable job ID, prepare(job) must return the
+    prepare_joins pair for an independent zone. Return the per-job
+    (untrimmed, final, checks) records and scores. Skips have no checks.
+    At most min(count, n - count) fits wait between jobs.
+    """
+    order = tuple(order)
+    n = len(order)
+    if type(count) is not int or not 0 <= count <= n or len(set(order)) != n:
+        raise ValueError(
+            "expected distinct jobs and a trim count from zero to batch size"
+        )
+
+    ranked = []
+    pending = {}
+    outputs = {}
+    scores = {}
+    for seen, job in enumerate(order, 1):
+        paths, pending[job] = prepare(job)
+        outputs[job] = (paths, paths, None)
+        scores[job] = bs.duplicated_share(
+            [np.asarray(p["points"], float) for p in paths],
+            [p["family"] for p in paths],
+        )
+        insort(ranked, (-scores[job], job))
+
+        # Among the first 'seen' jobs, at least seen - count must lose
+        # and at least seen - (n - count) must win. Each bound grows by
+        # one per arrival. Release the loser before starting a trim.
+        if seen > count:
+            del pending[ranked.pop()[1]]
+        if seen > n - count:
+            _, winner = ranked.pop(0)
+            outputs[winner] = (outputs[winner][0], *pending.pop(winner)())
+    return outputs, scores
+
+
+def stitch_joins(blocks, joins, reach_low_xyz, reach_high_xyz, black):
+    """`cli.generate` at the joins-only head (a18fa07c1), without --extend: each block stitched as main does once it
+    is fitted, main's fibers written, then trim_zone on every block's splines as fitted, which returns the fibers
+    written from the accepted trims or None. Returns main's fibers there, the fibers written, and how the check went."""
+    start = time.perf_counter()
+    main, trim = prepare_joins(blocks, joins, reach_low_xyz, reach_high_xyz, black)
+    stitched = time.perf_counter()
+    written, check = trim()
+    end = time.perf_counter()
+    check["seconds"] = {
+        "fit_stitch_and_write": round(stitched - start, 1),
+        "trim_zone": round(end - stitched, 1),
+        "total": round(end - start, 1),
+    }
     return main, written, check
 
 

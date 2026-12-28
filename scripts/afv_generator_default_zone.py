@@ -88,25 +88,8 @@ def duplicated_share_in(
     fibers: list[np.ndarray], families: list[int], lo_xyz, hi_xyz
 ) -> float:
     """bs.duplicated_share, counting only the samples inside [lo, hi) (x, y, z); neighbours may lie anywhere."""
-    from scipy.spatial import cKDTree
-
-    lo, hi = np.asarray(lo_xyz, float), np.asarray(hi_xyz, float)
-    dup = total = 0
-    for fam in set(families):
-        idx = [i for i, f in enumerate(families) if f == fam]
-        pts = [bs.dense(fibers[i])[0] for i in idx]
-        allp = np.concatenate(pts)
-        own = np.concatenate([np.full(len(p), k) for k, p in enumerate(pts)])
-        tree = cKDTree(allp)
-        for k, p in enumerate(pts):
-            p = p[np.all((p >= lo) & (p < hi), axis=1)]
-            if len(p):
-                dup += sum(
-                    bool(np.any(own[n] != k))
-                    for n in tree.query_ball_point(p, bs.DUPLICATE)
-                )
-                total += len(p)
-    return dup / total if total else 0.0
+    bounds = np.asarray(lo_xyz, float), np.asarray(hi_xyz, float)
+    return bs.duplicated_share(fibers, families, bounds=bounds)
 
 
 def file_sha256(path: Path) -> str:

@@ -13,6 +13,7 @@ descriptively.
 
 import argparse
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -85,7 +86,27 @@ def aligned_block_sd(
     return float(np.sqrt(np.average((d - np.average(d, weights=w)) ** 2, weights=w)))
 
 
+def _finite_nonnegative_sd(sd: float, name: str = "sd") -> float:
+    """Refuse an sd the registered bands cannot classify.
+
+    NaN comparisons are all False, so a non-finite sd fell through to BOTH
+    CONTRIBUTE. +inf read as RE-SAMPLING SUFFICES, and -inf or a negative sd
+    read as DISTORTION REQUIRED. A per-block sd is a magnitude: a corrupt
+    value is refused, never banded. The later scorer study already does this.
+    """
+    if isinstance(sd, (bool, np.bool_)):
+        raise ValueError(f"{name} must be a finite non-negative number, got {sd!r}")
+    if isinstance(sd, (int, float, np.integer, np.floating)):
+        value = float(sd)
+    else:
+        raise ValueError(f"{name} must be a finite non-negative number, got {sd!r}")
+    if not math.isfinite(value) or value < 0:
+        raise ValueError(f"{name} must be a finite non-negative number, got {sd!r}")
+    return value
+
+
 def verdict(sd: float) -> tuple[str, str]:
+    sd = _finite_nonnegative_sd(sd)
     if sd >= HI:
         return "RE-SAMPLING SUFFICES", (
             "Moving every sample half a pixel, with the layout fixed, re-draws at least half "
@@ -133,7 +154,16 @@ def main() -> int:
         h = Image.open(first).size[1]
         ref_cols = fg_columns(so / ZERO, rows=(rr * PX_PER_CELL, rr * PX_PER_CELL + h))
         offset = c * PX_PER_CELL + round(T[arm] * PX_PER_CELL)
-        sd_al = aligned_block_sd(ref_cols, arm_cols, offset)
+        try:
+            sd_al = _finite_nonnegative_sd(
+                aligned_block_sd(ref_cols, arm_cols, offset), f"{arm} sd"
+            )
+        except (ValueError, ZeroDivisionError) as exc:
+            print(
+                f"VERDICT: VOID -- corrupt measurement ({arm}: {exc}); "
+                "refused, not reported."
+            )
+            return 1
         out[arm] = {
             "covered_ratio": r["covered_ratio"],
             "fg_ratio": r["fg_ratio"],

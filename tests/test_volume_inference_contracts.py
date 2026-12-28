@@ -2520,3 +2520,272 @@ def test_integer_shard_planes_divide_as_plain_division(reuse_values):
     assert actual.dtype == expected.dtype == torch.float32
     torch.testing.assert_close(actual, expected, rtol=0, atol=0)
     torch.testing.assert_close((values, weights), before, rtol=0, atol=0)
+
+
+# --- review of #651: each mirror pass's probabilities are gone by the next forward, before alignment as well ---
+@pytest.mark.parametrize("include_fiber", [True, False])
+def test_mirror_pass_releases_unaligned_probabilities_before_next_forward(
+    monkeypatch, include_fiber
+):
+    """#651's test follows the aligned probabilities, the flips' outputs. A view's sigmoid output is needed only until
+    it is flipped. Kept under another name, it would hold another plane of storage through the next forward, which
+    that test does not see. The first view's outputs become the sums and stay."""
+    sigmoid = torch.sigmoid
+    probabilities = []
+    per_view = 2 if include_fiber else 1
+
+    def observe_sigmoid(logits):
+        probability = sigmoid(logits)
+        probabilities.append(ref(probability.untyped_storage()))
+        return probability
+
+    def model(batch, *, return_fiber):
+        assert all(storage() is None for storage in probabilities[per_view:])
+        return batch.mean(dim=2), batch.square()
+
+    batch = torch.arange(24, dtype=torch.float32).reshape(1, 1, 2, 3, 4) / 12
+    monkeypatch.setattr(torch, "sigmoid", observe_sigmoid)
+    with torch.no_grad():
+        ink, fiber = multitask_probabilities(model, batch, include_fiber=include_fiber)
+
+    assert len(probabilities) == 4 * per_view
+    assert all(storage() is None for storage in probabilities[per_view:])
+    assert ink.untyped_storage() is probabilities[0]()
+    torch.testing.assert_close(ink, batch.mean(dim=2).sigmoid()[:, 0], rtol=0, atol=0)
+    assert (fiber is not None) is include_fiber
+
+
+# --- review of #653: the unmirrored view and then the mirrors, in the order the recipe records ---
+@pytest.mark.parametrize("grad", [False, True])
+def test_mirrored_views_run_and_add_in_the_order_the_recipe_records(grad):
+    """#653 keeps the unmirrored view first and the three mirrors "in their original order", which the recipe
+    publishes as tta_mirrors. Float32 addition is not associative, so another order can change the last bit of a
+    plane, and the recipe would name an order the maps were not made in. Swapping x and y here changes one fiber
+    pixel of twelve."""
+    recipe = multitask_inference_recipe(False, False)["tta_mirrors"]
+    flips = {"none": (), "x": (-1,), "y": (-2,), "xy": (-2, -1)}
+    batch = torch.arange(24, dtype=torch.float32).reshape(1, 1, 2, 3, 4) / 7
+
+    def generator(seed):
+        return torch.Generator().manual_seed(seed)
+
+    logits = {
+        name: (
+            4 * torch.randn(1, 1, 3, 4, generator=generator(k)),
+            4 * torch.randn(1, 1, 2, 3, 4, generator=generator(10 + k)),
+        )
+        for k, name in enumerate(flips)
+    }
+    seen = []
+
+    def model(values, *, return_fiber):
+        name = next(n for n, d in flips.items() if torch.equal(values, batch.flip(d)))
+        seen.append(name)
+        return logits[name]
+
+    ink_sum = fiber_sum = None
+    for name in recipe:
+        ink, fiber = logits[name]
+        ink = torch.sigmoid(ink).flip(flips[name])
+        fiber = torch.sigmoid(fiber.mean(dim=2)).flip(flips[name])
+        ink_sum = ink if ink_sum is None else ink_sum + ink
+        fiber_sum = fiber if fiber_sum is None else fiber_sum + fiber
+    with torch.set_grad_enabled(grad):
+        ink, fiber = multitask_probabilities(model, batch)
+
+    assert seen == recipe == ["none", "x", "y", "xy"]
+    torch.testing.assert_close(ink, ink_sum[:, 0] / 4, rtol=0, atol=0)
+    torch.testing.assert_close(fiber, fiber_sum[:, 0] / 4, rtol=0, atol=0)
+
+
+# --- review of #655: an ink-only run refuses every malformed fiber output, not only a nonfinite one ---
+@pytest.mark.parametrize(
+    "malformed,message",
+    [
+        pytest.param(lambda fiber: fiber.int(), "floating", id="int_fiber"),
+        pytest.param(lambda fiber: fiber.exp() / 0, "finite", id="inf"),
+        pytest.param(lambda fiber: fiber[:, :, 0], "dimensions", id="no_z"),
+        pytest.param(lambda fiber: fiber[:, :, None], "dimensions", id="6d"),
+        pytest.param(lambda fiber: fiber[:1], "dimensions", id="fiber_batch"),
+        pytest.param(
+            lambda fiber: fiber.repeat(1, 2, 1, 1, 1), "dimensions", id="channels"
+        ),
+        pytest.param(lambda fiber: fiber[:, :, :0], "dimensions", id="z0"),
+        pytest.param(lambda fiber: fiber[..., 1:], "dimensions", id="width"),
+    ],
+)
+@pytest.mark.parametrize("disable_tta", [True, False])
+def test_ink_only_inference_still_refuses_malformed_fiber_logits(
+    malformed, message, disable_tta
+):
+    """#655 skips fiber's probability when a run publishes no fiber, and its audit entry says the forward and its
+    validation still check both logits. Its test gives NaN fiber logits only. A fiber head of the wrong shape or dtype
+    means the checkpoint is not the model the run takes it for, whether or not fiber is exported."""
+    batch = torch.zeros((2, 1, 3, 4, 5))
+    calls = []
+
+    def model(values, *, return_fiber):
+        calls.append(values)
+        return values.mean(dim=2), malformed(values.clone())
+
+    with pytest.raises(ValueError, match=f"model output .*{message}"):
+        multitask_probabilities(
+            model, batch, disable_tta=disable_tta, include_fiber=False
+        )
+    assert len(calls) == 1
+
+
+# --- review of #657: with gradients on, the mirror sums stay out of place, so they can be backpropagated ---
+@pytest.mark.parametrize("include_fiber", [True, False])
+def test_mirrored_probabilities_backpropagate_when_gradients_are_enabled(include_fiber):
+    """#657 adds each mirror into the first view's sigmoid output only with gradients off. Sigmoid's backward reads
+    that output, so with gradients on, adding into it would make backpropagation fail. Its tests run with gradients
+    off, or with inputs that need none."""
+    generator = torch.Generator().manual_seed(657)
+    batch = torch.rand((2, 1, 3, 4, 5), generator=generator).requires_grad_()
+    scale = torch.tensor(1.5, requires_grad=True)
+    ink_weight = torch.rand((2, 4, 5), generator=generator)
+    fiber_weight = torch.rand((2, 4, 5), generator=generator)
+
+    def model(values, *, return_fiber):
+        assert return_fiber
+        return values.mean(dim=2) * scale, values.square() * scale - 0.5
+
+    def view(dims):
+        values = batch.flip(dims) if dims else batch
+        ink, fiber = model(values, return_fiber=True)
+        ink, fiber = torch.sigmoid(ink), torch.sigmoid(fiber.mean(dim=2))
+        return (ink.flip(dims), fiber.flip(dims)) if dims else (ink, fiber)
+
+    views = [view(dims) for dims in ((), (-1,), (-2,), (-2, -1))]
+    expected_ink = (views[0][0] + views[1][0] + views[2][0] + views[3][0])[:, 0] / 4
+    expected_fiber = (views[0][1] + views[1][1] + views[2][1] + views[3][1])[:, 0] / 4
+    expected_loss = (expected_ink * ink_weight).sum()
+    if include_fiber:
+        expected_loss = expected_loss + (expected_fiber * fiber_weight).sum()
+
+    assert torch.is_grad_enabled()
+    ink, fiber = multitask_probabilities(model, batch, include_fiber=include_fiber)
+    loss = (ink * ink_weight).sum()
+    if include_fiber:
+        loss = loss + (fiber * fiber_weight).sum()
+    else:
+        assert fiber is None
+
+    torch.testing.assert_close(ink, expected_ink, rtol=0, atol=0)
+    if include_fiber:
+        torch.testing.assert_close(fiber, expected_fiber, rtol=0, atol=0)
+    for actual, expected in zip(
+        torch.autograd.grad(loss, (batch, scale)),
+        torch.autograd.grad(expected_loss, (batch, scale)),
+        strict=True,
+    ):
+        torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+
+
+# --- review of #660: a complete plane divided in place gives the plain quotient in its own dtype and layout ---
+
+
+@pytest.mark.parametrize(
+    "dtype", [torch.float16, torch.bfloat16, torch.float32, torch.float64]
+)
+def test_complete_blend_divides_in_place_exactly_in_each_floating_dtype(dtype):
+    """The production and regional commands keep float32 planes, but the shared normalizer accepts any floating plane
+    whose dtype matches its weights. In place, each must divide by the weights as they are, not by a rounded copy, and
+    a transposed plane keeps its own layout."""
+    generator = torch.Generator().manual_seed(660)
+    values = (torch.rand((8, 4), generator=generator) * 3).to(dtype).T
+    weights = (torch.rand((8, 4), generator=generator) + 0.1).to(dtype).T
+    weights[0, 0] = 0.1
+    original_weights = weights.clone()
+    expected = values.clone() / weights
+    storage = values.untyped_storage().data_ptr()
+    stride = values.stride()
+
+    actual = inference_helpers.normalize_blend(values, weights, reuse_values=True)
+
+    assert actual is values
+    assert actual.untyped_storage().data_ptr() == storage
+    assert actual.stride() == stride
+    assert actual.dtype == dtype
+    torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+    torch.testing.assert_close(weights, original_weights, rtol=0, atol=0)
+
+
+# --- review of #663: shard scratch no larger than the plane, and each block's own slice of it ---
+
+
+def _observe_shard_scratch(monkeypatch):
+    """Record the out= tensor each shard comparison and selection writes, as it was passed."""
+    gt, where = torch.gt, torch.where
+    outs = {"gt": [], "where": []}
+
+    def observe_gt(*args, **kwargs):
+        if "out" in kwargs:
+            outs["gt"].append(
+                (kwargs["out"].numel(), kwargs["out"].untyped_storage().nbytes())
+            )
+        return gt(*args, **kwargs)
+
+    def observe_where(*args, **kwargs):
+        if "out" in kwargs:
+            outs["where"].append(
+                (kwargs["out"].numel(), kwargs["out"].untyped_storage().nbytes())
+            )
+        return where(*args, **kwargs)
+
+    monkeypatch.setattr(torch, "gt", observe_gt)
+    monkeypatch.setattr(torch, "where", observe_where)
+    return outs
+
+
+def test_small_shard_divides_in_place_with_scratch_no_larger_than_the_plane(
+    monkeypatch,
+):
+    """A shard plane smaller than one block divides in place through a mask and a denominator of its own size, not
+    through the 5 MiB a full block would take."""
+    weights = torch.arange(15, dtype=torch.float32).reshape(3, 5).remainder_(7).sub_(3)
+    values = torch.randn((3, 5), generator=torch.Generator().manual_seed(663))
+    expected = values / torch.where(weights > 0, weights, weights.new_ones(()))
+    original_weights = weights.clone()
+    outs = _observe_shard_scratch(monkeypatch)
+
+    actual = inference_helpers.normalize_blend(
+        values, weights, complete=False, reuse_values=True
+    )
+
+    assert actual is values
+    assert outs == {"gt": [(15, 15)], "where": [(15, 15 * 4)]}
+    torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+    torch.testing.assert_close(weights, original_weights, rtol=0, atol=0)
+
+
+@pytest.mark.parametrize("reuse_values", [False, True])
+def test_shard_blocks_write_only_their_own_slice_of_the_scratch(
+    monkeypatch, recwarn, reuse_values
+):
+    """The last block of a plane that is not a whole number of blocks is shorter. Its comparison and selection must
+    write a slice of that length, not the whole mask or denominator, which PyTorch would resize with a warning that it
+    is deprecated."""
+    weights = torch.arange(1025 * 1024, dtype=torch.float32).reshape(1025, 1024)
+    weights.remainder_(7).sub_(3)
+    values = torch.randn(weights.shape, generator=torch.Generator().manual_seed(663))
+    expected = values / torch.where(weights > 0, weights, weights.new_ones(()))
+    original_weights = weights.clone()
+    outs = _observe_shard_scratch(monkeypatch)
+    recwarn.clear()
+
+    actual = inference_helpers.normalize_blend(
+        values, weights, complete=False, reuse_values=reuse_values
+    )
+
+    assert [str(warning.message) for warning in recwarn] == []
+    assert (actual is values) == reuse_values
+    assert [numel for numel, _ in outs["gt"]] == [1024**2, 1024]
+    assert [numel for numel, _ in outs["where"]] == [1024**2, 1024]
+    mask_bytes = {nbytes for _, nbytes in outs["gt"]}
+    denominator_bytes = {nbytes for _, nbytes in outs["where"]}
+    assert mask_bytes == {1024**2}
+    assert denominator_bytes == {4 * 1024**2 if reuse_values else values.nbytes}
+    torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+    torch.testing.assert_close(weights, original_weights, rtol=0, atol=0)

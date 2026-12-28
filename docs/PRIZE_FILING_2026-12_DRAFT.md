@@ -100,7 +100,9 @@ All four remain outside the December merge list. No villa PR of ours is open as 
   * **Ours** ([finding 140](../reports/afv_generator_seam_repair.md), addendum 10,
     [record](../reports/afv_generator_join_line.json), `LINE_KEEPS_THE_GAIN`): on the default zone the written-twice
     share falls from 0.1202 to 0.1067; on the eight Scroll 3 cubes, penalised ERL against the hand traces at τ = 4
-    rises on 8 of 8 (median +4.01%).
+    rises on 8 of 8 (median +4.01%). Weighting the cubes by hand-traced length, the
+    [merge penalty](../reports/afv_generator_seam_cost.md#how-much-of-the-run-length-gain-survived-the-merge-penalty)
+    leaves 45% to 46% of the raw gain in expected run length at that tolerance.
   * **Cost on the default zone.** Starting from [cached predictions](../scripts/afv_generator_join_line.py),
     spline fitting, stitching and cleanup took 1,087.6 seconds against 673.9 for main (1.61×).
     The 1,087.6 seconds include 468.7 seconds in the trim stage, which can repeat stitching.
@@ -108,8 +110,43 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     splines in memory.
   * **Cost and effect on the same inputs.** On the [eight Scroll 3 cubes](../reports/afv_generator_seam_cost.md),
     cached processing took 936.8 seconds against 580.3. Whole crossings rose from 853 to 986
-    (2.68 extra seconds per net additional whole crossing). [Lost crossings](../reports/afv_generator_seam_cost.md#how-much-did-lost-crossings-fall)
-    fell from 172 to 155, or 20.97 seconds of the same extra time per net loss avoided.
+    and [lost crossings](../reports/afv_generator_seam_cost.md#how-much-did-lost-crossings-fall)
+    fell from 172 to 155. The extra 356.5 seconds work out to 2.68 seconds per net additional
+    whole crossing or 20.97 seconds per net loss avoided. The
+    [trim stage](../reports/afv_generator_seam_cost.md#how-much-time-went-into-trimming)
+    took 376.6 seconds (2.83 per net additional whole crossing). The candidate's initial
+    pass took 20.0 seconds less than main. Separate rounding accounts for the other 0.1 second.
+    In a [replay of separate jobs](../reports/afv_generator_seam_cost.md#which-cubes-should-get-the-extra-stitching-pass),
+    trimming the four cubes with the highest untrimmed duplicate share kept 79 of 133 net additional
+    whole crossings but used 191.4 of 376.6 trim seconds, over half even before computing the ranking.
+    Starting from cached fields, [running main to rank the jobs and refitting those four](../reports/afv_generator_seam_cost.md#does-screening-before-a-second-fit-save-time)
+    would take 580.3 + 473.9 = 1,054.2 seconds before ranking costs, 117.4 seconds more than
+    trimming all eight once. This assumes the first run discards the fitted splines.
+    In a [replay with room for two fitted cubes plus the active job](../reports/afv_generator_seam_cost.md#how-many-fitted-cubes-need-to-stay-available),
+    trimming those same four jobs cost at least 40.8 seconds less than trimming all eight
+    once across all 40,320 orders, before ranking, storage and extra cleanup.
+    [Charging a complete untrimmed run](../reports/afv_generator_seam_cost.md#can-a-different-eviction-rule-save-a-slot)
+    for each skipped or discarded fit reduced that margin to 23.7 seconds. With one slot,
+    even keeping the most expensive fit lost time when the selected four arrived first.
+    The replay leaves actual overhead and peak memory unmeasured. Ranking includes
+    [finding nearby fibers](REPOSITORY_AUDIT.md#time-the-duplicate-share-used-to-rank-fiber-jobs)
+    on every cube. A [deferred trim](REPOSITORY_AUDIT.md#defer-a-seam-trim-without-fitting-the-blocks-again)
+    lets the ranking use cleaned paths while retaining the fitted blocks. The selected four still added two switching paths.
+    To avoid refits, [release fitted blocks as soon as each decision is certain](REPOSITORY_AUDIT.md#release-a-fit-when-its-rank-is-settled).
+    For four selections out of eight this can still require four pending fits plus
+    the active job. The number of fits alone cannot establish peak memory.
+    Before treating a faster schedule as equivalent, [check the fitter response](REPOSITORY_AUDIT.md#check-fitter-response-before-skipping-a-trim)
+    on every job, including those left untrimmed. Path counts alone cannot show
+    whether the same points reach the fitter.
+    [No rule selecting jobs at or above a duplicate share cutoff](../reports/afv_generator_seam_cost.md#can-a-duplicate-share-cutoff-decide-one-job-at-a-time)
+    kept half the net crossing gain within half the trim time on Scroll 3.
+    Looking back at the timings and hand traces, four sets of four cubes kept at least half
+    the crossing gain in at most half the trim time without adding switching paths in total. Of those,
+    [only two kept half the penalized ERL gain](../reports/afv_generator_seam_cost.md#do-affordable-crossing-gains-carry-over-to-hand-traces)
+    at four voxels. All four did at two voxels. Both four-voxel passes added two merges on the same cube.
+    [Even without a time limit](../reports/afv_generator_seam_cost.md#can-we-avoid-adding-merges-on-each-job),
+    the five cubes with no increase in merges or switching paths together kept only 47% to 49%
+    of the penalized ERL gain at four voxels.
     The [per-cube counts](../reports/afv_generator_seam_cost.md#which-windows-became-whole)
     imply that at least 16 broken windows became whole. They leave open whether any lost window
     became whole. All eight cubes gained whole crossings and had fewer losses,
@@ -123,13 +160,23 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     fell from 30,903 to 28,927 at that tolerance. Only five of the eight cubes had fewer splits
     without more merges or switching paths. The [prediction grid](../reports/afv_generator_seam_cost.md#did-the-number-of-predictions-far-from-hand-traces-fall)
     gained a net 1,558 occupied voxels on Scroll 3, with a net increase of 197 to 390 beyond four voxels
-    from any hand trace. Distance alone cannot establish an error. We have no evidence of a better fitted surface.
+    from any hand trace. Combining the [two distance tolerances](../reports/afv_generator_seam_cost.md#how-many-occupied-locations-had-to-change)
+    shows that at least 421 locations lost predictions and at least 1,979 gained them, counting each cube separately.
+    Distance alone cannot establish an error, and the counts cannot identify lost fibers.
+    A [local fit check](REPOSITORY_AUDIT.md#check-whether-a-strip-weight-change-can-reproduce-a-fitted-tilt)
+    asks whether changing the fiber weight alone can reproduce a tilt selected after a trim.
+    In the separate constructed pair tests, [check both traces inside each path](REPOSITORY_AUDIT.md#check-both-traces-inside-a-seam-path)
+    before interpreting an endpoint warning as a switch. A path can stay near the pair while
+    leaving each individual trace. [Check the whole path against one trace at a time](REPOSITORY_AUDIT.md#check-whether-one-trace-stays-close-to-the-whole-path).
+    For the fitter, [check whether a single hand trace supports all retained points](REPOSITORY_AUDIT.md#check-retained-fitter-points-against-one-hand-trace).
+    Different traces can account for different points on the same strip.
+    We have no evidence of a better fitted surface.
   * Villa closed it on 2026-12-21, after 14 days without activity (00:16 Pacific,
     [December 21 UTC snapshot](../reports/evidence/villa_open_prs_2026-12-21.json)).
     The [upstream stitcher at 728f25be](https://github.com/ScrollPrize/villa/blob/728f25be9a086c530cfaed82836b3da0036dc1db/vesuvius/src/vesuvius/fiber_spline_generator/extend/stitch.py)
     lacks the trim stage. These measurements describe the reviewed branch.
 * [villa #2933](https://github.com/ScrollPrize/villa/pull/2933), recommended 2026-12-09 Pacific at head `56a19c6`:
-  when a pyramid group supplies the reference depth and declared Z scales, ink detection refuses a coarse
+  when Villa's group reader supplies the reference depth and declared Z scales, ink detection refuses a coarse
   level whose depth contradicts those scales (fixes villa #2107, reported by EhimenNathan). It resubmits #2501
   (above) with the same five files and lines, after the 28-day limit closed it. The rule is Bryant Le's, from the
   closed villa #2256.
@@ -152,12 +199,31 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     skip one direction and write the other. Even at the same resolution, a retained map can
     use different layers. [Check both ROI sidecars](REPOSITORY_AUDIT.md#check-both-ink-directions-after-a-folder-retry)
     against the intended depth window before comparing maps.
+    When checking a rebuild with two checkpoints, [compare signed changes at the same pixels](REPOSITORY_AUDIT.md#compare-ink-prediction-changes-across-checkpoints).
+    Both can agree while [reducing contrast between labeled ink and bare papyrus](REPOSITORY_AUDIT.md#check-shared-changes-against-ink-labels).
+    A small net change in ROC AUC can also hide reversals. On the same labeled cells,
+    [count ink–bare pairs that switch order](REPOSITORY_AUDIT.md#count-ink-ranking-gains-and-losses-separately)
+    in each direction before averaging across checkpoints.
+    If label placement is uncertain, [test small offsets](REPOSITORY_AUDIT.md#test-ink-ranking-at-small-offsets)
+    using the same labeled cells throughout. A higher score at one offset
+    does not establish where the labels belong.
+    A lower squared error can also come from a shift in the mean prediction.
+    [Separate that shift from changes in spatial error](REPOSITORY_AUDIT.md#separate-mean-shifts-from-spatial-ink-error)
+    on the same labeled cells before attributing a gain to better localization.
+    For a native retry, averaging each 4 × 4 footprint can hide misplaced ink.
+    [Check the individual pixels](REPOSITORY_AUDIT.md#check-ink-detail-within-each-coarse-cell)
+    against native labels, especially where ink and bare papyrus share a cell.
   * **Budgeting for level 0.** Flat inference [defaults to 50% overlap](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L1685-L1698)
     with Hann blending. For 128 × 128 patches, a 512 × 512 crop takes 49 patches before occupancy filtering,
     compared with 16 patches at `--overlap 0`. The same area centered in a 1024 × 1024 input takes
     81 patches at the default because [the parent grid](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L303-L335)
     includes patches crossing the ROI boundary. Check the [selected patch count](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L1346-L1356)
     and record stride and blend mode alongside runtime. Changing overlap can change the prediction.
+    For a collection, [check the reader and count dense patches](REPOSITORY_AUDIT.md#count-the-dense-patches-affected-by-an-ink-depth-refusal)
+    at each resolution. A group's share of the work depends on its dimensions and the final patch at each edge.
+    When reducing overlap, [check for jumps at patch boundaries](REPOSITORY_AUDIT.md#check-for-jumps-at-native-ink-patch-boundaries)
+    on the same area. Where labels exist, [check ink ranking across those boundaries](REPOSITORY_AUDIT.md#check-ink-ranking-across-patch-boundaries)
+    separately. Smoother boundaries alone do not establish better ink detection.
   * **Preserving patch context.** Prefer `--roi` on the original input. Cropping the scan first can
     change the prediction even at the same resolution and overlap. For a dense 512 × 512 level-0
     input with 128-pixel patches and stride 64, `--roi 128 384 128 384` uses 25 patch origins.
@@ -172,8 +238,21 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     using its saved offset and local ROI. Check occupancy separately.
   * Even with `--resolution 0`, flat inference on a group [checks occupancy](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L411-L437)
     to decide which patches to run. It prefers [level 3](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L56).
-    In a partial local copy, a missing scan chunk can read as zero. If the log shows zero patches on a
-    known nonempty region, the [all-zero TIFF](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L1447-L1458)
+    In a partial local copy, a missing scan chunk can read as zero. Even a nonzero patch count
+    can hide omissions. [Bound the selected patch count](REPOSITORY_AUDIT.md#bound-ink-patch-counts-with-missing-scan-chunks)
+    using the verified portion of the scan. Even with a complete scan, [check the native layers under skipped patches](REPOSITORY_AUDIT.md#check-native-input-under-skipped-ink-patches)
+    and whether overlapping patches still cover the same positions. Even with full coverage, dropping a patch
+    can change blending. When comparing native retries over overlapping regions, [count each parent pixel once](REPOSITORY_AUDIT.md#count-changed-ink-predictions-once-per-parent-pixel).
+    For a label check, verify supervision as well as the validation mask. Where labels are missing,
+    [bound the change in error](REPOSITORY_AUDIT.md#bound-ink-error-when-validation-labels-are-missing)
+    before drawing conclusions from changes in the TIFF.
+    For binary masks, [test the existing cutoff](REPOSITORY_AUDIT.md#check-whether-an-ink-cutoff-transfers-after-a-depth-rebuild)
+    on both maps before adjusting it. Keep the scored region out of cutoff selection.
+    Report ink recall alongside [false positives on bare papyrus](REPOSITORY_AUDIT.md#check-false-positives-on-bare-papyrus-after-an-ink-rebuild).
+    A limit set on other regions can fail on the region being scored.
+    After recording the held-out result, [check whether any cutoff can meet both targets](REPOSITORY_AUDIT.md#check-whether-any-ink-cutoff-can-meet-both-targets).
+    Keep that retrospective calculation separate from the held-out score.
+    If the log shows zero patches on a known nonempty region, the [all-zero TIFF](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L1447-L1458)
     can come from scheduling alone. Restore the scan chunks or read the verified level-0 array directly
     to bypass the group scan. This is a local cache precaution. The depth check does not verify occupancy.
   * **Its case in practice:** flat ink inference and the ink dataset, on villa's published ink surface volumes. A

@@ -2,11 +2,15 @@
 
 import hashlib
 import json
-from bisect import bisect_left, bisect_right
+from bisect import bisect_left, bisect_right, insort
+from collections import Counter
+from collections.abc import Callable, Mapping, Sequence, Set
 from decimal import Decimal
 from fractions import Fraction
-from math import ceil, floor
+from itertools import combinations, permutations
+from math import ceil, comb, floor, isfinite
 from pathlib import Path
+from typing import NamedTuple
 
 SOURCE = Path(__file__).resolve().parents[2] / "reports/afv_generator_join_line.json"
 GATE = SOURCE.with_name("afv_generator_join_identity_gate.json")
@@ -134,6 +138,201 @@ def table(*, losses: bool = False) -> str:
         row = loss_summary(cubes) if losses else summary(cubes)
         lines.append(f"| {label} | {row} |")
     return "\n".join(lines)
+
+
+def _stage_times(cube: dict) -> tuple[Decimal, Decimal]:
+    stages = cube["checks"]["line"]["seconds"]
+    fit, zone = stages["fit_stitch_and_write"], stages["trim_zone"]
+    if (
+        min(fit, zone) <= 0
+        or stages["total"] != cube["seconds"]["line"]
+        or abs(fit + zone - stages["total"]) > Decimal("0.1")
+    ):
+        raise ValueError("inconsistent stage timing")
+    return fit, zone
+
+
+def stage_summary(cubes: list[dict]) -> str:
+    """Compare the trim timer to the increase between two separate runs."""
+    main = initial = trim = extra = Decimal(0)
+    gain = positive = negative = 0
+    # Trim, line total and main each carry up to 0.05 s of rounding.
+    allowance = Decimal("0.15")
+    for cube in cubes:
+        times = cube["seconds"]
+        fit, zone = _stage_times(cube)
+        delta = times["line"] - times["main"]
+        main += times["main"]
+        initial += fit
+        trim += zone
+        extra += delta
+        positive += zone - delta > allowance
+        negative += zone - delta < -allowance
+        rows = cube["rows"]
+        gain += rows["line"]["crossings"]["whole"] - rows["main"]["crossings"]["whole"]
+    unresolved = len(cubes) - positive - negative
+    return (
+        f"{main} | {initial} | {trim} | {extra} | "
+        f"{trim - extra:+.1f} ± {len(cubes) * allowance:.2f} | "
+        f"{positive} / {unresolved} / {negative} | {cost(trim, gain)}"
+    )
+
+
+def stage_table() -> str:
+    lines = [
+        "| Scrolls, size | Main | Initial | Trim | Extra | Trim − extra | Positive / unresolved / negative | Trim s/net gain |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for label, cubes in _checked_groups():
+        lines.append(f"| {label} | {stage_summary(cubes)} |")
+    return "\n".join(lines)
+
+
+def _half_size(cubes: list[dict]) -> int:
+    if not cubes or len(cubes) % 2:
+        raise ValueError("expected a nonempty even number of cubes")
+    return len(cubes) // 2
+
+
+class _Batch(NamedTuple):
+    whole: int
+    avoided: int
+    switches: int
+    gate_whole: int
+    trim: Decimal
+    extra: Decimal
+
+
+def _batch(cubes: Sequence[dict]) -> _Batch:
+    def gain(arm: str, field: str) -> int:
+        return sum(
+            c["rows"][arm]["crossings"][field] - c["rows"]["main"]["crossings"][field]
+            for c in cubes
+        )
+
+    return _Batch(
+        gain("line", "whole"),
+        -gain("line", "lost"),
+        sum(
+            c["rows"]["line"]["switches"] - c["rows"]["main"]["switches"] for c in cubes
+        ),
+        gain("gate", "whole"),
+        sum((_stage_times(c)[1] for c in cubes), Decimal(0)),
+        sum((c["seconds"]["line"] - c["seconds"]["main"] for c in cubes), Decimal(0)),
+    )
+
+
+def _ranked(cubes: list[dict]) -> list[dict]:
+    return sorted(
+        cubes, key=lambda c: (-c["rows"]["main"]["duplicated_share"], c["cube"])
+    )
+
+
+class TrimResponse(NamedTuple):
+    """Mean changes from no trim, and mean absolute gap from full trim."""
+
+    all_change: Fraction
+    selected_change: Fraction
+    mean_absolute_gap: Fraction
+
+
+def trim_response(
+    pairs: Mapping[str, tuple[float, float]], selected: Set[str]
+) -> TrimResponse:
+    """Compare one fitter scalar on independent jobs with fixed equal weights.
+
+    Supply (untrimmed, trimmed) values for every job, including skipped ones.
+    Keep skipped jobs at their untrimmed values in the selective schedule.
+    """
+    if not pairs or not selected <= pairs.keys():
+        raise ValueError("expected a nonempty batch containing every selected job")
+    full = partial = gap = Fraction(0)
+    for job, (before, after) in pairs.items():
+        if not isfinite(before) or not isfinite(after):
+            raise ValueError("expected finite paired observations")
+        change = Fraction(after) - Fraction(before)
+        full += change
+        if job in selected:
+            partial += change
+        else:
+            gap += abs(change)
+    n = len(pairs)
+    return TrimResponse(full / n, partial / n, gap / n)
+
+
+def priority_summary(cubes: list[dict]) -> str:
+    """Select from main predictions alone, then compare against the remaining jobs."""
+    half = _half_size(cubes)
+    ranked = _ranked(cubes)
+    a, b = _batch(ranked[:half]), _batch(ranked[half:])
+    return (
+        f"{a.whole} / {b.whole} | {a.avoided} / {b.avoided} | "
+        f"{a.switches:+} / {b.switches:+} | {a.gate_whole} / {b.gate_whole} | "
+        f"{a.trim:.1f} / {b.trim:.1f} | {a.extra:.1f} / {b.extra:.1f}"
+    )
+
+
+class _Budget(NamedTuple):
+    definite: int
+    unresolved: int
+    no_more_switches: list[tuple[int, ...]]
+
+    def counts(self) -> str:
+        return f"{self.definite} / {self.unresolved} / {len(self.no_more_switches)}"
+
+
+def _budgets(cubes: list[dict]) -> tuple[_Budget, _Budget]:
+    """Keep the job indices for the hand-trace check after screening on crossings."""
+    half = _half_size(cubes)
+    total = _batch(cubes)
+    if min(total.whole, total.trim, total.extra) <= 0:
+        raise ValueError("expected positive full-group gain and times")
+    batches = [
+        (indices, _batch([cubes[i] for i in indices]))
+        for indices in combinations(range(len(cubes)), half)
+    ]
+
+    def screen(timer: Callable[[_Batch], Decimal], radius: Decimal) -> _Budget:
+        definite = unresolved = 0
+        no_more_switches = []
+        for indices, batch in batches:
+            if 2 * batch.whole < total.whole:
+                continue
+            # Compare chosen and remaining sums. Each cube's rounding
+            # error occurs once, since the total includes the chosen jobs.
+            gap = 2 * timer(batch) - timer(total)
+            if gap <= -len(cubes) * radius:
+                definite += 1
+                if batch.switches <= 0:
+                    no_more_switches.append(indices)
+            elif gap <= len(cubes) * radius:
+                unresolved += 1
+        return _Budget(definite, unresolved, no_more_switches)
+
+    return screen(lambda b: b.trim, Decimal("0.05")), screen(
+        lambda b: b.extra, Decimal("0.10")
+    )
+
+
+def subset_summary(cubes: list[dict]) -> str:
+    """Count half batches meeting the gain and time tests, with rounding."""
+    trim, extra = _budgets(cubes)
+    return f"{comb(len(cubes), _half_size(cubes))} | {trim.counts()} | {extra.counts()}"
+
+
+def priority_table() -> str:
+    lines = [
+        "| Scrolls, size | Whole gain | Losses avoided | Switch change | Gate whole gain | Trim s | Extra s |",
+        "|---|---:|---:|---:|---:|---:|---:|",
+    ]
+    subsets = [
+        "| Scrolls, size | Choices | Trim pass / unresolved / also no more switches | Extra pass / unresolved / also no more switches |",
+        "|---|---:|---:|---:|",
+    ]
+    for label, cubes in _checked_groups():
+        lines.append(f"| {label} | {priority_summary(cubes)} |")
+        subsets.append(f"| {label} | {subset_summary(cubes)} |")
+    return "\n".join(lines) + "\n\n" + "\n".join(subsets)
 
 
 def transition_bounds(cubes: list[dict]) -> str:
@@ -311,23 +510,88 @@ def _near_bounds(score: dict) -> tuple[int, int, int]:
     return total, low, high
 
 
+_Counts = tuple[int, int, int]  # occupied, minimum near, maximum near
+_Pair = tuple[_Counts, _Counts]  # two- and four-voxel readings
+
+
+def _paired_voxels(rows: dict) -> dict[str, _Pair]:
+    tight, wide = (_matched_scores(rows, tol) for tol in (2, 4))
+    result = {}
+    for arm in tight:
+        inner = _near_bounds(tight[arm])
+        near = _near_bounds(wide[arm])
+        if inner[0] != near[0]:
+            raise ValueError("prediction count changed with tolerance")
+        if inner[1] > near[2]:
+            raise ValueError("near counts must be nested across tolerances")
+        result[arm] = inner, near
+    return result
+
+
+def _max_retained(before: _Pair, after: _Pair) -> int:
+    """Maximum possible overlap given only rounded counts in three fixed bands."""
+
+    def bands(pair: _Pair):
+        (total, lo, hi), (_, low, high) = pair
+        for inner in range(lo, hi + 1):
+            for near in range(max(inner, low), high + 1):
+                yield inner, near - inner, total - near
+
+    # Each pinned reading admits at most 19 counts. Enumerate joint choices
+    # so an uncertain boundary cannot favor both adjacent bands at once.
+    candidates = list(bands(after))
+    return max(
+        min(a, x) + min(b, y) + min(c, z)
+        for a, b, c in bands(before)
+        for x, y, z in candidates
+    )
+
+
+def turnover_summary(cubes: list[dict], arm: str) -> str:
+    removed = added = totals_only = both = 0
+    for cube in cubes:
+        readings = _paired_voxels(cube["rows"])
+        before, after = readings["main"], readings[arm]
+        retained = _max_retained(before, after)
+        old, new = before[0][0], after[0][0]
+        totals_only += max(0, old - new)
+        removed += old - retained
+        added += new - retained
+        both += retained < min(old, new)
+    return (
+        f"{added - removed:+,} | {totals_only:,} | {removed:,} | "
+        f"{added:,} | {both}/{len(cubes)}"
+    )
+
+
+def turnover_table() -> str:
+    lines = [
+        "| Scrolls, size | Arm | Net | Min removed from totals | Min removed from bands | Min added from bands | Both required |",
+        "|---|---|---:|---:|---:|---:|---:|",
+    ]
+    for label, cubes in _checked_groups():
+        for arm in ("line", "gate"):
+            lines.append(f"| {label} | {arm} | {turnover_summary(cubes, arm)} |")
+    return "\n".join(lines)
+
+
 def voxel_summary(cubes: list[dict], tol: int) -> str:
     """Compare occupied voxels near and far from the same hand traces."""
     baseline = delta = low = high = 0
     up = tied = lost = same_gate = 0
     for cube in cubes:
         rows = cube["rows"]
-        scores = _matched_scores(rows, tol)
-        counts = {arm: _near_bounds(score) for arm, score in scores.items()}
-        for arm, (total, _, _) in counts.items():
-            if any(rows[arm][key]["pred_length"] != total for key in ("tol2", "tol4")):
-                raise ValueError("prediction count changed with tolerance")
+        index = (2, 4).index(tol)
+        counts = {arm: pair[index] for arm, pair in _paired_voxels(rows).items()}
         before, after = counts["main"], counts["line"]
         baseline += before[0]
         delta += after[0] - before[0]
         low += after[1] - before[2]
         high += after[2] - before[1]
-        change = scores["line"]["precision"] - scores["main"]["precision"]
+        change = (
+            rows["line"][f"tol{tol}"]["precision"]
+            - rows["main"][f"tol{tol}"]["precision"]
+        )
         up += change > 0
         tied += change == 0
         lost += change > 0 and after[2] < before[1]
@@ -350,13 +614,547 @@ def voxel_table() -> str:
     return "\n".join(lines)
 
 
+# Scores are recorded to hundredths, lengths to tenths. The two scores
+# can move in opposite directions, but the paired length is shared.
+_ERL_DELTA_ERROR = Decimal("0.01")
+_LENGTH_ERROR = Decimal("0.05")
+
+
+def _weighted_gain(
+    pairs: list[tuple[Decimal, Decimal]],
+) -> tuple[Decimal, Decimal]:
+    """Bound the change in the sum of squared runs before normalization."""
+    low = high = Decimal(0)
+    for length, change in pairs:
+        products = [
+            (length + dl) * (change + de)
+            for dl in (-_LENGTH_ERROR, _LENGTH_ERROR)
+            for de in (-_ERL_DELTA_ERROR, _ERL_DELTA_ERROR)
+        ]
+        low += min(products)
+        high += max(products)
+    return low, high
+
+
+def _gain_range(
+    numerator: tuple[Decimal, Decimal],
+    denominator: tuple[Decimal, Decimal],
+    *,
+    percent: bool = False,
+) -> str:
+    if denominator[0] <= 0:
+        return "undefined"
+    ratios = [Fraction(a) / Fraction(b) for a in numerator for b in denominator]
+    if percent:
+        return f"{floor(100 * min(ratios))}% to {ceil(100 * max(ratios))}%"
+    low = Decimal(floor(100 * min(ratios))) / 100
+    high = Decimal(ceil(100 * max(ratios))) / 100
+    return f"{low:+.2f} to {high:+.2f}"
+
+
+def _erl_changes(cube: dict, tol: int, arm: str) -> tuple[Decimal, Decimal, Decimal]:
+    scores = _matched_scores(cube["rows"], tol)
+    before, after = scores["main"], scores[arm]
+    length = before["gt_length"]
+    for score in (before, after):
+        if not 0 <= score["erl_merge_penalized"] <= score["erl"]:
+            raise ValueError("invalid merge penalty")
+    raw_change = after["erl"] - before["erl"]
+    penalized_change = after["erl_merge_penalized"] - before["erl_merge_penalized"]
+    return length, raw_change, penalized_change
+
+
+def penalty_summary(cubes: list[dict], tol: int, arm: str) -> str:
+    """Compare full-target ERL gains with and without zeroing shared instances."""
+    raw, penalized = [], []
+    flips = uncertain = 0
+    for cube in cubes:
+        length, raw_change, penalized_change = _erl_changes(cube, tol, arm)
+        raw.append((length, raw_change))
+        penalized.append((length, penalized_change))
+        flips += raw_change > _ERL_DELTA_ERROR and penalized_change < -_ERL_DELTA_ERROR
+        uncertain += min(abs(raw_change), abs(penalized_change)) <= _ERL_DELTA_ERROR
+
+    target = sum((length for length, _ in raw), Decimal(0))
+    slack = _LENGTH_ERROR * len(cubes)
+    lengths = target - slack, target + slack
+    raw_gain, penalized_gain = _weighted_gain(raw), _weighted_gain(penalized)
+    # The shared denominator cancels in the gain ratio.
+    return (
+        f"{_gain_range(raw_gain, lengths)} | {_gain_range(penalized_gain, lengths)} | "
+        f"{_gain_range(penalized_gain, raw_gain, percent=True)} | {flips} | {uncertain}"
+    )
+
+
+def penalty_table() -> str:
+    lines = [
+        "| Scrolls, size | Tolerance | Arm | Raw gain | Penalized gain | Penalized / raw gain | Gain to loss | Uncertain sign |",
+        "|---|---:|---|---:|---:|---:|---:|---:|",
+    ]
+    for label, cubes in _checked_groups():
+        for tol in (4, 2):
+            for arm in ("line", "gate"):
+                lines.append(
+                    f"| {label} | {tol} | {arm} | {penalty_summary(cubes, tol, arm)} |"
+                )
+    return "\n".join(lines)
+
+
+def _gain_share(chosen: tuple[Decimal, Decimal], rest: tuple[Decimal, Decimal]) -> str:
+    # The denominator includes the same chosen sum. Check all corners
+    # because the remaining jobs can have a negative net gain.
+    shares = [100 * Fraction(x) / Fraction(x + y) for x in chosen for y in rest]
+    return f"{floor(min(shares))}% to {ceil(max(shares))}%"
+
+
+def _partition_gain(
+    gains: list[tuple[Decimal, Decimal]], indices: Sequence[int]
+) -> tuple[tuple[Decimal, Decimal], tuple[Decimal, Decimal]]:
+    selected = _weighted_gain([gains[i] for i in indices])
+    rest = _weighted_gain([g for i, g in enumerate(gains) if i not in indices])
+    if selected[0] + rest[0] <= 0:
+        raise ValueError("expected a definitely positive full-group ERL gain")
+    return selected, rest
+
+
+def _penalized_gains(
+    ranked: list[dict], tol: int, arm: str
+) -> list[tuple[Decimal, Decimal]]:
+    changes = [_erl_changes(c, tol, arm) for c in ranked]
+    return [(length, change) for length, _, change in changes]
+
+
+def budget_erl_summary(cubes: list[dict], tol: int, arm: str) -> str:
+    """Measure retained penalized ERL on the ranked and budgeted job sets."""
+    half = _half_size(cubes)
+    ranked = _ranked(cubes)
+    gains = _penalized_gains(ranked, tol, arm)
+    first, last = _partition_gain(gains, range(half))
+
+    def retention(budget: _Budget) -> str:
+        if not budget.no_more_switches:
+            return "—"
+        passed = unresolved = failed = 0
+        for indices in budget.no_more_switches:
+            selected, rest = _partition_gain(gains, indices)
+            if selected[0] >= rest[1]:
+                passed += 1
+            elif selected[1] < rest[0]:
+                failed += 1
+            else:
+                unresolved += 1
+        return f"{passed} / {unresolved} / {failed}"
+
+    trim, extra = _budgets(ranked)
+    return (
+        f"{_gain_share(first, last)} | {_gain_share(last, first)} | "
+        f"{retention(trim)} | {retention(extra)}"
+    )
+
+
+def scroll3_trim_table() -> str:
+    """Show each qualifying Scroll 3 choice in duplicate-share rank order."""
+    cubes = next(group for label, group in _checked_groups() if label == "3, 512³")
+    ranked = _ranked(cubes)
+    gains = _penalized_gains(ranked, 4, "line")
+    trim, _ = _budgets(ranked)
+    lines = [
+        "| Job ranks | Trim s | Whole gain | Switch change | Share of penalized ERL gain | Merge changes in rank order |",
+        "|---|---:|---:|---:|---:|---|",
+    ]
+    for indices in trim.no_more_switches:
+        jobs = ", ".join(str(i + 1) for i in indices)
+        batch = _batch([ranked[i] for i in indices])
+        share = _gain_share(*_partition_gain(gains, indices))
+        merges = ", ".join(f"{_merge_change(ranked[i], 4):+}" for i in indices)
+        lines.append(
+            f"| {jobs} | {batch.trim:.1f} | {batch.whole} | {batch.switches:+} | {share} | {merges} |"
+        )
+    return "\n".join(lines)
+
+
+def budget_erl_table() -> str:
+    lines = [
+        "| Scrolls, size | Tolerance | Score | High share jobs | Remaining jobs | Trim pass / unresolved / fail | Extra pass / unresolved / fail |",
+        "|---|---:|---|---:|---:|---:|---:|",
+    ]
+    for label, cubes in _checked_groups():
+        for tol in (4, 2):
+            for arm in ("line", "gate"):
+                lines.append(
+                    f"| {label} | {tol} | {arm} | {budget_erl_summary(cubes, tol, arm)} |"
+                )
+    return "\n".join(lines)
+
+
+def _seconds(jobs: Sequence[dict], arm: str) -> Decimal:
+    return sum((job["seconds"][arm] for job in jobs), Decimal(0))
+
+
+def _overhead(
+    screen: Decimal, timers: int, remaining: Sequence[dict]
+) -> tuple[Decimal, Decimal]:
+    # Selected line totals cancel. Only the screen and the omitted line
+    # runs contribute timer rounding to the difference from running all.
+    delta = screen - _seconds(remaining, "line")
+    radius = Decimal("0.05") * (timers + len(remaining))
+    return delta - radius, delta + radius
+
+
+def _interval(bounds: tuple[Decimal, Decimal]) -> str:
+    return f"{bounds[0]:+.2f} to {bounds[1]:+.2f}"
+
+
+def refit_summary(cubes: list[dict], *, reverse: bool = False) -> str:
+    """Compare a second fit from cached fields with retaining the fitted blocks."""
+    half = _half_size(cubes)
+    ranked = _ranked(cubes)
+    selected, rest = ranked[:half], ranked[half:]
+    if reverse:
+        selected, rest = rest, selected
+    main = _seconds(cubes, "main")
+    rerun = _seconds(selected, "line")
+    # With reuse, selected jobs already include the initial fit in line.
+    initial = sum((_stage_times(c)[0] for c in rest), Decimal(0))
+    refit = _overhead(main, len(cubes), rest)
+    reuse = _overhead(initial, len(rest), rest)
+    return (
+        f"{rerun:.1f} | {main + rerun:.1f} | {_interval(refit)} | "
+        f"{initial + rerun:.1f} | {_interval(reuse)}"
+    )
+
+
+def refit_subset_summary(cubes: list[dict], tol: int, arm: str) -> str:
+    """Check all independent rerun choices, including doing none or all."""
+    whole = _batch(cubes).whole
+    if whole <= 0:
+        raise ValueError("expected positive full-group whole gain")
+    main = _seconds(cubes, "main")
+    gains = _penalized_gains(cubes, tol, arm)
+    qualified = []
+    definite = possible = 0
+    for size in range(len(cubes) + 1):
+        for indices in combinations(range(len(cubes)), size):
+            selected, rest = _partition_gain(gains, indices)
+            batch = _batch([cubes[i] for i in indices])
+            if 2 * batch.whole < whole or batch.switches > 0 or selected[1] < rest[0]:
+                continue
+            omitted = [c for i, c in enumerate(cubes) if i not in indices]
+            gap = _overhead(main, len(cubes), omitted)
+            meets_erl = selected[0] >= rest[1]
+            if meets_erl:
+                qualified.append(gap)
+            if meets_erl and gap[1] < 0:
+                definite += 1
+            elif gap[0] < 0:
+                possible += 1
+
+    # Different choices may minimize the two endpoints.
+    best = "—"
+    if qualified:
+        best = _interval(
+            (min(lo for lo, _ in qualified), min(hi for _, hi in qualified))
+        )
+    return f"{2 ** len(cubes)} | {len(qualified)} | {definite} / {possible} | {best}"
+
+
+def refit_table() -> str:
+    ranked = [
+        "| Scrolls, size | Half | Rerun s | Refit total s | Refit Δ s | Reuse total s | Reuse Δ s |",
+        "|---|---|---:|---:|---:|---:|---:|",
+    ]
+    subsets = [
+        "| Scrolls, size | Tolerance | ERL arm | Choices | Quality passes | Savings definite / possible only | Least refit Δ s |",
+        "|---|---:|---|---:|---:|---:|---:|",
+    ]
+    for label, cubes in _checked_groups():
+        for half, reverse in (("High", False), ("Low", True)):
+            ranked.append(
+                f"| {label} | {half} | {refit_summary(cubes, reverse=reverse)} |"
+            )
+        for tol in (4, 2):
+            for arm in ("line", "gate"):
+                subsets.append(
+                    f"| {label} | {tol} | {arm} | {refit_subset_summary(cubes, tol, arm)} |"
+                )
+    return "\n".join(ranked) + "\n\n" + "\n".join(subsets)
+
+
+def _refits(order: tuple[int, ...], slots: int) -> tuple[int, ...]:
+    """Return selected ranks that need another fit. Smaller ranks win.
+
+    Use ranks only to compare jobs already seen. Scores survive eviction,
+    but the corresponding fit cannot be recovered without rerunning it.
+    """
+    half = len(order) // 2
+    pending: list[int] = []
+    held: set[int] = set()
+    missed = []
+    for seen, job in enumerate(order, 1):
+        insort(pending, job)
+        held.add(job)
+        if seen > half:
+            # Each arrival now guarantees one more winner and one more
+            # loser, even if every unseen job ranks above (or below) both.
+            winner = pending.pop(0)
+            if winner not in held:
+                missed.append(winner)
+            held.discard(winner)
+            held.discard(pending.pop())
+        # Only the active job can have increased the number of fits.
+        if len(held) > slots:
+            held.remove(max(held))
+    return tuple(sorted(missed))
+
+
+def _retention_summary(ranked: Sequence[dict], counts: Counter[tuple[int, ...]]) -> str:
+    half = len(ranked) // 2
+    initial = [_stage_times(c)[0] for c in ranked]
+    skipped = sum(initial[half:], Decimal(0))
+    definite = possible = 0
+    gaps = []
+    for refits, orders in counts.items():
+        # Selected line totals cancel even for refits. For those jobs
+        # only the discarded initial stage remains in the difference.
+        screen = skipped + sum((initial[i] for i in refits), Decimal(0))
+        gap = _overhead(screen, half + len(refits), ranked[half:])
+        gaps.append(gap)
+        if gap[1] < 0:
+            definite += orders
+        elif gap[0] < 0:
+            possible += orders
+    worst = max(lo for lo, _ in gaps), max(hi for _, hi in gaps)
+    return f"{definite} / {possible} | {max(map(len, counts))} | {_interval(worst)}"
+
+
+def retention_table() -> str:
+    """Replay the fixed batches with slots counted between arrivals."""
+    lines = [
+        "| Scrolls, size | Half | Slots | Orders | Savings definite / possible only | Most refits | Worst Δ s |",
+        "|---|---|---:|---:|---:|---:|---:|",
+    ]
+    for label, cubes in _checked_groups():
+        ranked = _ranked(cubes)
+        for slots in range(_half_size(cubes) + 1):
+            # Enumerate relative ranks once for both complementary policies.
+            counts = Counter(_refits(p, slots) for p in permutations(range(len(cubes))))
+            for side, jobs in (("High", ranked), ("Low", ranked[::-1])):
+                row = _retention_summary(jobs, counts)
+                lines.append(
+                    f"| {label} | {side} | {slots} | {sum(counts.values())} | {row} |"
+                )
+    return "\n".join(lines)
+
+
+def _discard_bounds(
+    ranked: list[dict], slots: int, *, use_main: bool
+) -> tuple[tuple[Decimal, Decimal], tuple[Decimal, Decimal]]:
+    """Worst-order cost difference for ideal retention and rank retention."""
+    half = _half_size(ranked)
+    if not 0 <= slots <= half:
+        raise ValueError("expected zero to half the batch in slots")
+    costs = [c["seconds"]["main"] if use_main else _stage_times(c)[0] for c in ranked]
+    # When winners arrive first, none can qualify by halfway. Even
+    # keeping the most expensive winners leaves half - slots to refit.
+    winners = costs[:half]
+    cheapest = sorted(winners)[: half - slots]
+    # The first 'slots' ranks are safe in every order. When winners arrive
+    # first, rank retention discards every other winner by halfway.
+    skipped = sum(costs[half:], Decimal(0))
+    timers = len(ranked) - slots
+    return (
+        _overhead(skipped + sum(cheapest, Decimal(0)), timers, ranked[half:]),
+        _overhead(skipped + sum(winners[slots:], Decimal(0)), timers, ranked[half:]),
+    )
+
+
+def discard_table() -> str:
+    lines = [
+        "| Scrolls, size | Half | Slots | Initial best | Initial rank | Main best | Main rank |",
+        "|---|---|---:|---:|---:|---:|---:|",
+    ]
+    for label, cubes in _checked_groups():
+        ranked = _ranked(cubes)
+        for side, jobs in (("High", ranked), ("Low", ranked[::-1])):
+            for slots in range(_half_size(jobs) + 1):
+                cells = [
+                    _interval(bounds)
+                    for use_main in (False, True)
+                    for bounds in _discard_bounds(jobs, slots, use_main=use_main)
+                ]
+                lines.append(f"| {label} | {side} | {slots} | {' | '.join(cells)} |")
+    return "\n".join(lines)
+
+
+def share_cutoff(training: list[dict]) -> Decimal:
+    """Exact median of the recorded main shares on an even calibration group."""
+    half = _half_size(training)
+    shares = sorted(c["rows"]["main"]["duplicated_share"] for c in training)
+    return (shares[half - 1] + shares[half]) / 2
+
+
+def trim_indices(cubes: list[dict], cutoff: Decimal) -> tuple[int, ...]:
+    """Each decision needs only the current job's untrimmed duplicate share."""
+    return tuple(
+        i
+        for i, c in enumerate(cubes)
+        if c["rows"]["main"]["duplicated_share"] >= cutoff
+    )
+
+
+class _CutoffResult(NamedTuple):
+    selected: _Batch
+    total: _Batch
+    margin: tuple[Decimal, Decimal]
+    share: str
+    tests: tuple[str, str, str, str]
+
+
+def _cutoff_result(
+    cubes: list[dict], indices: tuple[int, ...], tol: int, arm: str
+) -> _CutoffResult:
+    total = _batch(cubes)
+    radius = Decimal("0.05") * len(cubes)
+    if total.whole <= 0 or total.trim <= radius:
+        raise ValueError("expected positive full-group crossing gain and trim time")
+    selected = _batch([cubes[i] for i in indices])
+    skipped = [c for i, c in enumerate(cubes) if i not in indices]
+    initial = sum((_stage_times(c)[0] for c in skipped), Decimal(0))
+    low, high = _overhead(initial, len(skipped), skipped)
+    a, b = _partition_gain(_penalized_gains(cubes, tol, arm), indices)
+
+    # Evaluate the four tests before rounding shares for the report.
+    gap = 2 * selected.trim - total.trim
+    tests = (
+        "pass" if gap <= -radius else "fail" if gap > radius else "?",
+        "pass" if 2 * selected.whole >= total.whole else "fail",
+        "pass" if a[0] >= b[1] else "fail" if a[1] < b[0] else "?",
+        "pass" if selected.switches <= 0 else "fail",
+    )
+    return _CutoffResult(selected, total, (-high, -low), _gain_share(a, b), tests)
+
+
+def _merge_change(cube: dict, tol: int) -> int:
+    scores = _matched_scores(cube["rows"], tol)
+    before, after = (scores[arm]["merges"] for arm in ("main", "line"))
+    if any(type(n) is not int or n < 0 for n in (before, after)):
+        raise ValueError("invalid merge count")
+    return after - before
+
+
+def merge_budget_summary(cubes: list[dict], tol: int, arm: str) -> str:
+    """Apply aggregate and per-job restrictions to the same quality choices."""
+    changes = [_merge_change(c, tol) for c in cubes]
+    switches = [_batch([c]).switches for c in cubes]
+    base: list[_CutoffResult] = []
+    pooled: list[_CutoffResult] = []
+    local: list[_CutoffResult] = []
+    for size in range(len(cubes) + 1):
+        for indices in combinations(range(len(cubes)), size):
+            result = _cutoff_result(cubes, indices, tol, arm)
+            if "fail" in result.tests[1:]:
+                continue
+            base.append(result)
+            if sum(changes[i] for i in indices) > 0:
+                continue
+            pooled.append(result)
+            if all(changes[i] <= 0 and switches[i] <= 0 for i in indices):
+                local.append(result)
+
+    def summary(choices: list[_CutoffResult]) -> str:
+        definite = [r.selected.trim for r in choices if "?" not in r.tests[1:]]
+        minimum = f"{min(definite):.1f}" if definite else "—"
+        within = sum("?" not in r.tests and "fail" not in r.tests for r in choices)
+        possible = sum("fail" not in r.tests for r in choices)
+        return (
+            f"{len(definite)} / {len(choices) - len(definite)}, "
+            f"{within} / {possible - within}, {minimum}"
+        )
+
+    return " | ".join(summary(group) for group in (base, pooled, local))
+
+
+def merge_budget_table() -> str:
+    lines = [
+        "| Scrolls, size | Tolerance | ERL arm | Original | Pooled merges | Per job |",
+        "|---|---:|---|---:|---:|---:|",
+    ]
+    for label, cubes in _checked_groups():
+        for tol in (4, 2):
+            for arm in ("line", "gate"):
+                row = merge_budget_summary(cubes, tol, arm)
+                lines.append(f"| {label} | {tol} | {arm} | {row} |")
+    return "\n".join(lines)
+
+
+def cutoff_sweep(cubes: list[dict], tol: int, arm: str) -> tuple[int, int, int]:
+    """Count distinct choices, definite passes and further possible passes."""
+    # Each observed share adds its entire tie group. Include skipping all.
+    shares = {c["rows"]["main"]["duplicated_share"] for c in cubes}
+    selections = [()] + [trim_indices(cubes, x) for x in sorted(shares)]
+    definite = possible = 0
+    for indices in selections:
+        tests = _cutoff_result(cubes, indices, tol, arm).tests
+        if "fail" not in tests:
+            if "?" in tests:
+                possible += 1
+            else:
+                definite += 1
+    return len(selections), definite, possible
+
+
+def cutoff_table() -> str:
+    jobs = [
+        "| Scrolls, size | Cutoff | Rule | Jobs | Trim s | Whole gain | Switch change | Margin s |",
+        "|---|---:|---|---:|---:|---:|---:|---:|",
+    ]
+    scores = [
+        "| Scrolls, size | Tolerance | ERL arm | High share of ERL gain | High tests | Low share of ERL gain | Low tests | Choices / pass / possible only |",
+        "|---|---:|---|---:|---|---:|---|---:|",
+    ]
+    groups = dict(_checked_groups())
+    for label, cubes in groups.items():
+        source = "1 and 5, 512³" if label == "3, 512³" else "3, 512³"
+        cutoff = share_cutoff(groups[source])
+        high = trim_indices(cubes, cutoff)
+        low = tuple(i for i in range(len(cubes)) if i not in high)
+        for rule, indices in (("High", high), ("Low", low)):
+            result = _cutoff_result(cubes, indices, 4, "line")
+            a, total = result.selected, result.total
+            jobs.append(
+                f"| {label} | {cutoff:.5f} | {rule} | {len(indices)}/{len(cubes)} | "
+                f"{a.trim:.1f} / {total.trim:.1f} | {a.whole} / {total.whole} | "
+                f"{a.switches:+} | {_interval(result.margin)} |"
+            )
+        for tol in (4, 2):
+            for arm in ("line", "gate"):
+                row = f"| {label} | {tol} | {arm} |"
+                for indices in (high, low):
+                    result = _cutoff_result(cubes, indices, tol, arm)
+                    row += f" {result.share} | {' '.join(result.tests)} |"
+                sweep = " / ".join(map(str, cutoff_sweep(cubes, tol, arm)))
+                scores.append(f"{row} {sweep} |")
+    return "\n".join(jobs) + "\n\n" + "\n".join(scores)
+
+
 if __name__ == "__main__":
     print(
         table(),
+        stage_table(),
+        priority_table(),
+        scroll3_trim_table(),
+        budget_erl_table(),
+        refit_table(),
+        retention_table(),
+        discard_table(),
+        cutoff_table(),
+        merge_budget_table(),
         table(losses=True),
         transition_table(),
         coverage_table(),
         split_table(),
         voxel_table(),
+        turnover_table(),
+        penalty_table(),
         sep="\n\n",
     )

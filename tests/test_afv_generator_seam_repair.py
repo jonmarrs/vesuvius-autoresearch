@@ -1749,3 +1749,574 @@ def test_the_addendum_3_record_does_not_run_with_a_confirmation_cube_missing(
     record, _ = _record_checked(tmp_path, monkeypatch, drop=(cube,))
     assert record["missing"] == [f"confirm/{cube}"] and record["problems"] == []
     assert record["verdict"] == "DOES_NOT_RUN" and record["scroll3"]["cubes"] == 8
+
+
+def test_pending_joins_fit_once_and_restore_hook_on_failure(monkeypatch):
+    events = []
+    _generator_modules(monkeypatch, {"field0": []}, events)
+    low, high = np.zeros(3, int), np.full(3, 2)
+    blocks = [
+        (
+            low,
+            high,
+            low,
+            high,
+            np.zeros((2, 2, 2), np.uint8),
+            lambda: np.zeros((2, 2, 2, 3), np.uint8),
+        )
+    ]
+
+    def uncovered(*args):
+        return [1, 2]
+
+    def trim(root, held, reach, finish, main):
+        events.append(("trim", len(held)))
+        module._uncovered([], [], 2)
+        return None
+
+    module = types.SimpleNamespace(
+        Stitcher=sys.modules[f"{GENERATOR}.extend.stitch"].Stitcher,
+        _uncovered=uncovered,
+        trim_zone=trim,
+    )
+    main, run = sr.prepare_joins(blocks, module, low, high, _Black())
+    assert main == ["cleaned"]
+    assert [event[0] for event in events] == ["fit", "add", "clean", "close"]
+    assert module._uncovered is uncovered
+    written, check = run()
+    assert written is main
+    assert check == {"kept": False, "rounds": 1, "failed_by_round": [2]}
+    assert events[-1] == ("trim", 1)
+    assert sum(e[0] == "fit" for e in events) == 1
+    assert module._uncovered is uncovered
+
+    def fail(*args):
+        raise RuntimeError("trim failed")
+
+    module.trim_zone = fail
+    _, run = sr.prepare_joins(blocks, module, low, high, _Black())
+    with pytest.raises(RuntimeError, match="trim failed"):
+        run()
+    assert module._uncovered is uncovered
+
+
+def test_pending_joins_keep_separate_fits_without_retaining_input_blocks(monkeypatch):
+    import weakref
+
+    events = []
+    splines = {f"field{i}": [("H", np.array([[0, 0, i], [1, 1, i]]))] for i in (0, 1)}
+    _generator_modules(monkeypatch, splines, events)
+
+    def trim(root, held, reach, finish, main):
+        assert root.parent.is_dir()
+        _, _, _, traces, (origin, _) = held[0]
+        assert origin[0] == reach[0][0]
+        assert traces is splines[f"field{origin[0]}"]
+        return traces
+
+    module = types.SimpleNamespace(
+        Stitcher=sys.modules[f"{GENERATOR}.extend.stitch"].Stitcher,
+        _uncovered=None,
+        trim_zone=trim,
+    )
+    low = np.zeros(3, int)
+
+    def prepare(i):
+        low[0] = i
+        field = np.full((2, 2, 2, 3), i, np.uint8)
+        blocks = [
+            (low, low + 2, low, [2] * 3, np.ones((2, 2, 2), np.uint8), lambda: field)
+        ]
+        return weakref.ref(field), sr.prepare_joins(
+            blocks, module, low, low + 2, _Black()
+        )
+
+    first, second = prepare(0), prepare(1)
+    low[0] = 99
+    for i, (ref, (_, run)) in ((1, second), (0, first)):
+        assert ref() is None
+        written, check = run()
+        assert written is splines[f"field{i}"]
+        assert check == {"kept": True, "rounds": 0, "failed_by_round": []}
+    assert sum(e[0] == "fit" for e in events) == 2
+
+
+# --- review of #661: the joins-only trim's spans, edges, lines, record, cube and zone runs and commands ---
+
+
+def test_a_span_clips_to_the_polyline_and_keeps_the_worst_point_and_far_end_of_every_chunk():
+    polyline = np.array([[0.0, 0.0, 0.0], [100.0, 0.0, 0.0], [200.0, 0.0, 0.0]])
+    # From past the far end back to the start: the worst point and the far end are in the first of three chunks.
+    line = sr.sampled(np.array([[205.0, 3.0, 0.0], [0.0, 1.0, 0.0]]), 0.25)
+    assert len(line) // 256 == 3
+    worst, lo, hi = sr.span_on(line, polyline)
+    assert worst == pytest.approx(np.hypot(5.0, 3.0))
+    assert (lo, hi) == (pytest.approx(0.0), pytest.approx(200.0))
+    assert sr.span_on(line, polyline[:1]) == (
+        pytest.approx(np.hypot(205.0, 3.0)),
+        0.0,
+        0.0,
+    )
+
+
+def test_a_cover_exactly_at_the_radius_is_found_and_keeps_the_fiber():
+    # The cover is exactly 3 voxels away, but its samples fall between main's, just over 3 voxels from them.
+    main = [_line(0, 100)]
+    assert sr.kept_main(main, [_line(-5.25, 105.25, y=3.0)])["lost"] == 0
+    assert sr.kept_main(main, [_line(-5.25, 105.25, y=3.01)])["lost"] == 1
+
+
+def test_each_main_fiber_belongs_to_its_closest_cover_not_to_one_that_covers_both():
+    main = [_line(0, 100), _line(0, 100, y=1.0)]
+    other = [_line(0, 100, y=-0.2), _line(0, 100, y=1.2), _line(0, 100, y=2.8)]
+    assert sr.kept_main(main, other)["not_kept"] == 0
+
+
+@pytest.mark.parametrize(
+    "first,second,absorbed",
+    [
+        ((20, 400), (4, 100), 2),  # starts 16 before the other and ends inside it
+        ((4, 100), (20, 400), 2),  # the same, listed the other way round
+        ((0, 400), (300, 416), 2),  # ends 16 past the other
+        ((300, 416), (0, 400), 2),
+        ((0, 400), (300, 416.5), 0),  # ends more than 16 past: a join
+        ((20, 400), (3.5, 100), 0),
+    ],
+)
+def test_a_fiber_reaching_exactly_apart_past_the_other_is_absorbed_as_trim_zone_has_it(
+    first, second, absorbed
+):
+    # On one 512-voxel cover, a point's arc-length position is its x exactly.
+    (a0, a1), (b0, b1) = first, second
+    main = [_line(a0, a1), _line(b0, b1, y=0.5)]
+    assert sr.kept_main(main, [_line(0, 512)])["absorbed"] == absorbed
+
+
+def test_the_addendum_4_summary_counts_a_cube_up_only_above_zero_and_the_joins_trims_kept():
+    results = _results_joins([0.07] * 7 + [0.0])
+    for i, r in enumerate(results.values()):
+        r["check"]["joins"]["kept"] = i % 2 == 0
+    s = sr.summary_joins(results)
+    assert s["up_tol4"] == 7
+    assert s["trims_kept_on"] == 4
+
+
+def _s3_joins(up, median, lost_joins, lost_main=172):
+    return {"up_tol4": up, "median_gain_tol4": median, "lost_crossings": {"main": lost_main, "checked": 0, "joins": lost_joins}}  # fmt: skip
+
+
+def test_the_addendum_4_lines_hold_at_their_registered_bounds():
+    # at least 7 of 8, at least +6%, at most main's plus 18; under +3% loses
+    assert sr.verdict_joins(_s3_joins(7, 0.06, 190), 0) == "JOINS_KEEPS_THE_GAIN"
+    assert sr.verdict_joins(_s3_joins(7, 0.06, 191), 0) == "JOINS_PARTLY"
+    assert sr.verdict_joins(_s3_joins(6, 0.03, 100), 0) == "JOINS_PARTLY"
+    assert sr.verdict_joins(_s3_joins(6, 0.0299, 100), 0) == "JOINS_LOSES_THE_GAIN"
+
+
+def _record_joins(
+    tmp_path, monkeypatch, drop=(), zone=True, zone_problems=(), absorbed=None
+):
+    """recordjoins from the command line over every cube but DROP, each joins-only run 7% over main; ABSORBED maps a
+    run (a cube or "zone") to the main fibers its joins-only trim absorbed."""
+    absorbed = absorbed or {}
+    out = tmp_path / "out"
+    for s, (cubes, _k) in sr.SETS.items():
+        for c in cubes:
+            if c in drop:
+                continue
+            (r,) = _results_joins([0.07], absorbed=absorbed.get(c, 0)).values()
+            (out / s / c).mkdir(parents=True)
+            (out / s / c / "result.json").write_text(json.dumps({**r, "problems": []}))
+    if zone:
+        (z,) = _results_joins([0.07], absorbed=absorbed.get("zone", 0)).values()
+        (out / "zone").mkdir(parents=True)
+        (out / "zone" / "result.json").write_text(
+            json.dumps({**z, "problems": list(zone_problems)})
+        )
+    record = tmp_path / "record.json"
+    argv = [
+        "afv_generator_seam_repair.py",
+        "recordjoins",
+        "--out",
+        str(out),
+        "--record",
+        str(record),
+    ]
+    monkeypatch.setattr(sys, "argv", argv)
+    sr.main()
+    results = {s: {p.parent.name: json.loads(p.read_text()) for p in sorted((out / s).glob("*/result.json"))} for s in sr.SETS}  # fmt: skip
+    return json.loads(record.read_text()), results
+
+
+def test_the_addendum_4_record_holds_the_verdict_both_summaries_the_zone_and_its_lines(
+    tmp_path, monkeypatch
+):
+    record, results = _record_joins(tmp_path, monkeypatch)
+    assert (record["finding"], record["addendum"]) == (140, 4)
+    assert record["problems"] == record["missing"] == []
+    assert record["not_kept_with_joins_anywhere"] == 0
+    assert record["scroll3"] == sr.summary_joins(results["scroll3"])
+    assert record["confirm"] == sr.summary_joins(results["confirm"])
+    assert (
+        record["verdict"]
+        == sr.verdict_joins(record["scroll3"], 0)
+        == "JOINS_KEEPS_THE_GAIN"
+    )
+    assert set(record["zone"]) == {"rows", "kept", "check", "seconds"}
+    assert (record["lines"]["cover_radius"], record["lines"]["apart"]) == (3.0, 16.0)
+    assert record["cubes"] == results
+    before = (tmp_path / "record.json").read_bytes()
+    with pytest.raises(SystemExit, match="the record is written once"):
+        sr.main()
+    assert (tmp_path / "record.json").read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    "run", ["zone", sr.SETS["confirm"][0][0], sr.SETS["scroll3"][0][-1]]
+)
+def test_a_fiber_absorbed_by_the_joins_only_trim_on_any_run_does_not_hold_the_check(
+    tmp_path, monkeypatch, run
+):
+    record, _ = _record_joins(tmp_path, monkeypatch, absorbed={run: 1})
+    assert record["not_kept_with_joins_anywhere"] == 1
+    assert record["verdict"] == "JOINS_CHECK_DOES_NOT_HOLD"
+
+
+def test_the_addendum_4_record_does_not_run_without_the_zone_or_with_its_problems(
+    tmp_path, monkeypatch
+):
+    record, _ = _record_joins(tmp_path / "absent", monkeypatch, zone=False)
+    assert record["missing"] == ["zone"] and record["problems"] == []
+    assert record["verdict"] == "DOES_NOT_RUN" and record["zone"] is None
+    record, _ = _record_joins(
+        tmp_path / "wrong", monkeypatch, zone_problems=["checked differs"]
+    )
+    assert record["problems"] == ["zone: checked differs"] and record["missing"] == []
+    assert record["verdict"] == "DOES_NOT_RUN" and record["scroll3"] is not None
+
+
+@pytest.mark.parametrize("s", ["scroll3", "confirm"])
+def test_the_addendum_4_record_does_not_run_with_a_cube_missing(
+    tmp_path, monkeypatch, s
+):
+    cube = sr.SETS[s][0][-1]
+    record, _ = _record_joins(tmp_path, monkeypatch, drop=(cube,))
+    assert record["missing"] == [f"{s}/{cube}"] and record["problems"] == []
+    assert record["verdict"] == "DOES_NOT_RUN"
+    confirm = len(sr.SETS["confirm"][0])
+    if s == "scroll3":
+        assert record["scroll3"] is None and record["confirm"]["cubes"] == confirm
+    else:
+        assert (
+            record["scroll3"]["cubes"] == 8
+            and record["confirm"]["cubes"] == confirm - 1
+        )
+
+
+def _stand_in_arms(monkeypatch, events, label, recorded, checked_row, identical, row):
+    """The three arms of addendum 4 as a stand-in: each block's field is read, addendum 3's rows come back unless
+    CHECKED_ROW replaces the checked one, and IDENTICAL says whether each trim's own main stitch matched main."""
+
+    def joins_arms(blocks, checked, joins, reach_low, reach_high, row_of, name):
+        assert (checked, joins, name) == ("checked module", "joins module", label)
+        events.append(("fields", [int(field()[0]) for *_, field in blocks]))
+        rows = {
+            "main": recorded["main"],
+            "checked": checked_row or recorded["checked"],
+            "joins": row(3.0),
+        }
+        kept = {
+            a: {"fibers": 1, "lost": 0, "absorbed": 0, "not_kept": 0}
+            for a in ("checked", "joins")
+        }
+        checks = {a: {"kept": True, "main_identical": same} for a, same in zip(("checked", "joins"), identical, strict=True)}  # fmt: skip
+        return rows, kept, checks, {"main": 1.0, "checked": 2.0, "joins": 3.0}
+
+    monkeypatch.setattr(sr, "joins_arms", joins_arms)
+    monkeypatch.setattr(sr, "load_joins", lambda args: events.append(("gate", args)) or ("checked module", "joins module"))  # fmt: skip
+
+
+def _joins_cube(
+    tmp_path, monkeypatch, events, checked_row=None, identical=(True, True)
+):
+    """Addendum 4 on a Scroll 1 or 5 cube of two blocks, each with its own field."""
+    cube = sr.SETS["confirm"][0][0]
+    _generator_modules(monkeypatch, {}, [])
+    recorded = {"main": _arm_row(1.0), "checked": _arm_row(2.0)}
+    _stand_in_arms(
+        monkeypatch, events, cube, recorded, checked_row, identical, _arm_row
+    )
+    ct = np.zeros((8, 8, 8), np.uint8)
+    monkeypatch.setattr(sr.sc, "cube_image", lambda c: ct)
+    monkeypatch.setattr(sr.sc, "ground_truth", lambda c: "truth")
+    monkeypatch.setattr(sr.sc, "blocks_of", lambda cli, arm, image, field_of: [
+        (np.zeros(3, int), np.full(3, 8), np.zeros(3, int), np.full(3, 8), image, None)] * 2)  # fmt: skip
+    fields = tmp_path / "fields" / cube
+    fields.mkdir(parents=True, exist_ok=True)
+    for i in range(2):
+        np.save(fields / f"prob_real_{i}.npy", np.full(1, i, np.uint8))
+    np.savez(fields / "one_main_fibers.npz", points=np.zeros((2, 3)), offsets=np.array([0, 2]), family=np.array([1]))  # fmt: skip
+    a3 = tmp_path / "a3.json"
+    a3.write_text(json.dumps({"cubes": {"confirm": {cube: {"rows": recorded}}}}))
+    files = _files(tmp_path, ("checked", "joins"))
+    args = types.SimpleNamespace(set="confirm", cube=cube, fields=tmp_path / "fields", out=tmp_path / "out",
+                                 pr=tmp_path / "pr2434", pr1934=tmp_path / "pr1934", checked=files["checked"],
+                                 joins=files["joins"], a3=a3)  # fmt: skip
+    sr.joins_cube(args)
+    return json.loads((args.out / "confirm" / cube / "result.json").read_text()), args
+
+
+def test_addendum_4_runs_a_cube_after_its_gate_with_each_block_reading_its_own_field(
+    tmp_path, monkeypatch
+):
+    events = []
+    out, args = _joins_cube(tmp_path, monkeypatch, events)
+    assert events == [("gate", args), ("fields", [0, 1])]
+    assert (out["finding"], out["addendum"], out["set"], out["cube"], out["size"], out["block"]) == (
+        140, 4, "confirm", args.cube, 8, 4)  # fmt: skip
+    assert out["reproduced"] and out["problems"] == []
+    assert out["sha256"] == {"checked_stitch": sr.sha(args.checked), "joins_stitch": sr.sha(args.joins),
+                             **sr.PACKAGE_2434_SHA256}  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "checked_row,identical,problem",
+    [
+        (_arm_row(2.5), (True, True), "checked does not reproduce addendum 3's row"),
+        (None, (False, True), "the checked arm's own main stitch differs from main"),
+        (None, (True, False), "the joins arm's own main stitch differs from main"),
+    ],
+)
+def test_addendum_4_reports_a_cube_whose_checked_row_or_own_main_differs(
+    tmp_path, monkeypatch, checked_row, identical, problem
+):
+    out, _ = _joins_cube(tmp_path, monkeypatch, [], checked_row, identical)
+    assert out["problems"] == [problem] and not out["reproduced"]
+
+
+def test_addendum_4_runs_each_cube_once_and_only_in_its_set(tmp_path, monkeypatch):
+    events = []
+    _, args = _joins_cube(tmp_path, monkeypatch, events)
+    result = args.out / "confirm" / args.cube / "result.json"
+    before = result.read_bytes()
+    with pytest.raises(SystemExit, match="each cube runs once"):
+        sr.joins_cube(args)
+    assert result.read_bytes() == before and len(events) == 2
+    other = sr.SETS["scroll3"][0][0]
+    with pytest.raises(SystemExit, match="is not in set confirm"):
+        sr.joins_cube(types.SimpleNamespace(**{**vars(args), "cube": other}))
+    assert len(events) == 2 and not (args.out / "confirm" / other).exists()
+
+
+def _zone_joins(tmp_path, monkeypatch, events, missing=(), identity=(), context=None, checked_row=None,
+                identical=(True, True)):  # fmt: skip
+    """Addendum 4 on finding 107's zone, cut into two blocks, each with its own field."""
+    import afv_generator_default_zone as dz
+
+    _generator_modules(monkeypatch, {}, [])
+    recorded = {"main": _zone_row(1.0), "checked": _zone_row(2.0)}
+    _stand_in_arms(
+        monkeypatch, events, "zone", recorded, checked_row, identical, _zone_row
+    )
+    monkeypatch.setattr(dz, "read_box", lambda shape: (np.zeros(3, int), shape))
+    monkeypatch.setattr(dz, "block_crops", lambda cli, shape: [(np.zeros(3, int), shape, np.zeros(3, int), shape)] * 2)  # fmt: skip
+    work = tmp_path / "work"
+    work.mkdir(exist_ok=True)
+    np.save(work / "context.npy", np.zeros((4, 4, 4), np.uint8))
+    for i in range(8):
+        if i not in missing:
+            np.save(work / f"prob_block_{i}.npy", np.full(1, i, np.uint8))
+    (work / "result.json").write_text(json.dumps({
+        "identity_problems": list(identity), "context_sha256": context or dz.file_sha256(work / "context.npy")}))  # fmt: skip
+    a3 = tmp_path / "a3.json"
+    a3.write_text(json.dumps({"zone": {"rows": recorded}}))
+    files = _files(tmp_path, ("checked", "joins"))
+    args = types.SimpleNamespace(out=tmp_path / "out", work=work, pr=tmp_path / "pr2434", pr1934=tmp_path / "pr1934",
+                                 checked=files["checked"], joins=files["joins"], a3=a3)  # fmt: skip
+    sr.zone_joins(args)
+    return json.loads((args.out / "zone" / "result.json").read_text()), args
+
+
+def test_addendum_4_runs_the_zone_once_after_its_gate_with_each_block_reading_its_own_field(
+    tmp_path, monkeypatch
+):
+    import afv_generator_default_zone as dz
+
+    events = []
+    out, args = _zone_joins(tmp_path, monkeypatch, events)
+    assert events == [("gate", args), ("fields", [0, 1])]
+    assert (out["finding"], out["addendum"], out["cube"], out["zone"], out["block"]) == (
+        140, 4, dz.CUBE, dz.ZONE, dz.BLOCK)  # fmt: skip
+    assert out["reproduced"] and out["problems"] == []
+    assert out["sha256"] == {"checked_stitch": sr.sha(args.checked), "joins_stitch": sr.sha(args.joins),
+                             "context": dz.file_sha256(args.work / "context.npy"), **sr.PACKAGE_2434_SHA256}  # fmt: skip
+    result = args.out / "zone" / "result.json"
+    before = result.read_bytes()
+    with pytest.raises(SystemExit, match="the zone runs once"):
+        sr.zone_joins(args)
+    assert result.read_bytes() == before and len(events) == 2
+
+
+@pytest.mark.parametrize(
+    "gate,message",
+    [
+        ({"missing": (7,)}, r"gate failed: fields missing \[7\]"),
+        ({"identity": ("a different scan",)}, r"identity \['a different scan'\]"),
+        ({"context": "0" * 64}, "the scan is not finding 107's"),
+    ],
+)
+def test_addendum_4_on_the_zone_runs_only_on_finding_107s_fields_and_scan(
+    tmp_path, monkeypatch, gate, message
+):
+    with pytest.raises(SystemExit, match=message):
+        _zone_joins(tmp_path, monkeypatch, [], **gate)
+    assert not (tmp_path / "out" / "zone" / "result.json").exists()
+
+
+@pytest.mark.parametrize(
+    "checked_row,identical,problem",
+    [
+        (
+            _zone_row(2.5),
+            (True, True),
+            "checked does not reproduce addendum 3's zone row",
+        ),
+        (None, (True, False), "the joins arm's own main stitch differs from main"),
+    ],
+)
+def test_addendum_4_reports_a_zone_whose_checked_row_or_own_main_differs(
+    tmp_path, monkeypatch, checked_row, identical, problem
+):
+    out, _ = _zone_joins(
+        tmp_path, monkeypatch, [], checked_row=checked_row, identical=identical
+    )
+    assert out["problems"] == [problem] and not out["reproduced"]
+
+
+def test_the_addendum_4_arms_measure_each_trim_against_main_and_check_its_own_main_stitch(
+    monkeypatch,
+):
+    _generator_modules(monkeypatch, {}, [])
+    main = [{"points": [[0.0, 0.0, 0.0], [100.0, 0.0, 0.0]], "family": 0},
+            {"points": [[0.0, 50.0, 0.0], [100.0, 50.0, 0.0]], "family": 1}]  # fmt: skip
+    monkeypatch.setattr(
+        sr.xd, "stitch_blocks", lambda blocks, trim, low, high, black, catalogue: main
+    )
+
+    def arm(written, inner):
+        def stitch(blocks, mod, low, high, black):
+            seconds = {"fit_stitch_and_write": 1.0, "trim_zone": 2.0, "total": 5.0}
+            return (
+                inner,
+                written,
+                {"kept": True, "rounds": 1, "failed_by_round": [0], "seconds": seconds},
+            )
+
+        return stitch
+
+    # The checked trim drops main's second fiber; the joins-only trim keeps both, but its own main stitch differs.
+    monkeypatch.setattr(sr, "stitch_checked", arm(main[:1], main))
+    monkeypatch.setattr(sr, "stitch_joins", arm(main, main[::-1]))
+    rows, kept, checks, seconds = sr.joins_arms(
+        [],
+        "checked",
+        "joins",
+        np.zeros(3, int),
+        np.full(3, 8),
+        lambda fibers, families: families,
+        "cube",
+    )
+    assert rows == {"main": [0, 1], "checked": [0], "joins": [0, 1]}
+    assert (kept["checked"]["lost"], kept["joins"]["lost"]) == (1, 0)
+    assert (checks["checked"]["main_identical"], checks["joins"]["main_identical"]) == (
+        True,
+        False,
+    )
+    assert (seconds["checked"], seconds["joins"]) == (5.0, 5.0)
+
+
+@pytest.mark.parametrize(
+    "cmd,own",
+    [("joins", ["confirm", "a-cube", "--fields", "f"]), ("zonejoins", ["--work", "w"])],
+)
+def test_the_addendum_4_commands_take_the_gated_arguments(monkeypatch, cmd, own):
+    called = []
+    monkeypatch.setattr(sr, "joins_cube", lambda a: called.append(("joins", a)))
+    monkeypatch.setattr(sr, "zone_joins", lambda a: called.append(("zonejoins", a)))
+    gated = [
+        "--out",
+        "o",
+        "--pr",
+        "p",
+        "--pr1934",
+        "q",
+        "--checked",
+        "c",
+        "--joins",
+        "j",
+        "--a3",
+        "x",
+    ]
+    monkeypatch.setattr(
+        sys, "argv", ["afv_generator_seam_repair.py", cmd, *own, *gated]
+    )
+    sr.main()
+    ((name, a),) = called
+    assert name == cmd
+    assert (a.out, a.pr, a.pr1934, a.checked, a.joins, a.a3) == tuple(
+        Path(p) for p in "opqcjx"
+    )
+
+
+def test_ranked_joins_releases_decided_fits_before_the_next_job(monkeypatch):
+    import itertools
+    import weakref
+
+    scores = {0: 0.2, 1: 0.1, 2: 0.7, 3: 0.2, 4: 0.7}
+    ranked = sorted(scores, key=lambda job: (-scores[job], job))
+    monkeypatch.setattr(
+        sr.bs, "duplicated_share", lambda paths, families: scores[families[0]]
+    )
+
+    def check_order(order, count):
+        live = weakref.WeakSet()
+        prepared = []
+        trimmed = []
+
+        def prepare(job):
+            seen = len(prepared)
+            undecided = min(seen, len(order) - seen, count, len(order) - count)
+            assert len(live) == undecided
+            prepared.append(job)
+            paths = [{"points": [[job, 0, 0]], "family": job}]
+
+            def trim():
+                trimmed.append(job)
+                return paths if job == 2 else [], {"kept": job != 2}
+
+            live.add(trim)
+            return paths, trim
+
+        outputs, measured = sr.ranked_joins(order, prepare, count=count)
+        assert not live
+        assert prepared == list(order)
+        assert measured == scores
+        assert sorted(trimmed) == sorted(ranked[:count])
+        for job in order:
+            before, after, check = outputs[job]
+            assert before[0]["family"] == job
+            if job in trimmed:
+                assert check == {"kept": job != 2}
+                assert after == (before if job == 2 else [])
+            else:
+                assert after is before and check is None
+
+    for order in itertools.permutations(scores):
+        for count in range(len(order) + 1):
+            check_order(order, count)
+
+
+@pytest.mark.parametrize("order,count", [([0, 0], 1), ([0], -1), ([0], 2), ([0], True)])
+def test_ranked_joins_rejects_invalid_batch_before_fitting(order, count):
+    with pytest.raises(ValueError):
+        sr.ranked_joins(order, lambda _: pytest.fail("unexpected fit"), count=count)

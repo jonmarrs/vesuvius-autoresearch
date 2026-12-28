@@ -33,6 +33,41 @@ def test_duplicated_share_counts_length_beside_another_fiber_of_the_same_family(
     )  # 3 voxels apart
 
 
+def test_share_uses_full_fiber_offsets_even_if_queries_are_clipped():
+    # The first fiber has no queries but is exactly at the inclusive radius
+    # from the second. The last is isolated and must not count itself.
+    fibers = [along_x(0, 8, y=y) for y in (-1.5, 0, 5)]
+    bounds = np.array([2, 0, 47]), np.array([6, 6, 49])
+    assert bs.duplicated_share(fibers, [0] * 3, bounds=bounds) == 0.5
+    assert bs.duplicated_share(fibers[::-1], [0] * 3, bounds=bounds) == 0.5
+    assert bs.duplicated_share(fibers, [0] * 3, bounds=(bounds[0], bounds[0])) == 0
+    assert bs.duplicated_share([], []) == 0
+
+
+@pytest.mark.parametrize("clip", [False, True])
+def test_duplicate_share_matches_direct_distances_for_interleaved_families(clip):
+    rng = np.random.default_rng(2711)
+    fibers = [rng.normal(size=(i + 2, 3)) * 3 for i in range(7)]
+    fibers.append(fibers[0].copy())
+    families = [0, 1, 2, 0, 1, 0, 1, 0]
+    points = [bs.dense(fiber)[0] for fiber in fibers]
+    lo, hi = np.full(3, -2.0), np.full(3, 2.0)
+    hits = count = 0
+    for i, p in enumerate(points):
+        if clip:
+            p = p[np.all((lo <= p) & (p < hi), axis=1)]
+        matched = np.zeros(len(p), bool)
+        for j, q in enumerate(points):
+            if i != j and families[i] == families[j]:
+                distances = np.linalg.norm(p[:, None, :] - q, axis=2)
+                matched |= np.any(distances <= bs.DUPLICATE, axis=1)
+        hits += int(matched.sum())
+        count += len(p)
+    bounds = (lo, hi) if clip else None
+    assert 0 < hits < count
+    assert bs.duplicated_share(fibers, families, bounds=bounds) == hits / count
+
+
 def test_a_crossing_is_whole_broken_or_lost():
     ref = [along_x(20, 236)]
     xs = bs.crossings(ref, [0], 256)
@@ -525,3 +560,73 @@ def test_transition_margins_reproduce_registered_crossing_counts():
     assert {
         k: sum(row[k] for row in matrix.values()) for k in matrix
     } == bs.crossing_kinds(windows, line, [0, 0, 0])
+
+
+def test_trace_order_needs_two_separate_ten_voxel_runs():
+    a, b = along_x(0, 20), along_x(20.5, 40.5)
+    path = along_x(0, 40.5)
+    # Exactly 21 samples in each run. Each inner endpoint is 0.5
+    # closer to its own reference than to the opposite one.
+    assert bs.interior_trace_order(path, a, b) == (True, False)
+    assert bs.interior_trace_order(path[::-1], a, b) == (False, True)
+    assert bs.interior_trace_order(path, b[::-1], a) == (False, True)
+    assert bs.interior_trace_order(path[:-1], a, b) is None
+    # A tie at x=20 shortens the first run by half a voxel.
+    assert bs.interior_trace_order(path, a, along_x(20, 40.5)) == (False, False)
+
+
+def test_trace_order_counts_both_directions_with_same_endpoints():
+    a, b = along_x(0, 100), along_x(0, 100, y=52)
+    path = np.array(
+        [
+            [0, 48, 48],
+            [30, 48, 48],
+            [30, 52, 48],
+            [70, 52, 48],
+            [70, 48, 48],
+            [100, 48, 48],
+        ]
+    )
+    assert bs.interior_trace_order(path, a, b) == (True, True)
+    assert bs.interior_trace_order(a, a, b) == (False, False)
+    assert bs.interior_trace_order(path, a, a) == (False, False)
+    with pytest.raises(ValueError, match="polyline"):
+        bs.interior_trace_order(a, b, np.zeros((2, 3)))
+
+
+def test_path_can_stay_near_the_pair_but_leave_each_trace():
+    a, b = along_x(0, 100), along_x(0, 100, y=51)
+    path = np.array([a[0], a[100], b[100], b[-1]])
+    assert bs.interior_trace_order(path, a, b) == (True, False)
+    bounds = bs.seam_distance_bounds(path, a, b)
+    assert bounds.union[0] <= 1.5 <= bounds.union[1] <= 2
+    assert 2 < bounds.fixed[0] <= 3 <= bounds.fixed[1]
+    assert bs.seam_distance_bounds(path[::-1], b, a[::-1]) == bounds
+
+
+def test_distance_bounds_allow_extrema_between_samples():
+    # Each path endpoint lies on a different trace. The midpoint lies
+    # a quarter voxel from both and is absent from the path samples.
+    path = np.array([[0, 0, 0], [0.5, 0, 0]])
+    a = np.array([[0, 0, 0], [0, 1, 0]])
+    b = a + [0.5, 0, 0]
+    bounds = bs.seam_distance_bounds(path, a, b)
+    assert bounds.union == (0, 0.25)
+    assert bounds.fixed[0] <= 0.5 <= bounds.fixed[1]
+    # The nearest reference point can also fall between samples.
+    short = np.array([[0.25, 0, 0], [0.25, 0.1, 0]])
+    bounds = bs.seam_distance_bounds(short, path, path)
+    assert bounds.fixed == bounds.union
+    assert bounds.union[0] <= 0.1 <= bounds.union[1]
+
+
+def test_distance_bounds_include_short_turns_ends_and_repeated_vertices():
+    a = along_x(0, 10)
+    b = a + [0, 5, 0]
+    turn = a[10] + [0, 0, 2.3]
+    for path in (np.array([a[0], turn]), np.array([a[0], turn, turn, a[-1]])):
+        bounds = bs.seam_distance_bounds(path, a, b)
+        assert 2 < bounds.union[0] <= 2.3 <= bounds.union[1]
+        assert bounds.fixed == bounds.union
+    with pytest.raises(ValueError):
+        bs.seam_distance_bounds(a, b, a[:1])

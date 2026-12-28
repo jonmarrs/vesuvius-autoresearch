@@ -1,0 +1,537 @@
+"""Compare the location, direction and magnitude of two ink prediction changes."""
+
+from typing import NamedTuple
+
+import numpy as np
+
+
+class ChangeAgreement(NamedTuple):
+    """Scored pixels, integer scale and scaled absolute change sums in byte levels."""
+
+    count: int
+    scale: int
+    first: int
+    second: int
+    shared: int
+
+    @property
+    def fraction(self) -> float | None:
+        """Shared change divided by the mean absolute change across checkpoints."""
+        total = self.first + self.second
+        return 2 * self.shared / total if total else None
+
+    @property
+    def shared_mean(self) -> float | None:
+        """Mean shared change per scored pixel, including disagreements as zeros."""
+        return self.shared / (self.scale * self.count) if self.count else None
+
+
+def _check_pair(before: np.ndarray, after: np.ndarray) -> None:
+    for maps in (before, after):
+        if (
+            not isinstance(maps, np.ndarray)
+            or np.ma.isMaskedArray(maps)
+            or maps.dtype != np.uint8
+            or maps.ndim != 3
+            or maps.shape[0] != 2
+            or not maps.size
+        ):
+            raise ValueError("expected two nonempty unmasked 2D byte maps")
+    if before.shape != after.shape:
+        raise ValueError("prediction shapes differ")
+
+
+def _check_mask(mask: np.ndarray, shape: tuple[int, ...]) -> None:
+    if (
+        not isinstance(mask, np.ndarray)
+        or np.ma.isMaskedArray(mask)
+        or mask.dtype != np.bool_
+        or mask.shape != shape
+    ):
+        raise ValueError("expected one aligned unmasked boolean mask")
+
+
+def _shared_change(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Median of zero and the two signed changes, without float conversion."""
+    return np.maximum(np.minimum(a, b), 0) + np.minimum(np.maximum(a, b), 0)
+
+
+def change_agreement(
+    before: np.ndarray,
+    after: np.ndarray,
+    *,
+    known: np.ndarray | None = None,
+    center: bool = False,
+) -> ChangeAgreement:
+    """Credit the smaller change where both checkpoints move in the same direction.
+
+    Supply aligned uint8 arrays in (checkpoint, y, x) order. With center=True,
+    subtract each change map's full spatial mean before applying the common
+    YX mask. For a spatial control shift the second checkpoint's before and
+    after maps together, leaving the mask fixed.
+    """
+    _check_pair(before, after)
+    if not isinstance(center, bool):
+        raise ValueError("center must be boolean")
+    if known is not None:
+        _check_mask(known, before.shape[1:])
+
+    # Scale by the pixel count to center without rounding fractional means.
+    pixels = before[0].size
+    scale = pixels if center else 1
+    if 510 * pixels * scale > np.iinfo(np.int64).max:
+        raise ValueError("image too large for exact change sums")
+    delta = after.astype(np.int64) - before
+    if center:
+        delta = delta * scale - delta.sum(axis=(1, 2), keepdims=True)
+    a, b = delta if known is None else delta[:, known]
+    first, second = np.abs(a), np.abs(b)
+    shared = np.abs(_shared_change(a, b))
+    return ChangeAgreement(
+        a.size, scale, int(first.sum()), int(second.sum()), int(shared.sum())
+    )
+
+
+class InkContrast(NamedTuple):
+    """Signed shared changes and cell counts for each known class."""
+
+    ink_sum: int
+    ink_count: int
+    bare_sum: int
+    bare_count: int
+
+    @property
+    def difference(self) -> float | None:
+        """Mean shared change on ink minus that on bare papyrus in byte levels."""
+        if not self.ink_count or not self.bare_count:
+            return None
+        return (self.ink_sum * self.bare_count - self.bare_sum * self.ink_count) / (
+            self.ink_count * self.bare_count
+        )
+
+
+def shared_ink_contrast(
+    before: np.ndarray, after: np.ndarray, *, ink: np.ndarray, known: np.ndarray
+) -> InkContrast:
+    """Measure whether the common part of two changes increases ink contrast.
+
+    Use the same (checkpoint, y, x) byte maps as change_agreement. Higher
+    values indicate ink. Both boolean masks are YX. Ignore labels outside
+    known support and count disagreements as zero within their class.
+    """
+    _check_pair(before, after)
+    _check_mask(ink, before.shape[1:])
+    _check_mask(known, before.shape[1:])
+    a, b = after.astype(np.int16) - before
+    shared = _shared_change(a, b)
+    on_ink = shared[known & ink]
+    on_bare = shared[known & ~ink]
+    return InkContrast(
+        int(on_ink.sum(dtype=np.int64)),
+        on_ink.size,
+        int(on_bare.sum(dtype=np.int64)),
+        on_bare.size,
+    )
+
+
+class InkRankChanges(NamedTuple):
+    """Counts of known ink–bare pairs and movements in their AUC credit."""
+
+    pairs: int
+    gains: int
+    losses: int
+    half_gains: int
+    half_losses: int
+
+    @property
+    def net(self) -> float | None:
+        """AUC after minus AUC before."""
+        if not self.pairs:
+            return None
+        return (2 * (self.gains - self.losses) + self.half_gains - self.half_losses) / (
+            2 * self.pairs
+        )
+
+    @property
+    def gross(self) -> float | None:
+        """Mean absolute movement in credit before any cancellation."""
+        if not self.pairs:
+            return None
+        return (2 * (self.gains + self.losses) + self.half_gains + self.half_losses) / (
+            2 * self.pairs
+        )
+
+
+def _check_byte_map(image: np.ndarray) -> None:
+    if (
+        not isinstance(image, np.ndarray)
+        or np.ma.isMaskedArray(image)
+        or image.dtype != np.uint8
+        or image.ndim != 2
+        or not image.size
+    ):
+        raise ValueError("expected a nonempty unmasked 2D byte map")
+
+
+def _check_labeled_maps(
+    before: np.ndarray, after: np.ndarray, ink: np.ndarray, known: np.ndarray
+) -> None:
+    _check_byte_map(before)
+    _check_byte_map(after)
+    if before.shape != after.shape:
+        raise ValueError("prediction shapes differ")
+    _check_mask(ink, before.shape)
+    _check_mask(known, before.shape)
+
+
+def ink_rank_changes(
+    before: np.ndarray, after: np.ndarray, *, ink: np.ndarray, known: np.ndarray
+) -> InkRankChanges:
+    """Count ranking changes for a single checkpoint on aligned 2D byte maps.
+
+    Higher values predict ink. A strict reversal moves one unit of credit.
+    Moving into or out of a tie moves half a unit. Unchanged pairs stay
+    in the denominator. No pair matrix is materialized.
+    """
+    _check_labeled_maps(before, after, ink, known)
+
+    def histogram(mask: np.ndarray) -> np.ndarray:
+        index = before[mask].astype(np.int64) * 256 + after[mask]
+        return np.bincount(index, minlength=256**2).reshape(256, 256)
+
+    positive = histogram(known & ink)
+    negative = histogram(known & ~ink)
+    pairs = int(positive.sum()) * int(negative.sum())
+    if pairs > np.iinfo(np.int64).max:
+        raise ValueError("too many pairs for exact rank counts")
+
+    def improvements(pos: np.ndarray, neg: np.ndarray) -> tuple[int, int]:
+        # For ink scores (i, j), count bare scores strictly above i
+        # before and strictly below j after. The two adjacent edges
+        # of this rectangle have one tie. Exclude the double tie.
+        totals = np.zeros((257, 257), dtype=np.int64)
+        totals[:-1, 1:] = neg[::-1].cumsum(axis=0, dtype=np.int64)[::-1].cumsum(axis=1)
+        strict = totals[1:, :-1]
+        from_tie = totals[:-1, :-1] - strict
+        to_tie = totals[1:, 1:] - strict
+        return int((pos * strict).sum()), int((pos * (from_tie + to_tie)).sum())
+
+    gains, half_gains = improvements(positive, negative)
+    losses, half_losses = improvements(positive.T, negative.T)
+    return InkRankChanges(pairs, gains, losses, half_gains, half_losses)
+
+
+def ink_rank_offsets(
+    before: np.ndarray,
+    after: np.ndarray,
+    *,
+    ink: np.ndarray,
+    known: np.ndarray,
+    support: np.ndarray,
+    radius: int,
+) -> dict[tuple[int, int], InkRankChanges]:
+    """Compare AUC changes at every integer offset in a square around zero.
+
+    At (dy, dx) both maps are sampled at (y + dy, x + dx) for label (y, x).
+    Keep only known centers with supported predictions at *every* offset.
+    Neighbors need valid input support but need not have a class label.
+    """
+    _check_labeled_maps(before, after, ink, known)
+    _check_mask(support, before.shape)
+    if type(radius) is not int or radius < 0 or 2 * radius >= min(before.shape):
+        raise ValueError("expected an integer radius leaving a complete window")
+
+    width = 2 * radius + 1
+    windows = np.lib.stride_tricks.sliding_window_view(support, (width, width))
+    h, w = windows.shape[:2]
+    center = np.s_[radius : radius + h, radius : radius + w]
+    keep = known[center] & windows.all(axis=(-2, -1))
+    return {
+        (y - radius, x - radius): ink_rank_changes(
+            before[y : y + h, x : x + w],
+            after[y : y + h, x : x + w],
+            ink=ink[center],
+            known=keep,
+        )
+        for y in range(width)
+        for x in range(width)
+    }
+
+
+class InkLossBounds(NamedTuple):
+    """After minus before, averaged over checkpoints, then positions."""
+
+    lower: float
+    upper: float
+    known_change: float | None
+
+
+def ink_loss_bounds(
+    before: np.ndarray, after: np.ndarray, *, ink: np.ndarray, known: np.ndarray
+) -> InkLossBounds:
+    """Bound the mean Brier score change over binary fills of missing labels.
+
+    Use two aligned (checkpoint, y, x) uint8 stacks on the same fixed
+    population. Each byte represents a probability scaled by 255. For
+    classification error, first encode hard decisions as 0 or 255.
+    Supply boolean YX masks. Unknown positions stay in the denominator
+    and have one shared label across both runs and both checkpoints.
+    known_change uses only known positions and is undefined without them.
+    """
+    _check_pair(before, after)
+    _check_mask(ink, before.shape[1:])
+    _check_mask(known, before.shape[1:])
+
+    # For one checkpoint the change at label t is (a-b)(a+b-510t)
+    # in squared byte units. Sum before taking extrema so that opposite
+    # changes cannot assign conflicting labels at the same position.
+    a, b = after.astype(np.int32), before.astype(np.int32)
+    delta = a - b
+    bare = (delta * (a + b)).sum(axis=0, dtype=np.int32)
+    marked = bare - 510 * delta.sum(axis=0, dtype=np.int32)
+    observed = int(np.where(ink, marked, bare)[known].sum(dtype=np.int64))
+    if_bare, if_ink = bare[~known], marked[~known]
+    scale = 2 * 255**2
+    total = scale * known.size
+    count = int(np.count_nonzero(known))
+    return InkLossBounds(
+        (observed + int(np.minimum(if_bare, if_ink).sum(dtype=np.int64))) / total,
+        (observed + int(np.maximum(if_bare, if_ink).sum(dtype=np.int64))) / total,
+        observed / (scale * count) if count else None,
+    )
+
+
+class InkLossComponents(NamedTuple):
+    """Additive contributions to the known-cell Brier change."""
+
+    mean_offset: float
+    spread: float
+    alignment: float
+
+
+def ink_loss_components(
+    before: np.ndarray, after: np.ndarray, *, ink: np.ndarray, known: np.ndarray
+) -> InkLossComponents | None:
+    """Split one checkpoint's Brier change (after minus before) on known cells.
+
+    Use aligned 2D uint8 predictions scaled by 255 and boolean label and
+    support masks. Return changes in squared mean residual, prediction
+    variance and minus twice prediction-label covariance. The last two
+    sum to the change in residual variance because labels are fixed.
+    Use population moments. Return None if no labels are known.
+    """
+    _check_labeled_maps(before, after, ink, known)
+    labels = ink[known]
+    n = labels.size
+    if not n:
+        return None
+
+    # Express labels in byte units. Use Python integers for products
+    # of sums, which can overflow int64 on large maps.
+    target = 255 * int(np.count_nonzero(labels))
+    a = after[known].astype(np.int32)
+    b = before[known].astype(np.int32)
+    sa, sb = int(a.sum(dtype=np.int64)), int(b.sum(dtype=np.int64))
+    delta = a - b
+    squares = int((delta * (a + b)).sum(dtype=np.int64))
+    cross = 255 * int(delta[labels].sum(dtype=np.int64))
+    scale = (255 * n) ** 2
+    return InkLossComponents(
+        ((sa - target) ** 2 - (sb - target) ** 2) / scale,
+        (n * squares - (sa**2 - sb**2)) / scale,
+        -2 * (n * cross - (sa - sb) * target) / scale,
+    )
+
+
+class InkDetailLoss(NamedTuple):
+    """Pixel Brier changes on fully labeled 4×4 cells."""
+
+    cells: int
+    mean_change: float
+    detail_change: float
+    vs_rotated: float
+
+
+def ink_detail_loss(
+    coarse: np.ndarray, native: np.ndarray, *, ink: np.ndarray, known: np.ndarray
+) -> InkDetailLoss | None:
+    """Split native minus coarse error at the native mean of each cell.
+
+    Supply aligned 2D uint8 predictions at levels 2 and 0, and native
+    boolean labels and support. Exclude entire cells with any unknown
+    pixel. Return None if no cells remain. The mean and detail changes
+    add to the total change. The separate rotation control compares native
+    with the same predictions turned 180 degrees inside each cell.
+    Negative changes favor the new prediction.
+    """
+    _check_byte_map(coarse)
+    _check_byte_map(native)
+    h, w = coarse.shape
+    if native.shape != (4 * h, 4 * w):
+        raise ValueError("expected one 4x4 native footprint per coarse pixel")
+    _check_mask(ink, native.shape)
+    _check_mask(known, native.shape)
+
+    def blocks(a: np.ndarray) -> np.ndarray:
+        return a.reshape(h, 4, w, 4).swapaxes(1, 2)
+
+    use = blocks(known).all(axis=(2, 3))
+    cells = int(np.count_nonzero(use))
+    if not cells:
+        return None
+
+    # Units of 1/(16*255) represent the pooled score without rounding.
+    # The largest squared residual fits int32. Accumulate in int64.
+    target = blocks(ink)[use].astype(np.int32) * (16 * 255)
+    values = blocks(native)[use].astype(np.int32)
+
+    def loss(scores: np.ndarray) -> int:
+        return int(((scores - target) ** 2).sum(dtype=np.int64))
+
+    before = loss(coarse[use, None, None].astype(np.int32) * 16)
+    pooled = loss(values.sum(axis=(1, 2), keepdims=True, dtype=np.int32))
+    after = loss(values * 16)
+    rotated = loss(values[:, ::-1, ::-1] * 16)
+    scale = cells * 16 * (16 * 255) ** 2
+    return InkDetailLoss(
+        cells,
+        (pooled - before) / scale,
+        (after - pooled) / scale,
+        (after - rotated) / scale,
+    )
+
+
+def _check_region_scores(scores: np.ndarray) -> None:
+    if (
+        not isinstance(scores, np.ndarray)
+        or np.ma.isMaskedArray(scores)
+        or scores.dtype != np.uint8
+        or scores.ndim != 3
+        or scores.shape[0] < 2
+        or not scores.size
+    ):
+        raise ValueError("expected at least two nonempty unmasked 2D byte maps")
+
+
+def _training_counts(scores: np.ndarray, mask: np.ndarray) -> np.ndarray:
+    """Pool byte histograms, leaving out each region in turn."""
+    hist = np.stack(
+        [
+            np.bincount(image[keep], minlength=256)
+            for image, keep in zip(scores, mask, strict=True)
+        ]
+    )
+    return hist.sum(axis=0, dtype=np.int64) - hist
+
+
+def held_out_ink_thresholds(
+    scores: np.ndarray, *, ink: np.ndarray, known: np.ndarray
+) -> tuple[int | None, ...]:
+    """Choose a byte cutoff for each region using only the other regions.
+
+    Stack disjoint, aligned regions as (region, y, x). Pool known cells,
+    maximizing ink F1 with scores >= cutoff counted as ink. Prefer the
+    highest tied cutoff. Return None for a fold missing either training
+    class. Separate checkpoints and input versions before selection.
+    """
+    _check_region_scores(scores)
+    _check_mask(ink, scores.shape)
+    _check_mask(known, scores.shape)
+
+    cutoffs: list[int | None] = []
+    for positives, negatives in zip(
+        _training_counts(scores, known & ink),
+        _training_counts(scores, known & ~ink),
+        strict=True,
+    ):
+        n = int(positives.sum())
+        if not n or not negatives.any():
+            cutoffs.append(None)
+            continue
+        # Sweep down to include whole ties. Compare TP / (actual + predicted)
+        # using Python integers so even large cross products stay exact.
+        best_tp, best_total, cutoff = 0, 1, 255
+        tp = predicted = 0
+        for t in range(255, -1, -1):
+            tp += int(positives[t])
+            predicted += int(positives[t]) + int(negatives[t])
+            if tp * best_total > best_tp * (n + predicted):
+                best_tp, best_total, cutoff = tp, n + predicted, t
+        cutoffs.append(cutoff)
+    return tuple(cutoffs)
+
+
+def _check_percent(value: int) -> None:
+    if type(value) is not int or not 0 <= value <= 100:
+        raise ValueError("expected an integer percentage from 0 to 100")
+
+
+def _background_cutoff(counts: np.ndarray, max_fp_percent: int) -> int | None:
+    total = int(counts.sum())
+    if not total:
+        return None
+    # Exclude enough of the lowest scores to stay within the budget.
+    # Taking the whole last bin keeps tied bytes together.
+    required = total - total * max_fp_percent // 100
+    return int(np.searchsorted(counts.cumsum(), required)) + 1 if required else 0
+
+
+def held_out_background_thresholds(
+    scores: np.ndarray, *, bare: np.ndarray, max_fp_percent: int
+) -> tuple[int | None, ...]:
+    """Find the lowest cutoff meeting a false positive limit on other regions.
+
+    Stack disjoint byte maps as (region, y, x). Mark only known bare cells
+    in bare. Pool those cells outside each test region and call scores at
+    or above the cutoff ink. A cutoff of 256 calls nothing ink. None means
+    there were no training negatives. Test rates can exceed the limit.
+    """
+    _check_percent(max_fp_percent)
+    _check_region_scores(scores)
+    _check_mask(bare, scores.shape)
+    return tuple(
+        _background_cutoff(counts, max_fp_percent)
+        for counts in _training_counts(scores, bare)
+    )
+
+
+class InkCutoffLimits(NamedTuple):
+    """Inclusive bounds. No cutoff works if the minimum exceeds the maximum."""
+
+    min_for_fp: int
+    max_for_recall: int
+
+
+def ink_cutoff_limits(
+    scores: np.ndarray,
+    *,
+    ink: np.ndarray,
+    known: np.ndarray,
+    max_fp_percent: int,
+    min_recall_percent: int,
+) -> InkCutoffLimits | None:
+    """Check whether any byte cutoff meets both targets on one labeled map.
+
+    This uses the map's own labels for retrospective diagnosis only.
+    Call scores at or above the cutoff ink. Cutoff 256 calls nothing ink.
+    Return None if either class is missing among known cells.
+    """
+    _check_percent(max_fp_percent)
+    _check_percent(min_recall_percent)
+    _check_byte_map(scores)
+    _check_mask(ink, scores.shape)
+    _check_mask(known, scores.shape)
+    negatives = np.bincount(scores[known & ~ink], minlength=256)
+    low = _background_cutoff(negatives, max_fp_percent)
+    positives = np.bincount(scores[known & ink], minlength=256)
+    total = int(positives.sum())
+    if low is None or not total:
+        return None
+    # Count down from 255 until the required number of ink cells is included.
+    required = (total * min_recall_percent + 99) // 100
+    high = (
+        255 - int(np.searchsorted(positives[::-1].cumsum(), required))
+        if required
+        else 256
+    )
+    return InkCutoffLimits(low, high)
