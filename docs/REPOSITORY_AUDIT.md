@@ -11437,6 +11437,36 @@ in the mean. Keep the [three-job replay](preregistration/2026-12-27_trim_fit.md)
 private for owner review. A surface comparison still needs a common
 anatomical frame and independent reference geometry.
 
+### Check retained fitter points against one hand trace
+
+The fitter thins a fiber path before using it. Check the retained
+points themselves against the annotated edges. Counting points near
+any trace can hide a change in which trace provides the support.
+
+```python
+import numpy as np
+from scripts.afv_generator_join_identity import strip_trace_support
+
+points = np.array([[0, 0, 0], [10, 0, 0]])
+edges = np.array([[[0, 0, 0], [1, 0, 0]],
+                  [[9, 0, 0], [10, 0, 0]],
+                  [[-1, 2, 0], [11, 2, 0]]])
+ids = np.array([4, 5, 6])
+assert strip_trace_support(points, edges, ids, radius=1) == (2, set())
+assert strip_trace_support(points, edges, ids, radius=2) == (2, {6})
+```
+
+Supply one trace ID per edge and use the same voxel frame for both
+arrays. At one voxel both points have a nearby edge, but no single
+trace supports both. At two voxels trace 6 supports both even though
+it is never nearest. The check includes ties and projects onto finite
+edges. Several edges of the same trace can support different points.
+
+Report strips with any missed point separately from those that need
+multiple traces to cover all points. Keep the [three-box replay](preregistration/2026-12-27_strip_support.md)
+private for owner review. Sparse samples cannot establish continuity
+between points or which sheet a strip belongs to.
+
 ## Test ink ranking at small offsets
 
 After a depth rebuild, check whether the change in ROC AUC depends on
