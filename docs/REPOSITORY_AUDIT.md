@@ -47,11 +47,38 @@ directory for review. Do not infer its origin from the current inputs.
 This adds hashing work to future runs. It does not validate the archived
 fields, change the registered decision or measure GPU cost or surface quality.
 
+### Checking the join-line comparison
+
+Finding 140's [addendum 10](../scripts/afv_generator_join_line.py) loads each
+zone field twice, once per arm. In a [synthetic test](../tests/test_afv_generator_join_line.py)
+the second read saw a different prediction of the same shape and type while
+the stand-in scorer returned unchanged control rows. The zone command marked
+the comparison reproduced. A local scan with a matching local record could
+also reach stitching before the final record check rejected the scan.
+
+For a new run, the default-zone result now includes a digest of the field
+manifest. The join-line command checks the scan against finding 107 before
+stitching and verifies the ordered crops and prediction hashes on reuse.
+It refuses smoke inputs. If a previous run has a manifest without a digest
+in its result, repeat the default-zone run with the same inputs to check
+the cache and write the digest. Keep the original work directory intact
+by using a copy.
+
+Only the published finding 107 result can be replayed without a manifest.
+The first arm then supplies the field hashes for the second. This checks
+agreement between reads and cannot establish what was originally predicted.
+The zone comparison records the hashes with a null manifest digest in this
+case. The final report retains those hashes. On a saved row it can check
+their format and completeness without rereading the arrays. Older rows
+have no such evidence. The two positive controls passed. The nine changed-input
+cases stopped before producing a zone result. No original study was rerun.
+Field hashing takes place inside each arm's timed reads on future runs.
+
 ### Decisions still open
 
 | Priority | Review item | Recommended next step |
 | --- | --- | --- |
-| High | Historical zone fields predate the [resume checks](#resuming-the-default-zone). Downstream analyses that load arrays directly still rely on original provenance. | Keep those work directories intact. Verify their inputs independently before making a new comparison. |
+| High | Historical zone fields predate the [resume checks](#resuming-the-default-zone). The [join-line check](#checking-the-join-line-comparison) covers paired zone reads. Earlier addenda and standalone cube reads still rely on original provenance. | Keep those work directories intact. Verify their inputs independently before making a new comparison. |
 | High | The [December draft](PRIZE_FILING_2026-12_DRAFT.md) still lacks independent surface-quality evidence for the seam change and a production incidence estimate for the depth refusal. The [strategy](RESEARCH_STRATEGY.md) flags the closure of First Letters. | Select a new research priority. Register independent controls before new measurements and retain the disclosure limits. |
 | High | [Training reads](../scripts/training/config.py) default to permissive recovery. The local Fr47 and Fr143 volumes and labels were absent. The [proofreader workflow](PROOFREADER_SESSION_RECORDS.md) still needs an agreed mapping from reviewed regions to training labels. | Test strict reads on pinned originals and settle label semantics, coordinate registration and the allowed failure budget before changing defaults. |
 | High | The [shared scorer](../src/vesuvius_autoresearch/detector/metrics.py) accepts a NaN label as background when called directly. [Detector evaluation](../src/vesuvius_autoresearch/detector/scoring.py) and training have their own checks. [Two-repository parity](../tests/test_metrics_contract_sync.py) constrains changes. | Coordinate any change to the raw metric with ScrollGT. Check historical callers and retain mask semantics. |

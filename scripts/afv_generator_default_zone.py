@@ -372,6 +372,16 @@ def run(args) -> None:
     ).hexdigest()
     if smoke:
         out["smoke"] = True
+    else:
+        # Bind the exact file consumed downstream, including on a full cache hit.
+        try:
+            raw = (work / "zone-fields.json").read_bytes()
+            current = json.loads(raw)
+        except (OSError, ValueError) as exc:
+            raise SystemExit(f"unreadable zone manifest: {exc}") from exc
+        if current != cache:
+            raise SystemExit("zone manifest changed during scoring")
+        out["zone_fields_sha256"] = hashlib.sha256(raw).hexdigest()
     out["timing_s"] = timing
     out["settings"] = {"threshold": bs.THRESHOLD, "margin": cli.BLOCK_MARGIN, "mirror": mirror, "extend": False,
                        "max_join_angle": bs.MAX_JOIN_ANGLE, "min_length": bs.MIN_LENGTH,

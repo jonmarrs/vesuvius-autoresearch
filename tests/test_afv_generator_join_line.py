@@ -658,3 +658,142 @@ def test_pair_sweep_scores_both_arms_even_at_equal_path_counts(
     assert result["rows"][0]["1.0"]["trim_joins"] is True
     assert result["trim_joins"] == {"0.8": int(trim_cross), "1.0": 1}
     assert result["spliced"] == {"0.8": 0, "1.0": 1}
+
+
+# Synthetic controls for the zone comparison. Keep the archived and freshly
+# recorded inputs valid, then change one input at a time. Neither a smoke run
+# nor a substitution between the two arm reads may publish a comparison.
+@pytest.mark.parametrize(
+    "change",
+    [
+        "archive",
+        "fresh",
+        "marker",
+        "smoke",
+        "scan",
+        "manifest",
+        "absent",
+        "crop",
+        "field",
+        "between",
+        "archive_between",
+    ],
+)
+def test_zone_inputs(tmp_path, monkeypatch, change):
+    import hashlib
+    import sys
+    from types import SimpleNamespace
+
+    import afv_generator_default_zone as dz
+
+    work = tmp_path / "work"
+    work.mkdir()
+    scan = work / "context.npy"
+    np.save(scan, np.zeros((2, 2, 2), np.uint8))
+    archived = json.loads(line.xd.RECORD_107.read_text())["result"]
+    archived["context_sha256"] = dz.file_sha256(scan)
+    report = tmp_path / "reference.json"
+    report.write_text(json.dumps({"result": archived}))
+    monkeypatch.setattr(line.xd, "RECORD_107", report)
+    crops = []
+    digests = {}
+    for i in range(8):
+        lo = np.array([i % 2, i // 2 % 2, i // 4])
+        crops.append((lo.tolist(), [1] * 3, lo, lo + 1))
+        field = work / f"prob_block_{i}.npy"
+        data = np.full((1, 1, 1, 3), i, np.uint8)
+        np.save(field, data)
+        digests[field.name] = hashlib.sha256(data).hexdigest()
+    monkeypatch.setattr(dz, "block_crops", lambda cli, shape: crops)
+    if not change.startswith("archive"):
+        inputs = {
+            k: archived["settings"][k]
+            for k in ("device", "mirror", "model", "revision")
+        }
+        inputs.update(
+            version=1,
+            context_sha256=archived["context_sha256"],
+            crops_xyz=[[lo.tolist(), hi.tolist()] for _, _, lo, hi in crops],
+        )
+        manifest = work / "zone-fields.json"
+        manifest.write_text(
+            json.dumps({"inputs": inputs, "sha256": digests}, indent=2) + "\n"
+        )
+        archived["zone_fields_sha256"] = dz.file_sha256(manifest)
+    first = work / "prob_block_0.npy"
+    if change == "marker":
+        (work / "zone-smoke.txt").touch()
+    elif change == "smoke":
+        archived["smoke"] = True
+    elif change == "scan":
+        np.save(scan, np.ones((2, 2, 2), np.uint8))
+        archived["context_sha256"] = dz.file_sha256(scan)
+    elif change == "manifest":
+        manifest.write_text("{}")
+    elif change == "absent":
+        manifest.unlink()
+    elif change == "crop":
+        crops.reverse()
+    elif change == "field":
+        np.save(first, data)
+    (work / "result.json").write_text(json.dumps(archived))
+    args = SimpleNamespace(
+        work=work,
+        out=tmp_path / "out",
+        line=report,
+        a9=ROOT / "reports/afv_generator_join_identity_gate.json",
+    )
+    monkeypatch.setattr(line, "load", lambda args: None)
+    monkeypatch.setattr(line.ji, "annotation_of", lambda *a: None)
+    monkeypatch.setitem(
+        sys.modules,
+        "scrollgt.fibers.target",
+        SimpleNamespace(load_fiber_target=lambda path: (None, None, None)),
+    )
+    monkeypatch.setitem(
+        sys.modules, "vesuvius.afv_spline_generator", SimpleNamespace(cli=None)
+    )
+
+    def arms(blocks, *a):
+        for arm in line.ARMS:
+            if arm == "line" and change.endswith("between"):
+                np.save(first, data)
+            for *_, read in blocks:
+                read()
+        rows = json.loads(args.a9.read_text())["zone"]["rows"]
+        return rows, {}, {"line": {"main_identical": True}}, {}
+
+    monkeypatch.setattr(line, "arms", arms)
+    out = args.out / "zone/result.json"
+    if change in ("fresh", "archive"):
+        line.zone(args)
+        result = json.loads(out.read_text())
+        assert result["reproduced"]
+        assert result["zone_fields"] == {
+            "sha256": digests,
+            "manifest_sha256": archived.get("zone_fields_sha256"),
+        }
+    else:
+        with pytest.raises(SystemExit, match="gate failed"):
+            line.zone(args)
+        assert not out.exists()
+
+
+@pytest.mark.parametrize("damage", [None, "missing", "malformed"])
+def test_record_checks_and_keeps_zone_field_hashes(saved_run, damage):
+    path = saved_run.out / "zone/result.json"
+    result = json.loads(path.read_text())
+    hashes = {f"prob_block_{i}.npy": str(i) * 64 for i in range(8)}
+    result["zone_fields"] = {"manifest_sha256": None, "sha256": hashes}
+    if damage == "missing":
+        del hashes["prob_block_7.npy"]
+    elif damage == "malformed":
+        result["zone_fields"]["manifest_sha256"] = "unverified"
+    path.write_text(json.dumps(result))
+    line.record(saved_run)
+    record = json.loads(saved_run.record.read_text())
+    if damage:
+        assert record["verdict"] == "DOES_NOT_RUN"
+        assert any("field" in error for error in record["problems"])
+    else:
+        assert record["zone"]["zone_fields"] == result["zone_fields"]

@@ -613,6 +613,11 @@ def test_zone_resume_preserves_scores_and_reuses_valid_fields(
     seen = watched()
     again = run_small(tmp_path, monkeypatch, seen)
     assert first["rows"] == again["rows"]
+    assert (
+        first["zone_fields_sha256"]
+        == again["zone_fields_sha256"]
+        == dz.file_sha256(tmp_path / "work/zone-fields.json")
+    )
     assert len(seen.predicted) == len(seen.networks) == int(missing)
 
 
@@ -700,3 +705,25 @@ def test_zone_can_resume_after_interrupted_publish(tmp_path, monkeypatch):
     seen = watched()
     run_small(tmp_path, monkeypatch, seen)
     assert len(seen.predicted) == 1
+
+
+@pytest.mark.parametrize("change", ["format", "replace"])
+def test_zone_result_binds_the_manifest_on_disk(tmp_path, monkeypatch, change):
+    run_small(tmp_path, monkeypatch, watched())
+    manifest = tmp_path / "work/zone-fields.json"
+    if change == "format":
+        manifest.write_text(
+            json.dumps(json.loads(manifest.read_text()), sort_keys=True)
+        )
+        result = run_small(tmp_path, monkeypatch, watched())
+        assert result["zone_fields_sha256"] == dz.file_sha256(manifest)
+    else:
+        original = dz.duplicated_share_in
+
+        def replace_after_main(*args):
+            manifest.write_text("{}")
+            return original(*args)
+
+        monkeypatch.setattr(dz, "duplicated_share_in", replace_after_main)
+        with pytest.raises(SystemExit, match="manifest"):
+            run_small(tmp_path, monkeypatch, watched())
