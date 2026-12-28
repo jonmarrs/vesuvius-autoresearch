@@ -193,17 +193,24 @@ def strip_trace_support(
     start, end = np.asarray(edges[keep], dtype=float).transpose(1, 0, 2)
     ids = owners[keep]
     direction = end - start
-    length2 = np.einsum("ij,ij->i", direction, direction)
 
+    def squared_norm(v):
+        return np.einsum("ij,ij->i", v, v)
+
+    length2 = squared_norm(direction)
+    limit2 = float(radius) ** 2
     covered = 0
     common: set[int] | None = None
     for point in points:
         delta = point - start
         dot = np.einsum("ij,ij->i", delta, direction)
-        # A degenerate segment projects to its sole endpoint.
-        t = np.divide(dot, length2, out=np.zeros_like(dot), where=length2 > 0)
-        distance = np.linalg.norm(delta - t.clip(0, 1)[:, None] * direction, axis=1)
-        hits = set(ids[distance <= radius].tolist())
+        # Outside the segment (including zero length), use the nearer endpoint.
+        near = np.minimum(squared_norm(delta), squared_norm(point - end)) <= limit2
+        inside = (dot > 0) & (dot < length2)
+        # Avoid rounding a projected point off the inclusive radius boundary.
+        cross = np.cross(delta[inside], direction[inside])
+        near[inside] = squared_norm(cross) <= limit2 * length2[inside]
+        hits = set(ids[near].tolist())
         covered += bool(hits)
         common = hits if common is None else common & hits
     return covered, frozenset(common or ())

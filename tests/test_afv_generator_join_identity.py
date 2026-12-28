@@ -274,3 +274,22 @@ def test_strip_support_requires_complete_geometry_and_one_id_per_edge():
     ]:
         with pytest.raises(ValueError):
             ji.strip_trace_support(points, edges, owners, radius=radius)
+
+
+@pytest.mark.parametrize(
+    "radius,end,point",
+    [
+        (0, [22, 22, 0], [15, 15, 0]),
+        (2, [9, 12, 0], [5, 10, 0]),
+        (4, [15, 20, 0], [17, 16, 0]),
+    ],
+)
+def test_strip_support_includes_exact_diagonal_boundary(radius, end, point):
+    edge = np.array([[[0, 0, 0], end]])
+    # The second point is slightly beyond the cutoff along the third axis.
+    points = np.array([point, point], dtype=float)
+    points[1, 2] += 0.001
+    assert ji.strip_trace_support(points, edge, np.array([5]), radius=radius) == (
+        1,
+        set(),
+    )
