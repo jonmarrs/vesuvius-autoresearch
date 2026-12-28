@@ -113,7 +113,12 @@ def _checked_groups():
         ("confirm", "1 and 5", 512, 4),
         ("confirm", "1 and 5", 256, 6),
     ):
-        cubes = [c for c in data["cubes"][group].values() if c["size"] == size]
+        jobs = data["cubes"][group]
+        if jobs.keys() != gate["cubes"][group].keys() or any(
+            c["cube"] != name or c["set"] != group for name, c in jobs.items()
+        ):
+            raise ValueError(f"unmatched cube IDs for {group}")
+        cubes = [c for c in jobs.values() if c["size"] == size]
         if len(cubes) != count:
             raise ValueError(f"unexpected cube count for {group} at {size}")
         for c in cubes:

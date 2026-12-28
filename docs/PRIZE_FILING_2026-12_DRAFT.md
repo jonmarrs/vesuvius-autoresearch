@@ -133,10 +133,12 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     [Charging a complete untrimmed run](../reports/afv_generator_seam_cost.md#can-a-different-eviction-rule-save-a-slot)
     for each skipped or discarded fit reduced that margin to 23.7 seconds.
     [Using the earlier untrimmed timings](../reports/afv_generator_seam_cost.md#does-the-saving-survive-a-second-untrimmed-timing)
-    for those six jobs left the worst order between a 0.1-second saving and a
-    0.9-second loss. Two slots therefore give no clear saving. Three slots plus
-    the active job left at least 74.35 seconds before ranking and storage costs
-    across both timing choices per job. With one slot, even keeping the most
+    for the four skipped jobs and two discarded fits left the worst order
+    between a 0.1-second saving and a 0.9-second loss. Allowing either timing
+    per job widened that range to a 25.00-second saving through a 1.20-second
+    loss. Two slots therefore give no clear saving. Three slots plus the active
+    job left at least 74.35 seconds before ranking and storage costs across
+    those timing choices. With one slot, even keeping the most
     expensive fit lost time when the selected four arrived first.
     The replay leaves actual overhead and peak memory unmeasured. Ranking includes
     [finding nearby fibers](REPOSITORY_AUDIT.md#time-the-duplicate-share-used-to-rank-fiber-jobs)

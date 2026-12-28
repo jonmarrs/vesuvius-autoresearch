@@ -389,9 +389,9 @@ the policy within a connected zone.
 When the four selected cubes arrive first, even keeping the most
 expensive fit costs at least 21.75 seconds more than trimming every
 cube once. With two slots the rank rule still saves at least **23.70
-seconds** in every order when we charge a complete main run for each
-skipped or discarded fit. That leaves less room for ranking and storage
-than the original 40.80 seconds.
+seconds** in every order when we charge addendum 10's complete main
+run for each skipped or discarded fit. The [earlier main timings](#does-the-saving-survive-a-second-untrimmed-timing)
+erase that clear margin.
 
 Both [registered predictions](../docs/preregistration/2026-12-26_seam_discard_cost.md)
 held for the high half. Keep the same four jobs and the same tradeoff
@@ -481,14 +481,14 @@ With two slots and all four winners first, charge two discarded fits
 and four skipped jobs. Their six untrimmed runs took 438.7 seconds in
 [addendum 10](afv_generator_join_line.json) and 463.3 seconds in
 [addendum 9](afv_generator_join_identity_gate.json). The four skipped
-line runs would have taken 462.9 seconds. The selected line runs
+line runs took 462.9 seconds in addendum 10. The selected line runs
 cancel. With ten timers rounded to tenths, the earlier charges give
 a difference of +0.4 ± 0.5 seconds. Even the sign is uncertain.
 
 Both studies timed the same untrimmed operation first. We checked the
 cube IDs, geometry and full main score rows before substituting times.
-Keep all line times and scores from addendum 10. Only the skipped and
-discarded passes change price. Each column gives the worst order's
+All line times and scores come from addendum 10. We vary only the
+time charged for skipped jobs and discarded fits. Each column gives the worst order's
 difference in seconds from trimming all once. Negative means faster.
 The last column allows either recorded main time separately on each
 charged cube. The extremes use the cheaper and costlier choices on

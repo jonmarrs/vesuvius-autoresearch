@@ -934,3 +934,22 @@ def test_repeat_requires_valid_timers(seconds):
     for current, previous in ((job, bad), (bad, job)):
         with pytest.raises(ValueError, match="invalid main timing"):
             seam_cost._previous_main(current, previous)
+
+
+def test_two_slot_cost_in_filing_matches_six_charges():
+    jobs = seam_cost._ranked(dict(seam_cost._checked_groups())["3, 512³"])
+    assert seam_cost._seconds(jobs[2:], "main") == Decimal("438.7")
+    assert sum(c["previous_main_seconds"] for c in jobs[2:]) == Decimal("463.3")
+    assert seam_cost._seconds(jobs[4:], "line") == Decimal("462.9")
+    _, previous, either = seam_cost._repeat_bounds(jobs, 2)
+    _, _, three = seam_cost._repeat_bounds(jobs, 3)
+    draft = seam_cost.SOURCE.parents[1] / "docs/PRIZE_FILING_2026-12_DRAFT.md"
+    text = " ".join(draft.read_text(encoding="utf-8").split())
+    assert previous[0] < 0 < previous[1] and either[0] < 0 < either[1]
+    assert (
+        f"{-previous[0]:.1f}-second saving and a {previous[1]:.1f}-second loss" in text
+    )
+    assert (
+        f"{-either[0]:.2f}-second saving through a {either[1]:.2f}-second loss" in text
+    )
+    assert f"at least {-three[1]:.2f} seconds before ranking" in text
