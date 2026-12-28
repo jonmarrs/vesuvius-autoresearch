@@ -652,3 +652,51 @@ def test_missing_revision_cannot_pass_the_model_gate(tmp_path, monkeypatch):
     with pytest.raises(SystemExit, match="model revision"):
         run_small(tmp_path, monkeypatch, seen, "missing_revision")
     assert not seen.networks and not seen.predicted
+
+
+def test_zone_cannot_repredict_a_missing_field_between_variants(tmp_path, monkeypatch):
+    seen = watched()
+    field = tmp_path / "work/prob_block_0.npy"
+    original = dz.duplicated_share_in
+
+    def remove_after_main(*args):
+        field.unlink()
+        return original(*args)
+
+    monkeypatch.setattr(dz, "duplicated_share_in", remove_after_main)
+    with pytest.raises(SystemExit, match="between variants"):
+        run_small(tmp_path, monkeypatch, seen)
+    assert len(seen.predicted) == 8
+    assert not (tmp_path / "work/result.json").exists()
+
+
+@pytest.mark.parametrize("damage", ["dtype", "shape", "manifest"])
+def test_zone_refuses_invalid_cache(tmp_path, monkeypatch, damage):
+    run_small(tmp_path, monkeypatch, watched())
+    work = tmp_path / "work"
+    if damage == "manifest":
+        (work / "zone-fields.json").write_text("{")
+    else:
+        field = work / "prob_block_0.npy"
+        # Same payload bytes as the original array, with an incompatible header.
+        data = np.load(field)
+        np.save(field, data.view(np.int8) if damage == "dtype" else data.reshape(-1))
+    with pytest.raises(SystemExit, match="cache"):
+        run_small(tmp_path, monkeypatch, watched())
+
+
+def test_zone_can_resume_after_interrupted_publish(tmp_path, monkeypatch):
+    replace = Path.replace
+
+    def interrupt(path, target):
+        if target.name == "prob_block_7.npy":
+            raise OSError("interrupted")
+        return replace(path, target)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "replace", interrupt)
+        with pytest.raises(OSError, match="interrupted"):
+            run_small(tmp_path, monkeypatch, watched())
+    seen = watched()
+    run_small(tmp_path, monkeypatch, seen)
+    assert len(seen.predicted) == 1

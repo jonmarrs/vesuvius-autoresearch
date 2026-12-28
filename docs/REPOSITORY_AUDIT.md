@@ -39,7 +39,8 @@ hash, model revision and snapshot files, CLI and predictor source, ordered
 crop bounds, device and mirroring. It checks each loaded array's shape,
 dtype and digest before spline extraction. Keep inputs fixed and run one
 writer per directory. A complete synthetic resume loaded no network. Removing
-one field cost one prediction. Both controls reproduced both score rows.
+one field before a resume cost one prediction. Both controls reproduced both
+score rows. Losing a field between variants stops the comparison.
 
 Use a fresh `WORK` if provenance is missing or differs. Preserve the old
 directory for review. Do not infer its origin from the current inputs.

@@ -270,7 +270,7 @@ def run(args) -> None:
     threshold = threshold_to_u8(bs.THRESHOLD)
     timing = {}
 
-    def predicted(i: int, sl) -> np.ndarray:
+    def predicted(i: int, sl, *, allow_prediction: bool) -> np.ndarray:
         nonlocal loaded
         f = work / f"prob_block_{i}.npy"
         if smoke:
@@ -285,6 +285,8 @@ def run(args) -> None:
                     f"zone cache checksum mismatch for {f}. Use a new WORK."
                 )
             return p
+        if not allow_prediction:
+            raise SystemExit(f"zone cache field {i} disappeared between variants")
         if loaded is None:
             loaded = cli.load_network(folder, device)
         network, patch = loaded
@@ -309,7 +311,9 @@ def run(args) -> None:
                         for a, b in zip(low[::-1], high[::-1], strict=True)
                     )
                     black.add(np.asarray(ct[sl]), low)
-                    traces = extract_splines(predicted(i, sl), threshold)
+                    traces = extract_splines(
+                        predicted(i, sl, allow_prediction=variant == "main"), threshold
+                    )
                     if variant == "patched":
                         traces = trim_cut_ends(
                             traces,
