@@ -134,8 +134,10 @@ refits discarded winners once, after all arrivals. Use a fresh mask
 and the same verified inputs and deterministic fitter on each call.
 Do not mutate returned paths or hold extra references to the callbacks.
 A change in the ordered families or coordinates stops the refit before
-trimming. Matching cleaned paths alone cannot verify the underlying
-splines. Omit the limit to avoid refits.
+trimming. The runner also hashes the original paths before and after
+preparation. In review, reusing a coordinate buffer had overwritten
+both sides of the comparison. Matching cleaned paths alone cannot
+verify the underlying splines. Omit the limit to avoid refits.
 
 The [registered comparison](preregistration/2026-12-28_ranked_refits.md)
 used the eight published Scroll 3 duplicate shares at recorded precision

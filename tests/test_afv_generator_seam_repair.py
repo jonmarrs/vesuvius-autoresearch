@@ -2448,3 +2448,18 @@ def test_ranked_refit_zero_slots_keeps_original_paths_on_rejection():
     assert outputs["b"][0] is outputs["b"][1] is originals["b"]
     assert outputs["b"][2] == {"kept": False}
     assert outputs["c"][2] is None
+
+
+def test_ranked_refit_rejects_reused_buffer(monkeypatch):
+    monkeypatch.setattr(sr.bs, "duplicated_share", lambda *args: 0.5)
+    points = np.zeros((2, 3))
+    points[1, 0] = 1
+
+    def prepare(job):
+        if job == "a":
+            points[:, 1] += 1
+        paths = [{"family": 0, "points": points if job == "a" else points.copy()}]
+        return paths, lambda: pytest.fail("overwritten reference reached trim")
+
+    with pytest.raises(ValueError, match="changed untrimmed"):
+        sr.ranked_joins("ab", prepare, count=1, fit_slots=0)

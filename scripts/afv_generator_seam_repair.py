@@ -1210,10 +1210,17 @@ def prepare_joins(blocks, joins, reach_low_xyz, reach_high_xyz, black):
 
 def _refit_join(job, prepare, original):
     """Rebuild one discarded winner and release its fit before the next job."""
+    # prepare may reuse a coordinate buffer. Comparing two views after
+    # the call alone would then compare the new values to themselves.
+    before = digest(original)
     paths, trim = prepare(job)
-    if len(paths) != len(original) or any(
-        a["family"] != b["family"] or not np.array_equal(a["points"], b["points"])
-        for a, b in zip(paths, original, strict=True)
+    if (
+        digest(original) != before
+        or len(paths) != len(original)
+        or any(
+            a["family"] != b["family"] or not np.array_equal(a["points"], b["points"])
+            for a, b in zip(paths, original, strict=True)
+        )
     ):
         raise ValueError(f"changed untrimmed paths on refit of {job!r}")
     final, checks = trim()
