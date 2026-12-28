@@ -79,6 +79,22 @@ def summary(cubes: list[dict]) -> str:
     )
 
 
+def _previous_main(cube: dict, previous: dict) -> Decimal:
+    """Match a second complete untrimmed run for the discard sensitivity only."""
+    if (
+        any(cube[k] != previous[k] for k in ("set", "cube", "size", "block"))
+        or not previous["reproduced"]
+        or previous["problems"]
+        or cube["rows"]["main"] != previous["rows"]["main"]
+    ):
+        raise ValueError(f"changed main in {cube['cube']}")
+    for row in (cube, previous):
+        seconds = row["seconds"]["main"]
+        if not isfinite(seconds) or seconds <= 0:
+            raise ValueError(f"invalid main timing in {cube['cube']}")
+    return previous["seconds"]["main"]
+
+
 def _checked_groups():
     raw = SOURCE.read_bytes()
     if hashlib.sha256(raw).hexdigest() != SHA256:
@@ -90,6 +106,8 @@ def _checked_groups():
     if hashlib.sha256(gate_raw).hexdigest() != GATE_SHA256:
         raise ValueError("expected the registered addendum 9 record")
     gate = json.loads(gate_raw, parse_float=Decimal)
+    if gate["problems"] or gate["missing"]:
+        raise ValueError("incomplete earlier study")
     for group, label, size, count in (
         ("scroll3", "3", 512, 8),
         ("confirm", "1 and 5", 512, 4),
@@ -102,13 +120,12 @@ def _checked_groups():
             if not c["reproduced"] or not c["checks"]["line"]["main_identical"]:
                 raise ValueError(f"unmatched baseline in {c['cube']}")
             main, line = c["rows"]["main"], c["rows"]["line"]
-            prior = gate["cubes"][group][c["cube"]]["rows"]
-            if main != prior["main"]:
-                raise ValueError(f"changed main in {c['cube']}")
-            # Keep the earlier gate as a score control only, never as a timer.
-            c["rows"]["gate"] = prior["gate"]
+            prior = gate["cubes"][group][c["cube"]]
+            c["previous_main_seconds"] = _previous_main(c, prior)
+            # The gate arm remains a score control only.
+            c["rows"]["gate"] = prior["rows"]["gate"]
             totals = set()
-            for arm in (main, line, prior["gate"]):
+            for arm in (main, line, prior["rows"]["gate"]):
                 counts = arm["crossings"]
                 if counts.keys() != {"whole", "broken", "lost"} or any(
                     type(n) is not int or n < 0 for n in counts.values()
@@ -986,6 +1003,40 @@ def discard_table() -> str:
     return "\n".join(lines)
 
 
+def _repeat_bounds(ranked: list[dict], slots: int):
+    """Reprice only skipped jobs and refits in the winners-first order."""
+    half = _half_size(ranked)
+    if not 0 <= slots <= half:
+        raise ValueError("expected zero to half the batch in slots")
+    # Ranks before slots are retained. Winners below them need refits,
+    # and all nonwinners still need one untrimmed pass for ranking.
+    charges = [
+        (c["seconds"]["main"], c["previous_main_seconds"]) for c in ranked[slots:]
+    ]
+
+    def delta(times):
+        return _overhead(sum(times, Decimal(0)), len(charges), ranked[half:])
+
+    current, earlier = zip(*charges, strict=True)
+    lower = delta(map(min, charges))[0]
+    upper = delta(map(max, charges))[1]
+    return delta(current), delta(earlier), (lower, upper)
+
+
+def repeat_table() -> str:
+    lines = [
+        "| Scrolls, size | Half | Slots | Main 10 | Main 9 | Either per job |",
+        "|---|---|---:|---:|---:|---:|",
+    ]
+    for label, cubes in _checked_groups():
+        ranked = _ranked(cubes)
+        for side, jobs in (("High", ranked), ("Low", ranked[::-1])):
+            for slots in range(_half_size(jobs) + 1):
+                cells = [_interval(b) for b in _repeat_bounds(jobs, slots)]
+                lines.append(f"| {label} | {side} | {slots} | {' | '.join(cells)} |")
+    return "\n".join(lines)
+
+
 def share_cutoff(training: list[dict]) -> Decimal:
     """Exact median of the recorded main shares on an even calibration group."""
     half = _half_size(training)
@@ -1147,6 +1198,7 @@ if __name__ == "__main__":
         refit_table(),
         retention_table(),
         discard_table(),
+        repeat_table(),
         cutoff_table(),
         merge_budget_table(),
         table(losses=True),

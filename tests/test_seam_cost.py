@@ -3,7 +3,7 @@
 from collections import Counter
 from decimal import Decimal
 from fractions import Fraction
-from itertools import combinations, permutations
+from itertools import combinations, permutations, product
 
 import pytest
 
@@ -127,6 +127,7 @@ def test_frozen_table_matches_report():
     assert seam_cost.refit_table() in text
     assert seam_cost.retention_table() in text
     assert seam_cost.discard_table() in text
+    assert seam_cost.repeat_table() in text
     assert seam_cost.cutoff_table() in text
     assert seam_cost.merge_budget_table() in text
     assert seam_cost.table(losses=True) in text
@@ -880,3 +881,56 @@ def test_trim_response_rejects_missing_or_nonfinite_jobs_even_when_skipped():
             seam_cost.trim_response({"a": (bad, 0.0)}, set())
         with pytest.raises(ValueError):
             seam_cost.trim_response({"a": (0.0, bad)}, set())
+
+
+def test_repeat_cost_enumerates_all_main_timer_choices():
+    for _, cubes in seam_cost._checked_groups():
+        high = seam_cost._ranked(cubes)
+        for ranked in (high, high[::-1]):
+            half = len(ranked) // 2
+            earlier = [
+                {**c, "seconds": {**c["seconds"], "main": c["previous_main_seconds"]}}
+                for c in ranked
+            ]
+            for slots in range(half + 1):
+                current, previous, either = seam_cost._repeat_bounds(ranked, slots)
+                assert (
+                    current
+                    == seam_cost._discard_bounds(ranked, slots, use_main=True)[1]
+                )
+                assert (
+                    previous
+                    == seam_cost._discard_bounds(earlier, slots, use_main=True)[1]
+                )
+                # Winners arrive first. Retained winners use only their line totals.
+                missed = seam_cost._refits(tuple(range(len(ranked))), slots)
+                gaps = [
+                    _replay_delta(choice, True, missed)
+                    for choice in product(*zip(ranked, earlier, strict=True))
+                ]
+                assert either == (min(lo for lo, _ in gaps), max(hi for _, hi in gaps))
+
+
+@pytest.mark.parametrize(
+    "damage", ["set", "cube", "size", "block", "rows", "problems", "reproduced"]
+)
+def test_repeat_requires_matched_main(damage):
+    job = dict(seam_cost._checked_groups())["3, 512³"][0]
+    prior = {**job, damage: "changed"}
+    if damage == "rows":
+        prior["rows"] = {"main": {}}
+    elif damage == "reproduced":
+        prior["reproduced"] = False
+    with pytest.raises(ValueError, match="changed main"):
+        seam_cost._previous_main(job, prior)
+
+
+@pytest.mark.parametrize(
+    "seconds", [Decimal("0"), Decimal("-1"), Decimal("NaN"), Decimal("Infinity")]
+)
+def test_repeat_requires_valid_timers(seconds):
+    job = dict(seam_cost._checked_groups())["3, 512³"][0]
+    bad = {**job, "seconds": {"main": seconds}}
+    for current, previous in ((job, bad), (bad, job)):
+        with pytest.raises(ValueError, match="invalid main timing"):
+            seam_cost._previous_main(current, previous)

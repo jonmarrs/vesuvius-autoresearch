@@ -131,8 +131,13 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     trimming those same four jobs cost at least 40.8 seconds less than trimming all eight
     once across all 40,320 orders, before ranking, storage and extra cleanup.
     [Charging a complete untrimmed run](../reports/afv_generator_seam_cost.md#can-a-different-eviction-rule-save-a-slot)
-    for each skipped or discarded fit reduced that margin to 23.7 seconds. With one slot,
-    even keeping the most expensive fit lost time when the selected four arrived first.
+    for each skipped or discarded fit reduced that margin to 23.7 seconds.
+    [Using the earlier untrimmed timings](../reports/afv_generator_seam_cost.md#does-the-saving-survive-a-second-untrimmed-timing)
+    for those six jobs left the worst order between a 0.1-second saving and a
+    0.9-second loss. Two slots therefore give no clear saving. Three slots plus
+    the active job left at least 74.35 seconds before ranking and storage costs
+    across both timing choices per job. With one slot, even keeping the most
+    expensive fit lost time when the selected four arrived first.
     The replay leaves actual overhead and peak memory unmeasured. Ranking includes
     [finding nearby fibers](REPOSITORY_AUDIT.md#time-the-duplicate-share-used-to-rank-fiber-jobs)
     on every cube. A [deferred trim](REPOSITORY_AUDIT.md#defer-a-seam-trim-without-fitting-the-blocks-again)
