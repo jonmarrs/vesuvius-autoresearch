@@ -2710,3 +2710,82 @@ def test_complete_blend_divides_in_place_exactly_in_each_floating_dtype(dtype):
     assert actual.dtype == dtype
     torch.testing.assert_close(actual, expected, rtol=0, atol=0)
     torch.testing.assert_close(weights, original_weights, rtol=0, atol=0)
+
+
+# --- review of #663: shard scratch no larger than the plane, and each block's own slice of it ---
+
+
+def _observe_shard_scratch(monkeypatch):
+    """Record the out= tensor each shard comparison and selection writes, as it was passed."""
+    gt, where = torch.gt, torch.where
+    outs = {"gt": [], "where": []}
+
+    def observe_gt(*args, **kwargs):
+        if "out" in kwargs:
+            outs["gt"].append(
+                (kwargs["out"].numel(), kwargs["out"].untyped_storage().nbytes())
+            )
+        return gt(*args, **kwargs)
+
+    def observe_where(*args, **kwargs):
+        if "out" in kwargs:
+            outs["where"].append(
+                (kwargs["out"].numel(), kwargs["out"].untyped_storage().nbytes())
+            )
+        return where(*args, **kwargs)
+
+    monkeypatch.setattr(torch, "gt", observe_gt)
+    monkeypatch.setattr(torch, "where", observe_where)
+    return outs
+
+
+def test_small_shard_divides_in_place_with_scratch_no_larger_than_the_plane(
+    monkeypatch,
+):
+    """A shard plane smaller than one block divides in place through a mask and a denominator of its own size, not
+    through the 5 MiB a full block would take."""
+    weights = torch.arange(15, dtype=torch.float32).reshape(3, 5).remainder_(7).sub_(3)
+    values = torch.randn((3, 5), generator=torch.Generator().manual_seed(663))
+    expected = values / torch.where(weights > 0, weights, weights.new_ones(()))
+    original_weights = weights.clone()
+    outs = _observe_shard_scratch(monkeypatch)
+
+    actual = inference_helpers.normalize_blend(
+        values, weights, complete=False, reuse_values=True
+    )
+
+    assert actual is values
+    assert outs == {"gt": [(15, 15)], "where": [(15, 15 * 4)]}
+    torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+    torch.testing.assert_close(weights, original_weights, rtol=0, atol=0)
+
+
+@pytest.mark.parametrize("reuse_values", [False, True])
+def test_shard_blocks_write_only_their_own_slice_of_the_scratch(
+    monkeypatch, recwarn, reuse_values
+):
+    """The last block of a plane that is not a whole number of blocks is shorter. Its comparison and selection must
+    write a slice of that length, not the whole mask or denominator, which PyTorch would resize with a warning that it
+    is deprecated."""
+    weights = torch.arange(1025 * 1024, dtype=torch.float32).reshape(1025, 1024)
+    weights.remainder_(7).sub_(3)
+    values = torch.randn(weights.shape, generator=torch.Generator().manual_seed(663))
+    expected = values / torch.where(weights > 0, weights, weights.new_ones(()))
+    original_weights = weights.clone()
+    outs = _observe_shard_scratch(monkeypatch)
+    recwarn.clear()
+
+    actual = inference_helpers.normalize_blend(
+        values, weights, complete=False, reuse_values=reuse_values
+    )
+
+    assert [str(warning.message) for warning in recwarn] == []
+    assert (actual is values) == reuse_values
+    assert [numel for numel, _ in outs["gt"]] == [1024**2, 1024]
+    assert [numel for numel, _ in outs["where"]] == [1024**2, 1024]
+    mask_bytes = {nbytes for _, nbytes in outs["gt"]}
+    denominator_bytes = {nbytes for _, nbytes in outs["where"]}
+    assert mask_bytes == {1024**2}
+    assert denominator_bytes == {4 * 1024**2 if reuse_values else values.nbytes}
+    torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+    torch.testing.assert_close(weights, original_weights, rtol=0, atol=0)
