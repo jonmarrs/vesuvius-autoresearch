@@ -11389,8 +11389,8 @@ A pooled ROC AUC can rise when ranking gets worse in every region.
 In this synthetic example the first region has three ink cells and
 one bare cell. The second has the reverse. Initially every ink score
 beats every bare score in its own region. Replacing each region with
-a constant destroys that local signal. The first region is now brighter
-than the second, so its three ink cells beat all three bare cells there.
+a constant destroys that local signal. The first region now has higher
+scores than the second, so its three ink cells beat all three bare cells there.
 
 ```python
 import numpy as np

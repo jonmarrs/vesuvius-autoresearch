@@ -660,3 +660,13 @@ def test_regional_auc_single_class_regions_and_absent_pairs():
         regional_ink_auc(scores[0], ink=ink, known=known)
     with pytest.raises(ValueError, match="boolean"):
         regional_ink_auc(scores, ink=ink, known=known[0])
+
+
+def test_regional_auc_pair_counts_can_exceed_32_bits():
+    # Two small regions already give more than four billion comparisons.
+    scores = np.zeros((2, 256, 256), np.uint8)
+    scores[0] = 255
+    ink = scores > 0
+    result = regional_ink_auc(scores, ink=ink, known=np.ones_like(ink))
+    assert result.between == result.pooled == (2**32, 2**32, 0)
+    assert result.pooled.auc == 1
