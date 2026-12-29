@@ -3655,3 +3655,41 @@ def test_the_launch_scans_only_label_bounds_the_dtype_can_exceed(
     volume, label_volume = FastLocalVolume(ct), FastLocalVolume(labels)
     assert sessions.validate_input_arrays(volume, label_volume, 8) is None
     assert scans == expected * 8
+
+
+# --- review of #708: the checker's clock spans verification and the report ---
+
+
+def test_checker_clock_spans_verification_and_the_report(monkeypatch, capsys):
+    """The profile's elapsed time starts before verification starts and stops only
+    after the verification report is serialized, as the session records say."""
+    from vesuvius_autoresearch.core import regional_memory
+
+    events = []
+    ticks = iter((3.0, 5.5))
+
+    def clock():
+        events.append("clock")
+        return next(ticks)
+
+    def verify(*args, **kwargs):
+        events.append("verify")
+        return {"ok": True}
+
+    def dumps(value, **kwargs):
+        events.append("dump")
+        return json.dumps(value, **kwargs)
+
+    monkeypatch.setattr(check, "perf_counter", clock)
+    monkeypatch.setattr(sessions, "verify_record", verify)
+    monkeypatch.setattr(check, "json", SimpleNamespace(dumps=dumps))
+    monkeypatch.setattr(regional_memory, "process_lifetime_peak_rss_bytes", lambda: 7)
+
+    assert check.main(["--session", "unused", "--profile-resources"]) == 0
+    assert events == ["clock", "verify", "dump", "clock", "dump"]
+    streams = capsys.readouterr()
+    assert json.loads(streams.out) == {"ok": True}
+    assert json.loads(streams.err) == {
+        "elapsed_seconds": 2.5,
+        "process_lifetime_peak_rss_bytes": 7,
+    }

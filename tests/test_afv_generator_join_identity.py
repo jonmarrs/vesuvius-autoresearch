@@ -550,3 +550,11 @@ def test_spacing_overflow_cannot_make_a_short_step_eligible():
     path = np.array([[0, 0, 0], [1e20, 0, 0]])
     with pytest.raises(ValueError, match="float32"):
         ji.strip_spacing_edges(path, first=2e20, second=16)
+
+
+# --- review of #1300: Boolean strip points are refused ---
+
+
+def test_spacing_rejects_boolean_points():
+    with pytest.raises(ValueError, match="strip points"):
+        ji.strip_spacing_edges(np.zeros((2, 3), bool), first=0, second=0)
