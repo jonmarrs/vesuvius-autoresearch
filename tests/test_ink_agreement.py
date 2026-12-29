@@ -9,6 +9,7 @@ from repro.sota_data.ink_agreement import (
     change_agreement,
     held_out_background_thresholds,
     held_out_ink_thresholds,
+    held_out_joint_thresholds,
     ink_cutoff_limits,
     ink_detail_loss,
     ink_loss_bounds,
@@ -536,3 +537,76 @@ def test_offset_radius_must_leave_a_complete_window(radius):
     mask = a == 0
     with pytest.raises(ValueError):
         ink_rank_offsets(a, a, ink=mask, known=mask, support=mask, radius=radius)
+
+
+def test_joint_limit_keeps_ink_when_the_bare_errors_are_disjoint():
+    # Each checkpoint alone puts one bare cell above both ink cells.
+    a = np.array([[[120, 130, 240, 10]]] * 2, np.uint8)
+    b = a[:, :, [0, 1, 3, 2]]
+    ink = np.array([[[True, True, False, False]]] * 2)
+    for scores in (a, b):
+        assert held_out_background_thresholds(scores, bare=~ink, max_fp_percent=10) == (
+            241,
+            241,
+        )
+
+    assert held_out_joint_thresholds(
+        a, b, ink=ink, known=np.ones_like(ink), max_fp_percent=10
+    ) == ((120, 120), (120, 120))
+
+
+@pytest.mark.parametrize("limit", [0, 10, 50, 100])
+def test_joint_thresholds_match_direct_held_out_masks(limit):
+    rng = np.random.default_rng(2933)
+    shape = (4, 3, 6)
+    a, b = rng.choice(np.array([0, 3, 128, 255], np.uint8), size=(2, *shape))
+    known = rng.random(shape) > 0.25
+    ink = rng.random(shape) > 0.5
+    pairs = held_out_joint_thresholds(a, b, ink=ink, known=known, max_fp_percent=limit)
+    for i, pair in enumerate(pairs):
+        train = known.copy()
+        train[i] = False
+        # Highest tied cutoffs occur at observed scores or reject-all.
+        options = []
+        for x, y in product([0, 3, 128, 255, 256], repeat=2):
+            called = train & (a.astype(int) >= x) & (b.astype(int) >= y)
+            tp = int((called & ink).sum())
+            fp = int((called & ~ink).sum())
+            if fp * 100 <= limit * int((train & ~ink).sum()):
+                options.append((tp, -fp, x, y))
+        assert pair == max(options)[2:]
+
+
+def test_joint_cutoffs_missing_class_reject_all_and_validation():
+    a = np.full((3, 1, 2), 255, np.uint8)
+    ink = np.array([[[True, False]], [[False, False]], [[False, False]]])
+    known = np.ones_like(ink)
+    assert held_out_joint_thresholds(a, a, ink=ink, known=known, max_fp_percent=0) == (
+        None,
+        (256, 256),
+        (256, 256),
+    )
+    with pytest.raises(ValueError, match="shapes"):
+        held_out_joint_thresholds(a, a[:2], ink=ink, known=known, max_fp_percent=0)
+    with pytest.raises(ValueError, match="byte"):
+        held_out_joint_thresholds(
+            a, np.ma.array(a), ink=ink, known=known, max_fp_percent=0
+        )
+    with pytest.raises(ValueError, match="boolean"):
+        held_out_joint_thresholds(a, a, ink=ink, known=known[0], max_fp_percent=0)
+    with pytest.raises(ValueError, match="percentage"):
+        held_out_joint_thresholds(a, a, ink=ink, known=known, max_fp_percent=True)
+
+
+def test_joint_tie_prefers_the_first_checkpoint_even_if_the_other_is_unused():
+    # Both (200, 0) and (0, 240) recover one ink cell and no bare cells.
+    # Accepting both ink cells would require accepting the bare cell.
+    a = np.array([[[200, 0, 100]]] * 2, np.uint8)
+    b = np.array([[[0, 240, 100]]] * 2, np.uint8)
+    ink = np.array([[[True, True, False]]] * 2)
+    assert held_out_joint_thresholds(
+        a, b, ink=ink, known=np.ones_like(ink), max_fp_percent=0
+    ) == ((200, 0), (200, 0))
+    assert held_out_joint_thresholds(
+        b, a, ink=ink, known=np.ones_like(ink), max_fp_percent=0
+    ) == ((240, 0), (240, 0))
