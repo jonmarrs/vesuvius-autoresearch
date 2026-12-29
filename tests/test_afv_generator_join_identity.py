@@ -343,3 +343,16 @@ def test_chord_requires_an_interval_even_when_a_single_point_has_support():
     assert ji.strip_trace_support(points, edges, owners, radius=0) == (1, {7})
     with pytest.raises(ValueError, match="at least two"):
         ji.strip_chord_support(points, edges, owners, radius=0)
+
+
+# --- review of #1296: a later chord is checked from its own first point ---
+
+
+def test_a_later_chord_is_checked_from_its_own_start():
+    # The first and last points share the bottom edge. The second chord
+    # still leaves the trace at its midpoint (6, 2, 0).
+    points = np.array([[0, 0, 0], [4, 4, 0], [8, 0, 0]])
+    edges = np.array([[[0, 0, 0], [8, 0, 0]], [[0, 0, 0], [4, 4, 0]]])
+    owners = np.array([7, 7])
+    assert ji.strip_trace_support(points, edges, owners, radius=0) == (3, {7})
+    assert ji.strip_chord_support(points, edges, owners, radius=0) == (set(), set())
