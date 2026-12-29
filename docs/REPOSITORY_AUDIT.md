@@ -11870,6 +11870,39 @@ from class membership, point counts or residuals. Keep the
 private for owner review. This diagnostic cannot establish fitted
 surface accuracy.
 
+### Compare a fitted plane orientation with hand-traced directions
+
+Two sets of strips can match in count and length yet imply different
+plane orientations. For example, suppose the hand traces follow the
+first two coordinate axes. Rotate one of two unit strips onto the
+third axis.
+
+```python
+import numpy as np
+from repro.fibers.trace_plane import fit_plane, tangent_error
+
+x, y, z = np.eye(3)
+original, _ = fit_plane([x, y])
+rotated, _ = fit_plane([x, z])
+assert tangent_error(original, [x, y]) == 0
+assert np.isclose(tangent_error(rotated, [x, y]), np.sqrt(0.5))
+```
+
+Use consecutive displacements within each retained strip. Concatenating
+the points first would invent edges between strips. Estimate a common
+normal from the predicted directions alone, weighting by length so
+subdividing a straight chord leaves its influence unchanged. Parallel
+directions alone cannot identify a plane. Withhold the score when the
+normal is unresolved.
+
+Hold the hand-traced edges fixed across arms. Score their unit directions
+against each estimated normal using the length-weighted root mean square
+of the dot products. Zero means every scored edge runs parallel to the
+plane. A parallel plane on another sheet would score equally well.
+Keep the [three-job comparison](preregistration/2026-12-29_trace_plane.md)
+private for owner review. Curvature and multiple sheets can make a
+single orientation misleading.
+
 ### Measure hand-traced length near retained points
 
 A strip count asks whether one trace supports the sampled points.
