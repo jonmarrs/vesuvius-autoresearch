@@ -1,11 +1,11 @@
 # Design and architecture review — the owner's #712, known fill chunks skipped in recorded label scans
 
-Date: 2026-12-16, checked on 2026-12-29. Baseline: `c5804b8` (main after the owner's #1306).
+Date: 2026-12-16, checked on 2026-12-29. Baseline: `8145346` (main after the owner's #1308).
 Reviewer: Claude (Anthropic), at the owner's request.
 
 This round covers the 02:12 UTC firing on 2026-12-16. The firings from 03:12 onward are left for later rounds.
 Since round #363's baseline, `20f6f35`, main gained round #363's own record and tests, and the owner's #1306, which
-merged at the start of this round.
+merged at the start of this round. The owner's #1308 merged during it.
 
 It takes **#712** (2026-12-01), the next merge in order. Before it, a recorded launch scanned every logical label
 chunk of a wide or signed label Zarr, stored or not. #712 lets a recorded scan read only the stored chunks named in
@@ -28,7 +28,8 @@ None of this code is registered.
 ## What changed
 
 Two tests, three cases in all, added at the end of `tests/test_proofreader_session.py` with a helper that runs the
-recorded check. No code changed, and no owner line changed.
+recorded check, and one test at the end of `tests/test_seam_cost.py` for the owner's #1308. No code changed, and no
+owner line changed.
 
 This round made 13 mutants of #712's part of today's code and ran them against the 15 test modules that reach the
 proofreader session, the file captures or the training promotion. With the placeholder described at the end, 1,420
@@ -66,6 +67,21 @@ so neither needs the proofreader.
 Each new case passes today and fails under its own mutant. With them, 1,423 passed, and only the two equivalent
 mutants survive.
 
+### The owner's #1308
+
+#1308 added `trim_response_bounds` to `repro/fibers/seam_cost.py`. It bounds each component of the trim response
+when each job's fiber direction can vary. It also moved the finite check on each pair into `_trim_change`. This round
+made 13 mutants of them and ran them against their 5 tests. 12 are killed, among them each gap bound computed from
+the signed extreme, a gap of zero when the two changes differ in sign, and each check of the batches loosened.
+
+One is not equivalent: the reverse pair left unchecked. An infinite reverse value then raises `OverflowError` from
+`Fraction` rather than the `ValueError` the forward one gets, and a NaN raises a `ValueError` with another message.
+The new **`test_direction_bounds_reject_a_nonfinite_reverse_change`** requires the finite check's `ValueError` for
+both infinities and NaN, and fails under that mutant.
+
+On 2,000 random batches of up to six jobs, each bound equalled the componentwise extreme of `trim_response` over
+every direction assignment. The audit section's example runs as written and gives the figures it states.
+
 ## Verified, no change needed
 
 - **The docs.** `docs/PROOFREADER_SESSION_RECORDS.md` says the recorded scanner visits only canonical stored chunks
@@ -84,6 +100,15 @@ mutants survive.
 
 ## Verification
 
+The full checks ran on `c5804b8`, before #1308 merged. Main was then merged into the branch at `8145346`, and the
+checks that #1308 or the test for it could affect were run again there.
+
+- **After #1308**, on `8145346`:
+  - the 15 modules above, with `tests/test_seam_cost.py`, give the same 221 failing ids as on main, with 1,377 passed
+    against main's 1,373;
+  - `tests/test_seam_cost.py` alone gives 99 passed against main's 98;
+  - Ruff `check`, `ruff format` on the two changed test files and mypy are clean, as below;
+  - the docs and the doc audit below were run there.
 - **The 15 modules** above give the same 221 failing ids as on `c5804b8`, all for want of villa, with 1,278
   passed and 3 skipped against main's 1,275 and 3. The three more passing are the new test cases.
 - **Ruff and mypy.**
@@ -95,8 +120,8 @@ mutants survive.
 - **The 364 test modules outside the suite** give the same 23 failing ids as on `c5804b8`, with 5,533
   passed, 138 skipped and 2 xfailed, as on main.
 - **The 24 modules that read the docs**, run with this record's final text, give the same 48 failing ids as on
-  `c5804b8`, with the same 916 passed.
-- **The doc audit**, run with this record's final text, lists the same unresolved references as on `c5804b8`. Only
+  `8145346`, with the same 916 passed.
+- **The doc audit**, run with this record's final text, lists the same unresolved references as on `8145346`. Only
   the summary counts differ. A full run leaves the LeJEPA launcher's ignored runner script behind, which four dated
   records cite, so the audit and mypy were run without it.
 - **The smoke test** gives 8 passed and 3 skipped.
@@ -113,6 +138,7 @@ Every other failing id is this container's: it has no villa checkout.
   the tests replace the process it starts. The file was removed before the checks below, and nothing under villa was
   committed. Neither new test launches the proofreader, so both run either way.
 - **The owner's #1306** was checked in a separate worktree at its head, and merged with main, before it merged.
+  The mutants of #1308 were run in a separate worktree on `8145346`.
 - **Merged since round #232's baseline, and not reviewed:** #714, #716,
   #718, #721, #723, #726, #728, #730, #732, #734, #736, #738, #740, #742, #744 to #772, #774 to #852, #854 to #865, #867
   to #875, #879 to #883, #887, #889, #891 to #893, #895 to #902, #908 to #911, #913, #915, #918 to #920, #922, #923,
@@ -139,7 +165,8 @@ Every other failing id is this container's: it has no villa checkout.
   6542544922 and 6542545063, and round #363 added tests for both. The owner's #1305, which merged during round
   #363, was reviewed just after it merged, in 6542658015, and round #363 added a test for it.
   The owner's #1306, which merged during round #364, was reviewed just after it merged, in 6542940556, and
-  needed no new test. The owner's #1304 was reviewed while open, in 6542604407.
+  needed no new test. The owner's #1308, which merged during round #364 too, was reviewed just after it merged, in
+  6543723215, and round #364 added a test for it. The owner's #1304 was reviewed while open, in 6542604407.
   The owner's #1287 and #1288 were reviewed while open, in 6537779870 and 6538165526, and merged on the commits
   reviewed.
 - **Still not reviewed from before:** #437 and the rest of #433 (both need villa), #422, #424 and #428, the rest of
