@@ -14,8 +14,8 @@ from analyse_step2_surfaces import PAIRS, effects  # noqa: E402
 def _ink(mult):
     ink = {}
     for s, (a, b) in PAIRS.items():
-        ink[a] = 3.0e6
-        ink[b] = 3.0e6 * mult[s]
+        ink[a] = 3_000_000
+        ink[b] = round(3_000_000 * mult[s])
     return ink
 
 
@@ -38,7 +38,10 @@ def test_a_null_surface_is_reported_not_hidden():
     assert not r["all_positive"] and not r["all_clear_floor"]
 
 
-@pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf"), -1.0, True, "3000000"])
+@pytest.mark.parametrize(
+    "bad",
+    [float("nan"), float("inf"), float("-inf"), -1, True, "3000000", 3_150_000.5, 3_000_000.0],
+)
 def test_a_corrupt_count_is_refused(bad):
     ink = _ink({s: 1.05 for s in PAIRS})
     ink["step2_s4"] = bad
@@ -61,38 +64,104 @@ def test_a_zero_step2_count_is_a_real_drop():
     assert not r["all_positive"]
 
 
-def _write_arm(root: Path, name: str, count):
+def test_an_overflowing_ratio_is_refused():
+    ink = _ink({s: 1.05 for s in PAIRS})
+    ink["detfit_s4"] = 1
+    ink["step2_s4"] = 10**400
+    with pytest.raises(ValueError, match="s4 effect is not finite"):
+        effects(ink)
+
+
+def _write_arm(root: Path, name: str, payload):
     path = root / name / "ink_metric" / "metrics.json"
-    path.parent.mkdir(parents=True)
-    path.write_text(json.dumps({"summary": {"total_fg_pixels": count}}))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if isinstance(payload, str):
+        path.write_text(payload)
+    else:
+        path.write_text(json.dumps(payload))
+
+
+def _spiral(tmp_path: Path) -> Path:
+    spiral = tmp_path / "spiral_out"
+    for _surface, (default, step2_arm) in PAIRS.items():
+        _write_arm(spiral, default, {"summary": {"total_fg_pixels": 3_000_000}})
+        _write_arm(spiral, step2_arm, {"summary": {"total_fg_pixels": 3_150_000}})
+    return spiral
+
+
+def _run(spiral: Path, out: Path, monkeypatch):
+    monkeypatch.setattr(step2, "SPIRAL_OUT", spiral)
+    monkeypatch.setattr(sys, "argv", ["analyse_step2_surfaces.py", "--out", str(out)])
+    return step2.main()
 
 
 def test_cli_refuses_nan_json_and_keeps_the_prior_report(tmp_path, monkeypatch):
-    spiral = tmp_path / "spiral_out"
-    for s, (a, b) in PAIRS.items():
-        _write_arm(spiral, a, 3_000_000)
-        _write_arm(spiral, b, 3_150_000)
-    nan_path = spiral / "step2_s4" / "ink_metric" / "metrics.json"
-    nan_path.write_text('{"summary": {"total_fg_pixels": NaN}}')
+    spiral = _spiral(tmp_path)
+    _write_arm(spiral, "step2_s4", '{"summary": {"total_fg_pixels": NaN}}')
     out = tmp_path / "report.json"
     out.write_text("prior report")
-    monkeypatch.setattr(step2, "SPIRAL_OUT", spiral)
-    monkeypatch.setattr(sys, "argv", ["analyse_step2_surfaces.py", "--out", str(out)])
     with pytest.raises(ValueError, match="non-finite JSON number"):
-        step2.main()
+        _run(spiral, out, monkeypatch)
+    assert out.read_text() == "prior report"
+
+
+@pytest.mark.parametrize(
+    "payload, match",
+    [
+        ('{"summary": {"total_fg_pixels": 3150000.5}}', "non-negative integer"),
+        (
+            '{"summary": {"total_pixels": 100, "total_fg_pixels": 4000000}}',
+            "integer between 0 and total_pixels",
+        ),
+        (
+            json.dumps(
+                {
+                    "summary": {"total_pixels": 100, "total_fg_pixels": 40},
+                    "strips": [{"total_pixels": 100, "fg_pixels": 10}],
+                }
+            ),
+            "do not match scored strips",
+        ),
+        (
+            '{"summary": {"total_fg_pixels": ' + "1" + "0" * 400 + "}}",
+            "s4 effect is not finite",
+        ),
+    ],
+)
+def test_cli_refuses_a_corrupt_metrics_file_and_keeps_the_prior_report(
+    tmp_path, monkeypatch, payload, match
+):
+    spiral = _spiral(tmp_path)
+    _write_arm(spiral, "step2_s4", payload)
+    out = tmp_path / "report.json"
+    out.write_text("prior report")
+    with pytest.raises(ValueError, match=match):
+        _run(spiral, out, monkeypatch)
     assert out.read_text() == "prior report"
 
 
 def test_cli_writes_finite_effects(tmp_path, monkeypatch):
-    spiral = tmp_path / "spiral_out"
-    for s, (a, b) in PAIRS.items():
-        _write_arm(spiral, a, 3_000_000)
-        _write_arm(spiral, b, 3_150_000)
+    spiral = _spiral(tmp_path)
     out = tmp_path / "report.json"
-    monkeypatch.setattr(step2, "SPIRAL_OUT", spiral)
-    monkeypatch.setattr(sys, "argv", ["analyse_step2_surfaces.py", "--out", str(out)])
-    assert step2.main() == 0
+    assert _run(spiral, out, monkeypatch) == 0
     report = json.loads(out.read_text())
     assert report["all_positive"] and report["all_clear_floor"]
     assert report["per_surface"]["s4"] == pytest.approx(0.05)
-    assert report["ink"]["step2_s4"] == 3_150_000.0
+    assert report["ink"]["step2_s4"] == 3_150_000
+
+
+def test_cli_accepts_counts_that_match_total_pixels_and_strips(tmp_path, monkeypatch):
+    spiral = _spiral(tmp_path)
+    for _surface, (default, step2_arm) in PAIRS.items():
+        for name, foreground in ((default, 3_000_000), (step2_arm, 3_150_000)):
+            _write_arm(
+                spiral,
+                name,
+                {
+                    "summary": {"total_pixels": 4_000_000, "total_fg_pixels": foreground},
+                    "strips": [{"total_pixels": 4_000_000, "fg_pixels": foreground}],
+                },
+            )
+    out = tmp_path / "report.json"
+    assert _run(spiral, out, monkeypatch) == 0
+    assert json.loads(out.read_text())["ink"]["detfit_s4"] == 3_000_000
