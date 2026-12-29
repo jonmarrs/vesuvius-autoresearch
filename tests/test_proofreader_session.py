@@ -3733,3 +3733,72 @@ def test_regular_label_scan_reads_before_planning_later_chunks(
     with pytest.raises(ValueError, match="proofreader labels must be in 0..255"):
         sessions.validate_input_arrays(FastLocalVolume(ct), FastLocalVolume(labels), 8)
     assert drawn[-1] == 1
+
+
+# --- review of #712: only keys Zarr would read count as stored chunks ---
+
+
+def _check_recorded_inputs(ct, labels):
+    from volume_cartographer_wrapper.volume import FastLocalVolume
+
+    budget = sessions.limits(**sessions.DEFAULT_LIMITS)
+    sessions.validate_input_arrays(
+        FastLocalVolume(ct),
+        FastLocalVolume(labels, require_defined_chunks=True),
+        8,
+        recorded=True,
+        max_label_chunk_bytes=budget["max_file_bytes"],
+        label_entries=sessions._fingerprint_inventory(labels, budget)[0],
+        ct_entries=sessions._fingerprint_inventory(ct, budget)[0],
+    )
+
+
+@pytest.mark.parametrize("role", ["ct", "labels"])
+def test_recorded_coverage_ignores_keys_in_other_decimal_digits(
+    inputs, monkeypatch, role
+):
+    """Python reads Arabic-Indic one as a decimal digit, but Zarr never opens that file."""
+    from volume_cartographer_wrapper.volume import FastLocalVolume
+
+    ct, labels, _ = inputs
+    path = ct if role == "ct" else labels
+    array = zarr.open_array(
+        str(path),
+        mode="w",
+        shape=(8, 16, 16),
+        chunks=(4, 8, 8),
+        dtype="u2",
+        fill_value=None,
+    )
+    array[:] = 1
+    (path / "1.1.1").unlink()
+    (path / "\u0661.1.1").write_bytes(b"not a chunk key Zarr reads")
+    monkeypatch.setattr(
+        FastLocalVolume,
+        "get_chunk",
+        lambda *args: pytest.fail("read labels with a chunk missing"),
+    )
+    with pytest.raises(ValueError, match="missing chunks and undefined fill_value"):
+        _check_recorded_inputs(ct, labels)
+
+
+def test_recorded_sparse_scan_ignores_a_leftover_partial_write(inputs, monkeypatch):
+    from volume_cartographer_wrapper.volume import FastLocalVolume
+
+    ct, labels, _ = inputs
+    array = zarr.open_array(
+        str(labels), mode="w", shape=(8, 16, 16), chunks=(4, 8, 8), dtype="u2"
+    )
+    array[0, 0, 0] = 255
+    # Zarr 2 writes each chunk through a file named after its key, a hex string and .partial.
+    (labels / "1.1.1.3f2a.partial").write_bytes(b"an interrupted write")
+    get_chunk = FastLocalVolume.get_chunk
+    reads = []
+
+    def track_read(self, *args):
+        reads.append(args)
+        return get_chunk(self, *args)
+
+    monkeypatch.setattr(FastLocalVolume, "get_chunk", track_read)
+    assert _check_recorded_inputs(ct, labels) is None
+    assert reads == [(0, 0, 0, 4, 8, 8)]

@@ -986,3 +986,13 @@ def test_direction_bounds_reject_unpaired_or_invalid_jobs():
     ]:
         with pytest.raises(ValueError):
             seam_cost.trim_response_bounds(x, y, selected)
+
+
+# --- review of #1308: the reverse direction is checked as the forward one is ---
+
+
+def test_direction_bounds_reject_a_nonfinite_reverse_change():
+    pair = {"a": (1.0, 2.0)}
+    for value in (float("inf"), float("-inf"), float("nan")):
+        with pytest.raises(ValueError, match="finite"):
+            seam_cost.trim_response_bounds(pair, {"a": (value, 1.0)}, set())
