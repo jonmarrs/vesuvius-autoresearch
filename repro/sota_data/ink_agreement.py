@@ -607,6 +607,44 @@ class InkPairCounts(NamedTuple):
         return (2 * self.wins + self.ties) / (2 * self.pairs) if self.pairs else None
 
 
+def nearby_ink_pairs(
+    scores: np.ndarray, *, ink: np.ndarray, known: np.ndarray, radius: int
+) -> InkPairCounts:
+    """Rank known ink against nearby known bare cells in a single region.
+
+    Use a small Manhattan radius in score-grid cells. Radius one includes
+    horizontal and vertical neighbors only. Check both endpoints, without
+    requiring labels between them. Each pair has equal weight.
+    """
+    _check_byte_map(scores)
+    _check_mask(ink, scores.shape)
+    _check_mask(known, scores.shape)
+    if type(radius) is not int or radius < 1:
+        raise ValueError("expected a positive integer radius")
+
+    height, width = scores.shape
+    positive = known & ink
+    negative = known & ~ink
+    pairs = wins = ties = 0
+    # Visit offsets in both directions, always starting at the ink cell.
+    ry = min(radius, height - 1)
+    for dy in range(-ry, ry + 1):
+        rx = min(radius - abs(dy), width - 1)
+        for dx in range(-rx, rx + 1):
+            if dy == dx == 0:
+                continue
+            y, x = max(0, -dy), max(0, -dx)
+            h, w = height - abs(dy), width - abs(dx)
+            a = np.s_[y : y + h, x : x + w]
+            b = np.s_[y + dy : y + dy + h, x + dx : x + dx + w]
+            keep = positive[a] & negative[b]
+            pos, neg = scores[a][keep], scores[b][keep]
+            pairs += pos.size
+            wins += np.count_nonzero(pos > neg)
+            ties += np.count_nonzero(pos == neg)
+    return InkPairCounts(pairs, wins, ties)
+
+
 class RegionalInkAUC(NamedTuple):
     within: InkPairCounts
     between: InkPairCounts
