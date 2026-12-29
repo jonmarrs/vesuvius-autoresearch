@@ -11383,6 +11383,41 @@ for owner review. Matching tilts can hide different losses. Testing
 surface quality still needs an accepted link affected by the edit
 and independent sheet labels.
 
+## Separate local ink ranking from comparisons across regions
+
+A pooled ROC AUC can rise when ranking gets worse in every region.
+In this synthetic example the first region has three ink cells and
+one bare cell. The second has the reverse. Initially every ink score
+beats every bare score in its own region. Replacing each region with
+a constant destroys that local signal. The first region is now brighter
+than the second, so its three ink cells beat all three bare cells there.
+
+```python
+import numpy as np
+from repro.sota_data.ink_agreement import regional_ink_auc
+
+ink = np.array([[[1, 1, 1, 0]], [[1, 0, 0, 0]]], bool)
+known = np.ones_like(ink)
+before = np.array([[[20, 20, 20, 10]], [[120, 110, 110, 110]]], np.uint8)
+after = np.array([[[200] * 4], [[100] * 4]], np.uint8)
+old = regional_ink_auc(before, ink=ink, known=known)
+new = regional_ink_auc(after, ink=ink, known=known)
+assert (old.within.auc, new.within.auc) == (1, 0.5)
+assert (old.pooled.auc, new.pooled.auc) == (7 / 16, 12 / 16)
+```
+
+Keep only known labels in disjoint regions. Each ink–bare pair has
+equal weight and ties receive half credit. Weight the within and
+between scores by their pair counts to recover the pooled score.
+A region containing just one class contributes no local pairs but
+can still affect the pooled score. A score with no pairs is undefined.
+The within score gives more weight to regions with more local pairs
+than an equal average of regional scores would.
+
+Keep the [paired comparison](preregistration/2026-12-29_regional_ink_auc.md)
+private for owner review. Check each checkpoint separately before
+averaging changes. Production incidence remains unknown.
+
 ## Check whether an ink cutoff transfers after a depth rebuild
 
 A rebuild can preserve the ranking of ink above bare papyrus and

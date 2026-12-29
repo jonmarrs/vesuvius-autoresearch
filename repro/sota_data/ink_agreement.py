@@ -593,3 +593,66 @@ def held_out_joint_thresholds(
         # Last in row-major order maximizes the first cutoff, then the second.
         cutoffs.append(divmod(int(np.flatnonzero(best)[-1]), 257))
     return tuple(cutoffs)
+
+
+class InkPairCounts(NamedTuple):
+    """Known ink–bare pairs and how often the ink score wins or ties."""
+
+    pairs: int
+    wins: int
+    ties: int
+
+    @property
+    def auc(self) -> float | None:
+        return (2 * self.wins + self.ties) / (2 * self.pairs) if self.pairs else None
+
+
+class RegionalInkAUC(NamedTuple):
+    within: InkPairCounts
+    between: InkPairCounts
+    pooled: InkPairCounts
+
+
+def regional_ink_auc(
+    scores: np.ndarray, *, ink: np.ndarray, known: np.ndarray
+) -> RegionalInkAUC:
+    """Split ROC AUC by whether the ink and bare cells share a region.
+
+    Supply disjoint regions as (region, y, x) from one checkpoint and
+    input. Every known pair has equal weight. A region with one class
+    can contribute between regions even though it has no local pairs.
+    A group with no pairs has undefined AUC.
+    """
+    _check_region_scores(scores)
+    _check_mask(ink, scores.shape)
+    _check_mask(known, scores.shape)
+
+    def count(positive: np.ndarray, negative: np.ndarray) -> InkPairCounts:
+        # Ink at a given byte beats every strictly lower bare byte.
+        # Use Python integers for pair products, which can exceed int64.
+        below = wins = ties = 0
+        for pos, neg in zip(positive.tolist(), negative.tolist(), strict=True):
+            wins += pos * below
+            ties += pos * neg
+            below += neg
+        return InkPairCounts(int(positive.sum()) * below, wins, ties)
+
+    all_ink = np.zeros(256, dtype=np.int64)
+    all_bare = np.zeros(256, dtype=np.int64)
+    pairs = wins = ties = 0
+    for image, labels, valid in zip(scores, ink, known, strict=True):
+        positive = np.bincount(image[valid & labels], minlength=256)
+        negative = np.bincount(image[valid & ~labels], minlength=256)
+        all_ink += positive
+        all_bare += negative
+        local = count(positive, negative)
+        pairs += local.pairs
+        wins += local.wins
+        ties += local.ties
+
+    pooled = count(all_ink, all_bare)
+    within = InkPairCounts(pairs, wins, ties)
+    between = InkPairCounts(
+        pooled.pairs - pairs, pooled.wins - wins, pooled.ties - ties
+    )
+    return RegionalInkAUC(within, between, pooled)

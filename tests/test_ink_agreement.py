@@ -16,6 +16,7 @@ from repro.sota_data.ink_agreement import (
     ink_loss_components,
     ink_rank_changes,
     ink_rank_offsets,
+    regional_ink_auc,
     shared_ink_contrast,
 )
 
@@ -610,3 +611,52 @@ def test_joint_tie_prefers_the_first_checkpoint_even_if_the_other_is_unused():
     assert held_out_joint_thresholds(
         b, a, ink=ink, known=np.ones_like(ink), max_fp_percent=0
     ) == ((240, 0), (240, 0))
+
+
+def test_regional_auc_can_fall_in_every_region_while_pooled_auc_rises():
+    ink = np.array([[[1, 1, 1, 0]], [[1, 0, 0, 0]]], bool)
+    before = np.array([[[20, 20, 20, 10]], [[120, 110, 110, 110]]], np.uint8)
+    after = np.array([[[200] * 4], [[100] * 4]], np.uint8)
+    known = np.ones_like(ink)
+    old = regional_ink_auc(before, ink=ink, known=known)
+    new = regional_ink_auc(after, ink=ink, known=known)
+    assert old.within.auc == 1 and new.within.auc == 0.5
+    assert old.between == (10, 1, 0) and new.between == (10, 9, 0)
+    assert old.pooled.auc == 7 / 16 and new.pooled.auc == 12 / 16
+
+
+def test_regional_auc_matches_direct_pairs_with_ties_and_uneven_masks():
+    rng = np.random.default_rng(2933)
+    scores = rng.choice(np.array([0, 1, 255], np.uint8), size=(4, 3, 5))
+    ink = rng.random(scores.shape) > 0.6
+    known = rng.random(scores.shape) > 0.3
+    result = regional_ink_auc(scores, ink=ink, known=known)
+    pos = np.argwhere(known & ink)
+    neg = np.argwhere(known & ~ink)
+    for group, same in zip(result, (True, False, None), strict=True):
+        pairs = [
+            (scores[tuple(i)], scores[tuple(j)])
+            for i, j in product(pos, neg)
+            if same is None or (i[0] == j[0]) == same
+        ]
+        assert group == (
+            len(pairs),
+            sum(x > y for x, y in pairs),
+            sum(x == y for x, y in pairs),
+        )
+    assert result == regional_ink_auc(scores[::-1], ink=ink[::-1], known=known[::-1])
+
+
+def test_regional_auc_single_class_regions_and_absent_pairs():
+    scores = np.array([[[255]], [[255]]], np.uint8)
+    ink = np.array([[[True]], [[False]]])
+    known = np.ones_like(ink)
+    result = regional_ink_auc(scores, ink=ink, known=known)
+    assert result.within.auc is None
+    assert result.between.auc == result.pooled.auc == 0.5
+    known[0] = False
+    assert all(g.auc is None for g in regional_ink_auc(scores, ink=ink, known=known))
+    with pytest.raises(ValueError, match="byte"):
+        regional_ink_auc(scores[0], ink=ink, known=known)
+    with pytest.raises(ValueError, match="boolean"):
+        regional_ink_auc(scores, ink=ink, known=known[0])
