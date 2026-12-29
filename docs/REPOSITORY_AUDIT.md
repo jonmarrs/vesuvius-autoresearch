@@ -134,12 +134,14 @@ refits discarded winners once, after all arrivals. Use a fresh mask
 and the same verified inputs and deterministic fitter on each call.
 Do not mutate returned paths or hold extra references to the callbacks.
 A change in the ordered families or coordinates stops the refit before
-trimming. When the slot limit can force a
-refit, the runner records each path list's digest at scoring and
+trimming. When the slot limit can force a refit, the runner records
+each path list's digest at scoring and
 checks the saved list against it before and after preparing a refit.
 Checking only across the refit missed an earlier overwrite. In a
 [four-job test](../tests/test_afv_generator_seam_repair.py), the
-second job reused the first job's coordinates. A replacement that
+second job overwrote the first job's coordinates. This dropped the
+first job's duplicate share from one to zero, below both skipped
+jobs at two thirds. A replacement that
 matched those overwritten points reached trim whether the overwrite
 came before eviction or after it. Both cases now stop before the
 affected trim. The check covers refitted winners only. Keep buffers

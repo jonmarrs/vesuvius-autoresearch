@@ -2594,17 +2594,22 @@ def test_ranked_refit_hashes_only_evictions_and_their_refits(monkeypatch, slots)
 
 
 @pytest.mark.parametrize("slots", [0, 1])
-def test_ranked_refit_rejects_delayed_overwrite(monkeypatch, slots):
-    # b wins the second slot. Preparing a overwrites b's buffer after
-    # eviction with zero slots, or just before eviction with one.
-    monkeypatch.setattr(sr.bs, "duplicated_share", lambda *args: 0.5)
-    points = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]])
-    trimmed = []
+def test_ranked_refit_rejects_delayed_overwrite(slots):
+    # a and b score 1, c and d score 2/3. Preparing a changes b's
+    # share to zero after eviction with zero slots, or before it with one.
+    points = np.array([[0.0, 1.0, 0.0], [1.0, 1.0, 0.0]])
+    prepared, trimmed = [], []
 
     def prepare(job):
+        prepared.append(job)
         if job == "a":
-            points[:, 1] = 1
-        paths = [{"family": 0, "points": points if job == "b" else points.copy()}]
+            points[:, 1] = 4
+        paths = [
+            {"family": 0, "points": [[0, 0, 0], [1, 0, 0]]},
+            {"family": 0, "points": points if job == "b" else [[0, 1, 0], [1, 1, 0]]},
+        ]
+        if job in "cd":
+            paths.append({"family": 0, "points": [[0, 4, 0], [1, 4, 0]]})
 
         def trim():
             trimmed.append(job)
@@ -2614,6 +2619,7 @@ def test_ranked_refit_rejects_delayed_overwrite(monkeypatch, slots):
 
     with pytest.raises(ValueError, match="changed untrimmed paths on refit of 'b'"):
         sr.ranked_joins("bacd", prepare, count=2, fit_slots=slots)
+    assert prepared.count("b") == 1
     assert "b" not in trimmed
 
 
