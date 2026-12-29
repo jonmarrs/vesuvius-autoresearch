@@ -16,6 +16,10 @@ under the two thirds the plan asked for; it was 0.677, just over. On 0343P alone
 
 **One guard below was too narrow.** It said that errors of position cannot make this gain, and had tried one voxel. The key was off by seven. That error was the same for both volumes, so it lowered both scores and did not make the gain.
 
+**What the gain looks like (added 2026-12-28).** Two crops of 8.3 by 12.4 mm were drawn, from the old volume, the new one and the finer scan (`repro/new_reconstruction/side_by_side.py`). The rule was fixed before looking: of each piece, the
+surface whose gain is the median, where the finer scan shows most ink. **Neither volume's `ink_9um` map shows a readable letter in either crop.** Those surfaces score 0.0989 to 0.1577 (0009B) and 0.0341 to 0.0530 (0343P). The gain is one of
+agreement over a whole surface, not one the eye sees there. These are the only images of this study that were opened.
+
 *Everything below is as first published, with the key where it was.*
 
 Finding 158. On 2026-12-23 villa published new reconstructions of 19 scrolls and pieces, made from the same X-ray projections as the old ones. This is the registered test of whether ink reads

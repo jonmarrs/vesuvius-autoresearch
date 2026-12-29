@@ -633,7 +633,7 @@ def test_the_disclosed_predictions_are_the_protocols_and_report_s():
     )
     assert "Long `AXIS_READS_PARTLY`, cross `AXIS_READS_PARTLY`" in report and "not held for long, which read alike" in report  # fmt: skip
     assert (
-        "finding 141: arm long `AXIS_READS_PARTLY` predicted, `AXIS_READS_ALIKE` found."
+        "finding 141: arm long `AXIS_READS_PARTLY` predicted, `AXIS_READS_ALIKE` found;"
         in TEXT
     )
 
@@ -795,3 +795,40 @@ def test_the_claim_says_what_2880_s_surface_does_not_show():
     error = before["last_error"].removeprefix("ValueError: ")
     assert f"the log ends in `{error}`, with no stage completed" in _contribution_part(4)  # fmt: skip
     assert before["stages_completed"] == []
+
+
+def test_the_volumes_and_readers_item_is_its_records_and_says_its_limits():
+    """Findings 158 (corrected key), 161 and 162: other people's volumes and readers, measured here."""
+    ink = _record("new_reconstruction_ink")
+    fixed = ink["corrected"]
+    reader, v3 = (fixed["readers"][k]["all"] for k in ("ink9um", "reader_v3"))
+    assert fixed["verdict"] == "NEW_READS_BETTER"
+    claim = _contribution_part(2)
+    r, ci = reader["mean_r"], reader["interval_95"]
+    assert (f"their {reader['surfaces']} published surfaces from the new volumes: mean r {r['new']:.4f} against "
+            f"{r['old']:.4f}, a gain of {reader['change']:.4f} (95% interval {ci['low']:.4f} to {ci['high']:.4f}), on "
+            f"{reader['surfaces_better']} of {reader['surfaces']} surfaces (finding 158)") in claim  # fmt: skip
+    sharp = fixed["sharpness"]["all"]["share_of_the_gain"]["S"]
+    assert f"Sharpening the old volume recovers {sharp} of that gain." in claim
+    assert v3["interval_95"]["low"] < 0 < v3["interval_95"]["high"]
+    assert f"gains {v3['change']:.4f}, which is not clear of zero" in claim
+    readers = _record("studio_vs_reader_v5")
+    lead = readers["as_registered"]["v5_less_studio_on_new"]
+    low, high = lead["interval"]
+    assert (f"by {lead['change']:.4f} of ROC AUC on the new volume ({low:.4f} to {high:.4f}; finding "
+            f"{readers['finding']})") in claim  # fmt: skip
+    tuned = _record("tuned_reader_v5")
+    lost = tuned["run_1447"]["tuned_on_new_against_v5"]
+    assert f"lowered it there by {-lost['change']:.4f} (finding {tuned['finding']})" in claim  # fmt: skip
+    assert "neither map shows a readable letter" in claim
+    report = " ".join((ROOT / "reports/new_reconstruction_ink.md").read_text().split())
+    assert "**Neither volume's `ink_9um` map shows a readable letter in either crop.**" in report  # fmt: skip
+    # what was predicted, and the first figure the correction replaced
+    assert "`ABOUT_THE_SAME` 50%, `NEW_READS_BETTER` 20%: wrong" in report
+    assert "predicted at 50%, a gain at 20%; a gain found" in TEXT
+    given = tuned["expected"]["tuned_on_new_against_v5"]
+    assert (f"beats the released one predicted at {given['FIRST_READS_BETTER']:.0%}, one that loses to it at "
+            f"{given['SECOND_READS_BETTER']:.0%}; it lost") in TEXT  # fmt: skip
+    assert lost["verdict"] == "SECOND_READS_BETTER"
+    first = ink["readers"]["ink9um"]["all"]["change"]
+    assert f"the first gain was {first:.4f}." in TEXT
