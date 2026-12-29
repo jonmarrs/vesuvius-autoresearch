@@ -3608,3 +3608,14 @@ def test_a_nested_edited_chunk_touched_during_verification_is_detected(
         ValueError, match="^edited-label Zarr changed during export verification$"
     ):
         _verify_edited(tmp_path, progress, ct, path)
+
+
+# --- review of #700: both export directories count against the entry limit, even with nothing approved ---
+
+
+def test_export_directories_count_as_entries_when_nothing_is_approved(tmp_path):
+    ct = _ct()
+    progress = _exports(tmp_path, ct, coords=())
+    assert _verify(tmp_path, progress, ct, max_entries=2)["pairs_verified"] == 0
+    with pytest.raises(ValueError, match="^proofreader exports exceed max_entries$"):
+        _verify(tmp_path, progress, ct, max_entries=1)
