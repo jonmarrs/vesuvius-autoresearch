@@ -258,6 +258,13 @@ class TrimResponse(NamedTuple):
     mean_absolute_gap: Fraction
 
 
+def _trim_change(pair: tuple[float, float]) -> Fraction:
+    before, after = pair
+    if not isfinite(before) or not isfinite(after):
+        raise ValueError("expected finite paired observations")
+    return Fraction(after) - Fraction(before)
+
+
 def trim_response(
     pairs: Mapping[str, tuple[float, float]], selected: Set[str]
 ) -> TrimResponse:
@@ -269,10 +276,8 @@ def trim_response(
     if not pairs or not selected <= pairs.keys():
         raise ValueError("expected a nonempty batch containing every selected job")
     full = partial = gap = Fraction(0)
-    for job, (before, after) in pairs.items():
-        if not isfinite(before) or not isfinite(after):
-            raise ValueError("expected finite paired observations")
-        change = Fraction(after) - Fraction(before)
+    for job, pair in pairs.items():
+        change = _trim_change(pair)
         full += change
         if job in selected:
             partial += change
@@ -280,6 +285,42 @@ def trim_response(
             gap += abs(change)
     n = len(pairs)
     return TrimResponse(full / n, partial / n, gap / n)
+
+
+def trim_response_bounds(
+    forward: Mapping[str, tuple[float, float]],
+    reverse: Mapping[str, tuple[float, float]],
+    selected: Set[str],
+) -> tuple[TrimResponse, TrimResponse]:
+    """Componentwise extrema when each job can start from either end.
+
+    Both maps give (untrimmed, trimmed) in the same direction within a
+    job. Keep selection fixed. Each bound is attainable, but different
+    components can require different direction assignments.
+    """
+    if (
+        not forward
+        or forward.keys() != reverse.keys()
+        or not selected <= forward.keys()
+    ):
+        raise ValueError("expected matching nonempty batches covering the selection")
+    low = high = kept_low = kept_high = gap_low = gap_high = Fraction(0)
+    for job, pair in forward.items():
+        a, b = _trim_change(pair), _trim_change(reverse[job])
+        low += min(a, b)
+        high += max(a, b)
+        if job in selected:
+            kept_low += min(a, b)
+            kept_high += max(a, b)
+        else:
+            # Only the two measured changes are possible, not the interval between.
+            gap_low += min(abs(a), abs(b))
+            gap_high += max(abs(a), abs(b))
+    n = len(forward)
+    return (
+        TrimResponse(low / n, kept_low / n, gap_low / n),
+        TrimResponse(high / n, kept_high / n, gap_high / n),
+    )
 
 
 def priority_summary(cubes: list[dict]) -> str:
