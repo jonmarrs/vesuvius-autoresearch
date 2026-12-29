@@ -190,6 +190,8 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     leaving each individual trace. [Check the whole path against one trace at a time](REPOSITORY_AUDIT.md#check-whether-one-trace-stays-close-to-the-whole-path).
     For the fitter, [check whether a single hand trace supports all retained points](REPOSITORY_AUDIT.md#check-retained-fitter-points-against-one-hand-trace).
     Different traces can account for different points on the same strip.
+    When [separating fitter losses by trace support](REPOSITORY_AUDIT.md#separate-fitter-losses-by-hand-trace-support),
+    keep the original point weights. Longer strips can contribute more samples.
     Equal counts can also hide [gains and losses along the hand traces](REPOSITORY_AUDIT.md#measure-hand-traced-length-near-retained-points)
     when the retained points move.
     Even one trace can pass near the retained points and leave the
