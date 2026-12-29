@@ -541,6 +541,20 @@ def test_offset_radius_must_leave_a_complete_window(radius):
         ink_rank_offsets(a, a, ink=mask, known=mask, support=mask, radius=radius)
 
 
+def test_single_checkpoint_uses_training_ink_for_ties():
+    # On region 0, 101 and 220 both recover both positives with no
+    # bare errors. The higher cutoff excludes the held-out score 150.
+    # On region 1 only the second checkpoint separates the classes.
+    a = np.array([[[220, 220, 100]], [[150, 150, 180]]], np.uint8)
+    b = np.array([[[90, 90, 100]], [[210, 210, 180]]], np.uint8)
+    ink = np.array([[[True, True, False]]] * 2)
+    known = np.ones_like(ink)
+    assert held_out_background_thresholds(a, bare=~ink, max_fp_percent=0)[1] == 101
+    assert held_out_joint_thresholds(
+        a, b, ink=ink, known=known, max_fp_percent=0, single_only=True
+    ) == ((0, 210), (220, 0))
+
+
 def test_joint_limit_keeps_ink_when_the_bare_errors_are_disjoint():
     # Each checkpoint alone puts one bare cell above both ink cells.
     a = np.array([[[120, 130, 240, 10]]] * 2, np.uint8)
@@ -760,17 +774,3 @@ def test_nearby_whole_map_counts_beyond_32_bits():
         0,
     )
     assert nearby_ink_pairs(scores, ink=ink, known=ink, radius=1277).auc is None
-
-
-def test_single_checkpoint_uses_training_ink_for_ties():
-    # On region 0, 101 and 220 both recover both positives with no
-    # bare errors. The higher cutoff excludes the held-out score 150.
-    # On region 1 only the second checkpoint separates the classes.
-    a = np.array([[[220, 220, 100]], [[150, 150, 180]]], np.uint8)
-    b = np.array([[[90, 90, 100]], [[210, 210, 180]]], np.uint8)
-    ink = np.array([[[True, True, False]]] * 2)
-    known = np.ones_like(ink)
-    assert held_out_background_thresholds(a, bare=~ink, max_fp_percent=0)[1] == 101
-    assert held_out_joint_thresholds(
-        a, b, ink=ink, known=known, max_fp_percent=0, single_only=True
-    ) == ((0, 210), (220, 0))
