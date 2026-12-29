@@ -71,3 +71,39 @@ def test_invalid_radius(radius):
 def test_invalid_geometry(edges, center):
     with pytest.raises(ValueError):
         clip_chords(edges, center, radius=1)
+
+
+# --- review of #1317: pair shapes, the center, a passing miss and overflow ---
+
+
+@pytest.mark.parametrize("segments", [np.ones((1, 3, 3)), np.ones((1, 2, 2))])
+def test_each_segment_must_be_a_pair_of_3d_points(segments):
+    with pytest.raises(ValueError, match="pairs of 3D points"):
+        clip_chords(segments, np.zeros(3), radius=1)
+
+
+@pytest.mark.parametrize(
+    ("center", "message"),
+    [([0, np.nan, 0], "finite coordinates"), ([True, False, True], "real coordinates")],
+)
+def test_the_center_is_checked_like_the_segments(center, message):
+    with pytest.raises(ValueError, match=message):
+        clip_chords(np.ones((1, 2, 3)), center, radius=1)
+
+
+def test_a_segment_passing_outside_the_ball_contributes_nothing():
+    # The line passes 6 voxels from the center, outside a radius of 5.
+    chords = clip_chords([[[-1, 6, 0], [1, 6, 0]]], [0, 0, 0], radius=5)
+    np.testing.assert_array_equal(chords, [[0, 0, 0]])
+
+
+@pytest.mark.parametrize(
+    ("segments", "center"),
+    [
+        ([[[0, 0, 0], [1e200, 0, 0]]], [0, 0, 0]),
+        ([[[0, 0, 0], [1, 0, 0]]], [0, 1e200, 0]),
+    ],
+)
+def test_an_overflow_is_raised_rather_than_passed_through(segments, center):
+    with pytest.raises(FloatingPointError):
+        clip_chords(segments, center, radius=1)
