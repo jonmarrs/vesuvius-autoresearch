@@ -221,11 +221,14 @@ def strip_chord_support(
 ) -> tuple[frozenset[int], frozenset[int]]:
     """Return trace IDs covering every straight chord and those still undecided.
 
-    Use the same voxel frame and inclusive radius as strip_trace_support.
+    Supply at least two points in the same voxel frame and use the
+    same inclusive radius as strip_trace_support.
     This tests a proposed interpolation between samples. It does not
     establish that the trace follows the strip in order.
     """
     _, candidates = strip_trace_support(points, edges, owners, radius=radius)
+    if len(points) < 2:
+        raise ValueError("expected at least two points for a chord")
     path = np.asarray(points, dtype=float)
 
     def covers(trace: np.ndarray) -> bool | None:
@@ -235,7 +238,7 @@ def strip_chord_support(
         def hits(point):
             return strip_trace_support(point[None], trace, indices, radius=radius)[1]
 
-        def segment(a, b, left, right, depth):
+        def segment(a, b, left, right, depth) -> bool | None:
             # The radius neighborhood of one finite segment is convex.
             if left & right:
                 return True
@@ -263,7 +266,7 @@ def strip_chord_support(
             if verdict is None:
                 complete = False
             left = right
-        return complete or None
+        return True if complete else None
 
     supported, undecided = set(), set()
     for candidate in candidates:

@@ -334,3 +334,12 @@ def test_chord_miss_overrides_an_unresolved_interval():
     )
     with pytest.raises(ValueError, match="radius"):
         ji.strip_chord_support(points, edges, owners, radius=-1)
+
+
+def test_chord_requires_an_interval_even_when_a_single_point_has_support():
+    points = np.array([[1, 0, 0]])
+    edges = np.array([[[0, 0, 0], [2, 0, 0]]])
+    owners = np.array([7])
+    assert ji.strip_trace_support(points, edges, owners, radius=0) == (1, {7})
+    with pytest.raises(ValueError, match="at least two"):
+        ji.strip_chord_support(points, edges, owners, radius=0)
