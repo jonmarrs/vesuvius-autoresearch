@@ -16,6 +16,7 @@ from repro.sota_data.ink_agreement import (
     ink_loss_components,
     ink_rank_changes,
     ink_rank_offsets,
+    nearby_ink_pairs,
     regional_ink_auc,
     shared_ink_contrast,
 )
@@ -670,3 +671,80 @@ def test_regional_auc_pair_counts_can_exceed_32_bits():
     result = regional_ink_auc(scores, ink=ink, known=np.ones_like(ink))
     assert result.between == result.pooled == (2**32, 2**32, 0)
     assert result.pooled.auc == 1
+
+
+def test_nearby_reversal_hidden_by_within_region_auc():
+    ink = np.array([[True, True, False, False]])
+    known = np.ones_like(ink)
+    before = np.array([[0, 2, 1, 3]], np.uint8)
+    after = np.array([[3, 1, 2, 0]], np.uint8)
+    assert ink_rank_changes(before, after, ink=ink, known=known).net == 0.5
+    for image, expected in [(before, 1), (after, 0)]:
+        result = nearby_ink_pairs(image, ink=ink, known=known, radius=1)
+        assert result == (1, expected, 0)
+
+
+def test_nearby_pairs_match_explicit_distances_on_strided_maps():
+    rng = np.random.default_rng(2933)
+    for h, w in [(1, 1), (5, 1), (3, 8), (7, 4)]:
+        scores = rng.integers(0, 4, size=(h, w), dtype=np.uint8)[:, ::-1]
+        ink = rng.random((h, w)) < 0.5
+        known = rng.random((h, w)) < 0.8
+        for radius in (1, 2, 4, 20):
+            pairs = [
+                (scores[y, x], scores[v, u])
+                for (y, x), (v, u) in product(
+                    np.argwhere(known & ink), np.argwhere(known & ~ink)
+                )
+                if abs(y - v) + abs(x - u) <= radius
+            ]
+            actual = nearby_ink_pairs(scores, ink=ink, known=known, radius=radius)
+            assert actual == (
+                len(pairs),
+                sum(a > b for a, b in pairs),
+                sum(a == b for a, b in pairs),
+            )
+            assert actual == nearby_ink_pairs(
+                scores.T, ink=ink.T, known=known.T, radius=radius
+            )
+
+
+def test_nearby_pairs_exclude_wrap_and_unknown_endpoints():
+    scores = np.array([[255, 0, 255]], np.uint8)
+    ink = np.array([[True, False, False]])
+    known = np.array([[True, False, True]])
+    assert nearby_ink_pairs(scores, ink=ink, known=known, radius=1).auc is None
+    assert nearby_ink_pairs(scores, ink=ink, known=known, radius=2).auc == 0.5
+
+
+def test_nearby_pairs_reject_invalid_inputs():
+    scores = np.zeros((2, 3), np.uint8)
+    ink = scores > 0
+    for radius in (True, 1.5, 0, -1):
+        with pytest.raises(ValueError, match="radius"):
+            nearby_ink_pairs(scores, ink=ink, known=ink, radius=radius)
+    with pytest.raises(ValueError, match="byte"):
+        nearby_ink_pairs(np.ma.array(scores), ink=ink, known=ink, radius=1)
+    with pytest.raises(ValueError, match="boolean"):
+        nearby_ink_pairs(scores, ink=ink, known=ink.T, radius=1)
+
+
+def test_nearby_pairs_distinguish_shared_edges_from_diagonals():
+    scores = np.array([[1, 0], [2, 1]], dtype=np.uint8)
+    ink = np.array([[True, False], [False, False]])
+    known = np.ones_like(ink)
+    assert nearby_ink_pairs(scores, ink=ink, known=known, radius=1) == (2, 1, 0)
+    assert nearby_ink_pairs(scores, ink=ink, known=known, radius=2) == (3, 1, 1)
+
+
+def test_nearby_whole_map_counts_beyond_32_bits():
+    scores = np.zeros((256, 1024), dtype=np.uint8)
+    scores[::2] = 255
+    ink = scores > 0
+    known = np.ones_like(ink)
+    assert nearby_ink_pairs(scores, ink=ink, known=known, radius=1278) == (
+        2**34,
+        2**34,
+        0,
+    )
+    assert nearby_ink_pairs(scores, ink=ink, known=ink, radius=1277).auc is None

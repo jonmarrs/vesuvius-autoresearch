@@ -11418,6 +11418,37 @@ Keep the [paired comparison](preregistration/2026-12-29_regional_ink_auc.md)
 private for owner review. Check each checkpoint separately before
 averaging changes. Production incidence remains unknown.
 
+### Check ink ranking across adjacent labeled cells
+
+Even inside a single region, a score can rank distant cells better
+while reversing the order of ink and bare papyrus at their boundary.
+For these four cells, the first two are ink. The number of correctly
+ordered pairs rises from one of four to three of four, but the only
+pair sharing an edge changes from a win to a loss.
+
+```python
+import numpy as np
+from repro.sota_data.ink_agreement import nearby_ink_pairs
+
+ink = np.array([[True, True, False, False]])
+known = np.ones_like(ink)
+for row, overall, adjacent in [([0, 2, 1, 3], 0.25, 1), ([3, 1, 2, 0], 0.75, 0)]:
+    image = np.array([row], dtype=np.uint8)
+    assert nearby_ink_pairs(image, ink=ink, known=known, radius=3).auc == overall
+    assert nearby_ink_pairs(image, ink=ink, known=known, radius=1).auc == adjacent
+```
+
+Use one map per region. A radius of one compares edge neighbors in
+either direction. Larger radii include pairs whose row and column
+distances sum to at most the radius. Keep the same known endpoints
+across inputs and checkpoints. Sum wins, ties and pair counts before
+computing the fraction with half credit for ties. Report no score
+when no pairs qualify. Pairs sharing a cell are dependent.
+
+Keep the [depth comparison](preregistration/2026-12-29_neighbor_ink_ranking.md)
+private for owner review. This test measures local score ordering.
+It cannot establish label alignment or the readability of a passage.
+
 ## Check whether an ink cutoff transfers after a depth rebuild
 
 A rebuild can preserve the ranking of ink above bare papyrus and

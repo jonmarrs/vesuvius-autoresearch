@@ -607,6 +607,63 @@ class InkPairCounts(NamedTuple):
         return (2 * self.wins + self.ties) / (2 * self.pairs) if self.pairs else None
 
 
+def _count_ink_pairs(positive: np.ndarray, negative: np.ndarray) -> InkPairCounts:
+    # Ink at a given byte beats every strictly lower bare byte.
+    # Use Python integers for pair products, which can exceed int64.
+    below = wins = ties = 0
+    for pos, neg in zip(positive.tolist(), negative.tolist(), strict=True):
+        wins += pos * below
+        ties += pos * neg
+        below += neg
+    return InkPairCounts(int(positive.sum()) * below, wins, ties)
+
+
+def nearby_ink_pairs(
+    scores: np.ndarray, *, ink: np.ndarray, known: np.ndarray, radius: int
+) -> InkPairCounts:
+    """Rank known ink against nearby known bare cells in a single region.
+
+    Use a small Manhattan radius in score-grid cells. Radius one includes
+    horizontal and vertical neighbors only. Check both endpoints, without
+    requiring labels between them. Each pair has equal weight.
+    """
+    _check_byte_map(scores)
+    _check_mask(ink, scores.shape)
+    _check_mask(known, scores.shape)
+    if type(radius) is not int or radius < 1:
+        raise ValueError("expected a positive integer radius")
+
+    height, width = scores.shape
+    positive = known & ink
+    negative = known & ~ink
+    if not positive.any() or not negative.any():
+        return InkPairCounts(0, 0, 0)
+    if radius >= height + width - 2:
+        # Every pair is in range. Avoid visiting every possible offset.
+        return _count_ink_pairs(
+            np.bincount(scores[positive], minlength=256),
+            np.bincount(scores[negative], minlength=256),
+        )
+    pairs = wins = ties = 0
+    # Visit offsets in both directions, always starting at the ink cell.
+    ry = min(radius, height - 1)
+    for dy in range(-ry, ry + 1):
+        rx = min(radius - abs(dy), width - 1)
+        for dx in range(-rx, rx + 1):
+            if dy == dx == 0:
+                continue
+            y, x = max(0, -dy), max(0, -dx)
+            h, w = height - abs(dy), width - abs(dx)
+            a = np.s_[y : y + h, x : x + w]
+            b = np.s_[y + dy : y + dy + h, x + dx : x + dx + w]
+            keep = positive[a] & negative[b]
+            pos, neg = scores[a][keep], scores[b][keep]
+            pairs += pos.size
+            wins += np.count_nonzero(pos > neg)
+            ties += np.count_nonzero(pos == neg)
+    return InkPairCounts(pairs, wins, ties)
+
+
 class RegionalInkAUC(NamedTuple):
     within: InkPairCounts
     between: InkPairCounts
@@ -627,16 +684,6 @@ def regional_ink_auc(
     _check_mask(ink, scores.shape)
     _check_mask(known, scores.shape)
 
-    def count(positive: np.ndarray, negative: np.ndarray) -> InkPairCounts:
-        # Ink at a given byte beats every strictly lower bare byte.
-        # Use Python integers for pair products, which can exceed int64.
-        below = wins = ties = 0
-        for pos, neg in zip(positive.tolist(), negative.tolist(), strict=True):
-            wins += pos * below
-            ties += pos * neg
-            below += neg
-        return InkPairCounts(int(positive.sum()) * below, wins, ties)
-
     all_ink = np.zeros(256, dtype=np.int64)
     all_bare = np.zeros(256, dtype=np.int64)
     pairs = wins = ties = 0
@@ -645,12 +692,12 @@ def regional_ink_auc(
         negative = np.bincount(image[valid & ~labels], minlength=256)
         all_ink += positive
         all_bare += negative
-        local = count(positive, negative)
+        local = _count_ink_pairs(positive, negative)
         pairs += local.pairs
         wins += local.wins
         ties += local.ties
 
-    pooled = count(all_ink, all_bare)
+    pooled = _count_ink_pairs(all_ink, all_bare)
     within = InkPairCounts(pairs, wins, ties)
     between = InkPairCounts(
         pooled.pairs - pairs, pooled.wins - wins, pooled.ties - ties
