@@ -3827,3 +3827,40 @@ def test_recorded_stored_chunk_scan_reads_before_listing_later_chunks(
         _check_recorded_inputs(ct, labels)
     # Sorting the origins first would list all eight chunks before the first read fails.
     assert listed == [labels.resolve()]
+
+
+# --- review of #730: only an in-range fill lets a regular scan skip missing chunks ---
+
+
+@pytest.mark.parametrize(("dtype", "fill"), [("i2", -1), ("u2", 256)])
+def test_regular_scan_with_an_out_of_range_fill_plans_the_grid(
+    inputs, monkeypatch, dtype, fill
+):
+    """A missing chunk would read as an invalid fill, so coverage is checked first and the
+    scan then plans the grid, as for an undefined fill, rather than listing stored chunks."""
+    from volume_cartographer_wrapper.volume import FastLocalVolume
+
+    ct, labels, _ = inputs
+    array = zarr.open_array(
+        str(labels),
+        mode="w",
+        shape=(8, 16, 16),
+        chunks=(1, 8, 8),
+        dtype=dtype,
+        fill_value=fill,
+    )
+    array[:] = 256
+    plan = sessions._label_scan_regions
+    drawn = []
+
+    def counted(*args, **kwargs):
+        drawn.append(0)
+        for item in plan(*args, **kwargs):
+            drawn[-1] += 1
+            yield item
+
+    monkeypatch.setattr(sessions, "_label_scan_regions", counted)
+    with pytest.raises(ValueError, match="proofreader labels must be in 0..255"):
+        sessions.validate_input_arrays(FastLocalVolume(ct), FastLocalVolume(labels), 8)
+    # The coverage walk visits all 32 chunks. The scan's own plan stops at its first block.
+    assert drawn == [32, 1]
