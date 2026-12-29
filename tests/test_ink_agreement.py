@@ -727,3 +727,24 @@ def test_nearby_pairs_reject_invalid_inputs():
         nearby_ink_pairs(np.ma.array(scores), ink=ink, known=ink, radius=1)
     with pytest.raises(ValueError, match="boolean"):
         nearby_ink_pairs(scores, ink=ink, known=ink.T, radius=1)
+
+
+def test_nearby_pairs_distinguish_shared_edges_from_diagonals():
+    scores = np.array([[1, 0], [2, 1]], dtype=np.uint8)
+    ink = np.array([[True, False], [False, False]])
+    known = np.ones_like(ink)
+    assert nearby_ink_pairs(scores, ink=ink, known=known, radius=1) == (2, 1, 0)
+    assert nearby_ink_pairs(scores, ink=ink, known=known, radius=2) == (3, 1, 1)
+
+
+def test_nearby_whole_map_counts_beyond_32_bits():
+    scores = np.zeros((256, 1024), dtype=np.uint8)
+    scores[::2] = 255
+    ink = scores > 0
+    known = np.ones_like(ink)
+    assert nearby_ink_pairs(scores, ink=ink, known=known, radius=1278) == (
+        2**34,
+        2**34,
+        0,
+    )
+    assert nearby_ink_pairs(scores, ink=ink, known=ink, radius=1277).auc is None
