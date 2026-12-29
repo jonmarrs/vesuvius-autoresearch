@@ -223,6 +223,9 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     A small net change in ROC AUC can also hide reversals. On the same labeled cells,
     [count ink–bare pairs that switch order](REPOSITORY_AUDIT.md#count-ink-ranking-gains-and-losses-separately)
     in each direction before averaging across checkpoints.
+    When pooling regions, [separate comparisons within and across regions](REPOSITORY_AUDIT.md#separate-local-ink-ranking-from-comparisons-across-regions).
+    A higher pooled AUC can reflect differences in typical prediction scores
+    between regions even when ink ranks worse within each one.
     If label placement is uncertain, [test small offsets](REPOSITORY_AUDIT.md#test-ink-ranking-at-small-offsets)
     using the same labeled cells throughout. A higher score at one offset
     does not establish where the labels belong.
