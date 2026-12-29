@@ -1155,26 +1155,35 @@ def kept_main(
 class _DeferredTrim:
     """Expose the fitted input for verification only when a refit is needed."""
 
-    def __init__(self, run, held, reach):
+    def __init__(self, run, held, reach, black):
         self.run = run
         self.held = held
         self.reach = reach
+        self.black = black
 
     def __call__(self):
         return self.run()
 
     def fit_digest(self) -> str:
         # Cleanup may have removed traces that trim_zone will still use.
-        # Frame each coordinate array with its family, shape and dtype.
         h = hashlib.sha256()
+
+        def add_array(name, values):
+            data = np.ascontiguousarray(values)
+            h.update(json.dumps([name, data.shape, data.dtype.str]).encode())
+            h.update(data)
+
+        # ExteriorBlack.near uses both cell grids and their XYZ origin.
+        # The trim closure already holds this mask for the next cleanup.
+        add_array("low", self.black.low)
+        add_array("any_zero", self.black.any_zero)
+        add_array("all_zero", self.black.all_zero)
         h.update(json.dumps([v.tolist() for v in self.reach]).encode())
         for name, low, size, traces, core in self.held:
             box = [name, low, size, [v.tolist() for v in core], len(traces)]
             h.update(json.dumps(box).encode())
             for family, points in traces:
-                data = np.ascontiguousarray(points)
-                h.update(json.dumps([family, data.shape, data.dtype.str]).encode())
-                h.update(data)
+                add_array(family, points)
         return h.hexdigest()
 
 
@@ -1236,7 +1245,7 @@ def prepare_joins(blocks, joins, reach_low_xyz, reach_high_xyz, black):
             "failed_by_round": failed_by_round,
         }
 
-    return main, _DeferredTrim(trim, held, reach)
+    return main, _DeferredTrim(trim, held, reach, black)
 
 
 def _refit_join(job, prepare, original, expected_fit):
@@ -1246,7 +1255,9 @@ def _refit_join(job, prepare, original, expected_fit):
     before = digest(original)
     paths, trim = prepare(job)
     if _fit_digest(trim) != expected_fit:
-        raise ValueError(f"changed fitted splines or geometry on refit of {job!r}")
+        raise ValueError(
+            f"changed fitted splines, geometry or exterior mask on refit of {job!r}"
+        )
     if (
         digest(original) != before
         or len(paths) != len(original)

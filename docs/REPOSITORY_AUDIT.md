@@ -172,10 +172,19 @@ It retains the digest and releases the callback. If that job wins, the
 new fit must match before trimming. All six changes stopped and the
 unchanged control passed. Jobs kept in memory need no spline hash.
 
+The digest now covers the exterior mask used at cleanup. Four tests
+held splines and cleaned paths fixed while changing the mask origin,
+the grid marking cells with any zero voxels, the grid marking cells
+with only zero voxels, or the grid shape. The previous runner trimmed
+all four replacements. Each now stops before trim. The [mask experiment](preregistration/2026-12-29_seam_refit_mask.md)
+tests changes to copied CT blocks with fixed prediction fields.
+
 Return the pair from `prepare_joins` directly. Plain callbacks used
 to simulate scheduling expose no fitted blocks and only get the path
-checks. The digest does not cover the exterior mask or verify source
-provenance. Keep the same pinned inputs, code and fresh masks.
+checks. The digest cannot verify source provenance or detect changes
+that leave the mask, geometry, splines and paths intact. Keep the same
+pinned inputs, code and fresh masks.
+
 The [three-job comparison](preregistration/2026-12-28_seam_refit_identity.md)
 checks this path on cached jobs. Keep the measurements private for
 owner review. Large-cube performance and surface accuracy remain open.
