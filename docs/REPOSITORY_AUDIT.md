@@ -11838,6 +11838,38 @@ multiple traces to cover all points. Keep the [three-box replay](preregistration
 private for owner review. Sparse samples cannot establish continuity
 between points or which sheet a strip belongs to.
 
+### Separate fitter losses by hand-trace support
+
+Counting supported strips gives each one vote. The unattached radius
+loss centers the radii within each strip and averages residuals across
+all sampled points. To see which strips contribute to a change, keep
+the original denominator when grouping them by support.
+
+```python
+import numpy as np
+from repro.fibers.strip_loss import strip_loss_terms
+
+short = (np.array([0, 4]), np.array([1, 3]))
+flat = (np.full(6, 90), np.ones(6))
+terms = strip_loss_terms([short, flat], margin=0.5)
+assert sum(t.loss for t in terms) == 0.375
+assert sum(t.derivative for t in terms) == 0.25
+```
+
+The two short-strip residuals are 1.5 each after the margin. The six
+flat-strip points contribute zero but still count in the denominator.
+Averaging the two strip means would give 0.75. Supply each strip's
+normalized radii and their rates under the same perturbation.
+Subtract the mean rate of all points on the strip, including points
+inside the margin, before summing the active derivatives.
+
+Score the entire draw for each job and arm separately. Sum terms for
+each support class before comparing the schedules. A change can come
+from class membership, point counts or residuals. Keep the
+[paired comparison](preregistration/2026-12-29_strip_loss_support.md)
+private for owner review. This diagnostic cannot establish fitted
+surface accuracy.
+
 ### Measure hand-traced length near retained points
 
 A strip count asks whether one trace supports the sampled points.
