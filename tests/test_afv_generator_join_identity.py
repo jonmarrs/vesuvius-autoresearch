@@ -572,6 +572,7 @@ def test_traversal_can_lose_chord_support_with_unchanged_point_support():
     forward, reverse = ji.strip_traversal_indices(points, first=40, second=16)
     np.testing.assert_array_equal(forward, [0, 1])
     np.testing.assert_array_equal(reverse, [0, 2])
+    assert ji.strip_trace_support(points[forward], edges, owners, radius=4) == (2, {8})
     assert ji.strip_chord_support(points[forward], edges, owners, radius=4) == (
         {8},
         set(),
@@ -613,3 +614,13 @@ def test_traversal_rejects_invalid_inputs():
             ji.strip_traversal_indices(path, first=0, second=0)
     with pytest.raises(ValueError, match="spacings"):
         ji.strip_traversal_indices(np.zeros((2, 3)), first=0, second=-1)
+
+
+def test_traversal_disabled_pass_skips_the_distance_calculation():
+    # Finite float32 points can have an overflowing float32 squared norm.
+    path = np.array([[0, 0, 0], [1e20, 0, 0], [2e20, 0, 0]], dtype=np.float32)
+    assert ji.strip_spacing_edges(path, first=0, second=0)[0, 1]
+    for idx in ji.strip_traversal_indices(path, first=0, second=0):
+        np.testing.assert_array_equal(idx, [0, 1, 2])
+    with pytest.raises(ValueError, match="distance"):
+        ji.strip_traversal_indices(path, first=0, second=1)

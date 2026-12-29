@@ -299,11 +299,14 @@ def _strip_frames(
     return np.ascontiguousarray(zyx[:, ::-1]), zyx
 
 
-def _strip_distance(coords, i, j):
+def _meets_spacing(coords: np.ndarray, i: int, j: int, minimum: float) -> bool:
+    # The fitter skips distance calculations when thinning is disabled.
+    if minimum == 0:
+        return True
     length = np.linalg.norm(coords[j] - coords[i])
     if not np.isfinite(length):
         raise ValueError("strip distance exceeds float32 range")
-    return length
+    return bool(length >= minimum)
 
 
 def strip_traversal_indices(
@@ -321,13 +324,13 @@ def strip_traversal_indices(
         # The second pass can force only the last survivor of the first.
         kept = [order[0]]
         for i in order[1:]:
-            if _strip_distance(xyz, kept[-1], i) >= first:
+            if _meets_spacing(xyz, kept[-1], i, first):
                 kept.append(i)
         if len(kept) < 2:
             return np.empty(0, dtype=np.intp)
         result = [kept[0]]
         for i in kept[1:-1]:
-            if _strip_distance(zyx, result[-1], i) >= second:
+            if _meets_spacing(zyx, result[-1], i, second):
                 result.append(i)
         result.append(kept[-1])
         return np.asarray(result, dtype=np.intp)
@@ -352,8 +355,8 @@ def strip_spacing_edges(
     with np.errstate(over="ignore", invalid="ignore"):
         for i in range(n - 1):
             for j in range(i + 1, n):
-                allowed[i, j] = _strip_distance(xyz, i, j) >= first and (
-                    j == n - 1 or _strip_distance(zyx, i, j) >= second
+                allowed[i, j] = _meets_spacing(xyz, i, j, first) and (
+                    j == n - 1 or _meets_spacing(zyx, i, j, second)
                 )
     return allowed
 
