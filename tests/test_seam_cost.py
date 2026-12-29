@@ -967,8 +967,8 @@ def test_direction_bounds_keep_each_trim_pair_together():
             }
             observed.append(seam_cost.trim_response(pairs, selected))
         lo, hi = seam_cost.trim_response_bounds(forward, reverse, selected)
-        assert lo == tuple(map(min, zip(*observed)))
-        assert hi == tuple(map(max, zip(*observed)))
+        assert lo == tuple(map(min, zip(*observed, strict=True)))
+        assert hi == tuple(map(max, zip(*observed, strict=True)))
         assert (lo.all_change, hi.all_change) == (Fraction(-5, 2), Fraction(5, 2))
     # Zero is inside the signed interval, but neither direction is zero.
     lo, hi = seam_cost.trim_response_bounds(forward, reverse, {"a"})
