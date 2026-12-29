@@ -859,6 +859,9 @@ def _generator_modules(monkeypatch, splines, events):
 class _Black:
     def __init__(self, low=None, high=None):
         self.added = []
+        self.low = np.zeros(3, int) if low is None else np.asarray(low)
+        self.any_zero = np.array([[[True, False]]])
+        self.all_zero = np.array([[[False, False]]])
 
     def add(self, block, low):
         self.added.append((block, low.tolist()))
@@ -2466,7 +2469,20 @@ def test_ranked_refit_rejects_reused_buffer(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "change", ["none", "point", "family", "order", "core", "reach", "origin"]
+    "change",
+    [
+        "none",
+        "point",
+        "family",
+        "order",
+        "core",
+        "reach",
+        "origin",
+        "mask_origin",
+        "any_zero",
+        "all_zero",
+        "mask_shape",
+    ],
 )
 def test_ranked_refit_checks_hidden_fit(monkeypatch, change):
     # Cleanup removes both short traces. The trim still receives them.
@@ -2517,7 +2533,18 @@ def test_ranked_refit_checks_hidden_fit(monkeypatch, change):
             ct,
             lambda: np.zeros((2, 2, 2, 3), np.uint8),
         )
-        return sr.prepare_joins([block], module, np.zeros(3, int), reach, _Black())
+        black = _Black()
+        if refit:
+            if change == "mask_origin":
+                black.low[2] += 4
+            elif change == "any_zero":
+                black.any_zero[0, 0, 1] = True
+            elif change == "all_zero":
+                black.all_zero[0, 0, 0] = True
+            elif change == "mask_shape":
+                black.any_zero = black.any_zero.reshape(1, 2, 1)
+                black.all_zero = black.all_zero.reshape(1, 2, 1)
+        return sr.prepare_joins([block], module, np.zeros(3, int), reach, black)
 
     if change == "none":
         outputs, scores = sr.ranked_joins("ab", prepare, count=1, fit_slots=0)
@@ -2555,7 +2582,7 @@ def test_ranked_refit_hashes_only_evictions_and_their_refits(monkeypatch, slots)
             trimmed.append(job)
             return [], {"kept": False}
 
-        return [], sr._DeferredTrim(trim, [block], bounds)
+        return [], sr._DeferredTrim(trim, [block], bounds, _Black())
 
     sr.ranked_joins("abc", prepare, count=2, fit_slots=slots)
     assert trimmed == ["a", "b"]
