@@ -356,3 +356,63 @@ def test_a_later_chord_is_checked_from_its_own_start():
     owners = np.array([7, 7])
     assert ji.strip_trace_support(points, edges, owners, radius=0) == (3, {7})
     assert ji.strip_chord_support(points, edges, owners, radius=0) == (set(), set())
+
+
+def test_bend_placement_changes_chord_support_at_the_same_count_and_span():
+    path = np.array([[0, 0, 0], [1, 0, 0], [8, 0, 0], [8, 8, 0]])
+    edges = path[[[0, 2], [2, 3]]]
+    ids = np.array([5, 5])
+    even = path[[0, 1, 3]]
+    assert ji.strip_trace_support(even, edges, ids, radius=2) == (3, {5})
+    assert ji.strip_chord_support(even, edges, ids, radius=2) == (set(), set())
+    keep = ji.strip_bend_indices(path, count=3)
+    np.testing.assert_array_equal(keep, [0, 2, 3])
+    assert ji.strip_chord_support(path[keep], edges, ids, radius=2) == ({5}, set())
+
+
+def test_bend_uses_finite_segments_and_handles_return_to_start():
+    path = np.array([[0, 0, 0], [0, 3, 0], [9, 0, 0], [4, 0, 0]])
+    for end in (4, 0):
+        path[-1, 0] = end
+        np.testing.assert_array_equal(ji.strip_bend_indices(path, count=3), [0, 2, 3])
+
+
+def test_bend_ties_balance_intervals_and_preserve_repeated_vertices():
+    path = np.zeros((10, 3), dtype=np.float32)
+    for count, expected in [
+        (2, [0, 9]),
+        (3, [0, 4, 9]),
+        (4, [0, 4, 6, 9]),
+        (5, [0, 2, 4, 6, 9]),
+        (10, list(range(10))),
+    ]:
+        np.testing.assert_array_equal(
+            ji.strip_bend_indices(path, count=np.int64(count)), expected
+        )
+
+
+@pytest.mark.parametrize("count", [1, 4, 2.5, True])
+def test_bend_requires_a_feasible_integer_count(count):
+    with pytest.raises(ValueError):
+        ji.strip_bend_indices(np.zeros((3, 3)), count=count)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        np.zeros(3),
+        np.zeros((2, 2)),
+        np.zeros((2, 3), complex),
+        np.ma.zeros((2, 3)),
+        np.full((2, 3), np.nan),
+        np.full((2, 3), np.inf),
+    ],
+)
+def test_bend_rejects_invalid_geometry_even_without_thinning(path):
+    with pytest.raises(ValueError):
+        ji.strip_bend_indices(path, count=2)
+
+
+def test_bend_straight_line_keeps_midpoint_despite_projection_roundoff():
+    path = np.arange(23)[:, None] * np.array([1, 0, 0])
+    np.testing.assert_array_equal(ji.strip_bend_indices(path, count=3), [0, 11, 22])

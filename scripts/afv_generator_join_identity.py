@@ -27,6 +27,7 @@ Usage (the generator's venv, CPU), with ARGS = --out DIR --pr PKG_2434 --pr1934 
 from __future__ import annotations
 
 import argparse
+import heapq
 import json
 import math
 import sys
@@ -214,6 +215,67 @@ def strip_trace_support(
         covered += bool(hits)
         common = hits if common is None else common & hits
     return covered, frozenset(common or ())
+
+
+def strip_bend_indices(points: np.ndarray, *, count: int) -> np.ndarray:
+    """Select exactly count ordered source indices for a chord diagnostic.
+
+    Pass the span between the original retained endpoints, inclusive. Split
+    the interval with the largest vertex-to-segment error. For equal errors
+    prefer wider index spans, then proximity to the midpoint, then earlier
+    indices. This alternative placement does not enforce fitter spacing.
+    """
+    if (
+        np.ma.isMaskedArray(points)
+        or points.ndim != 2
+        or points.shape[1:] != (3,)
+        or points.dtype.kind not in "iuf"
+        or not np.isfinite(points).all()
+    ):
+        raise ValueError("expected unmasked finite real strip coordinates")
+    if not isinstance(count, (int, np.integer)) or not 2 <= count <= len(points):
+        raise ValueError("expected an integer count from two to the strip length")
+    if count == len(points):
+        return np.arange(len(points))
+
+    if count == 2:
+        return np.array([0, len(points) - 1])
+
+    path = np.asarray(points, dtype=float)
+    kept = [0, len(path) - 1]
+    pending: list[tuple[float, int, int, int, int, int]] = []
+
+    def queue(lo: int, hi: int) -> None:
+        if hi - lo < 2:
+            return
+        with np.errstate(over="raise", invalid="raise"):
+            chord = path[hi] - path[lo]
+            inner = path[lo + 1 : hi]
+            delta = inner - path[lo]
+            length2 = chord @ chord
+            dot = delta @ chord
+            inside = (dot > 0) & (dot < length2)
+            # A rounded projection can invent a bend on a straight line.
+            cross = np.cross(delta[inside], chord)
+            delta[dot >= length2] = inner[dot >= length2] - path[hi]
+            errors = np.sum(delta * delta, axis=1)
+            errors[inside] = np.sum(cross * cross, axis=1) / length2
+        worst = float(errors.max())
+        ties = lo + 1 + np.flatnonzero(errors == worst)
+        offsets = np.abs(2 * ties - lo - hi)
+        best = offsets.argmin()
+        heapq.heappush(
+            pending, (-worst, lo - hi, int(offsets[best]), int(ties[best]), lo, hi)
+        )
+
+    queue(0, len(path) - 1)
+    while len(kept) < count:
+        _, _, _, index, lo, hi = heapq.heappop(pending)
+        kept.append(index)
+        if len(kept) < count:
+            queue(lo, index)
+            queue(index, hi)
+    return np.array(sorted(kept))
 
 
 def strip_chord_support(
