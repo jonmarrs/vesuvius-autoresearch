@@ -596,3 +596,17 @@ def test_joint_cutoffs_missing_class_reject_all_and_validation():
         held_out_joint_thresholds(a, a, ink=ink, known=known[0], max_fp_percent=0)
     with pytest.raises(ValueError, match="percentage"):
         held_out_joint_thresholds(a, a, ink=ink, known=known, max_fp_percent=True)
+
+
+def test_joint_tie_prefers_the_first_checkpoint_even_if_the_other_is_unused():
+    # Both (200, 0) and (0, 240) recover one ink cell and no bare cells.
+    # Accepting both ink cells would require accepting the bare cell.
+    a = np.array([[[200, 0, 100]]] * 2, np.uint8)
+    b = np.array([[[0, 240, 100]]] * 2, np.uint8)
+    ink = np.array([[[True, True, False]]] * 2)
+    assert held_out_joint_thresholds(
+        a, b, ink=ink, known=np.ones_like(ink), max_fp_percent=0
+    ) == ((200, 0), (200, 0))
+    assert held_out_joint_thresholds(
+        b, a, ink=ink, known=np.ones_like(ink), max_fp_percent=0
+    ) == ((240, 0), (240, 0))
