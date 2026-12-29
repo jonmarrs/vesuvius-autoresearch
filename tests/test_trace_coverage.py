@@ -60,3 +60,30 @@ def test_invalid_radius(radius):
 def test_invalid_coordinates(edges, before, after):
     with pytest.raises(ValueError):
         trace_coverage(edges, before, after, radius=1)
+
+
+# --- review of #1310: balls past an end, and the documented inputs ---
+
+
+def test_a_sample_past_either_end_still_covers_the_edge():
+    # Each ball reaches one voxel onto the edge from beyond an end, farther
+    # from the midpoint than half the edge.
+    before = np.array([[11, 0, 0]])
+    after = np.array([[-1, 0, 0]])
+    assert trace_coverage(EDGE, before, after, radius=2) == (0, 1, 1)
+
+
+@pytest.mark.parametrize(
+    "edges,before,after",
+    [
+        (np.zeros((1, 3, 3)), EMPTY, EMPTY),
+        (EDGE, np.zeros((1, 2)), np.zeros((1, 2))),
+        (EDGE.astype(bool), EMPTY, EMPTY),
+        (EDGE, EMPTY, np.zeros((1, 3), dtype=bool)),
+    ],
+)
+def test_coordinates_need_the_documented_shape_and_a_numeric_dtype(
+    edges, before, after
+):
+    with pytest.raises(ValueError, match="expected real coordinates"):
+        trace_coverage(edges, before, after, radius=1)
