@@ -3557,3 +3557,54 @@ def test_a_source_that_meets_a_byte_limit_is_fingerprinted(tmp_path, limit):
     assert (report["file_count"], report["encoded_bytes"]) == (2, 8)
     with pytest.raises(ValueError, match=f"^proofreader source exceeds {limit}$"):
         sessions._fingerprint_source(tmp_path, sessions.limits(**{limit: meets - 1}))
+
+
+# --- review of #698: an edited-label Zarr with nested chunk files is inventoried in full ---
+
+
+def _nested_edited_store(root, ct):
+    path = root / "edited_labels.zarr"
+    array = zarr.open_array(
+        str(path),
+        mode="w",
+        shape=ct.shape,
+        chunks=(8, 8, 8),
+        dtype="u1",
+        fill_value=0,
+        dimension_separator="/",
+    )
+    for z, y, x in ((0, 0, 0), (8, 8, 0)):
+        array[z : z + EDGE, y : y + EDGE, x : x + EDGE] = 1
+    assert (path / "1" / "1" / "0").is_file()
+    return path
+
+
+def test_an_edited_zarr_with_nested_chunk_files_is_verified(tmp_path):
+    ct = _ct()
+    progress = _exports(tmp_path, ct)
+    report = _verify_edited(tmp_path, progress, ct, _nested_edited_store(tmp_path, ct))
+    assert report["pairs_verified"] == 2
+    assert report["edited_labels"]["approved_crops_verified"] == 2
+
+
+def test_a_nested_edited_chunk_touched_during_verification_is_detected(
+    tmp_path, monkeypatch
+):
+    ct = _ct()
+    progress = _exports(tmp_path, ct)
+    path = _nested_edited_store(tmp_path, ct)
+    chunk = path / "1" / "1" / "0"
+    capture_tiff = sessions._capture_tiff
+
+    def capture_then_touch(file, edge, limit, role, **kwargs):
+        result = capture_tiff(file, edge, limit, role, **kwargs)
+        if role == "label":
+            info = chunk.stat()
+            os.utime(chunk, ns=(info.st_atime_ns, info.st_mtime_ns + 10**9))
+        return result
+
+    monkeypatch.setattr(sessions, "_capture_tiff", capture_then_touch)
+    with pytest.raises(
+        ValueError, match="^edited-label Zarr changed during export verification$"
+    ):
+        _verify_edited(tmp_path, progress, ct, path)
