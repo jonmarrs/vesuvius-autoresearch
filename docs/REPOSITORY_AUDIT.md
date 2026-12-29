@@ -11696,6 +11696,36 @@ on the omitted regions before claiming an advantage. Keep the
 [matched comparison](preregistration/2026-12-29_matched_ink_labels.md)
 private for owner review.
 
+### Check whether one pair of ink cutoffs can work across regions
+
+When a held-out region fails, check whether any cutoff pair could
+meet both targets there. Score both maps on the same cells. Then
+count how many regions pass at each fixed pair. Maximizing that
+count can give a smaller answer than tuning each region separately.
+
+```python
+import numpy as np
+from repro.sota_data.ink_agreement import joint_cutoff_mask
+
+ink = np.array([[True, False, False]])
+grids = []
+for low in (10, 120):
+    a = np.array([[low + 50, low, 240]], np.uint8)
+    b = a[:, [0, 2, 1]]
+    grids.append(joint_cutoff_mask(a, b, ink=ink, known=np.ones_like(ink),
+                                   max_fp_percent=10, min_recall_percent=20))
+assert sum(grid.any() for grid in grids) == 2
+assert np.sum(grids, axis=0).max() == 1
+```
+
+In the first region both cutoffs must be between 11 and 60 inclusive.
+In the second both must be between 121 and 170. There is no overlap.
+The grid's first row and column test either map alone. A missing
+class returns `None` and leaves that region unscorable. These limits
+use the scored labels. Keep them separate from held-out results and
+keep the [paired study](preregistration/2026-12-29_joint_cutoff_limits.md)
+private for owner review.
+
 ## Defer a seam trim without fitting the blocks again
 
 The [retained fit replay](../reports/afv_generator_seam_cost.md#how-many-fitted-cubes-need-to-stay-available)

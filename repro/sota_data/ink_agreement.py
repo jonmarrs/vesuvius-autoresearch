@@ -537,6 +537,52 @@ def ink_cutoff_limits(
     return InkCutoffLimits(low, high)
 
 
+def _joint_histogram(
+    first: np.ndarray, second: np.ndarray, keep: np.ndarray
+) -> np.ndarray:
+    pairs = first[keep].astype(np.uint16) * 256 + second[keep]
+    return np.bincount(pairs, minlength=256**2).reshape(256, 256)
+
+
+def _joint_counts(histogram: np.ndarray) -> np.ndarray:
+    # Reverse cumulative counts include all ties on both axes. The
+    # last row and column represent the reject-all cutoff.
+    counts = np.zeros((257, 257), dtype=np.int64)
+    counts[:256, :256] = histogram
+    for axis in (0, 1):
+        reverse = np.flip(counts, axis=axis)
+        np.cumsum(reverse, axis=axis, out=reverse)
+    return counts
+
+
+def joint_cutoff_mask(
+    first: np.ndarray,
+    second: np.ndarray,
+    *,
+    ink: np.ndarray,
+    known: np.ndarray,
+    max_fp_percent: int,
+    min_recall_percent: int,
+) -> np.ndarray | None:
+    """Return the feasible cutoff pairs on one region's own labels.
+
+    Entry [u, v] tests the call (first >= u) & (second >= v) against
+    both targets on known cells. The first row and column test each
+    checkpoint alone. Cutoff 256 rejects all. Return None if either
+    class is missing. This retrospective check cannot estimate transfer.
+    """
+    _check_percent(max_fp_percent)
+    _check_percent(min_recall_percent)
+    _check_labeled_maps(first, second, ink, known)
+    fp = _joint_counts(_joint_histogram(first, second, known & ~ink))
+    tp = _joint_counts(_joint_histogram(first, second, known & ink))
+    if not fp[0, 0] or not tp[0, 0]:
+        return None
+    allowed = int(fp[0, 0]) * max_fp_percent // 100
+    required = (int(tp[0, 0]) * min_recall_percent + 99) // 100
+    return (fp <= allowed) & (tp >= required)
+
+
 def held_out_joint_thresholds(
     first: np.ndarray,
     second: np.ndarray,
@@ -571,8 +617,7 @@ def held_out_joint_thresholds(
 
     def histogram(i: int, positives: bool) -> np.ndarray:
         keep = known[i] & (ink[i] == positives)
-        pairs = first[i][keep].astype(np.uint16) * 256 + second[i][keep]
-        return np.bincount(pairs, minlength=256**2).reshape(256, 256)
+        return _joint_histogram(first[i], second[i], keep)
 
     # Subtract one region at a time so the number of 256² grids stays bounded.
     total = np.zeros((2, 256, 256), dtype=np.int64)
@@ -582,15 +627,8 @@ def held_out_joint_thresholds(
 
     cutoffs: list[tuple[int, int] | None] = []
     for i in range(len(first)):
-        # Reverse cumulative counts include all ties on both axes. The
-        # last row and column represent the reject-all cutoff.
-        counts = np.zeros((2, 257, 257), dtype=np.int64)
-        counts[0, :256, :256] = total[0] - histogram(i, False)
-        counts[1, :256, :256] = total[1] - histogram(i, True)
-        for axis in (1, 2):
-            reverse = np.flip(counts, axis=axis)
-            np.cumsum(reverse, axis=axis, out=reverse)
-        fp, tp = counts
+        fp = _joint_counts(total[0] - histogram(i, False))
+        tp = _joint_counts(total[1] - histogram(i, True))
         if not fp[0, 0] or not tp[0, 0]:
             cutoffs.append(None)
             continue
