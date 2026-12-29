@@ -3802,3 +3802,28 @@ def test_recorded_sparse_scan_ignores_a_leftover_partial_write(inputs, monkeypat
     monkeypatch.setattr(FastLocalVolume, "get_chunk", track_read)
     assert _check_recorded_inputs(ct, labels) is None
     assert reads == [(0, 0, 0, 4, 8, 8)]
+
+
+# --- review of #726: the recorded stored-chunk scan streams its origins ---
+
+
+def test_recorded_stored_chunk_scan_reads_before_listing_later_chunks(
+    inputs, monkeypatch
+):
+    ct, labels, _ = inputs
+    array = zarr.open_array(
+        str(labels), mode="w", shape=(8, 16, 16), chunks=(4, 8, 8), dtype="u2"
+    )
+    array[:] = 256
+    stored, listed = sessions._stored_chunk_origins, []
+
+    def track(volume, entries, **kwargs):
+        for origin in stored(volume, entries, **kwargs):
+            listed.append(volume.path)
+            yield origin
+
+    monkeypatch.setattr(sessions, "_stored_chunk_origins", track)
+    with pytest.raises(ValueError, match="proofreader labels must be in 0..255"):
+        _check_recorded_inputs(ct, labels)
+    # Sorting the origins first would list all eight chunks before the first read fails.
+    assert listed == [labels.resolve()]
