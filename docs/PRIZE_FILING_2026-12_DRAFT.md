@@ -153,7 +153,8 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     fit, [check the splines and exterior mask used for trimming](REPOSITORY_AUDIT.md#check-the-splines-before-trimming-a-refitted-job).
     Matching ranking paths can hide changes to short traces or to the CT
     mask used to remove fibers near the exterior. The timing replay excludes
-    the cost of verifying these inputs.
+    verification costs, including [saving a digest of the paths at ranking time](preregistration/2026-12-29_ranking_paths.md)
+    when the slot limit can force a refit.
     Before treating a faster schedule as equivalent, [check the fitter response](REPOSITORY_AUDIT.md#check-fitter-response-before-skipping-a-trim)
     on every job, including those left untrimmed. Path counts alone cannot show
     whether the same points reach the fitter.

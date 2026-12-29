@@ -134,9 +134,21 @@ refits discarded winners once, after all arrivals. Use a fresh mask
 and the same verified inputs and deterministic fitter on each call.
 Do not mutate returned paths or hold extra references to the callbacks.
 A change in the ordered families or coordinates stops the refit before
-trimming. The runner also hashes the original paths before and after
-preparation. In review, reusing a coordinate buffer had overwritten
-both sides of the comparison. Also [check the fitted splines](#check-the-splines-before-trimming-a-refitted-job).
+trimming. When the slot limit can force a
+refit, the runner records each path list's digest at scoring and
+checks the saved list against it before and after preparing a refit.
+Checking only across the refit missed an earlier overwrite. In a
+[four-job test](../tests/test_afv_generator_seam_repair.py), the
+second job reused the first job's coordinates. A replacement that
+matched those overwritten points reached trim whether the overwrite
+came before eviction or after it. Both cases now stop before the
+affected trim. The check covers refitted winners only. Keep buffers
+independent even for skipped jobs and fits retained in memory.
+
+The [verification timing study](preregistration/2026-12-29_ranking_paths.md)
+counts path checks and fitted input checks separately, including
+work on eventual losers. Keep timings private for owner review.
+Also [check the fitted splines](#check-the-splines-before-trimming-a-refitted-job).
 Omit the limit to avoid refits.
 
 The [registered comparison](preregistration/2026-12-28_ranked_refits.md)
