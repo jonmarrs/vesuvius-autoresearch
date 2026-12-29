@@ -64,3 +64,21 @@ def test_invalid_strip_data(bad):
     for case in ([], [(bad, good)], [(good, bad)]):
         with pytest.raises(ValueError):
             strip_loss_terms(case, margin=0.4)
+
+
+# --- review of #1313: each vector check holds alone, and a zero margin is valid ---
+
+
+@pytest.mark.parametrize(
+    "bad", [np.ones(1), np.ones((1, 2)), np.ones((2, 2)), np.array([True, False])]
+)
+def test_invalid_strip_data_is_refused_when_both_vectors_match(bad):
+    # Pairing with a valid vector would let the shape check refuse it instead.
+    with pytest.raises(ValueError, match="at least two real values"):
+        strip_loss_terms([(bad, bad.copy())], margin=0.4)
+
+
+def test_a_zero_margin_counts_every_deviation_from_the_center():
+    radii, rates = np.array([0, 1, 5]), np.array([0, 0, 3])
+    # The center is 2, so all three deviations are active.
+    assert strip_loss_terms([(radii, rates)], margin=0) == ((3, 2, 4 / 3),)

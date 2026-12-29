@@ -1,11 +1,11 @@
 # Design and architecture review — the owner's #716, recorded labels with undefined fill need every chunk
 
-Date: 2026-12-16, checked on 2026-12-29. Baseline: `504d8e4` (main after the owner's #1312).
+Date: 2026-12-16, checked on 2026-12-29. Baseline: `a5ab955` (main after the owner's #1313).
 Reviewer: Claude (Anthropic), at the owner's request.
 
 This round covers the 04:12 UTC firing on 2026-12-16. The firings from 05:12 onward are left for later rounds.
-Since round #365's baseline, `f34317e`, main gained round #365's own record and tests, and the owner's #1312, which
-merged during this round.
+Since round #365's baseline, `f34317e`, main gained round #365's own record and tests, and the owner's #1312 and
+#1313, which merged during this round.
 
 It takes **#716** (2026-12-01), the next merge in order. Before it, a recorded launch of labels with an undefined
 fill scanned the grid like any other, and uint8 and Boolean labels were not read at all. With an undefined fill,
@@ -26,8 +26,9 @@ None of this code is registered.
 
 ## What changed
 
-One test, four cases, added at the end of `tests/test_ink_agreement.py` for the owner's #1312. Nothing was added for
-#716. No code changed, and no owner line changed.
+One test, four cases, added at the end of `tests/test_ink_agreement.py` for the owner's #1312, and two tests, five
+cases, at the end of `tests/test_strip_loss.py` for the owner's #1313. Nothing was added for #716. No code changed,
+and no owner line changed.
 
 This round made 9 mutants of #716's part of today's code and ran them against the 15 test modules that reach the
 proofreader session, the file captures or the training promotion. With the placeholder described at the end, 1,423
@@ -64,6 +65,28 @@ On 300 random regions of up to 20 cells, with random known and ink masks and ran
 direct count of every call at every cutoff pair. Regions missing a class gave `None`. The audit section's example
 runs as written, and the two regions' feasible cutoffs are 11 to 60 and 121 to 170 on both axes, as it says.
 
+### The owner's #1313
+
+#1313 added `strip_loss_terms` in `repro/fibers/strip_loss.py`. It splits the fitter's unattached radius loss, and its
+rate along one perturbation, into additive terms per strip, over the denominator of all points. This round made 18
+mutants of it and ran them against its 13 tests. 14 are killed, among them the hinge counted as active, the center's
+motion or the sign left out of the rate, each strip divided by its own count or the strips counted equally, the
+median for the mean, and the margin and finite checks loosened.
+
+Four are not equivalent:
+- **a one-point vector accepted**, **a 2-D array accepted** and **a Boolean vector accepted.** The owner's test pairs
+  each bad vector with a valid one, so the shape check refuses the pair whether or not the vector check holds. A
+  2-D pair would then be counted by its rows, not its points. The new
+  **`test_invalid_strip_data_is_refused_when_both_vectors_match`** passes each bad vector as both radii and rates, and
+  requires the vector check's refusal;
+- **a zero margin refused.** It is valid, and no test uses it. The new
+  **`test_a_zero_margin_counts_every_deviation_from_the_center`** requires the loss and rate of a three-point strip
+  with every point active.
+
+Each new test passes today and fails under its own mutants. On 500 random draws of up to four strips, the terms
+matched the loss computed directly to within 5e-16, and the rates matched central differences to within 4e-9. The
+audit section's example runs as written and gives the figures it states.
+
 ## Verified, no change needed
 
 - **A missing chunk's voxels are undefined.** With Zarr 2.18.3, a uint8 array with an undefined fill and one chunk
@@ -79,28 +102,32 @@ None this round.
 
 ## Verification
 
-The full checks ran on `3fb4b95`, before #1312 merged. The branch was then brought up to `504d8e4`, and the checks
-that #1312 or the test for it could affect were run again there.
+The full checks ran on `3fb4b95`, before #1312 merged. The branch was then brought up to `504d8e4`, after #1312,
+and the checks that #1312 or the test for it could affect were run again there. Once round #366's PR was open, #1313
+merged, and the branch was merged with `a5ab955`. The checks that either merge or the new tests could affect were run
+again there.
 
-- **After #1312**, on `504d8e4`:
-  - the 15 modules above, with `tests/test_ink_agreement.py`, give the same 221 failing ids as on main, with 1,359
-    passed against main's 1,355;
-  - `tests/test_ink_agreement.py` alone gives 81 passed against main's 77;
-  - Ruff `check` and `ruff format` on the changed test file are clean, as below, and mypy is clean over 1,312 files;
+- **After #1312**, on `504d8e4`: the 15 modules above, with `tests/test_ink_agreement.py`, give the same 221 failing
+  ids as on main, with 1,359 passed against main's 1,355.
+- **After #1313**, on `a5ab955`:
+  - the 15 modules above, with both changed test files, give the same 221 failing ids as on main, with 1,377 passed
+    against main's 1,368;
+  - `tests/test_ink_agreement.py` alone gives 81 passed against main's 77, and `tests/test_strip_loss.py` 18 against 13;
+  - Ruff `check` and `ruff format` on the changed test files are clean, as below, and mypy is clean over 1,314 files;
   - the docs and the doc audit below were run there.
 - **The 15 modules** above give the same 221 failing ids as on `3fb4b95`, all for want of villa, with the same
   1,278 passed and 3 skipped.
 - **Ruff and mypy.**
   - Ruff 0.9.10 `check` is clean over the repository, as the CPU workflow runs it. `ruff format` changes nothing in
-    the changed test file, on this branch or on main.
+    the changed test files, on this branch or on main.
   - Mypy is clean over the worktree's 1,312 files with `--python-executable ./.venv/bin/python`.
 - **The standard suite**, 278 modules, gives the same 409 failing ids as on `3fb4b95`, with the same
   9,125 passed.
 - **The 365 test modules outside the suite** give the same 23 failing ids as on `3fb4b95`, with the same
   5,554 passed, 138 skipped and 2 xfailed.
 - **The 24 modules that read the docs**, run with this record's final text, give the same 48 failing ids as on
-  `504d8e4`, with the same 916 passed.
-- **The doc audit**, run with this record's final text, lists the same unresolved references as on `504d8e4`. Only
+  `a5ab955`, with the same 916 passed.
+- **The doc audit**, run with this record's final text, lists the same unresolved references as on `a5ab955`. Only
   the summary counts differ. A full run leaves the LeJEPA launcher's ignored runner script behind, which four dated
   records cite, so the audit and mypy were run without it.
 - **The smoke test** gives 8 passed and 3 skipped.
@@ -116,7 +143,7 @@ Every failing id is this container's: it has no villa checkout.
   file at the Villa proofreader's path in its own worktree, as round #345 did: the launcher checks only that the file
   exists, and the tests replace the process it starts. The file was removed before the checks below, and nothing
   under villa was committed.
-- **The mutants of #1312** were run in a separate worktree on `504d8e4`.
+- **The mutants of #1312** were run in a separate worktree on `504d8e4`, and those of #1313 on `a5ab955`.
 - **Merged since round #232's baseline, and not reviewed:** #718,
   #721, #723, #726, #728, #730, #732, #734, #736, #738, #740, #742, #744 to #772, #774 to #852, #854 to #865, #867
   to #875, #879 to #883, #887, #889, #891 to #893, #895 to #902, #908 to #911, #913, #915, #918 to #920, #922, #923,
@@ -146,7 +173,9 @@ Every failing id is this container's: it has no villa checkout.
   needed no new test. The owner's #1308, which merged during round #364 too, was reviewed just after it merged, in
   6543723215, and round #364 added a test for it. The owner's #1310, which merged during round #365, was reviewed just
   after it merged, in 6544611299, and round #365 added two tests for it. The owner's #1312, which merged during round
-  #366, was reviewed just after it merged, in 6545434260, and round #366 added a test for it.
+  #366, was reviewed just after it merged, in 6545434260, and round #366 added a test for it. The owner's #1313, which
+  merged during round #366 too, was reviewed just after it merged, in 6545736919, and round #366 added two tests for
+  it.
   The owner's #1304 was reviewed while open, in 6542604407.
   The owner's #1287 and #1288 were reviewed while open, in 6537779870 and 6538165526, and merged on the commits
   reviewed.
