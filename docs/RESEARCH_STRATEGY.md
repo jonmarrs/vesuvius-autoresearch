@@ -540,6 +540,10 @@ finder of the layer order turns w058 the wrong way round, where it reads at chan
 [report](../reports/tuned_reader_v5.md), finding 161). The same tuning on the old volumes also hurts, by 0.0210, so the cause is the tuning and not the new CT. On a held-out winding of a scroll it was tuned on it gained 0.0125. So V5 is used as
 released, on the new volume, and any later tuning must choose its settings on a scroll it leaves out.
 
+**Reader V5 finds hand-labelled ink better than Studio, the reader of our band reads (December 28).** On PHerc. 1447, which neither was trained on, Reader V5 leads by 0.0308 in AUC on the new volume (interval +0.0160 to +0.0473) and by
+0.0278 on the old ([report](../reports/studio_vs_reader_v5.md), finding 162). Studio's own gain from the new volume is not settled (+0.0041). Proposed to the owner, not approved: read PHerc. 0125, 0191, 0257 and 0813 again with Reader V5 from
+the new volumes, on the surfaces we have.
+
 **Both of these findings used ink labels that were 7 pixels out of place (found December 26).** villa's finer ink maps, shrunk to a coarse canvas, lie 7.2 to 7.6 pixels too far down and right (villa issue #2243). With the key
 in its place finding 158 stands: 0.1307 to 0.1898, +0.0591; sharpening the old volume recovers 8.4% of it. Finding 159's readers had learned from the wrong place too, so all 12 were
 trained again (December 28), and it stands: 0.3916 on the old volume, 0.4436 on the new (`NEW_TEACHES_MORE`, +0.0520, intervals +0.0458 to +0.0573 and +0.0416 to +0.0624). On PHerc. 0343P the gain is
