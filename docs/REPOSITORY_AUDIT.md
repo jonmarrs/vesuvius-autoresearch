@@ -11843,6 +11843,32 @@ Keep results private for owner review. An annotation-assisted ceiling
 cannot predict how a sampler will perform on unseen fibers or how
 closely a fitted surface will follow the sheet.
 
+### Check which end starts fiber thinning
+
+The first point survives greedy thinning. The second pass keeps
+the last point it receives, which can differ from the source end.
+Reversing a dense path can therefore change which points reach the
+fitter even when the two directions describe the same geometry.
+
+For a [synthetic L](../tests/test_afv_generator_join_identity.py)
+through (0, 0), (40, 0) and (40, 30), spacing 40 then 16 keeps
+the first two vertices when starting at (0, 0). Starting at (40, 30)
+skips the corner and keeps the two ends. All selected points lie on
+the L in both cases. The diagonal's midpoint is 15 voxels from the
+nearer leg, outside a four-voxel tolerance.
+
+Use [strip_traversal_indices](../scripts/afv_generator_join_identity.py)
+on the entire unlinked line inside the window. Both results use
+increasing source indices so the same vertex can be identified
+even when coordinates repeat. An empty result marks a dropped strip.
+Compare with reversing only the retained samples, which must leave
+point and straight-segment support unchanged.
+
+Keep the [paired comparison](preregistration/2026-12-29_strip_traversal.md)
+private for owner review. Preserve the source order in the trim
+comparison. Selecting an end using the annotations would bias the
+result. The test cannot establish fitted surface quality.
+
 ## Test ink ranking at small offsets
 
 After a depth rebuild, check whether the change in ROC AUC depends on

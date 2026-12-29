@@ -195,6 +195,8 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     To isolate point placement, [hold the strip endpoints and point count fixed](REPOSITORY_AUDIT.md#hold-strip-endpoints-and-point-count-fixed)
     and [check both spacing rules](REPOSITORY_AUDIT.md#check-which-point-placements-meet-the-fitter-spacing).
     A corner that closes a gap can be too close to the preceding point.
+    Preserve [the starting end of each fiber](REPOSITORY_AUDIT.md#check-which-end-starts-fiber-thinning)
+    when comparing trims. Reversing the same path before thinning can change the samples.
     We have no evidence of a better fitted surface.
   * Villa closed it on 2026-12-21, after 14 days without activity (00:16 Pacific,
     [December 21 UTC snapshot](../reports/evidence/villa_open_prs_2026-12-21.json)).

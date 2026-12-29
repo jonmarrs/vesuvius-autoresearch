@@ -278,15 +278,9 @@ def strip_bend_indices(points: np.ndarray, *, count: int) -> np.ndarray:
     return np.array(sorted(kept))
 
 
-def strip_spacing_edges(
-    points: np.ndarray, *, first: float, second: float
-) -> np.ndarray:
-    """Allowed forward steps for a small unlinked ZYX strip with fixed ends.
-
-    Supply the dense source span between the *retained* endpoints. Match
-    the fitter's two float32 scalar norm checks, including the forced last
-    point only on the second pass. Allow skipping an eligible vertex.
-    """
+def _strip_frames(
+    points: np.ndarray, first: float, second: float
+) -> tuple[np.ndarray, np.ndarray]:
     if any(not math.isfinite(x) or x < 0 for x in (first, second)):
         raise ValueError("expected finite nonnegative spacings")
     if (
@@ -298,22 +292,71 @@ def strip_spacing_edges(
         or not np.isfinite(points).all()
     ):
         raise ValueError("expected at least two finite unmasked real strip points")
+    with np.errstate(over="ignore"):
+        zyx = np.ascontiguousarray(points, dtype=np.float32)
+    if not np.isfinite(zyx).all():
+        raise ValueError("strip coordinates exceed float32 range")
+    return np.ascontiguousarray(zyx[:, ::-1]), zyx
+
+
+def _meets_spacing(coords: np.ndarray, i: int, j: int, minimum: float) -> bool:
+    # The fitter skips distance calculations when thinning is disabled.
+    if minimum == 0:
+        return True
+    length = np.linalg.norm(coords[j] - coords[i])
+    if not np.isfinite(length):
+        raise ValueError("strip distance exceeds float32 range")
+    return bool(length >= minimum)
+
+
+def strip_traversal_indices(
+    points: np.ndarray, *, first: float, second: float
+) -> tuple[np.ndarray, np.ndarray]:
+    """Replay greedy thinning from either end of a dense unlinked ZYX strip.
+
+    Supply the entire source line inside the fitter window. Both arrays
+    give indices in increasing source order. An empty array marks a line
+    dropped because the first pass retained fewer than two vertices.
+    """
+    xyz, zyx = _strip_frames(points, first, second)
+
+    def sample(order: range) -> np.ndarray:
+        # The second pass can force only the last survivor of the first.
+        kept = [order[0]]
+        for i in order[1:]:
+            if _meets_spacing(xyz, kept[-1], i, first):
+                kept.append(i)
+        if len(kept) < 2:
+            return np.empty(0, dtype=np.intp)
+        result = [kept[0]]
+        for i in kept[1:-1]:
+            if _meets_spacing(zyx, result[-1], i, second):
+                result.append(i)
+        result.append(kept[-1])
+        return np.asarray(result, dtype=np.intp)
+
+    order = range(len(points))
+    with np.errstate(over="ignore", invalid="ignore"):
+        return sample(order), sample(order[::-1])[::-1]
+
+
+def strip_spacing_edges(
+    points: np.ndarray, *, first: float, second: float
+) -> np.ndarray:
+    """Allowed forward steps for a small unlinked ZYX strip with fixed ends.
+
+    Supply the dense source span between the *retained* endpoints. Match
+    the fitter's two float32 scalar norm checks, including the forced last
+    point only on the second pass. Allow skipping an eligible vertex.
+    """
+    xyz, zyx = _strip_frames(points, first, second)
     n = len(points)
     allowed = np.zeros((n, n), dtype=bool)
-
-    def distance(coords, i, j):
-        length = np.linalg.norm(coords[j] - coords[i])
-        if not np.isfinite(length):
-            raise ValueError("strip distance exceeds float32 range")
-        return length
-
     with np.errstate(over="ignore", invalid="ignore"):
-        zyx = np.ascontiguousarray(points, dtype=np.float32)
-        xyz = np.ascontiguousarray(zyx[:, ::-1])
         for i in range(n - 1):
             for j in range(i + 1, n):
-                allowed[i, j] = distance(xyz, i, j) >= first and (
-                    j == n - 1 or distance(zyx, i, j) >= second
+                allowed[i, j] = _meets_spacing(xyz, i, j, first) and (
+                    j == n - 1 or _meets_spacing(zyx, i, j, second)
                 )
     return allowed
 

@@ -558,3 +558,69 @@ def test_spacing_overflow_cannot_make_a_short_step_eligible():
 def test_spacing_rejects_boolean_points():
     with pytest.raises(ValueError, match="strip points"):
         ji.strip_spacing_edges(np.zeros((2, 3), bool), first=0, second=0)
+
+
+def test_traversal_can_lose_chord_support_with_unchanged_point_support():
+    points = np.array([[0, 0, 0], [40, 0, 0], [40, 30, 0]])
+    edges = points[[[0, 1], [1, 2]]]
+    owners = np.array([8, 8])
+    assert ji.strip_trace_support(points[[0, 2]], edges, owners, radius=4) == (2, {8})
+    assert ji.strip_chord_support(points[[0, 2]], edges, owners, radius=4) == (
+        set(),
+        set(),
+    )
+    forward, reverse = ji.strip_traversal_indices(points, first=40, second=16)
+    np.testing.assert_array_equal(forward, [0, 1])
+    np.testing.assert_array_equal(reverse, [0, 2])
+    assert ji.strip_trace_support(points[forward], edges, owners, radius=4) == (2, {8})
+    assert ji.strip_chord_support(points[forward], edges, owners, radius=4) == (
+        {8},
+        set(),
+    )
+
+
+def test_traversal_forces_only_the_last_first_pass_survivor():
+    path = np.array([[x, 0, 0] for x in [0, 4, 8, 12, 13]])
+    a, b = ji.strip_traversal_indices(path, first=4, second=7)
+    np.testing.assert_array_equal(a, [0, 2, 3])
+    np.testing.assert_array_equal(b, [0, 1, 4])
+
+
+def test_traversal_reports_a_strip_missing_in_only_one_direction():
+    path = np.array([[0, 0, 0], [10, 0, 0], [5, 0, 0]])
+    a, b = ji.strip_traversal_indices(path, first=10, second=0)
+    np.testing.assert_array_equal(a, [0, 1])
+    assert b.size == 0
+    reverse, forward = ji.strip_traversal_indices(path[::-1], first=10, second=0)
+    assert reverse.size == 0
+    np.testing.assert_array_equal(forward, [1, 2])
+
+
+def test_traversal_zero_spacing_preserves_duplicate_indices():
+    path = np.zeros((6, 3), np.float32)
+    for idx in ji.strip_traversal_indices(path, first=0, second=0):
+        np.testing.assert_array_equal(idx, np.arange(6))
+
+
+def test_traversal_rejects_invalid_inputs():
+    for path in [
+        np.ma.zeros((2, 3)),
+        np.zeros((2, 3), bool),
+        np.zeros((1, 3)),
+        np.full((2, 3), np.nan),
+        np.full((2, 3), 1e100),
+    ]:
+        with pytest.raises(ValueError):
+            ji.strip_traversal_indices(path, first=0, second=0)
+    with pytest.raises(ValueError, match="spacings"):
+        ji.strip_traversal_indices(np.zeros((2, 3)), first=0, second=-1)
+
+
+def test_traversal_disabled_pass_skips_the_distance_calculation():
+    # Finite float32 points can have an overflowing float32 squared norm.
+    path = np.array([[0, 0, 0], [1e20, 0, 0], [2e20, 0, 0]], dtype=np.float32)
+    assert ji.strip_spacing_edges(path, first=0, second=0)[0, 1]
+    for idx in ji.strip_traversal_indices(path, first=0, second=0):
+        np.testing.assert_array_equal(idx, [0, 1, 2])
+    with pytest.raises(ValueError, match="distance"):
+        ji.strip_traversal_indices(path, first=0, second=1)
