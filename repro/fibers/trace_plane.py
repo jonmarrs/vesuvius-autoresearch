@@ -53,3 +53,33 @@ def tangent_error(normal: ArrayLike, chords: ArrayLike) -> float | None:
     if not len(lengths):
         return None
     return float(np.sqrt(np.average((unit @ n) ** 2, weights=lengths)))
+
+
+def clip_chords(segments: ArrayLike, center: ArrayLike, *, radius: float) -> np.ndarray:
+    """Return the displacement inside a ball for each finite voxel segment.
+
+    Supply N pairs of endpoints in the same three axes as the center.
+    Keep segment order and direction. Misses, touches and stationary
+    segments return zero vectors, which fit_plane ignores.
+    """
+    pairs, origin, r = _real(segments), _real(center), _real(radius)
+    if pairs.ndim != 3 or pairs.shape[1:] != (2, 3) or origin.shape != (3,):
+        raise ValueError("expected N pairs of 3D points and one 3D center")
+    if r.ndim or r < 0:
+        raise ValueError("expected a nonnegative scalar radius")
+
+    with np.errstate(over="raise", invalid="raise", divide="raise"):
+        d = pairs[:, 1] - pairs[:, 0]
+        v = origin - pairs[:, 0]
+        # For p(t) = start + t*d, work in units of t * squared length.
+        # This keeps a stationary segment out of the division below.
+        length_sq = np.sum(d * d, axis=1)
+        projection = np.sum(v * d, axis=1)
+        half = np.sqrt(
+            np.maximum(0, r * r * length_sq - np.sum(np.cross(v, d) ** 2, axis=1))
+        )
+        lo = np.maximum(0, projection - half)
+        hi = np.minimum(length_sq, projection + half)
+        fraction = np.zeros_like(length_sq)
+        np.divide(hi - lo, length_sq, out=fraction, where=hi > lo)
+        return d * fraction[:, None]

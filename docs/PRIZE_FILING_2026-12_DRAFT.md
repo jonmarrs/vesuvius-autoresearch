@@ -206,6 +206,8 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     before interpreting the mean loss change for a trim schedule.
     A [plane estimated from fiber directions](REPOSITORY_AUDIT.md#compare-a-fitted-plane-orientation-with-hand-traced-directions)
     can agree with hand-traced directions even on the wrong sheet.
+    For [local estimates near the seam](REPOSITORY_AUDIT.md#check-local-plane-estimates-near-the-seam),
+    compare the same reference edges even where only one arm resolves a plane.
     We have no evidence of a better fitted surface.
   * Villa closed it on 2026-12-21, after 14 days without activity (00:16 Pacific,
     [December 21 UTC snapshot](../reports/evidence/villa_open_prs_2026-12-21.json)).
