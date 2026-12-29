@@ -11910,6 +11910,32 @@ private for owner review. Preserve the source order in the trim
 comparison. Selecting an end using the annotations would bias the
 result. The test cannot establish fitted surface quality.
 
+### Bound the trim response across fiber directions
+
+When the starting end can vary between jobs, reversing every path
+at once can hide the largest effect. Keep each job's untrimmed and
+trimmed observations together. Use the same selection in both
+directions. In this synthetic example both uniform directions give
+zero mean change when trimming all jobs.
+
+```python
+from repro.fibers.seam_cost import trim_response_bounds
+
+forward = {"a": (1.0, 3.0), "b": (4.0, 2.0)}
+reverse = {"a": (14.0, 11.0), "b": (10.0, 13.0)}
+lo, hi = trim_response_bounds(forward, reverse, {"a"})
+```
+
+Starting a forward and b in reverse gives a mean change of +2.5.
+Swapping both gives −2.5. Trimming only a leaves an absolute gap
+from trimming both of either 1 or 1.5 averaged across the two jobs.
+Each bound sums the relevant per-job extremes and divides by the
+whole batch size. Different bounds can require different assignments.
+To check whether two schedules give opposite signs together, evaluate
+both on each assignment as in the
+[private comparison](preregistration/2026-12-29_fit_direction.md).
+Independent reference geometry is still needed to assess surface quality.
+
 ## Test ink ranking at small offsets
 
 After a depth rebuild, check whether the change in ROC AUC depends on
