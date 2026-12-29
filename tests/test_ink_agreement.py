@@ -558,19 +558,24 @@ def test_joint_limit_keeps_ink_when_the_bare_errors_are_disjoint():
 
 
 @pytest.mark.parametrize("limit", [0, 10, 50, 100])
-def test_joint_thresholds_match_direct_held_out_masks(limit):
+@pytest.mark.parametrize("single_only", [False, True])
+def test_joint_thresholds_match_direct_held_out_masks(limit, single_only):
     rng = np.random.default_rng(2933)
     shape = (4, 3, 6)
     a, b = rng.choice(np.array([0, 3, 128, 255], np.uint8), size=(2, *shape))
     known = rng.random(shape) > 0.25
     ink = rng.random(shape) > 0.5
-    pairs = held_out_joint_thresholds(a, b, ink=ink, known=known, max_fp_percent=limit)
+    pairs = held_out_joint_thresholds(
+        a, b, ink=ink, known=known, max_fp_percent=limit, single_only=single_only
+    )
     for i, pair in enumerate(pairs):
         train = known.copy()
         train[i] = False
         # Highest tied cutoffs occur at observed scores or reject-all.
         options = []
         for x, y in product([0, 3, 128, 255, 256], repeat=2):
+            if single_only and x and y:
+                continue
             called = train & (a.astype(int) >= x) & (b.astype(int) >= y)
             tp = int((called & ink).sum())
             fp = int((called & ~ink).sum())
@@ -588,6 +593,13 @@ def test_joint_cutoffs_missing_class_reject_all_and_validation():
         (256, 256),
         (256, 256),
     )
+    assert held_out_joint_thresholds(
+        a, a, ink=ink, known=known, max_fp_percent=0, single_only=True
+    ) == (None, (256, 0), (256, 0))
+    with pytest.raises(ValueError, match="single_only"):
+        held_out_joint_thresholds(
+            a, a, ink=ink, known=known, max_fp_percent=0, single_only=1
+        )
     with pytest.raises(ValueError, match="shapes"):
         held_out_joint_thresholds(a, a[:2], ink=ink, known=known, max_fp_percent=0)
     with pytest.raises(ValueError, match="byte"):
@@ -748,3 +760,17 @@ def test_nearby_whole_map_counts_beyond_32_bits():
         0,
     )
     assert nearby_ink_pairs(scores, ink=ink, known=ink, radius=1277).auc is None
+
+
+def test_single_checkpoint_uses_training_ink_for_ties():
+    # On region 0, 101 and 220 both recover both positives with no
+    # bare errors. The higher cutoff excludes the held-out score 150.
+    # On region 1 only the second checkpoint separates the classes.
+    a = np.array([[[220, 220, 100]], [[150, 150, 180]]], np.uint8)
+    b = np.array([[[90, 90, 100]], [[210, 210, 180]]], np.uint8)
+    ink = np.array([[[True, True, False]]] * 2)
+    known = np.ones_like(ink)
+    assert held_out_background_thresholds(a, bare=~ink, max_fp_percent=0)[1] == 101
+    assert held_out_joint_thresholds(
+        a, b, ink=ink, known=known, max_fp_percent=0, single_only=True
+    ) == ((0, 210), (220, 0))

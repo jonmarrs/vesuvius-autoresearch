@@ -544,6 +544,7 @@ def held_out_joint_thresholds(
     ink: np.ndarray,
     known: np.ndarray,
     max_fp_percent: int,
+    single_only: bool = False,
 ) -> tuple[tuple[int, int] | None, ...]:
     """Fit two inclusive cutoffs for calling ink only when both scores pass.
 
@@ -553,7 +554,13 @@ def held_out_joint_thresholds(
     false positives, then higher first and second cutoffs in that order.
     Zero admits all scores and 256 admits none. Return None if either
     training class is missing. Held-out rates can exceed the limit.
+
+    For a matched comparison, single_only restricts the search to
+    (x, 0) or (0, y). Select the checkpoint and cutoff together using
+    the same training labels, budget, objective and tie breaks.
     """
+    if type(single_only) is not bool:
+        raise ValueError("single_only must be a boolean")
     _check_percent(max_fp_percent)
     _check_region_scores(first)
     _check_region_scores(second)
@@ -588,6 +595,9 @@ def held_out_joint_thresholds(
             cutoffs.append(None)
             continue
         allowed = fp <= int(fp[0, 0]) * max_fp_percent // 100
+        if single_only:
+            # The first row and column include both reject-all choices.
+            allowed[1:, 1:] = False
         best = allowed & (tp == tp[allowed].max())
         best &= fp == fp[best].min()
         # Last in row-major order maximizes the first cutoff, then the second.
