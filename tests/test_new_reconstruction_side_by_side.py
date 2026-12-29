@@ -56,3 +56,51 @@ def test_the_two_maps_share_one_grey_scale(side):
     assert (
         a.min() > 0.4 and b.min() == 0
     )  # the weaker map is not stretched to look as strong
+
+
+# --- review of #1304: each crop rule alone, the mean, the tie-break and white off the sheet ---
+
+
+def _windows(*fills):
+    """Three 20 by 20 windows side by side, at the corners the scan visits."""
+    key, there = np.zeros((20, 60)), np.zeros((20, 60), bool)
+    for w, (value, cells) in enumerate(fills):
+        window = np.s_[:, 20 * w : 20 * (w + 1)]
+        there[window].flat[:cells] = True
+        key[window].flat[:cells] = value
+    return key, there
+
+
+def test_bright_cells_off_the_sheet_do_not_count_in_a_covered_window(side):
+    key, there = _windows((0, 399), (1, 400), (0, 400))
+    key[19, 19] = 1000  # the one off-sheet cell of the first window
+    assert side.brightest_window(key, there, (20, 20)) == (0, 20)
+
+
+def test_a_window_mostly_off_the_sheet_is_not_chosen(side):
+    key, there = _windows((10, 10), (1, 400), (0, 400))
+    assert side.brightest_window(key, there, (20, 20)) == (0, 20)
+
+
+def test_the_crop_ranks_by_mean_not_by_sum(side):
+    # 390 cells at 1 sum to less than 400 at 0.98, but their mean is higher.
+    key, there = _windows((1, 390), (0.98, 400), (0, 400))
+    assert side.brightest_window(key, there, (20, 20)) == (0, 0)
+
+
+def test_a_window_at_exactly_95_percent_cover_is_eligible(side):
+    key, there = _windows((1, 380), (0.5, 400), (0, 400))
+    assert side.brightest_window(key, there, (20, 20)) == (0, 0)
+
+
+def test_equal_gains_are_ordered_by_surface_name(side):
+    rows = [{"surface": s, "change": 0.1} for s in "bac"]
+    for order in (rows, rows[::-1], rows[1:] + rows[:1]):
+        assert side.median_surface(order)["surface"] == "b"
+
+
+def test_cells_off_the_sheet_are_drawn_white(side):
+    there = np.ones((10, 10), bool)
+    there[0, 0] = False
+    (picture,) = side.grey([np.arange(100.0).reshape(10, 10)], there)
+    assert picture[0, 0] == 1
