@@ -3693,3 +3693,43 @@ def test_checker_clock_spans_verification_and_the_report(monkeypatch, capsys):
         "elapsed_seconds": 2.5,
         "process_lifetime_peak_rss_bytes": 7,
     }
+
+
+# --- review of #710: the regular launch also reads before planning later chunks ---
+
+
+@pytest.mark.parametrize(
+    ("fill", "planner"),
+    [(0, "_regular_stored_label_origins"), (None, "_label_scan_regions")],
+)
+def test_regular_label_scan_reads_before_planning_later_chunks(
+    inputs, monkeypatch, fill, planner
+):
+    """Every stored chunk is out of range, so the first read rejects the labels. A
+    regular launch lists stored chunks when a missing one would read as an in-range
+    fill, and otherwise plans the whole grid after checking that every chunk exists."""
+    from volume_cartographer_wrapper.volume import FastLocalVolume
+
+    ct, labels, _ = inputs
+    array = zarr.open_array(
+        str(labels),
+        mode="w",
+        shape=(8, 16, 16),
+        chunks=(1, 8, 8),
+        dtype="u2",
+        fill_value=fill,
+    )
+    array[:] = 256
+    plan = getattr(sessions, planner)
+    drawn = []
+
+    def counted(*args, **kwargs):
+        drawn.append(0)
+        for item in plan(*args, **kwargs):
+            drawn[-1] += 1
+            yield item
+
+    monkeypatch.setattr(sessions, planner, counted)
+    with pytest.raises(ValueError, match="proofreader labels must be in 0..255"):
+        sessions.validate_input_arrays(FastLocalVolume(ct), FastLocalVolume(labels), 8)
+    assert drawn[-1] == 1

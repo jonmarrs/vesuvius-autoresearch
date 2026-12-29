@@ -624,3 +624,29 @@ def test_traversal_disabled_pass_skips_the_distance_calculation():
         np.testing.assert_array_equal(idx, [0, 1, 2])
     with pytest.raises(ValueError, match="distance"):
         ji.strip_traversal_indices(path, first=0, second=1)
+
+
+# --- review of #1303: the second pass, empty results and float32 overflow ---
+
+
+def test_traversal_second_pass_measures_from_the_last_retained_point():
+    # Going forward, the point at 20 is only 4 from the kept 16 but 20 from the start.
+    path = np.array([[x, 0, 0] for x in [0, 8, 16, 20, 24]])
+    for idx in ji.strip_traversal_indices(path, first=1, second=7):
+        np.testing.assert_array_equal(idx, [0, 1, 2, 4])
+
+
+def test_traversal_marks_a_dropped_line_with_empty_indices():
+    path = np.array([[0, 0, 0], [10, 0, 0], [5, 0, 0]])
+    _, reverse = ji.strip_traversal_indices(path, first=10, second=0)
+    assert reverse.dtype == np.intp
+    assert path[reverse].shape == (0, 3)
+
+
+def test_traversal_refuses_float32_overflow_without_a_warning():
+    import warnings
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with pytest.raises(ValueError, match="coordinates exceed float32 range"):
+            ji.strip_traversal_indices(np.full((2, 3), 1e100), first=0, second=0)

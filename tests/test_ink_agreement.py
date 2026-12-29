@@ -748,3 +748,14 @@ def test_nearby_whole_map_counts_beyond_32_bits():
         0,
     )
     assert nearby_ink_pairs(scores, ink=ink, known=ink, radius=1277).auc is None
+
+
+# --- review of #1302: the ink mask is checked as well as the known mask ---
+
+
+def test_nearby_pairs_reject_a_mismatched_ink_mask():
+    scores = np.zeros((2, 3), np.uint8)
+    known = scores == 0
+    for ink in (known.T, known.astype(np.uint8)):
+        with pytest.raises(ValueError, match="boolean"):
+            nearby_ink_pairs(scores, ink=ink, known=known, radius=1)
