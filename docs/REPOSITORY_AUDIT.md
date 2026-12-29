@@ -11726,6 +11726,43 @@ use the scored labels. Keep them separate from held-out results and
 keep the [paired study](preregistration/2026-12-29_joint_cutoff_limits.md)
 private for owner review.
 
+### Select ink cutoffs by the number of regions meeting both targets
+
+The pooled rule maximizes ink hits across the training cells. A region
+with many bare cells can dilute errors in a smaller one. To check that
+effect, keep the pooled false positive cap and first maximize how many
+training regions meet both the recall floor and the false positive cap.
+Use the original pooled rule to break ties.
+
+```python
+import numpy as np
+from repro.sota_data.ink_agreement import held_out_joint_thresholds
+
+scores = np.zeros((3, 1, 10), np.uint8)
+scores[:, 0, 0] = 210
+scores[0, 0, 1:5] = [100, 100, 100, 120]
+ink = np.zeros_like(scores, dtype=bool)
+ink[:, 0, 0] = True
+ink[0, 0, 1:4] = True
+known = np.ones_like(ink)
+pairs = held_out_joint_thresholds(
+    scores, scores, ink=ink, known=known, max_fp_percent=10,
+    min_regional_recall_percent=20,
+)
+assert pairs[2] == (210, 210)
+```
+
+With the third region omitted, the pooled cutoffs of 100 recover all
+five ink cells at a cost of one bare error in fifteen. That error is
+one in six in the first region, above the 10% cap. Cutoffs of 210
+recover one ink cell in each region with no bare errors. Both regions
+now meet the targets, at a cost of three missed ink cells.
+
+Count these tradeoffs on the training regions and score the omitted
+region separately. Better training coverage need not transfer. Keep
+the [paired comparison](preregistration/2026-12-29_regional_ink_targets.md)
+private for owner review.
+
 ## Defer a seam trim without fitting the blocks again
 
 The [retained fit replay](../reports/afv_generator_seam_cost.md#how-many-fitted-cubes-need-to-stay-available)

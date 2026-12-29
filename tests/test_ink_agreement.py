@@ -572,16 +572,69 @@ def test_joint_limit_keeps_ink_when_the_bare_errors_are_disjoint():
     ) == ((120, 120), (120, 120))
 
 
+def test_regional_target_trades_pooled_hits_for_two_training_passes():
+    scores = np.zeros((3, 1, 10), np.uint8)
+    scores[:, 0, 0] = 210
+    scores[0, 0, 1:5] = [100, 100, 100, 120]
+    ink = np.zeros_like(scores, dtype=bool)
+    ink[:, 0, 0] = True
+    ink[0, 0, 1:4] = True
+    known = np.ones_like(ink)
+    assert held_out_joint_thresholds(
+        scores, scores, ink=ink, known=known, max_fp_percent=10
+    )[2] == (100, 100)
+    assert held_out_joint_thresholds(
+        scores,
+        scores,
+        ink=ink,
+        known=known,
+        max_fp_percent=10,
+        min_regional_recall_percent=20,
+    )[2] == (210, 210)
+
+
+def test_regional_target_ignores_missing_class_only_in_omitted_region():
+    a = np.array([[[210, 5]]] * 3, np.uint8)
+    ink = a > 100
+    known = np.ones_like(ink)
+    known[1, 0, 0] = False
+    assert held_out_joint_thresholds(
+        a,
+        a,
+        ink=ink,
+        known=known,
+        max_fp_percent=0,
+        min_regional_recall_percent=100,
+    ) == (None, (210, 210), None)
+    for bad in (True, -1, 101, 1.5):
+        with pytest.raises(ValueError):
+            held_out_joint_thresholds(
+                a,
+                a,
+                ink=ink,
+                known=known,
+                max_fp_percent=0,
+                min_regional_recall_percent=bad,
+            )
+
+
+@pytest.mark.parametrize("target", [None, 0, 20, 100])
 @pytest.mark.parametrize("limit", [0, 10, 50, 100])
 @pytest.mark.parametrize("single_only", [False, True])
-def test_joint_thresholds_match_direct_held_out_masks(limit, single_only):
+def test_joint_thresholds_match_direct_held_out_masks(limit, single_only, target):
     rng = np.random.default_rng(2933)
     shape = (4, 3, 6)
     a, b = rng.choice(np.array([0, 3, 128, 255], np.uint8), size=(2, *shape))
     known = rng.random(shape) > 0.25
     ink = rng.random(shape) > 0.5
     pairs = held_out_joint_thresholds(
-        a, b, ink=ink, known=known, max_fp_percent=limit, single_only=single_only
+        a,
+        b,
+        ink=ink,
+        known=known,
+        max_fp_percent=limit,
+        single_only=single_only,
+        min_regional_recall_percent=target,
     )
     for i, pair in enumerate(pairs):
         train = known.copy()
@@ -595,8 +648,19 @@ def test_joint_thresholds_match_direct_held_out_masks(limit, single_only):
             tp = int((called & ink).sum())
             fp = int((called & ~ink).sum())
             if fp * 100 <= limit * int((train & ~ink).sum()):
-                options.append((tp, -fp, x, y))
-        assert pair == max(options)[2:]
+                passes = 0
+                if target is not None:
+                    for j in range(len(a)):
+                        if j == i:
+                            continue
+                        hit = (called[j] & ink[j]).sum()
+                        false = (called[j] & ~ink[j]).sum()
+                        passes += int(
+                            100 * hit >= target * (train[j] & ink[j]).sum()
+                            and 100 * false <= limit * (train[j] & ~ink[j]).sum()
+                        )
+                options.append((passes, tp, -fp, x, y))
+        assert pair == max(options)[-2:]
 
 
 def test_joint_cutoffs_missing_class_reject_all_and_validation():

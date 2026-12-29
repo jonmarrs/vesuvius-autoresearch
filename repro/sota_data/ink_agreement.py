@@ -591,6 +591,7 @@ def held_out_joint_thresholds(
     known: np.ndarray,
     max_fp_percent: int,
     single_only: bool = False,
+    min_regional_recall_percent: int | None = None,
 ) -> tuple[tuple[int, int] | None, ...]:
     """Fit two inclusive cutoffs for calling ink only when both scores pass.
 
@@ -601,12 +602,19 @@ def held_out_joint_thresholds(
     Zero admits all scores and 256 admits none. Return None if either
     training class is missing. Held-out rates can exceed the limit.
 
+    With min_regional_recall_percent, keep the pooled limit but first
+    maximize the number of training regions meeting both that recall
+    floor and the false positive limit individually. Break ties by the
+    pooled rule above. Return None if any training region lacks a class.
+
     For a matched comparison, single_only restricts the search to
     (x, 0) or (0, y). Select the checkpoint and cutoff together using
     the same training labels, budget, objective and tie breaks.
     """
     if type(single_only) is not bool:
         raise ValueError("single_only must be a boolean")
+    if min_regional_recall_percent is not None:
+        _check_percent(min_regional_recall_percent)
     _check_percent(max_fp_percent)
     _check_region_scores(first)
     _check_region_scores(second)
@@ -619,8 +627,27 @@ def held_out_joint_thresholds(
         keep = known[i] & (ink[i] == positives)
         return _joint_histogram(first[i], second[i], keep)
 
+    def regional_mask(i: int, recall: int) -> np.ndarray | None:
+        return joint_cutoff_mask(
+            first[i],
+            second[i],
+            ink=ink[i],
+            known=known[i],
+            max_fp_percent=max_fp_percent,
+            min_recall_percent=recall,
+        )
+
     # Subtract one region at a time so the number of 256² grids stays bounded.
     total = np.zeros((2, 256, 256), dtype=np.int64)
+    missing = 0
+    if min_regional_recall_percent is not None:
+        passes = np.zeros((257, 257), dtype=np.int64)
+        for i in range(len(first)):
+            mask = regional_mask(i, min_regional_recall_percent)
+            if mask is None:
+                missing += 1
+            else:
+                passes += mask
     for i in range(len(first)):
         total[0] += histogram(i, False)
         total[1] += histogram(i, True)
@@ -636,6 +663,13 @@ def held_out_joint_thresholds(
         if single_only:
             # The first row and column include both reject-all choices.
             allowed[1:, 1:] = False
+        if min_regional_recall_percent is not None:
+            omitted = regional_mask(i, min_regional_recall_percent)
+            if missing > int(omitted is None):
+                cutoffs.append(None)
+                continue
+            training = passes if omitted is None else passes - omitted
+            allowed &= training == training[allowed].max()
         best = allowed & (tp == tp[allowed].max())
         best &= fp == fp[best].min()
         # Last in row-major order maximizes the first cutoff, then the second.
