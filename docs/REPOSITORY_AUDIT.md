@@ -11903,6 +11903,37 @@ Keep the [three-job comparison](preregistration/2026-12-29_trace_plane.md)
 private for owner review. Curvature and multiple sheets can make a
 single orientation misleading.
 
+### Check local plane estimates near the seam
+
+One plane can average over several bends in a box. To estimate an
+orientation near a reference edge, center a ball at the edge midpoint
+and use only the lengths of predicted chords inside it. Testing the
+endpoints alone can discard the only second direction in the fit.
+
+```python
+from repro.fibers.trace_plane import clip_chords, fit_plane
+
+segments = [[[-5, 0, 0], [5, 0, 0]], [[0, 0, 0], [0, 1, 0]]]
+local = clip_chords(segments, [0, 0, 0], radius=2)
+assert local.tolist() == [[4, 0, 0], [0, 1, 0]]
+normal, gap = fit_plane(local)
+assert abs(normal[2]) == 1
+assert fit_plane(local[1:]) == (None, 0)
+```
+
+Both ends of the first chord lie outside the ball. Four units of it
+run inside. Together with the short chord they determine a plane.
+Treat each chord as straight between retained points. This assumption
+can span a gap in the underlying fiber.
+
+Report how much hand-traced length has a usable local estimate in
+both arms. Where either estimate is missing, use each arm's own box
+normal for that edge. Compare the local and box scores separately on
+the common subset as well. Dropping unresolved edges independently
+would let a change in coverage look like a change in accuracy.
+Keep the [paired seam study](preregistration/2026-12-29_local_trace_planes.md)
+private for owner review. Nearby chords can still belong to different sheets.
+
 ### Measure hand-traced length near retained points
 
 A strip count asks whether one trace supports the sampled points.
