@@ -424,3 +424,37 @@ def test_bend_splits_the_worst_remaining_interval_before_a_wider_one():
     path = np.array([[0, 0, 0], [1, 1, 0], [2, 2, 0], [3, 3, 0], [4, 3, 0], [5, 0, 0]])
     np.testing.assert_array_equal(ji.strip_bend_indices(path, count=3), [0, 3, 5])
     np.testing.assert_array_equal(ji.strip_bend_indices(path, count=4), [0, 3, 4, 5])
+
+
+# --- review of #1298: ties across intervals, the far end, a split next to an end, exact zeros ---
+
+
+def test_bend_prefers_the_interval_whose_worst_vertex_is_nearer_its_midpoint():
+    # After the split at 4, each half has span 4 and one vertex at distance 1.
+    # Vertex 6 is at the midpoint of its half, and vertex 1 is not.
+    path = np.array(
+        [[0, 0, 0], [1, 1, 0], [2, 0, 0], [3, 0, 0], [4, 0, 0]]
+        + [[3, 0, 0], [2, 1, 0], [1, 0, 0], [0, 0, 0]]
+    )
+    np.testing.assert_array_equal(ji.strip_bend_indices(path, count=4), [0, 4, 6, 8])
+
+
+def test_bend_measures_a_vertex_past_the_far_end_from_that_end():
+    # Vertex 1 is 3 beside the near end. Vertex 2 is only 1 past the far end.
+    path = np.array([[0, 0, 0], [0, 3, 0], [5, 0, 0], [4, 0, 0]])
+    np.testing.assert_array_equal(ji.strip_bend_indices(path, count=3), [0, 1, 3])
+
+
+def test_bend_split_next_to_an_end_leaves_no_empty_interval():
+    path = np.array([[0, 0, 0], [0, 5, 0], [1, 0, 0], [2, 0, 0], [3, 0, 0]])
+    np.testing.assert_array_equal(ji.strip_bend_indices(path, count=4), [0, 1, 2, 4])
+
+
+def test_bend_keeps_the_midpoint_of_a_straight_line_with_fractional_steps():
+    path = np.arange(23)[:, None] * np.array([0.1, 0, 0])
+    np.testing.assert_array_equal(ji.strip_bend_indices(path, count=3), [0, 11, 22])
+
+
+def test_bend_rejects_boolean_coordinates():
+    with pytest.raises(ValueError, match="real strip coordinates"):
+        ji.strip_bend_indices(np.zeros((3, 3), bool), count=2)
