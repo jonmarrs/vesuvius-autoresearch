@@ -416,3 +416,11 @@ def test_bend_rejects_invalid_geometry_even_without_thinning(path):
 def test_bend_straight_line_keeps_midpoint_despite_projection_roundoff():
     path = np.arange(23)[:, None] * np.array([1, 0, 0])
     np.testing.assert_array_equal(ji.strip_bend_indices(path, count=3), [0, 11, 22])
+
+
+def test_bend_splits_the_worst_remaining_interval_before_a_wider_one():
+    # The two highest points tie. Index 3 is nearer the midpoint.
+    # Its shorter right interval has the only remaining bend.
+    path = np.array([[0, 0, 0], [1, 1, 0], [2, 2, 0], [3, 3, 0], [4, 3, 0], [5, 0, 0]])
+    np.testing.assert_array_equal(ji.strip_bend_indices(path, count=3), [0, 3, 5])
+    np.testing.assert_array_equal(ji.strip_bend_indices(path, count=4), [0, 3, 4, 5])
