@@ -2510,6 +2510,7 @@ def test_ranked_refit_checks_hidden_fit(monkeypatch, change):
         core, reach = low.copy(), low + 2
         points = np.array([[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]])
         traces = [("V", points), ("H", points + 0.25)]
+        black = _Black()
         if refit:
             if change == "point":
                 points[0, 0] += 0.001
@@ -2523,6 +2524,15 @@ def test_ranked_refit_checks_hidden_fit(monkeypatch, change):
                 reach[1] += 1
             elif change == "origin":
                 low[2] += 1
+            elif change == "mask_origin":
+                black.low[2] += 4
+            elif change == "any_zero":
+                black.any_zero[0, 0, 1] = True
+            elif change == "all_zero":
+                black.all_zero[0, 0, 0] = True
+            elif change == "mask_shape":
+                black.any_zero = black.any_zero.reshape(1, 2, 1)
+                black.all_zero = black.all_zero.reshape(1, 2, 1)
         splines["field0"] = traces
         ct = np.ones((2, 2, 2), np.uint8)
         block = (
@@ -2533,17 +2543,6 @@ def test_ranked_refit_checks_hidden_fit(monkeypatch, change):
             ct,
             lambda: np.zeros((2, 2, 2, 3), np.uint8),
         )
-        black = _Black()
-        if refit:
-            if change == "mask_origin":
-                black.low[2] += 4
-            elif change == "any_zero":
-                black.any_zero[0, 0, 1] = True
-            elif change == "all_zero":
-                black.all_zero[0, 0, 0] = True
-            elif change == "mask_shape":
-                black.any_zero = black.any_zero.reshape(1, 2, 1)
-                black.all_zero = black.all_zero.reshape(1, 2, 1)
         return sr.prepare_joins([block], module, np.zeros(3, int), reach, black)
 
     if change == "none":
