@@ -11808,6 +11808,34 @@ multiple traces to cover all points. Keep the [three-box replay](preregistration
 private for owner review. Sparse samples cannot establish continuity
 between points or which sheet a strip belongs to.
 
+### Measure hand-traced length near retained points
+
+A strip count asks whether one trace supports the sampled points.
+For the converse question, measure which parts of each annotated edge
+lie within the chosen radius of any retained point. Keep the same edges
+and cube frame in both arms. Pool all boxes in an arm before measuring
+so overlapping neighborhoods count only once per edge.
+
+```python
+import numpy as np
+from repro.fibers.trace_coverage import trace_coverage
+
+edges = np.array([[[0, 0, 0], [10, 0, 0]]])
+before = np.array([[2, 0, 0]])
+after = np.array([[5, 0, 0]])
+print(trace_coverage(edges, before, after, radius=2))
+```
+
+Both samples lie on the trace. Each covers four voxels of length.
+The intervals [0, 4] and [3, 7] share one voxel, with three lost and
+three gained. The calculation clips each ball to the finite edge and
+tracks overlaps in both arms. It leaves gaps between samples uncovered
+and counts distinct annotated edges separately even where they coincide.
+
+Keep the [paired measurements](preregistration/2026-12-29_retained_trace_length.md)
+private for owner review. Nearby length alone cannot establish trace
+identity, continuous support between points or fitted surface accuracy.
+
 ### Check the chords between retained fitter points
 
 A hand trace can pass through both retained points while missing
