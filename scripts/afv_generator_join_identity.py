@@ -300,13 +300,20 @@ def strip_spacing_edges(
         raise ValueError("expected at least two finite unmasked real strip points")
     n = len(points)
     allowed = np.zeros((n, n), dtype=bool)
-    with np.errstate(over="raise", invalid="raise"):
+
+    def distance(coords, i, j):
+        length = np.linalg.norm(coords[j] - coords[i])
+        if not np.isfinite(length):
+            raise ValueError("strip distance exceeds float32 range")
+        return length
+
+    with np.errstate(over="ignore", invalid="ignore"):
         zyx = np.ascontiguousarray(points, dtype=np.float32)
         xyz = np.ascontiguousarray(zyx[:, ::-1])
         for i in range(n - 1):
             for j in range(i + 1, n):
-                allowed[i, j] = np.linalg.norm(xyz[j] - xyz[i]) >= first and (
-                    j == n - 1 or np.linalg.norm(zyx[j] - zyx[i]) >= second
+                allowed[i, j] = distance(xyz, i, j) >= first and (
+                    j == n - 1 or distance(zyx, i, j) >= second
                 )
     return allowed
 
@@ -330,12 +337,14 @@ def strip_placement_count(allowed: np.ndarray, *, count: int) -> int:
         raise ValueError("expected an integer count from two to the strip length")
 
     # Python integers keep the count exact even when it exceeds 64 bits.
+    vertices = int(count)
+    predecessors = [np.flatnonzero(column) for column in allowed.T]
     ways = [1] + [0] * (n - 1)
-    for rank in range(1, int(count)):
+    for rank in range(1, vertices):
         following = [0] * n
         # Leave at least one index for each remaining vertex.
-        for j in range(rank, n - int(count) + rank + 1):
-            following[j] = sum(ways[i] for i in np.flatnonzero(allowed[:, j]))
+        for j in range(rank, n - vertices + rank + 1):
+            following[j] = sum(ways[i] for i in predecessors[j])
         ways = following
     return ways[-1]
 

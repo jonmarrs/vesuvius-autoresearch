@@ -28,7 +28,7 @@ under the default minimum distances. No new fits or inference.
    Compute a lower count with certified chords alone and an upper
    count including undecided chords. Stop on a contradictory bound,
    missing baseline or control mismatch. Never join different IDs.
-5. At radius four predict that fewer than four of the seven untrimmed
+5. At radius four predict that fewer than four of the untrimmed
    bend gains survive and even the oracle adds fewer than five strips
    to the untrimmed baseline. Withhold a decision if bounds straddle
    a threshold. Report per box and pooled, including nulls and losses,

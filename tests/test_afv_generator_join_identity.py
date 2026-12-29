@@ -544,3 +544,9 @@ def test_spacing_rejects_invalid_inputs():
     for a, b in [(0, -1), (np.inf, 0), (0, np.nan)]:
         with pytest.raises(ValueError, match="spacings"):
             ji.strip_spacing_edges(np.zeros((2, 3)), first=a, second=b)
+
+
+def test_spacing_overflow_cannot_make_a_short_step_eligible():
+    path = np.array([[0, 0, 0], [1e20, 0, 0]])
+    with pytest.raises(ValueError, match="float32"):
+        ji.strip_spacing_edges(path, first=2e20, second=16)
