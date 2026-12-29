@@ -192,6 +192,7 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     Even one trace can pass near the retained points and leave the
     [straight line between them](REPOSITORY_AUDIT.md#check-the-chords-between-retained-fitter-points)
     unsupported. This interpolation is a separate diagnostic.
+    To isolate point placement, [hold the strip endpoints and point count fixed](REPOSITORY_AUDIT.md#hold-strip-endpoints-and-point-count-fixed).
     We have no evidence of a better fitted surface.
   * Villa closed it on 2026-12-21, after 14 days without activity (00:16 Pacific,
     [December 21 UTC snapshot](../reports/evidence/villa_open_prs_2026-12-21.json)).

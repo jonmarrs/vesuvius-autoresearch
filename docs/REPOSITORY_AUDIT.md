@@ -11767,6 +11767,26 @@ private for owner review. The straight line is an interpolation chosen
 for this diagnostic. The test cannot establish which sheet a strip
 belongs to or whether a fitted surface improves.
 
+### Hold strip endpoints and point count fixed
+
+Turning off thinning can add points and restore a missing tail.
+To isolate placement, use the same source interval and the same
+number of retained points. On a synthetic L with vertices at
+(0, 0), (1, 0), (8, 0) and (8, 8), retaining indices 0, 1 and 3
+puts every point on the trace. The last chord's midpoint lies
+3.5 voxels from the nearer leg, outside a two-voxel tolerance.
+Keeping index 2 instead of 1 follows both legs exactly.
+
+The [diagnostic](../scripts/afv_generator_join_identity.py) selects
+the vertex farthest from its current chord at each step, using only
+source geometry. Compare it with both original thinning and evenly
+spaced source indices rounded down. The [regression tests](../tests/test_afv_generator_join_identity.py)
+include a straight line where rounding the projection broke a tie.
+Keep the [paired results](preregistration/2026-12-29_strip_bend_budget.md)
+private for owner review. The alternatives can place points closer
+than the fitter's spacing rule allows. Their effect on convergence,
+cost and independently measured surface error remains open.
+
 ## Test ink ranking at small offsets
 
 After a depth rebuild, check whether the change in ROC AUC depends on
