@@ -3619,3 +3619,39 @@ def test_export_directories_count_as_entries_when_nothing_is_approved(tmp_path):
     assert _verify(tmp_path, progress, ct, max_entries=2)["pairs_verified"] == 0
     with pytest.raises(ValueError, match="^proofreader exports exceed max_entries$"):
         _verify(tmp_path, progress, ct, max_entries=1)
+
+
+# --- review of #706: the launch's range scan checks only the bounds the dtype can exceed ---
+
+
+@pytest.mark.parametrize(
+    ("dtype", "expected"), [("i1", ["min"]), ("u2", ["max"]), ("i2", ["min", "max"])]
+)
+def test_the_launch_scans_only_label_bounds_the_dtype_can_exceed(
+    tmp_path, monkeypatch, dtype, expected
+):
+    """A signed byte cannot exceed 255 and an unsigned label cannot fall below 0, so each of the eight label
+    chunks is scanned only for the bound its dtype can leave, as the approved TIFF check does."""
+    from volume_cartographer_wrapper.volume import FastLocalVolume
+
+    ct, labels, _, _ = _receipt_inputs(tmp_path, dtype)
+    scans = []
+
+    class CountedBlock(np.ndarray):
+        def min(self, *args, **kwargs):
+            scans.append("min")
+            return super().min(*args, **kwargs)
+
+        def max(self, *args, **kwargs):
+            scans.append("max")
+            return super().max(*args, **kwargs)
+
+    get_chunk = FastLocalVolume.get_chunk
+
+    def counted_read(self, *args, **kwargs):
+        return get_chunk(self, *args, **kwargs).view(CountedBlock)
+
+    monkeypatch.setattr(FastLocalVolume, "get_chunk", counted_read)
+    volume, label_volume = FastLocalVolume(ct), FastLocalVolume(labels)
+    assert sessions.validate_input_arrays(volume, label_volume, 8) is None
+    assert scans == expected * 8
