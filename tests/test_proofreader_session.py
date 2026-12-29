@@ -3864,3 +3864,15 @@ def test_regular_scan_with_an_out_of_range_fill_plans_the_grid(
         sessions.validate_input_arrays(FastLocalVolume(ct), FastLocalVolume(labels), 8)
     # The coverage walk visits all 32 chunks. The scan's own plan stops at its first block.
     assert drawn == [32, 1]
+
+
+# --- review of #736: a chunk too wide for any slab keeps the block grid ---
+def test_a_chunk_too_wide_for_any_slab_keeps_the_block_grid():
+    """With every in-bounds axis over 512 voxels, no one-axis slab fits 64³ voxels."""
+    labels = SimpleNamespace(shape=(513, 513, 513), chunks=(513, 513, 513))
+    regions = list(
+        sessions._regular_label_regions(labels, (64, 64, 64), skip_missing=False)
+    )
+    assert len(regions) == 9**3
+    assert {size for region in regions for size in region[3:]} == {1, 64}
+    assert regions[-1] == (512, 512, 512, 1, 1, 1)
