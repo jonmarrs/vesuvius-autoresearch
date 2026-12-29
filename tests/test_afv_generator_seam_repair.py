@@ -2631,3 +2631,17 @@ def test_ranked_sufficient_slots_need_no_path_hash(monkeypatch, slots):
         "bac", lambda _: ([], lambda: ([], {"kept": False})), count=2, fit_slots=slots
     )
     assert outputs["c"][2] is None
+
+
+# --- review of #1305: slots that cover the trims need no path hash ---
+
+
+@pytest.mark.parametrize("slots", [1, 2])
+def test_ranked_slots_covering_fewer_trims_need_no_path_hash(monkeypatch, slots):
+    # One trim among four jobs: one pending fit is enough, so nothing is refitted.
+    monkeypatch.setattr(sr, "digest", lambda _: pytest.fail("unexpected path hash"))
+    monkeypatch.setattr(sr.bs, "duplicated_share", lambda *args: 0.5)
+    outputs, _ = sr.ranked_joins(
+        "bacd", lambda _: ([], lambda: ([], {"kept": False})), count=1, fit_slots=slots
+    )
+    assert [job for job in "abcd" if outputs[job][2] is not None] == ["a"]
