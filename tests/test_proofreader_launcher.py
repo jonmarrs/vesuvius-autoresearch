@@ -835,3 +835,35 @@ def test_an_output_inside_a_linked_level_zero_is_refused(tmp_path, role, owner):
     (store / "0").symlink_to(level, target_is_directory=True)
     with pytest.raises(ValueError, match=f"proofreader dataset .* overlaps {owner}"):
         launcher._inputs(ct, labels, level / "session", 8)
+
+
+# --- review of #728: regular launches check coverage for an out-of-range fill ---
+
+
+@pytest.mark.parametrize("fill", [255, 256])
+def test_regular_coverage_counts_255_as_a_label_fill(tmp_path, fill):
+    """255 is a valid uint8 label, so missing chunks may use it; 256 needs every chunk."""
+    ct, labels = _volumes(tmp_path)
+    array = zarr.open_array(
+        str(labels),
+        mode="w",
+        shape=(8, 16, 16),
+        chunks=(4, 8, 8),
+        dtype="u2",
+        fill_value=fill,
+    )
+    array[:4] = 7
+    assert not (labels / "1.0.0").exists()
+    output = tmp_path / "out"
+    if fill == 255:
+        assert launcher._inputs(ct, labels, output, 8) == (
+            ct.resolve(),
+            labels.resolve(),
+        )
+        return
+    with pytest.raises(ValueError) as refused:
+        launcher._inputs(ct, labels, output, 8)
+    assert str(refused.value) == (
+        "proofreader labels must be in 0..255; "
+        f"missing chunk 1.0.0 uses fill_value=256: {labels.resolve()}"
+    )
