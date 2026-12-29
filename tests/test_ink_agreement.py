@@ -16,6 +16,7 @@ from repro.sota_data.ink_agreement import (
     ink_loss_components,
     ink_rank_changes,
     ink_rank_offsets,
+    joint_cutoff_mask,
     nearby_ink_pairs,
     regional_ink_auc,
     shared_ink_contrast,
@@ -785,3 +786,72 @@ def test_nearby_pairs_reject_a_mismatched_ink_mask():
     for ink in (known.T, known.astype(np.uint8)):
         with pytest.raises(ValueError, match="boolean"):
             nearby_ink_pairs(scores, ink=ink, known=known, radius=1)
+
+
+def test_joint_cutoff_mask_regions_can_require_incompatible_pairs():
+    ink = np.array([[True, False, False]])
+    grids = []
+    for low in (10, 120):
+        # Each map alone ranks a different bare cell above ink.
+        first = np.array([[low + 50, low, 240]], np.uint8)
+        second = first[:, [0, 2, 1]]
+        grid = joint_cutoff_mask(
+            first,
+            second,
+            ink=ink,
+            known=np.ones_like(ink),
+            max_fp_percent=10,
+            min_recall_percent=20,
+        )
+        expected = np.zeros((257, 257), bool)
+        expected[low + 1 : low + 51, low + 1 : low + 51] = True
+        np.testing.assert_array_equal(grid, expected)
+        grids.append(grid)
+    assert not (grids[0] & grids[1]).any()
+
+
+@pytest.mark.parametrize(("fp", "recall"), [(0, 0), (25, 50), (33, 67), (100, 100)])
+def test_joint_cutoff_mask_matches_direct_calls(fp, recall):
+    a = np.array([[0, 11, 255, 0], [11, 11, 200, 255]], np.uint8)
+    b = np.array([[255, 11, 0, 1], [11, 0, 255, 255]], np.uint8)
+    ink = np.array([[True] * 4, [False] * 4])
+    known = np.ones_like(ink)
+    known[0, 3] = False
+    grid = joint_cutoff_mask(
+        a,
+        b,
+        ink=ink,
+        known=known,
+        max_fp_percent=fp,
+        min_recall_percent=recall,
+    )
+    cut = np.arange(257)[:, None, None]
+    u, v = a >= cut, b >= cut
+    calls = u[:, None] & v[None, :]
+    tp = (calls & known & ink).sum(axis=(2, 3))
+    errors = (calls & known & ~ink).sum(axis=(2, 3))
+    np.testing.assert_array_equal(
+        grid, (100 * tp >= 3 * recall) & (100 * errors <= 4 * fp)
+    )
+
+
+def test_joint_cutoff_mask_requires_both_classes_and_aligned_scores():
+    scores = np.array([[1, 2]], np.uint8)
+    ink = np.array([[True, False]])
+
+    def check(second, known, limit=10):
+        return joint_cutoff_mask(
+            scores,
+            second,
+            ink=ink,
+            known=known,
+            max_fp_percent=limit,
+            min_recall_percent=20,
+        )
+
+    for mask in (ink, ~ink):
+        assert check(scores, mask) is None
+    with pytest.raises(ValueError):
+        check(scores.T, ink)
+    with pytest.raises(ValueError):
+        check(scores, ink, True)
