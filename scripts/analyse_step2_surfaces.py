@@ -50,7 +50,9 @@ def effects(ink: dict[str, float]) -> dict:
     missing = [d for pair in PAIRS.values() for d in pair if d not in ink]
     if missing:
         raise ValueError(f"partial sample refused: missing {missing}")
-    counts = {name: _ink_count(name, ink[name]) for pair in PAIRS.values() for name in pair}
+    counts = {
+        name: _ink_count(name, ink[name]) for pair in PAIRS.values() for name in pair
+    }
     zero = [a for a, _ in PAIRS.values() if counts[a] == 0]
     if zero:
         raise ValueError(f"default-step ink count is zero: {zero}")

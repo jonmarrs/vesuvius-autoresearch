@@ -38,14 +38,24 @@ def test_a_null_surface_is_reported_not_hidden():
     assert not r["all_positive"] and not r["all_clear_floor"]
 
 
+@pytest.mark.parametrize("arm", ["step2_s4", "detfit_s4"])
 @pytest.mark.parametrize(
     "bad",
-    [float("nan"), float("inf"), float("-inf"), -1, True, "3000000", 3_150_000.5, 3_000_000.0],
+    [
+        float("nan"),
+        float("inf"),
+        float("-inf"),
+        -1,
+        True,
+        "3000000",
+        3_150_000.5,
+        3_000_000.0,
+    ],
 )
-def test_a_corrupt_count_is_refused(bad):
+def test_a_corrupt_count_is_refused(arm, bad):
     ink = _ink({s: 1.05 for s in PAIRS})
-    ink["step2_s4"] = bad
-    with pytest.raises(ValueError, match="step2_s4 ink count"):
+    ink[arm] = bad
+    with pytest.raises(ValueError, match=f"{arm} ink count"):
         effects(ink)
 
 
@@ -148,6 +158,26 @@ def test_cli_writes_finite_effects(tmp_path, monkeypatch):
     assert report["all_positive"] and report["all_clear_floor"]
     assert report["per_surface"]["s4"] == pytest.approx(0.05)
     assert report["ink"]["step2_s4"] == 3_150_000
+    assert type(report["ink"]["step2_s4"]) is int
+
+
+@pytest.mark.parametrize(
+    "arm, payload, match",
+    [
+        ("detfit_s4", '{"summary": {"total_fg_pixels": -1}}', "non-negative integer"),
+        ("detfit_s4", '{"summary": {"total_fg_pixels": 0}}', "zero"),
+    ],
+)
+def test_cli_refuses_a_bad_default_count_and_keeps_the_prior_report(
+    tmp_path, monkeypatch, arm, payload, match
+):
+    spiral = _spiral(tmp_path)
+    _write_arm(spiral, arm, payload)
+    out = tmp_path / "report.json"
+    out.write_text("prior report")
+    with pytest.raises(ValueError, match=match):
+        _run(spiral, out, monkeypatch)
+    assert out.read_text() == "prior report"
 
 
 def test_cli_accepts_counts_that_match_total_pixels_and_strips(tmp_path, monkeypatch):
@@ -158,7 +188,10 @@ def test_cli_accepts_counts_that_match_total_pixels_and_strips(tmp_path, monkeyp
                 spiral,
                 name,
                 {
-                    "summary": {"total_pixels": 4_000_000, "total_fg_pixels": foreground},
+                    "summary": {
+                        "total_pixels": 4_000_000,
+                        "total_fg_pixels": foreground,
+                    },
                     "strips": [{"total_pixels": 4_000_000, "fg_pixels": foreground}],
                 },
             )
