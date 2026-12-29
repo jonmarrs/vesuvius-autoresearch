@@ -38,7 +38,11 @@ def test_a_null_surface_is_reported_not_hidden():
     assert not r["all_positive"] and not r["all_clear_floor"]
 
 
-@pytest.mark.parametrize("arm", ["step2_s4", "detfit_s4"])
+ARMS = [name for pair in PAIRS.values() for name in pair]
+DEFAULT_ARMS = [default for default, _step2 in PAIRS.values()]
+
+
+@pytest.mark.parametrize("arm", ARMS)
 @pytest.mark.parametrize(
     "bad",
     [
@@ -59,9 +63,10 @@ def test_a_corrupt_count_is_refused(arm, bad):
         effects(ink)
 
 
-def test_a_zero_default_count_is_refused():
+@pytest.mark.parametrize("arm", DEFAULT_ARMS)
+def test_a_zero_default_count_is_refused(arm):
     ink = _ink({s: 1.05 for s in PAIRS})
-    ink["detfit_s4"] = 0
+    ink[arm] = 0
     with pytest.raises(ValueError, match="zero"):
         effects(ink)
 
@@ -115,10 +120,14 @@ def test_cli_refuses_nan_json_and_keeps_the_prior_report(tmp_path, monkeypatch):
     assert out.read_text() == "prior report"
 
 
+@pytest.mark.parametrize("arm", ["detfit_s4", "step2_s4"])
 @pytest.mark.parametrize(
     "payload, match",
     [
         ('{"summary": {"total_fg_pixels": 3150000.5}}', "non-negative integer"),
+        ('{"summary": {"total_fg_pixels": true}}', "non-negative integer"),
+        ('{"summary": {"total_fg_pixels": "3150000"}}', "non-negative integer"),
+        ('{"summary": {"total_fg_pixels": null}}', "non-negative integer"),
         (
             '{"summary": {"total_pixels": 100, "total_fg_pixels": 4000000}}',
             "integer between 0 and total_pixels",
@@ -132,20 +141,32 @@ def test_cli_refuses_nan_json_and_keeps_the_prior_report(tmp_path, monkeypatch):
             ),
             "do not match scored strips",
         ),
-        (
-            '{"summary": {"total_fg_pixels": ' + "1" + "0" * 400 + "}}",
-            "s4 effect is not finite",
-        ),
     ],
 )
 def test_cli_refuses_a_corrupt_metrics_file_and_keeps_the_prior_report(
-    tmp_path, monkeypatch, payload, match
+    tmp_path, monkeypatch, arm, payload, match
 ):
     spiral = _spiral(tmp_path)
-    _write_arm(spiral, "step2_s4", payload)
+    _write_arm(spiral, arm, payload)
     out = tmp_path / "report.json"
     out.write_text("prior report")
     with pytest.raises(ValueError, match=match):
+        _run(spiral, out, monkeypatch)
+    assert out.read_text() == "prior report"
+
+
+def test_cli_refuses_an_overflowing_step2_count_and_keeps_the_prior_report(
+    tmp_path, monkeypatch
+):
+    spiral = _spiral(tmp_path)
+    _write_arm(
+        spiral,
+        "step2_s4",
+        '{"summary": {"total_fg_pixels": ' + "1" + "0" * 400 + "}}",
+    )
+    out = tmp_path / "report.json"
+    out.write_text("prior report")
+    with pytest.raises(ValueError, match="s4 effect is not finite"):
         _run(spiral, out, monkeypatch)
     assert out.read_text() == "prior report"
 
@@ -157,15 +178,18 @@ def test_cli_writes_finite_effects(tmp_path, monkeypatch):
     report = json.loads(out.read_text())
     assert report["all_positive"] and report["all_clear_floor"]
     assert report["per_surface"]["s4"] == pytest.approx(0.05)
-    assert report["ink"]["step2_s4"] == 3_150_000
-    assert type(report["ink"]["step2_s4"]) is int
+    assert set(report["ink"]) == set(ARMS)
+    for name in ARMS:
+        expected = 3_000_000 if name in DEFAULT_ARMS else 3_150_000
+        assert report["ink"][name] == expected
+        assert type(report["ink"][name]) is int
 
 
 @pytest.mark.parametrize(
     "arm, payload, match",
     [
         ("detfit_s4", '{"summary": {"total_fg_pixels": -1}}', "non-negative integer"),
-        ("detfit_s4", '{"summary": {"total_fg_pixels": 0}}', "zero"),
+        ("detfit_up1", '{"summary": {"total_fg_pixels": 0}}', "zero"),
     ],
 )
 def test_cli_refuses_a_bad_default_count_and_keeps_the_prior_report(
