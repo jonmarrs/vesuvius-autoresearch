@@ -11736,6 +11736,37 @@ multiple traces to cover all points. Keep the [three-box replay](preregistration
 private for owner review. Sparse samples cannot establish continuity
 between points or which sheet a strip belongs to.
 
+### Check the chords between retained fitter points
+
+A hand trace can pass through both retained points while missing
+the middle of the straight line between them. Here the trace turns
+at a right angle. The chord midpoint lies four voxels from both edges.
+
+```python
+import numpy as np
+from scripts.afv_generator_join_identity import strip_chord_support, strip_trace_support
+
+points = np.array([[0, 0, 0], [8, 8, 0]])
+edges = np.array([[[0, 0, 0], [8, 0, 0]], [[8, 0, 0], [8, 8, 0]]])
+ids = np.array([7, 7])
+assert strip_trace_support(points, edges, ids, radius=3) == (2, {7})
+assert strip_chord_support(points, edges, ids, radius=3) == (set(), set())
+assert strip_chord_support(points, edges, ids, radius=4) == ({7}, set())
+```
+
+The first set contains IDs supporting every chord. The second holds
+undecided IDs. If both ends lie within the radius of the same finite
+edge, convexity guarantees that the segment between them does too.
+Otherwise bisect and repeat, up to 12 levels. A single miss rules
+out that ID even if another interval remains undecided. Two edges
+can meet between the tested locations, so reaching the limit alone
+cannot establish a gap.
+
+Keep the [three-box check](preregistration/2026-12-29_strip_chords.md)
+private for owner review. The straight line is an interpolation chosen
+for this diagnostic. The test cannot establish which sheet a strip
+belongs to or whether a fitted surface improves.
+
 ## Test ink ranking at small offsets
 
 After a depth rebuild, check whether the change in ROC AUC depends on

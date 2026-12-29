@@ -216,6 +216,65 @@ def strip_trace_support(
     return covered, frozenset(common or ())
 
 
+def strip_chord_support(
+    points: np.ndarray, edges: np.ndarray, owners: np.ndarray, *, radius: float
+) -> tuple[frozenset[int], frozenset[int]]:
+    """Return trace IDs covering every straight chord and those still undecided.
+
+    Use the same voxel frame and inclusive radius as strip_trace_support.
+    This tests a proposed interpolation between samples. It does not
+    establish that the trace follows the strip in order.
+    """
+    _, candidates = strip_trace_support(points, edges, owners, radius=radius)
+    path = np.asarray(points, dtype=float)
+
+    def covers(trace: np.ndarray) -> bool | None:
+        # Use individual edge indices to distinguish edges of this one ID.
+        indices = np.arange(len(trace))
+
+        def hits(point):
+            return strip_trace_support(point[None], trace, indices, radius=radius)[1]
+
+        def segment(a, b, left, right, depth):
+            # The radius neighborhood of one finite segment is convex.
+            if left & right:
+                return True
+            if depth == 0:
+                return None
+            mid = (a + b) / 2
+            middle = hits(mid)
+            if not middle:
+                return False
+            first = segment(a, mid, left, middle, depth - 1)
+            if first is False:
+                return False
+            second = segment(mid, b, middle, right, depth - 1)
+            if second is False:
+                return False
+            return True if first and second else None
+
+        left = hits(path[0])
+        complete = True
+        for a, b in zip(path[:-1], path[1:], strict=True):
+            right = hits(b)
+            verdict = segment(a, b, left, right, 12)
+            if verdict is False:
+                return False
+            if verdict is None:
+                complete = False
+            left = right
+        return complete or None
+
+    supported, undecided = set(), set()
+    for candidate in candidates:
+        result = covers(edges[owners == candidate])
+        if result is True:
+            supported.add(candidate)
+        elif result is None:
+            undecided.add(candidate)
+    return frozenset(supported), frozenset(undecided)
+
+
 def side_fiber(owners: np.ndarray) -> int | None:
     """The annotated fiber a side follows: the one holding at least SIDE_MIN and SIDE_SHARE of its samples."""
     hit = owners[owners >= 0]

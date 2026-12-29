@@ -293,3 +293,44 @@ def test_strip_support_includes_exact_diagonal_boundary(radius, end, point):
         1,
         set(),
     )
+
+
+def test_chord_can_leave_one_trace_between_two_supported_points():
+    points = np.array([[0, 0, 0], [8, 8, 0]])
+    edges = np.array([[[0, 0, 0], [8, 0, 0]], [[8, 0, 0], [8, 8, 0]]])
+    owners = np.array([7, 7])
+    assert ji.strip_trace_support(points, edges, owners, radius=3) == (2, {7})
+    assert ji.strip_chord_support(points, edges, owners, radius=3) == (set(), set())
+    assert ji.strip_chord_support(points, edges, owners, radius=4) == ({7}, set())
+    # Even when the union covers the chord, different IDs cannot cooperate.
+    assert ji.strip_chord_support(points, edges, np.array([7, 8]), radius=4) == (
+        set(),
+        set(),
+    )
+
+
+def test_chord_checks_both_halves_and_keeps_distinct_verdicts():
+    points = np.array([[0, 0, 0], [12, 0, 0]])
+    intervals = [(0, 4), (4, 12), (0, 12), (0, 8), (10, 12)]
+    edges = np.array([[[x, 0, 0], [y, 0, 0]] for x, y in intervals])
+    owners = np.array([1, 1, 2, 3, 3])
+    # The first two edges meet at 1/3, never reached by bisection.
+    # The gap for ID 3 misses the midpoint but contains the 3/4 point.
+    for order in (points, points[::-1]):
+        assert ji.strip_chord_support(order, edges, owners, radius=0) == ({2}, {1})
+    assert ji.strip_chord_support(points, edges, owners, radius=1) == ({1, 2, 3}, set())
+
+
+def test_chord_miss_overrides_an_unresolved_interval():
+    points = np.array([[0, 0, 0], [3, 0, 0], [5, 0, 0]])
+    edges = np.array(
+        [[[0, 0, 0], [1, 0, 0]], [[1, 0, 0], [3, 0, 0]], [[5, 0, 0], [5, 0, 0]]]
+    )
+    owners = np.full(3, 9)
+    assert ji.strip_chord_support(points, edges, owners, radius=0) == (set(), set())
+    assert ji.strip_chord_support(points[[2, 2]], edges, owners, radius=0) == (
+        {9},
+        set(),
+    )
+    with pytest.raises(ValueError, match="radius"):
+        ji.strip_chord_support(points, edges, owners, radius=-1)
