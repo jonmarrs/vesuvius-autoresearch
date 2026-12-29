@@ -31,11 +31,14 @@ sys.path.insert(0, str(HERE))
 URL = "https://vesuvius-challenge-open-data.s3.amazonaws.com"
 PACK = "-fast-q1-c64-v0.3.2.vcd3d.zarr"
 VOLUMES = {
+    "PHerc0211": ("20250821151803-9.362um-1.2m-113keV-masked", "20261223201402-9.362um-1.2m-113keV-vctomo-pag1000-masked"),
     "PHerc0125": ("20250821151825-9.362um-1.2m-113keV-masked", "20261223220532-9.362um-1.2m-113keV-vctomo-pag1000-masked"),
     "PHerc0191": ("20250821151635-9.362um-1.2m-113keV-masked", "20261223220531-9.362um-1.2m-113keV-vctomo-pag1000-masked"),
     "PHerc0257": ("20250821151750-9.362um-1.2m-113keV-masked", "20261223202814-9.362um-1.2m-113keV-vctomo-pag1000-masked"),
     "PHerc0813": ("20250821151723-9.362um-1.2m-113keV-masked", "20261223203449-9.362um-1.2m-113keV-vctomo-pag1000-masked"),
 }  # fmt: skip
+# our drawing runs along the mesh's normals; on these scrolls they point outward, so the drawn layers are turned round
+TURNED = {"PHerc0211"}
 LAYERS = 21
 BLOCK = 512  # pixels drawn at a time
 AHEAD = 2  # drawn windings that may wait for the reader
@@ -69,6 +72,29 @@ def surfaces(band: Path, name: str, harmos: Path, scroll: str):
     return old, Surface(move_nodes(old.nodes, to_new))
 
 
+def share_inward(nodes: np.ndarray, normals: np.ndarray, axis: list[dict]) -> float:
+    """The share of the nodes whose normal (zyx) points toward the scroll's axis (`umbilicus.json`'s control points)."""
+    ok = np.isfinite(normals[..., 0])
+    p, n = nodes[ok], normals[ok]
+    a = np.array(sorted((c["z"], c["y"], c["x"]) for c in axis), float)
+    y, x = (np.interp(p[:, 0], a[:, 0], a[:, k]) for k in (1, 2))
+    return float(((y - p[:, 1]) * n[:, 1] + (x - p[:, 2]) * n[:, 2] > 0).mean())
+
+
+def check_order(band: Path, scroll: str) -> float:
+    """Every tenth winding must want the layer order the scroll is drawn in; returns their median share inward."""
+    from surface import Surface
+
+    axis = json.loads((band / "dataset" / "umbilicus.json").read_text())["control_points"]  # fmt: skip
+    shares = []
+    for name in windings(band)[::10]:
+        s = Surface(band / "work" / "final_fulldense" / f"{name}.tifxyz")
+        shares.append(share_inward(s.nodes, s.normals, axis))
+        if (shares[-1] < 0.5) != (scroll in TURNED):
+            raise SystemExit(f"{scroll} {name}: {shares[-1]:.2f} of its normals point inward: it would be read the wrong way round")  # fmt: skip
+    return round(float(np.median(shares)), 3)
+
+
 def volume(scroll: str, which: int, cache: Path):
     from ct_store import Volume
 
@@ -79,6 +105,7 @@ def place(args: argparse.Namespace) -> dict:
     """Old and new layers of random tiles, matched by phase correlation: what is left is the error of the move."""
     from align import displacement
 
+    inward = check_order(args.band, args.scroll)
     rng, rows, tried = np.random.default_rng(163), [], 0
     old_ct, new_ct = (volume(args.scroll, k, args.cache) for k in (0, 1))
     for name in rng.permutation(windings(args.band)):
@@ -97,7 +124,7 @@ def place(args: argparse.Namespace) -> dict:
             break
     good = [r for r in rows if r["peak"] >= PEAK]
     miss = np.array([r["layers_rows_columns"] for r in good]).reshape(-1, 3)
-    out = {"scroll": args.scroll, "tried": tried, "measured": len(rows), "matched": len(good)}  # fmt: skip
+    out = {"scroll": args.scroll, "tried": tried, "measured": len(rows), "matched": len(good), "normals_inward_median": inward}  # fmt: skip
     if len(good):
         whole_miss = np.linalg.norm(miss, axis=1)
         out |= {"miss_median": round(float(np.median(whole_miss)), 3), "miss_p90": round(float(np.percentile(whole_miss, 90)), 3),
@@ -106,8 +133,10 @@ def place(args: argparse.Namespace) -> dict:
     return out
 
 
-def draw_winding(surface, vol, out: Path, threads: int = 1) -> float:
-    """The layers of a whole winding as one .npy; returns the share of its canvas that holds CT."""
+def draw_winding(
+    surface, vol, out: Path, threads: int = 1, turned: bool = False
+) -> float:
+    """The layers of a whole winding as one .npy, turned round if asked; returns the share of its canvas that holds CT."""
     part = out.with_suffix(".part.npy")
     layers = np.lib.format.open_memmap(part, "w+", np.uint8, (LAYERS, *surface.canvas))
 
@@ -115,7 +144,7 @@ def draw_winding(surface, vol, out: Path, threads: int = 1) -> float:
         row, col = at
         h, w = min(BLOCK, surface.canvas[0] - row), min(BLOCK, surface.canvas[1] - col)
         here = surface.layers(vol, row, col, h, w, layers=LAYERS)
-        layers[:, row : row + h, col : col + w] = here
+        layers[:, row : row + h, col : col + w] = here[::-1] if turned else here
         return int((here[LAYERS // 2] > 0).sum())
 
     # column by column: neighbours down a column share the most chunks of the CT
@@ -147,7 +176,7 @@ def draw(args: argparse.Namespace) -> dict:
         while len(list(waiting.glob("w???.npy"))) >= AHEAD:
             time.sleep(1)
         began = time.time()
-        share = draw_winding(surfaces(args.band, name, args.harmos, args.scroll)[1], vol, waiting / f"{name}.npy", args.threads)  # fmt: skip
+        share = draw_winding(surfaces(args.band, name, args.harmos, args.scroll)[1], vol, waiting / f"{name}.npy", args.threads, args.scroll in TURNED)  # fmt: skip
         print(json.dumps({"drawn": name, "holds_ct": round(share, 4), "seconds": round(time.time() - began, 1)}), flush=True)  # fmt: skip
     return {"drawn_all": len(names)}
 
