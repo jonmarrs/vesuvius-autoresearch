@@ -855,3 +855,21 @@ def test_joint_cutoff_mask_requires_both_classes_and_aligned_scores():
         check(scores.T, ink)
     with pytest.raises(ValueError):
         check(scores, ink, True)
+
+
+# --- review of #1312: the recall target is checked like the error budget ---
+
+
+@pytest.mark.parametrize("recall", [-1, 101, True, 50.0])
+def test_joint_cutoff_mask_rejects_an_invalid_recall_target(recall):
+    scores = np.array([[1, 2]], np.uint8)
+    ink = np.array([[True, False]])
+    with pytest.raises(ValueError, match="integer percentage"):
+        joint_cutoff_mask(
+            scores,
+            scores,
+            ink=ink,
+            known=np.ones_like(ink),
+            max_fp_percent=10,
+            min_recall_percent=recall,
+        )
