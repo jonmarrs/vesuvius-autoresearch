@@ -288,6 +288,8 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     If two checkpoints must flag the same cell, [test their joint cutoffs](REPOSITORY_AUDIT.md#check-joint-ink-cutoffs-on-the-same-cells)
     on held-out regions. Report how many regions meet both targets.
     Pooled recall and false positive rates can hide regional failures.
+    To check what the second score adds, [give both rules the same calibration labels](REPOSITORY_AUDIT.md#match-calibration-labels-when-comparing-one-ink-score-with-two).
+    Optimizing for ink hits within the same false positive budget can change which cells a single map flags.
     If the log shows zero patches on a known nonempty region, the [all-zero TIFF](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L1447-L1458)
     can come from scheduling alone. Restore the scan chunks or read the verified level-0 array directly
     to bypass the group scan. This is a local cache precaution. The depth check does not verify occupancy.

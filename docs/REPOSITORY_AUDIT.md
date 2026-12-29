@@ -11669,6 +11669,33 @@ meeting both targets individually. Pooled rates can pass when each
 region misses at least one target. Keep the measured results private
 for owner review. Production incidence remains unknown.
 
+### Match calibration labels when comparing one ink score with two
+
+A rule using both ink and bare labels can choose a different cutoff
+even when it uses just one map. With training ink scores 220 and 220
+and a bare score of 100, the lowest zero-error cutoff on bare cells
+is 101. Maximizing ink hits, then minimizing bare errors and breaking
+ties toward higher cutoffs selects 220. Both fit the training labels
+perfectly. Only the first marks a held-out score of 150 as ink.
+
+Use the same two stacks, labels and budget as above. Fit the single
+checkpoint on the other regions too. A cutoff of zero on either map
+admits every score there, leaving the decision to the other map.
+
+```python
+single = held_out_joint_thresholds(
+    a, b, ink=ink, known=np.ones_like(ink), max_fp_percent=10, single_only=True
+)
+assert single == ((256, 0), (256, 0))
+```
+
+In the disjoint-error example above, neither single checkpoint can
+recover ink within budget. The joint search includes every single
+choice, so it can never lose training hits. Count gains and losses
+on the omitted regions before claiming an advantage. Keep the
+[matched comparison](preregistration/2026-12-29_matched_ink_labels.md)
+private for owner review.
+
 ## Defer a seam trim without fitting the blocks again
 
 The [retained fit replay](../reports/afv_generator_seam_cost.md#how-many-fitted-cubes-need-to-stay-available)
