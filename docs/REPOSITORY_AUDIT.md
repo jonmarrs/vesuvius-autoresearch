@@ -11559,6 +11559,36 @@ This is a retrospective upper bound on what threshold selection can
 achieve. Keep the [paired study](preregistration/2026-12-27_ink_cutoff_limits.md)
 private and report held-out performance separately.
 
+## Check joint ink cutoffs on the same cells
+
+[Separate cutoff ranges](#check-whether-any-ink-cutoff-can-meet-both-targets)
+do not tell us whether two checkpoints can identify the same ink.
+Consider two identical regions with ink in the first two cells and
+bare papyrus in the last two. Each checkpoint ranks a different bare
+cell first. At a 10% false positive limit, neither can afford a single
+bare call. The separate cutoffs are both 241 and miss all the ink.
+Requiring both scores to reach 120 finds both ink cells and no bare ones.
+
+```python
+import numpy as np
+from repro.sota_data.ink_agreement import held_out_joint_thresholds
+
+a = np.array([[[120, 130, 240, 10]]] * 2, np.uint8)
+b = np.array([[[120, 130, 10, 240]]] * 2, np.uint8)
+ink = np.array([[[True, True, False, False]]] * 2)
+assert held_out_joint_thresholds(
+    a, b, ink=ink, known=np.ones_like(ink), max_fp_percent=10
+) == ((120, 120), (120, 120))
+```
+
+Fit each pair on the other regions only. The [paired check](preregistration/2026-12-29_joint_ink_cutoffs.md)
+uses known ink and bare labels for joint selection. The separate
+background rule uses bare labels alone. Their difference includes
+the effect of using more label information. Count held-out regions
+meeting both targets individually. Pooled rates can pass when each
+region misses at least one target. Keep the measured results private
+for owner review. Production incidence remains unknown.
+
 ## Defer a seam trim without fitting the blocks again
 
 The [retained fit replay](../reports/afv_generator_seam_cost.md#how-many-fitted-cubes-need-to-stay-available)

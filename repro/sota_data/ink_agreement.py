@@ -535,3 +535,61 @@ def ink_cutoff_limits(
         else 256
     )
     return InkCutoffLimits(low, high)
+
+
+def held_out_joint_thresholds(
+    first: np.ndarray,
+    second: np.ndarray,
+    *,
+    ink: np.ndarray,
+    known: np.ndarray,
+    max_fp_percent: int,
+) -> tuple[tuple[int, int] | None, ...]:
+    """Fit two inclusive cutoffs for calling ink only when both scores pass.
+
+    Supply two aligned byte stacks (region, y, x) with disjoint regions.
+    For each omitted region, maximize ink hits on the remaining known
+    cells under their pooled bare-cell false positive limit. Prefer fewer
+    false positives, then higher first and second cutoffs in that order.
+    Zero admits all scores and 256 admits none. Return None if either
+    training class is missing. Held-out rates can exceed the limit.
+    """
+    _check_percent(max_fp_percent)
+    _check_region_scores(first)
+    _check_region_scores(second)
+    if first.shape != second.shape:
+        raise ValueError("prediction shapes differ")
+    _check_mask(ink, first.shape)
+    _check_mask(known, first.shape)
+
+    def histogram(i: int, positives: bool) -> np.ndarray:
+        keep = known[i] & (ink[i] == positives)
+        pairs = first[i][keep].astype(np.uint16) * 256 + second[i][keep]
+        return np.bincount(pairs, minlength=256**2).reshape(256, 256)
+
+    # Subtract one region at a time so the number of 256² grids stays bounded.
+    total = np.zeros((2, 256, 256), dtype=np.int64)
+    for i in range(len(first)):
+        total[0] += histogram(i, False)
+        total[1] += histogram(i, True)
+
+    cutoffs: list[tuple[int, int] | None] = []
+    for i in range(len(first)):
+        # Reverse cumulative counts include all ties on both axes. The
+        # last row and column represent the reject-all cutoff.
+        counts = np.zeros((2, 257, 257), dtype=np.int64)
+        counts[0, :256, :256] = total[0] - histogram(i, False)
+        counts[1, :256, :256] = total[1] - histogram(i, True)
+        for axis in (1, 2):
+            reverse = np.flip(counts, axis=axis)
+            np.cumsum(reverse, axis=axis, out=reverse)
+        fp, tp = counts
+        if not fp[0, 0] or not tp[0, 0]:
+            cutoffs.append(None)
+            continue
+        allowed = fp <= int(fp[0, 0]) * max_fp_percent // 100
+        best = allowed & (tp == tp[allowed].max())
+        best &= fp == fp[best].min()
+        # Last in row-major order maximizes the first cutoff, then the second.
+        cutoffs.append(divmod(int(np.flatnonzero(best)[-1]), 257))
+    return tuple(cutoffs)
