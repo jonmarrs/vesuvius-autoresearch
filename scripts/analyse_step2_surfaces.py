@@ -9,6 +9,7 @@ source-build score (`tif_score_pr1905`), which equals step 2 to rounding.
 
 import argparse
 import json
+import math
 import statistics as st
 import sys
 from pathlib import Path
@@ -23,11 +24,29 @@ PAIRS = {  # surface -> (default-step work dir, step-2 work dir)
 RESCORE_FLOOR = 59 / 3_279_498  # identical slices re-scored (smp_pub vs detfit_up1)
 
 
+def _reject_constant(value):
+    raise ValueError(f"non-finite JSON number: {value}")
+
+
+def _ink_count(name: str, value) -> float:
+    """A scored foreground count. NaN compares false, so a corrupt count must not reach a ratio."""
+    if isinstance(value, bool) or type(value) not in (int, float):
+        raise ValueError(f"{name} ink count must be a finite non-negative number")
+    count = float(value)
+    if not math.isfinite(count) or count < 0:
+        raise ValueError(f"{name} ink count must be a finite non-negative number")
+    return count
+
+
 def effects(ink: dict[str, float]) -> dict:
     missing = [d for pair in PAIRS.values() for d in pair if d not in ink]
     if missing:
         raise ValueError(f"partial sample refused: missing {missing}")
-    per = {s: ink[b] / ink[a] - 1.0 for s, (a, b) in PAIRS.items()}
+    counts = {name: _ink_count(name, ink[name]) for pair in PAIRS.values() for name in pair}
+    zero = [a for a, _ in PAIRS.values() if counts[a] == 0]
+    if zero:
+        raise ValueError(f"default-step ink count is zero: {zero}")
+    per = {s: counts[b] / counts[a] - 1.0 for s, (a, b) in PAIRS.items()}
     vals = list(per.values())
     return {
         "per_surface": per,
@@ -48,9 +67,10 @@ def main() -> int:
         for d in pair:
             f = SPIRAL_OUT / d / "ink_metric" / "metrics.json"
             if f.exists():
-                ink[d] = float(json.loads(f.read_text())["summary"]["total_fg_pixels"])
+                metrics = json.loads(f.read_text(), parse_constant=_reject_constant)
+                ink[d] = metrics["summary"]["total_fg_pixels"]
     res = effects(ink)
-    res["ink"] = ink
+    res["ink"] = {name: float(ink[name]) for pair in PAIRS.values() for name in pair}
     a.out.write_text(json.dumps(res, indent=2) + "\n")
     for s, v in res["per_surface"].items():
         print(f"  {s}: {v:+.2%}")
