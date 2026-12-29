@@ -11787,6 +11787,31 @@ private for owner review. The alternatives can place points closer
 than the fitter's spacing rule allows. Their effect on convergence,
 cost and independently measured surface error remains open.
 
+### Check which point placements meet the fitter spacing
+
+A bend can restore continuous support and still violate the spacing
+rule. Take the [synthetic strip](../tests/test_afv_generator_join_identity.py)
+through (0, 0), (30, 0), (30, 30) and (30, 70). With spacing 40
+then 16, the only three-point placement with the same ends goes
+through (30, 30). The diagonal misses the L-shaped trace by 15 voxels
+at its midpoint. The corner that fixes the gap is only 30 voxels
+from the start.
+
+For a small unlinked strip, [check each forward step](../scripts/afv_generator_join_identity.py)
+in the original float32 coordinates. The first pass applies its
+minimum even at the end. Only the second pass forces the last point.
+Count paths from first to last with exactly the original number of
+vertices. This allows skipping eligible points, so it bounds the
+options available under the spacing rules without requiring greedy
+selection. For a support ceiling, restrict steps to chords covered
+by one hand trace at a time. Keep unresolved chords separate.
+
+The [registered comparison](preregistration/2026-12-29_strip_spacing.md)
+also checks what survives when invalid placements revert to the original.
+Keep results private for owner review. An annotation-assisted ceiling
+cannot predict how a sampler will perform on unseen fibers or how
+closely a fitted surface will follow the sheet.
+
 ## Test ink ranking at small offsets
 
 After a depth rebuild, check whether the change in ROC AUC depends on
