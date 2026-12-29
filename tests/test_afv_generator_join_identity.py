@@ -458,3 +458,95 @@ def test_bend_keeps_the_midpoint_of_a_straight_line_with_fractional_steps():
 def test_bend_rejects_boolean_coordinates():
     with pytest.raises(ValueError, match="real strip coordinates"):
         ji.strip_bend_indices(np.zeros((3, 3), bool), count=2)
+
+
+def test_spacing_invalidates_a_bend_even_when_it_restores_support():
+    # Greedy spacing retains 0, 2, 3. The true corner at 1 is too close
+    # to the first point, even though the two chords would follow the L.
+    path = np.array([[0, 0, 0], [30, 0, 0], [30, 30, 0], [30, 70, 0]])
+    edges = path[[[0, 1], [1, 3]]]
+    owners = np.array([1, 1])
+    bend = ji.strip_bend_indices(path, count=3)
+    np.testing.assert_array_equal(bend, [0, 1, 3])
+    assert ji.strip_chord_support(path[bend], edges, owners, radius=4)[0] == {1}
+    assert ji.strip_chord_support(path[[0, 2, 3]], edges, owners, radius=4) == (
+        set(),
+        set(),
+    )
+    allowed = ji.strip_spacing_edges(path, first=40, second=16)
+    assert not allowed[0, 1]
+    assert ji.strip_placement_count(allowed, count=3) == 1
+    allowed[0, 2] = False
+    assert ji.strip_placement_count(allowed, count=3) == 0
+
+
+def test_spacing_forces_only_the_second_pass_end_and_includes_equality():
+    path = np.array([[0, 0, 0], [0, 3, 4], [0, 3, 4], [0, 3, 5]])
+    allowed = ji.strip_spacing_edges(path, first=1, second=5)
+    assert allowed[0, 1] and allowed[0, 2]
+    assert not allowed[1, 2]
+    assert allowed[2, 3]
+    assert ji.strip_placement_count(allowed, count=3) == 2
+    assert not ji.strip_spacing_edges(path, first=2, second=5)[2, 3]
+    assert ji.strip_spacing_edges(path, first=0, second=0)[1, 2]
+
+
+def test_spacing_counts_match_exhaustive_subsets():
+    from itertools import combinations
+
+    rng = np.random.default_rng(2711)
+    for n in range(2, 11):
+        for _ in range(10):
+            allowed = np.triu(rng.random((n, n)) < 0.6, k=1)
+            for count in range(2, n + 1):
+                paths = (
+                    (0, *inner, n - 1)
+                    for inner in combinations(range(1, n - 1), count - 2)
+                )
+                expected = sum(
+                    all(allowed[i, j] for i, j in zip(path, path[1:], strict=False))
+                    for path in paths
+                )
+                assert ji.strip_placement_count(allowed, count=count) == expected
+
+
+def test_spacing_count_is_exact_past_int64():
+    from math import comb
+
+    allowed = np.triu(np.ones((70, 70), dtype=bool), k=1)
+    assert ji.strip_placement_count(allowed, count=np.int64(36)) == comb(68, 34)
+
+
+def test_spacing_requires_forward_boolean_edges_and_feasible_count():
+    for allowed in [
+        np.eye(3, dtype=bool),
+        np.zeros((2, 3), bool),
+        np.zeros((2, 2)),
+        np.ma.zeros((2, 2), bool),
+    ]:
+        with pytest.raises(ValueError, match="forward steps"):
+            ji.strip_placement_count(allowed, count=2)
+    for count in [1, 4, 2.5]:
+        with pytest.raises(ValueError, match="integer count"):
+            ji.strip_placement_count(np.zeros((3, 3), bool), count=count)
+
+
+def test_spacing_rejects_invalid_inputs():
+    for path in [
+        np.zeros((1, 3)),
+        np.zeros((2, 2)),
+        np.full((2, 3), np.nan),
+        np.ma.zeros((2, 3)),
+        np.zeros((2, 3), complex),
+    ]:
+        with pytest.raises(ValueError, match="strip points"):
+            ji.strip_spacing_edges(path, first=0, second=0)
+    for a, b in [(0, -1), (np.inf, 0), (0, np.nan)]:
+        with pytest.raises(ValueError, match="spacings"):
+            ji.strip_spacing_edges(np.zeros((2, 3)), first=a, second=b)
+
+
+def test_spacing_overflow_cannot_make_a_short_step_eligible():
+    path = np.array([[0, 0, 0], [1e20, 0, 0]])
+    with pytest.raises(ValueError, match="float32"):
+        ji.strip_spacing_edges(path, first=2e20, second=16)
