@@ -167,7 +167,8 @@ def test_the_record_counts_windows_above_the_control(rec, tmp_path):
 
     level = zarr.open_group(str(out / "sheet" / "w011_2.zarr"), mode="w").create_dataset("0", shape=(2, *there.shape), chunks=(2, 64, 64), dtype="u1")  # fmt: skip
     level[:] = 1
-    glyphs = {"reading": [3.0, 2.0, 0.5], "reversed": [1.0, 0.0, None]}
+    # the second reading window ties with the top reversed one, so it is not above it
+    glyphs = {"reading": [3.0, 1.0, 0.5], "reversed": [1.0, 0.0, None]}
     for order, values in glyphs.items():
         (out / order / "maps").mkdir(parents=True)
         np.save(out / order / "maps" / "w011.npy", (base if order == "reading" else 1 - base).astype(np.float16))  # fmt: skip
@@ -181,7 +182,7 @@ def test_the_record_counts_windows_above_the_control(rec, tmp_path):
     (out / "place.json").write_text(json.dumps({"measured": 40, "rows": [1]}))
     (out / "log.jsonl").write_text(json.dumps({"winding": "w011", "its_own_finder": {"reading": 0.8, "reversed": 0.1}}) + "\n")  # fmt: skip
     r = rec.record(out, studio)
-    assert r["windows_above_every_reversed_one"] == 2
+    assert r["windows_above_every_reversed_one"] == 1
     assert r["windows"] == {"reading": 3, "reversed": 2}
     assert r["map_r_with_studio_old_volume"]["median"] == 1.0
     assert r["map_r_reading_with_reversed"]["median"] == -1.0
