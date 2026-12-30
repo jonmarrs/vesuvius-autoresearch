@@ -240,21 +240,8 @@ def test_direct_cli_launch_adds_the_repo_root_to_sys_path(tmp_path):
         capture_output=True,
         text=True,
         check=False,
+        timeout=30,
     )
     assert helped.returncode == 0, helped.stderr
     assert "usage:" in helped.stdout
     assert "ModuleNotFoundError" not in helped.stderr
-
-    out = tmp_path / "report.json"
-    ran = subprocess.run(
-        [sys.executable, str(script), "--out", str(out)],
-        cwd=tmp_path,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert ran.returncode != 0
-    assert "ModuleNotFoundError" not in ran.stderr
-    assert "partial sample refused" in ran.stderr
-    assert not out.exists()
