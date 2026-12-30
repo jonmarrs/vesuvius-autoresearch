@@ -3,7 +3,12 @@
 import numpy as np
 import pytest
 
-from repro.fibers.trace_plane import clip_chords, fit_plane, trace_plane_distance
+from repro.fibers.trace_plane import (
+    clip_chords,
+    fit_plane,
+    local_plane,
+    trace_plane_distance,
+)
 
 
 def test_two_outside_endpoints_can_supply_the_only_second_direction():
@@ -179,3 +184,40 @@ def test_distance_raises_on_an_edge_too_long_for_floats():
     edge = [[0, 0, -1e308], [0, 0, 1e308]]
     with pytest.raises(FloatingPointError):
         trace_plane_distance(segments, edge, radius=5)
+
+
+def test_fixed_plane_does_not_follow_a_reference_to_another_layer():
+    base = np.array([[[-1, 0, 0], [1, 0, 0]], [[0, -1, 0], [0, 1, 0]]])
+    other = base + [0, 0, 6]
+    segments = np.vstack((base, other))
+    center = np.array([0.0, 0.0, 1.0])
+    plane = local_plane(segments, center, radius=2)
+    assert plane is not None
+    center[:] = 0
+    assert not plane.center.flags.writeable
+    assert not plane.normal.flags.writeable
+    assert plane.distance(base[0]) == pytest.approx(0)
+    assert plane.distance(other[0]) == pytest.approx(6)
+    assert trace_plane_distance(segments, other[0], radius=2) == pytest.approx(0)
+
+
+def test_fixed_plane_scores_the_whole_edge_away_from_the_query():
+    segments = [[[-1, 0, 2], [1, 0, 2]], [[0, -1, 2], [0, 1, 2]]]
+    plane = local_plane(segments, [0, 0, 1], radius=2)
+    assert plane is not None
+    edge = np.array([[0, 0, 2], [0, 0, 8]])
+    assert plane.distance(edge) == pytest.approx(np.sqrt(12))
+    assert plane.distance(edge[::-1]) == pytest.approx(np.sqrt(12))
+    assert plane.distance(np.zeros((2, 3))) is None
+    with pytest.raises(ValueError):
+        plane.distance(np.ones((3, 2)))
+    with pytest.raises(ValueError):
+        plane.distance(np.ma.masked_all((2, 3)))
+
+
+def test_fixed_plane_preserves_unresolved_sites_and_rejects_invalid_centers():
+    seg = [[[0, 0, 0], [1, 0, 0]], [[0, 0, 0], [0, 1, 0]]]
+    assert local_plane(seg, [0, 0, 5], radius=2) is None
+    assert local_plane(seg[:1], [0, 0, 0], radius=2) is None
+    with pytest.raises(ValueError):
+        local_plane(seg, np.ma.masked_all(3), radius=2)

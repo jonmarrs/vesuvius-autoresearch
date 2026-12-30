@@ -12029,6 +12029,33 @@ Use the same fallback in both arms when either local fit is unresolved.
 Keep the [paired distance comparison](preregistration/2026-12-29_trace_plane_position.md)
 private for owner review. Even a close plane can mix several sheets.
 
+### Fit planes before assigning hand traces
+
+Centering the search on each hand edge uses its location to choose
+which fibers supply the plane. A query can follow the reference to a
+second layer and score both layers perfectly. To check what can be
+predicted without those locations, fit once per fixed grid site.
+
+```python
+import numpy as np
+from repro.fibers.trace_plane import local_plane, trace_plane_distance
+
+lower = np.array([[[-1, 0, 0], [1, 0, 0]], [[0, -1, 0], [0, 1, 0]]])
+upper = lower + [0, 0, 6]
+segments = np.vstack((lower, upper))
+plane = local_plane(segments, [0, 0, 1], radius=2)
+assert plane.distance(lower[0]) == 0
+assert plane.distance(upper[0]) == 6
+assert trace_plane_distance(segments, upper[0], radius=2) == 0
+```
+
+Record unresolved sites even in cells without hand traces. Assign each
+edge by its midpoint and score the entire edge against that cell's
+plane. A score can change because a different set of sites requires
+fallback. Compare the two methods on edges with all four local
+estimates as well. Keep the [fixed grid comparison](preregistration/2026-12-29_fixed_plane_grid.md)
+private for owner review.
+
 ### Measure hand-traced length near retained points
 
 A strip count asks whether one trace supports the sampled points.
