@@ -883,6 +883,63 @@ def test_trim_response_rejects_missing_or_nonfinite_jobs_even_when_skipped():
             seam_cost.trim_response({"a": (0.0, bad)}, set())
 
 
+def test_trim_coverage_exposes_turnover_hidden_in_equal_net_changes():
+    selected = {"a"}
+    pairs = {"a": (10.0, 14.0), "b": (10.0, 10.0)}
+    assert seam_cost.trim_response(pairs, selected) == (2, 2, 0)
+    result = seam_cost.trim_coverage({"a": (4, 0), "b": (6, 6)}, selected)
+    assert result.gain_share == Fraction(2, 5)
+    assert result.avoided_loss_share == 1
+    assert result.disagreement_share == Fraction(3, 4)
+
+
+def test_trim_coverage_matches_direct_classification_on_weighted_locations():
+    jobs = ["a", "a", "b", "b"]
+    weights = [0.25, 1.5, 3.0, 2.0]
+    for states in product(product([False, True], repeat=2), repeat=4):
+        before = {i for i, (u, _) in enumerate(states) if u}
+        after = {i for i, (_, v) in enumerate(states) if v}
+
+        def length(indices):
+            return sum(weights[i] for i in indices)
+
+        changes = {}
+        for job in set(jobs):
+            locations = {i for i, name in enumerate(jobs) if name == job}
+            changes[job] = (
+                length((after - before) & locations),
+                length((before - after) & locations),
+            )
+        for selected in [set(), {"a"}, {"b"}, {"a", "b"}]:
+            actual = {
+                i
+                for i, job in enumerate(jobs)
+                if i in (after if job in selected else before)
+            }
+            r = seam_cost.trim_coverage(changes, selected)
+            assert r.full_gain == length(after - before)
+            assert r.full_loss == length(before - after)
+            assert r.kept_gain == length(actual - before)
+            assert r.kept_loss == length(before - actual)
+            assert r.foregone_gain == length(after - actual)
+            assert r.avoided_loss == length(actual - after)
+            assert r.disagreement == length(actual ^ after)
+            assert (r.gain_share is None) == (after <= before)
+            assert (r.avoided_loss_share is None) == (before <= after)
+            assert (r.disagreement_share is None) == (before == after)
+
+
+def test_trim_coverage_rejects_invalid_transitions_even_if_skipped():
+    with pytest.raises(ValueError):
+        seam_cost.trim_coverage({}, set())
+    with pytest.raises(ValueError):
+        seam_cost.trim_coverage({"a": (1, 0)}, {"b"})
+    for bad in [-1.0, float("inf"), float("nan"), True]:
+        for pair in [(bad, 0.0), (0.0, bad)]:
+            with pytest.raises(ValueError):
+                seam_cost.trim_coverage({"a": pair}, set())
+
+
 def test_repeat_cost_enumerates_all_main_timer_choices():
     for _, cubes in seam_cost._checked_groups():
         high = seam_cost._ranked(cubes)

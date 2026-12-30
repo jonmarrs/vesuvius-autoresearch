@@ -12126,6 +12126,33 @@ in the mean. Keep the [three-job replay](preregistration/2026-12-27_trim_fit.md)
 private for owner review. A surface comparison still needs a common
 anatomical frame and independent reference geometry.
 
+### Check which coverage gains survive a skipped trim
+
+Even within one job, equal lengths can cover different parts of the
+trace. In this synthetic example, trimming job a adds four units.
+Trimming job b covers six new units and loses six elsewhere.
+
+```python
+from repro.fibers.seam_cost import trim_coverage, trim_response
+
+selected = {"a"}
+assert trim_response({"a": (10, 14), "b": (10, 10)}, selected) == (2, 2, 0)
+result = trim_coverage({"a": (4, 0), "b": (6, 6)}, selected)
+assert result.kept_gain == 4 and result.full_gain == 10
+assert result.avoided_loss == 6 and result.disagreement == 12
+```
+
+The two schedules have the same net effect in each job. Skipping b
+keeps 40% of the gains and avoids all the losses. The schedules disagree
+on 12 of the 16 units that changed under full trimming.
+
+For the [timed schedule comparison](preregistration/2026-12-30_trim_coverage_retention.md),
+measure gains and losses against no trim at the same locations. Keep
+jobs independent and the grid and reference edges fixed across arms.
+Pool lengths before computing shares. Leave a share undefined when
+its denominator is zero. Repeated placements reuse the same traces.
+Keep the paired results private for owner review.
+
 ### Check retained fitter points against one hand trace
 
 The fitter thins a fiber path before using it. Check the retained
