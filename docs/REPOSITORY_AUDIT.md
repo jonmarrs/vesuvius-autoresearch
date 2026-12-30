@@ -12442,6 +12442,34 @@ eight lost. Compare the same locations across origins to check whether
 gains persist. Keep the [paired results](preregistration/2026-12-30_plane_coverage.md)
 private for owner review. An infinite plane can pass near unrelated fibers.
 
+### Check direction on the same length near the plane
+
+At four voxels, a perpendicular crossing eight voxels long can score
+as much covered length as a trace running along the plane. The
+distance-only interval includes both endpoints of either edge.
+
+```python
+import numpy as np
+from repro.fibers.trace_plane import LocalPlane
+
+plane = LocalPlane(np.zeros(3), np.array([0., 0., 1.]), 0.)
+across = [[0, 0, -4], [0, 0, 4]]
+along = [[-4, 0, 0], [4, 0, 0]]
+for edge in (across, along):
+    assert plane.near_interval(edge, tolerance=4) == (0, 1)
+assert plane.near_interval(across, tolerance=4, max_sine=0.25) is None
+assert plane.near_interval(along, tolerance=4, max_sine=0.25) == (0, 1)
+```
+
+Split at the same grid faces as before. On each straight piece,
+`max_sine=0.25` permits up to one voxel of travel normal to the plane
+per four voxels along the trace. The bound includes equality and
+ignores direction sign. Omitting it preserves the distance control.
+Count changes in direction where both fits are near separately from
+gains and losses of proximity. Keep the [comparison](preregistration/2026-12-30_plane_angle_coverage.md)
+private for owner review. A nearby parallel trace can still belong
+to a different sheet.
+
 ### Measure hand-traced length near retained points
 
 A strip count asks whether one trace supports the sampled points.

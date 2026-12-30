@@ -184,22 +184,33 @@ class LocalPlane:
             return float(np.hypot(middle, rise / np.sqrt(12)))
 
     def near_interval(
-        self, edge: ArrayLike, *, tolerance: float
+        self, edge: ArrayLike, *, tolerance: float, max_sine: float | None = None
     ) -> tuple[Fraction, Fraction] | None:
         """Return the positive-length interval within tolerance of this plane.
 
         Parameters run from 0 at the first endpoint to 1 at the second.
         Include the boundary. Misses, isolated touches and stationary
         edges return None. Split the edge wherever the fitted plane changes.
+        With max_sine, also require the sine of the angle to the plane
+        to be at most this bound (zero for parallel, one for normal).
+        A straight piece has the same direction throughout.
         """
         ref = _edge(edge)
         limit = _real(tolerance)
         if limit.ndim or limit < 0:
             raise ValueError("expected a nonnegative scalar tolerance")
+        bound = None if max_sine is None else _real(max_sine)
+        if bound is not None and (bound.ndim or not 0 <= bound <= 1):
+            raise ValueError("expected a scalar sine limit from zero to one")
         if np.array_equal(ref[0], ref[1]):
             return None
 
         with np.errstate(over="raise", invalid="raise"):
+            if bound is not None and bound < 1:
+                # Differencing rounded signed distances can erase the rise.
+                sine = tangent_error(self.normal, np.diff(ref, axis=0))
+                if sine is None or sine > bound:
+                    return None
             signed = (ref - self.center) @ self.normal - self.offset
         # Keep distinct crossings even if both would round to the same
         # float parameter. Endpoint distances are still measured in float64.
