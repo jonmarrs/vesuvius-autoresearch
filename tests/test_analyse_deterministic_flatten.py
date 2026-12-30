@@ -47,9 +47,16 @@ def _log(tmp_path, rates):
 
 
 def test_median_its_ignores_corrupt_rates(tmp_path):
-    assert median_its(_log(tmp_path, ["100", "nan", "200"])) == 200.0
+    assert median_its(_log(tmp_path, ["100", "nan", "200"])) == 150.0
     assert median_its(_log(tmp_path, ["nan", "inf", "-3", "0"])) is None
     assert median_its(_log(tmp_path, ["100", "200", "300"])) == 200.0
+
+
+def test_median_its_averages_the_two_middle_rates(tmp_path):
+    # An even number of log lines has no single middle rate; taking the upper
+    # one overstates the speed and understates the determinism slowdown.
+    assert median_its(_log(tmp_path, ["100", "200"])) == 150.0
+    assert median_its(_log(tmp_path, ["400", "100", "300", "200"])) == 250.0
 
 
 def test_median_its_still_requires_matched_steps(tmp_path):
