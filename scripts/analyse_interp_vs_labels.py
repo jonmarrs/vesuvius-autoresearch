@@ -130,7 +130,9 @@ def _checked_canvas(
         # 256 spilled into the next block's histogram as a score of 0, and a
         # fractional score silently truncated.
         raise ValueError("scores must be integer values in [0, 255]")
-    if lab.dtype.kind not in "biuf" or not np.isfinite(lab).all():
+    if lab.dtype.kind not in "iuf" or not np.isfinite(lab).all():
+        # Boolean labels would compare False against the >127 ink threshold,
+        # silently scoring every ink pixel as background.
         raise ValueError("labels must be finite numbers")
     if dom.dtype.kind not in "biuf" or not np.isfinite(dom).all() or not np.isin(dom, (0, 1)).all():
         raise ValueError("domain must be binary")
@@ -161,6 +163,8 @@ def alignment_peak(score: np.ndarray, lab: np.ndarray, dom: np.ndarray) -> dict:
     to 4096 x 4096 canvas px (score[y, x] is compared with label[y + dy, x + dx])."""
     score, lab, dom = _checked_canvas(score, lab, dom)
     H, W = score.shape
+    if H <= 2 * SHIFT or W <= 2 * SHIFT:
+        raise ValueError(f"canvas must exceed {2 * SHIFT}px in each dimension to shift")
     h, w = min(H - 2 * SHIFT, 4096), min(W - 2 * SHIFT, 4096)
     y0, x0 = (H - h) // 2, (W - w) // 2
     s = score[y0 : y0 + h, x0 : x0 + w].astype(np.int64)

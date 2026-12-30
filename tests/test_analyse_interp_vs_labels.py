@@ -74,6 +74,8 @@ def test_valid_canvas_histograms():
         (np.full((8, 8), 200), np.zeros((9, 8), np.uint8), np.ones((8, 8), bool)),
         (np.full((8, 8), 200), np.zeros((8, 8), np.uint8), np.ones((8, 9), bool)),
         (np.full((8, 8), 200), np.full((8, 8), np.nan), np.ones((8, 8), bool)),
+        # Boolean labels compare False against the >127 ink threshold.
+        (np.full((8, 8), 200), np.ones((8, 8), bool), np.ones((8, 8), bool)),
         (np.full((8, 8), 200), np.zeros((8, 8), np.uint8), np.full((8, 8), 2)),
         (np.array([]), np.array([]), np.array([])),
     ],
@@ -86,6 +88,12 @@ def test_corrupt_canvases_are_refused(score, lab, dom):
 def test_alignment_peak_refuses_corrupt_canvas():
     score, lab, dom = _canvas(256, (16, 16))
     with pytest.raises(ValueError):
+        alignment_peak(score, lab, dom)
+
+
+def test_alignment_peak_refuses_canvas_too_small_to_shift():
+    score, lab, dom = _canvas(200, (6, 20))
+    with pytest.raises(ValueError, match="exceed"):
         alignment_peak(score, lab, dom)
 
 
