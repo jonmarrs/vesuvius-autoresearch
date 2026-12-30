@@ -161,6 +161,31 @@ def test_distance_uses_clipped_midpoints_on_sloping_chords():
     assert trace_plane_distance(segments, edge, radius=5) == pytest.approx(1)
 
 
+# --- review of #1333: the plane passes through each clipped piece's middle ---
+@pytest.mark.parametrize("rising", [True, False])
+def test_distance_places_a_crossing_piece_at_its_middle(rising):
+    """Two long level pieces fix the normal; a short vertical one lifts the plane."""
+    vertical = [[1, 1, 0], [1, 1, 4]] if rising else [[1, 1, 4], [1, 1, 0]]
+    segments = [[[-5, 0, 0], [5, 0, 0]], [[0, -5, 0], [0, 5, 0]], vertical]
+    edge = [[-1, 0, 0], [1, 0, 0]]
+    # The vertical piece weighs 4 of 24 units at height 2.
+    assert trace_plane_distance(segments, edge, radius=5) == pytest.approx(1 / 3)
+
+
+@pytest.mark.parametrize("edge", [np.zeros((1, 3)), np.zeros((3, 3))])
+def test_distance_names_an_edge_without_two_endpoints(edge):
+    segments = [[[0, 0, 0], [1, 0, 0]], [[0, 0, 0], [0, 1, 0]]]
+    with pytest.raises(ValueError, match="expected two 3D endpoints"):
+        trace_plane_distance(segments, edge, radius=2)
+
+
+def test_distance_raises_on_an_edge_too_long_for_floats():
+    segments = [[[-1, 0, 3], [1, 0, 3]], [[0, -1, 3], [0, 1, 3]]]
+    edge = [[0, 0, -1e308], [0, 0, 1e308]]
+    with pytest.raises(FloatingPointError):
+        trace_plane_distance(segments, edge, radius=5)
+
+
 def test_fixed_plane_does_not_follow_a_reference_to_another_layer():
     base = np.array([[[-1, 0, 0], [1, 0, 0]], [[0, -1, 0], [0, 1, 0]]])
     other = base + [0, 0, 6]

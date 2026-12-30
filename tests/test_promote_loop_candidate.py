@@ -1464,3 +1464,15 @@ def test_failed_git_add_or_commit_preserves_operator_index(
     if failure == "add_with_deletion":
         expected.insert(0, "D\tconfig.json")
     assert _git(loop, "diff", "--cached", "--name-status").splitlines() == expected
+
+
+# --- review of #1334: a boolean incumbent score is not a score of 0.0 ---
+def test_a_candidate_cannot_beat_a_boolean_incumbent_score(tmp_path, monkeypatch):
+    loop, candidate = _loop(tmp_path)
+    config = json.loads((loop / "config.json").read_text())
+    torch.save(_ckpt(config, False), loop / "best_model.pt")
+    _git(loop, "commit", "-q", "-am", "an incumbent scored False")
+    before = _hashes(loop)
+    with pytest.raises(SystemExit, match="beats the incumbent"):
+        _run(loop, candidate, "--apply", monkeypatch=monkeypatch)
+    assert _hashes(loop) == before
