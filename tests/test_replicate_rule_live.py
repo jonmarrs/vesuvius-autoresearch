@@ -104,6 +104,7 @@ def test_only_scored_cycles_against_the_same_incumbent_at_the_same_budget_are_re
             "2026-11-01T10:00:00", "t0", 0.27, 0.58, promotion_blocked="inputs differ"
         ),
         {**_record("2026-11-01T11:00:00", "t0", 0.27, 0.58), "result": None},
+        _record("2026-11-01T11:30:00", "t0", True, 0.58),  # a bool score is not scored
     ]
     current = _record("2026-11-01T12:00:00", "t1", 0.27, 0.58)
     rows = RL.rows([*keep, *drop], current)
@@ -186,6 +187,8 @@ def test_a_corrupt_cycle_journal_is_refused_instead_of_selectively_dropping_obse
         ({"submittable": False}, "prize gates"),
         ({"ap_prevalence_lift": 1.02}, "AP lift"),
         ({"val_f1": INC}, "does not beat"),
+        ({"val_f1": True}, "does not beat"),  # a bool is not a score of 1.0
+        ({"incumbent_val_f1": False}, "does not beat"),  # nor is False a score of 0.0
     ],
 )
 def test_a_firing_promotes_only_a_candidate_that_passes_every_other_gate(

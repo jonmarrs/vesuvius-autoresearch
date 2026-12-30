@@ -228,7 +228,7 @@ def _read_incumbent(path: str, protocol: str) -> tuple[float, str | None, str | 
             f"`{RESCORE_COMMAND}`"
         )
     val_f1 = checkpoint.get("val_f1")
-    if not isinstance(val_f1, (int, float)) or not math.isfinite(val_f1):
+    if isinstance(val_f1, bool) or not isinstance(val_f1, (int, float)) or not math.isfinite(val_f1):  # fmt: skip
         raise IncumbentUnavailable(
             f"{path} has no finite val_f1; re-score it with `{RESCORE_COMMAND}`"
         )

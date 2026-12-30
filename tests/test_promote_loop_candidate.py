@@ -109,6 +109,7 @@ def test_a_dry_run_checks_everything_and_changes_nothing(tmp_path, monkeypatch, 
     "cand, failed",
     [
         ({"val_f1": 0.2650}, "beats the incumbent"),
+        ({"val_f1": True}, "beats the incumbent"),  # a bool is not a score of 1.0
         ({"lift": 1.01}, "AP lift"),
         ({"inputs": "xyz"}, "validation inputs"),
         ({"protocol": "seeded-sample-400-v2"}, "protocol"),
