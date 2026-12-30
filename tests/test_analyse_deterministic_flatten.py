@@ -63,3 +63,9 @@ def test_median_its_still_requires_matched_steps(tmp_path):
     log = tmp_path / "det_chain.log"
     log.write_text("stage0 100/4500 x 999 \nstage0 900/4500 x 100 \n")
     assert median_its(log) == 100.0
+
+
+# --- review of #1341: a median, not a mean, of the rates ---
+def test_median_its_is_not_moved_by_one_fast_line(tmp_path):
+    assert median_its(_log(tmp_path, ["100", "110", "1000"])) == 110.0
+    assert median_its(_log(tmp_path, ["100", "110", "120", "1000"])) == 115.0

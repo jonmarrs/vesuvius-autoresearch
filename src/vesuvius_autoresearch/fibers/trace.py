@@ -929,10 +929,14 @@ def relink_fragments(
             bridged.append(next_seg)
         merged = np.concatenate(bridged, axis=0)
         first, last = frags[start_ep // 2], frags[ep // 2]
+        # An unjoined fragment keeps its own mean: m * n / n can move it by an ulp.
+        mean_response = (
+            resp_total / resp_count if len(chain_pts) > 1 else first.mean_response
+        )
         out.append(
             TracedFiber(
                 points=merged,
-                mean_response=resp_total / resp_count,
+                mean_response=mean_response,
                 min_response=float(np.min(resp_min)),
                 stop_start=first.stop_start if start_ep % 2 == 0 else first.stop_end,
                 stop_end=last.stop_end if ep % 2 == 0 else last.stop_start,
