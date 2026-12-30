@@ -18,11 +18,28 @@ import numpy as np
 ROWS = 256
 
 
+def probability_rows(prob: np.ndarray):
+    """Yield float64 row blocks of a probability map, refusing corrupt maps.
+
+    A NaN used to flow into S (and out as invalid JSON), a negative or
+    over-1 value into a soft count no probability map can produce, and the
+    threshold reader counted NaN as background and cached the counts. The
+    study takes logs of S, so none of those may pass silently.
+    """
+    prob = np.asarray(prob)
+    if prob.ndim != 2 or not prob.size or prob.dtype.kind != "f":
+        raise ValueError("probability map must be a nonempty 2D float array")
+    for i in range(0, prob.shape[0], ROWS):
+        b = np.asarray(prob[i : i + ROWS], dtype=np.float64)
+        if not np.isfinite(b).all() or (b < 0).any() or (b > 1).any():
+            raise ValueError("probability map values must be finite and in [0, 1]")
+        yield b
+
+
 def sums(prob: np.ndarray) -> dict:
     soft = sub = 0.0
     hard16 = n = 0
-    for i in range(0, prob.shape[0], ROWS):
-        b = np.asarray(prob[i : i + ROWS], dtype=np.float64)
+    for b in probability_rows(prob):
         hi = b >= 0.5
         soft += float(b.sum())
         sub += float(b[~hi].sum())
