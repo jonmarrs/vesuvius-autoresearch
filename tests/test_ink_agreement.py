@@ -623,7 +623,10 @@ def test_regional_target_ignores_missing_class_only_in_omitted_region():
 @pytest.mark.parametrize("target", [None, 0, 20, 100])
 @pytest.mark.parametrize("limit", [0, 10, 50, 100])
 @pytest.mark.parametrize("single_only", [False, True])
-def test_joint_thresholds_match_direct_held_out_masks(limit, single_only, target):
+@pytest.mark.parametrize("per_region_fp", [False, True])
+def test_joint_thresholds_match_direct_held_out_masks(
+    limit, single_only, target, per_region_fp
+):
     rng = np.random.default_rng(2933)
     shape = (4, 3, 6)
     a, b = rng.choice(np.array([0, 3, 128, 255], np.uint8), size=(2, *shape))
@@ -637,6 +640,7 @@ def test_joint_thresholds_match_direct_held_out_masks(limit, single_only, target
         max_fp_percent=limit,
         single_only=single_only,
         min_regional_recall_percent=target,
+        per_region_fp=per_region_fp,
     )
     for i, pair in enumerate(pairs):
         train = known.copy()
@@ -649,6 +653,12 @@ def test_joint_thresholds_match_direct_held_out_masks(limit, single_only, target
             called = train & (a.astype(int) >= x) & (b.astype(int) >= y)
             tp = int((called & ink).sum())
             fp = int((called & ~ink).sum())
+            if per_region_fp and any(
+                100 * (called[j] & ~ink[j]).sum() > limit * (train[j] & ~ink[j]).sum()
+                for j in range(len(a))
+                if j != i
+            ):
+                continue
             if fp * 100 <= limit * int((train & ~ink).sum()):
                 passes = 0
                 if target is not None:
@@ -663,6 +673,21 @@ def test_joint_thresholds_match_direct_held_out_masks(limit, single_only, target
                         )
                 options.append((passes, tp, -fp, x, y))
         assert pair == max(options)[-2:]
+
+
+def test_regional_cap_requires_bare_cells_only_in_calibration_regions():
+    scores = np.array([[[1, 1, 1]], [[100, 110, 0]], [[210, 0, 0]]], np.uint8)
+    ink = np.array([[[True, False, False]]] * 3)
+    known = np.ones_like(ink)
+    known[0, 0, 1:] = False
+    # One false positive among two bare cells is exactly at the limit.
+    assert held_out_joint_thresholds(
+        scores, scores, ink=ink, known=known, max_fp_percent=50, per_region_fp=True
+    ) == ((100, 100), None, None)
+    with pytest.raises(ValueError, match="per_region_fp"):
+        held_out_joint_thresholds(
+            scores, scores, ink=ink, known=known, max_fp_percent=50, per_region_fp=1
+        )
 
 
 def test_joint_cutoffs_missing_class_reject_all_and_validation():

@@ -11799,6 +11799,11 @@ pairs = held_out_joint_thresholds(
     min_regional_recall_percent=20,
 )
 assert pairs[2] == (210, 210)
+strict = held_out_joint_thresholds(
+    scores, scores, ink=ink, known=known, max_fp_percent=10,
+    per_region_fp=True,
+)
+assert strict[2] == (210, 210)
 ```
 
 With the third region omitted, the pooled cutoffs of 100 recover all
@@ -11811,6 +11816,14 @@ Count these tradeoffs on the training regions and score the omitted
 region separately. Better training coverage need not transfer. Keep
 the [paired comparison](preregistration/2026-12-29_regional_ink_targets.md)
 private for owner review.
+
+The [separate cap comparison](preregistration/2026-12-30_ink_regional_cap.md)
+uses `per_region_fp=True` to require the cap in **every** calibration
+region before maximizing total ink hits. Here it also selects 210.
+The rules can differ because maximizing the number meeting both targets
+allows errors above the cap elsewhere. A calibration region with no
+known bare cells makes the separate cap undefined. Report that fold as
+missing, distinct from a valid cutoff that calls no ink.
 
 ### Remove a region from ink calibration and scoring
 
