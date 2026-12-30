@@ -209,9 +209,10 @@ def read(args: argparse.Namespace) -> dict:
     for d in (*(args.out / o / "maps" for o in ORDERS), args.out / "sheet"):
         d.mkdir(parents=True, exist_ok=True)
     for name in names:
-        if read_already(args.out, name):
-            continue
         source, quiet = args.out / "layers" / f"{name}.npy", time.time()
+        # its layers go last: a winding whose layers are still there was interrupted before its sheet or its log line
+        if read_already(args.out, name) and not source.exists():
+            continue
         while not source.exists():
             if time.time() - quiet > args.patience:
                 raise SystemExit(f"no layers of {name} after {args.patience} s")

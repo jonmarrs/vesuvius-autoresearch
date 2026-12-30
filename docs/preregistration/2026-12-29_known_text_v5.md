@@ -84,3 +84,38 @@ Studio's maps.
 ## Cost
 
 About 3 hours on the GPU and three processor threads, 7 GB for the raw maps.
+
+## Amendment, 2026-12-29, before any layer of PHerc. 211 was read by Reader V5
+
+Written while finding 163's last scroll was being read, after its results on three scrolls (0 of 766, 1 of 563 and 0 of
+699 windows above the control). It changes what follows from the verdict. The verdicts, their lines and the queued
+program stay as they are.
+
+**What was wrong.** The place is held by all 11 windows of four windings, and the verdict asks only for the best of
+them. If the ranking were drawn at random, the best of 11 windows would be within the first 24 of 467 in 44% of draws,
+and within the first 10 in 21%. So `RANKING_FINDS_IT_WITHIN_THE_CONTROL` could be luck, and "the order of the look-first
+pages has some support" would not follow from it. `RANKING_FINDS_IT_ABOVE_THE_CONTROL` is not affected in that way: if the
+two orders were alike, one of the 11 would score above every reversed window about once in 43 times.
+
+**The added test** (`repro/new_reconstruction/known_text_chance.py`, run on the queued run's scores). Two windings, w033
+and w035, hold 98% of the letters' cells, three windows each. The mean rank of those six windows is set against that of
+every pair of three neighbouring windows on two other windings of the same band, leaving out the four others that hold
+any of the letters' cells. The share of pairs that rank as high or higher is p.
+
+- **p at most 0.05:** the order of the look-first pages has support, from one place on one scroll.
+- **p above 0.05:** the order has no support, whatever the verdict says, and the owner is told to go by the pages of every
+  winding, as after `RANKING_MISSES_THE_TEXT`.
+
+`RANKING_MISSES_THE_TEXT` keeps its consequence even if p is at most 0.05. What is said of the count above the control
+follows from the verdict alone, as registered. Also reported: how often luck alone would rank the best window as high.
+
+**What was known when this was chosen.** Finding 138's scores of Studio's maps: the six windows rank 2nd to 40th of 467,
+and p is 0.0004. The test was chosen on those, not on Reader V5's. On finding 163's three finished bands, 4% to 8% of the
+pairs of windings two apart have a p of at most 0.05, so the line is slightly easier to meet than it says.
+
+**Completeness.** A run interrupted between a winding's maps and its log line would have left that winding out of the
+ranking without a word. It did not happen on the three finished scrolls (98, 104 and 110 windings, none missing). The
+added test refuses a band with a winding missing; the reader is mended on this branch, and the queued run, which uses the
+code registered before, is checked by that refusal.
+
+**Prediction:** p at most 0.05: 65%.
