@@ -329,6 +329,8 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     Optimizing for ink hits within the same false positive budget can change which cells a single map flags.
     After scoring, [check whether one cutoff pair could meet the targets across regions](REPOSITORY_AUDIT.md#check-whether-one-pair-of-ink-cutoffs-can-work-across-regions).
     A different pair might work in each region even when no single pair works everywhere.
+    At that shared ceiling, [count how many other regions must exceed the false positive cap](REPOSITORY_AUDIT.md#count-false-positive-cap-violations-at-shared-ink-cutoffs).
+    A region with too few hits can still respect the cap.
     Test whether [counting training regions meeting both targets](REPOSITORY_AUDIT.md#select-ink-cutoffs-by-the-number-of-regions-meeting-both-targets)
     when selecting cutoffs helps on held-out regions. Report ink hits forgone.
     Separately [require the false positive cap in every calibration region](preregistration/2026-12-30_ink_regional_cap.md).
