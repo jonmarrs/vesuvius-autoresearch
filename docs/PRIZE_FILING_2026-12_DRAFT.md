@@ -210,6 +210,8 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     compare the same reference edges even where only one arm resolves a plane.
     Check [distance along the hand trace](REPOSITORY_AUDIT.md#check-plane-position-against-the-hand-trace)
     separately. Matching the direction leaves the plane's offset unknown.
+    A search centered on a hand trace uses its location. Also
+    [fit at fixed sites before assigning the traces](REPOSITORY_AUDIT.md#fit-planes-before-assigning-hand-traces).
     We have no evidence of a better fitted surface.
   * Villa closed it on 2026-12-21, after 14 days without activity (00:16 Pacific,
     [December 21 UTC snapshot](../reports/evidence/villa_open_prs_2026-12-21.json)).
