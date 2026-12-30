@@ -112,17 +112,21 @@ def _edge(edge: ArrayLike) -> np.ndarray:
 
 
 def grid_pieces(
-    edge: ArrayLike, *, side: int
+    edge: ArrayLike, *, side: int, origin: ArrayLike = (0, 0, 0)
 ) -> Iterator[tuple[tuple[int, ...], np.ndarray]]:
     """Yield (cell index, endpoints) for each positive-length part of a hand edge.
 
-    Use coordinates relative to the grid origin. Cells are half-open cubes
-    of the given voxel side. A segment along a face belongs to the cell
-    starting at that face. A stationary edge yields nothing.
+    Cell indices are relative to origin. Endpoints remain in the input
+    coordinate frame. Each half-open cube has side length `side` in voxels.
+    A segment along a face belongs to the cell starting at that face.
+    A stationary edge yields nothing.
     """
     if isinstance(side, bool) or not isinstance(side, Integral) or side <= 0:
         raise ValueError("expected a positive integer grid side")
     step = int(side)
+    offset = _real(origin)
+    if offset.shape != (3,):
+        raise ValueError("expected a 3D grid origin")
     start, end = _edge(edge)
     if np.array_equal(start, end):
         return
@@ -132,20 +136,24 @@ def grid_pieces(
     a = [Fraction(float(x)) for x in start]
     delta = [Fraction(float(x)) - p for x, p in zip(end, a, strict=True)]
 
+    # Subtract only after conversion. Floating-point subtraction can
+    # round an endpoint just outside a cell onto its face.
+    relative = [p - Fraction(float(o)) for p, o in zip(a, offset, strict=True)]
+
     def crossings(p: Fraction, d: Fraction) -> Iterator[Fraction]:
         lo, hi = sorted((p, p + d))
         faces = range(lo // step + 1, ceil(hi / step))
         for k in faces if d > 0 else reversed(faces):
             yield (k * step - p) / d
 
-    streams = [crossings(p, d) for p, d in zip(a, delta, strict=True) if d]
+    streams = [crossings(p, d) for p, d in zip(relative, delta, strict=True) if d]
     prev = Fraction(0)
     left = start
     for t in merge(*streams, [Fraction(1)]):
         if t == prev:
             continue
         mid = (prev + t) / 2
-        key = tuple((p + mid * d) // step for p, d in zip(a, delta, strict=True))
+        key = tuple((p + mid * d) // step for p, d in zip(relative, delta, strict=True))
         right = np.array([float(p + t * d) for p, d in zip(a, delta, strict=True)])
         if np.array_equal(left, right):
             raise FloatingPointError(

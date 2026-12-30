@@ -12120,6 +12120,33 @@ how much length changes fallback status and retain the midpoint score
 as a control. Keep the [comparison](preregistration/2026-12-29_plane_crossings.md)
 private for owner review.
 
+### Move the plane grid without moving the trace
+
+Changing grid spacing changes the number and location of plane fits.
+To isolate sensitivity to placement at one spacing, move the grid
+origin by half a cell along each combination of axes. Fit each new
+site before assigning hand edges. Keep the same edges, search radius
+and paired fallback rule.
+
+```python
+from repro.fibers.trace_plane import grid_pieces
+
+edge = [[0, 1, 0], [3, 1, 0]]
+base = list(grid_pieces(edge, side=2))
+moved = list(grid_pieces(edge, side=2, origin=[1, 0, 0]))
+assert base[0][1][1, 0] == 2
+assert moved[0][1][1, 0] == 1
+assert moved[0][0] == (-1, 0, 0)
+```
+
+Cell indices are relative to the new origin. Endpoints stay in the
+original frame so they can be scored against planes in that frame.
+Include partial cells using their full cell centers. Compare the same
+subset of edges with local fits everywhere as well as the full set
+with fallback. A change in sign would limit any conclusion about trim
+benefit. Keep the [comparison](preregistration/2026-12-30_grid_origin.md)
+private for owner review.
+
 ### Check projection jumps between fitted planes
 
 A small change in perpendicular distance can hide a large change in
