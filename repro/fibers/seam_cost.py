@@ -287,6 +287,64 @@ def trim_response(
     return TrimResponse(full / n, partial / n, gap / n)
 
 
+class TrimCoverage(NamedTuple):
+    """Pooled lengths relative to no trim. Shares with no support are undefined."""
+
+    full_gain: Fraction
+    full_loss: Fraction
+    kept_gain: Fraction
+    kept_loss: Fraction
+
+    @property
+    def foregone_gain(self) -> Fraction:
+        return self.full_gain - self.kept_gain
+
+    @property
+    def avoided_loss(self) -> Fraction:
+        return self.full_loss - self.kept_loss
+
+    @property
+    def disagreement(self) -> Fraction:
+        return self.foregone_gain + self.avoided_loss
+
+    @property
+    def gain_share(self) -> Fraction | None:
+        return self.kept_gain / self.full_gain if self.full_gain else None
+
+    @property
+    def avoided_loss_share(self) -> Fraction | None:
+        return self.avoided_loss / self.full_loss if self.full_loss else None
+
+    @property
+    def disagreement_share(self) -> Fraction | None:
+        changed = self.full_gain + self.full_loss
+        return self.disagreement / changed if changed else None
+
+
+def trim_coverage(
+    transitions: Mapping[str, tuple[float, float]], selected: Set[str]
+) -> TrimCoverage:
+    """Compare coverage at fixed locations across independent jobs.
+
+    Give (newly covered, no longer covered) lengths for full trim vs no
+    trim per job. Selected jobs reproduce full trim. Others stay unchanged.
+    Pool lengths before dividing, so long traces carry more weight.
+    """
+    if not transitions or not selected <= transitions.keys():
+        raise ValueError("expected a nonempty batch containing every selected job")
+    full_gain = full_loss = kept_gain = kept_loss = Fraction(0)
+    for job, (gain, loss) in transitions.items():
+        if any(isinstance(x, bool) or not isfinite(x) or x < 0 for x in (gain, loss)):
+            raise ValueError("expected finite nonnegative lengths")
+        gained, lost = Fraction(gain), Fraction(loss)
+        full_gain += gained
+        full_loss += lost
+        if job in selected:
+            kept_gain += gained
+            kept_loss += lost
+    return TrimCoverage(full_gain, full_loss, kept_gain, kept_loss)
+
+
 def trim_response_bounds(
     forward: Mapping[str, tuple[float, float]],
     reverse: Mapping[str, tuple[float, float]],

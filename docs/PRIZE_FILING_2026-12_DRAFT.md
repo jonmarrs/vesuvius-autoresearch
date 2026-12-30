@@ -237,6 +237,8 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     at the same locations across grids. Equal distances can hide a change in coverage.
     [Check direction on those same stretches](REPOSITORY_AUDIT.md#check-direction-on-the-same-length-near-the-plane).
     A trace can stay within four voxels while crossing the plane at right angles.
+    For the timed shortcut, [separate gains retained from losses avoided](REPOSITORY_AUDIT.md#check-which-coverage-gains-survive-a-skipped-trim).
+    Equal totals can cover different parts of the same trace.
     We have no evidence of a better fitted surface.
   * Villa closed it on 2026-12-21, after 14 days without activity (00:16 Pacific,
     [December 21 UTC snapshot](../reports/evidence/villa_open_prs_2026-12-21.json)).
