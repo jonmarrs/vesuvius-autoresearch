@@ -196,3 +196,26 @@ def test_zero_patch_baseline_preserves_testable_ink(tmp_path, monkeypatch, capsy
     data = json.loads(out.read_text(), parse_constant=pytest.fail)
     assert data["verdict"] == "CONSTRAINTS HELP READING"
     assert data["prediction_met"] is False
+
+
+@pytest.mark.parametrize("metric", ["total_fg_pixels", "satisfied_area_fraction"])
+def test_load_refuses_a_huge_integer_metric_by_name(tmp_path, metric):
+    # A 400-digit JSON integer parses as a Python int beyond float range, so
+    # math.isfinite() raises OverflowError on it instead of returning False.
+    huge = "1" + "0" * 400
+    ink = huge if metric == "total_fg_pixels" else "100"
+    metrics = tmp_path / "metrics.json"
+    metrics.write_text(
+        '{"summary": {"total_fg_pixels": ' + ink + ", "
+        '"overall_fg_fraction": 0.1, "overall_line_score": 0.3, '
+        '"overall_column_score": 0.2}}'
+    )
+    spec = f"arm={metrics}"
+    if metric == "satisfied_area_fraction":
+        satisfaction = tmp_path / "satisfaction.json"
+        satisfaction.write_text(
+            '{"summary": {"satisfied_area_fraction": ' + huge + "}}"
+        )
+        spec += f",{satisfaction}"
+    with pytest.raises(SystemExit, match=f"needs a finite nonnegative {metric}"):
+        mod.load(spec)
