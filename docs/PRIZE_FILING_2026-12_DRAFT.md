@@ -216,6 +216,8 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     [fit at fixed sites before assigning the traces](REPOSITORY_AUDIT.md#fit-planes-before-assigning-hand-traces).
     [Split hand edges at grid boundaries](REPOSITORY_AUDIT.md#split-hand-edges-at-plane-grid-boundaries)
     to check whether the midpoint score depends on trace sampling.
+    [Move the grid at fixed spacing](REPOSITORY_AUDIT.md#move-the-plane-grid-without-moving-the-trace)
+    to check whether the direction of the trim effect depends on placement.
     [Check for projection jumps](REPOSITORY_AUDIT.md#check-projection-jumps-between-fitted-planes)
     where a trace crosses cells. Equal distances can hide disagreement about its position.
     We have no evidence of a better fitted surface.
