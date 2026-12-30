@@ -11853,6 +11853,33 @@ artificial boundaries, so their ranks are descriptive. Keep the
 [comparison](preregistration/2026-12-30_ink_shift_controls.md)
 private for owner review.
 
+### Check ink decisions at small offsets without wrapping
+
+A circular shift can bring calls across the far edge of a region.
+For a local check, [use the same supported centers as the ranking test](#test-ink-ranking-at-small-offsets).
+Compare calls on individual cells. In this example the hit count
+stays at one when sampling one column to the right, but the detected
+cell changes.
+
+```python
+import numpy as np
+from repro.sota_data.ink_agreement import ink_call_offsets
+
+calls = np.zeros((3, 4), bool)
+calls[1, 1:4] = [True, False, True]
+mask = np.ones_like(calls)
+counts = ink_call_offsets(calls, ink=mask, known=mask, support=mask, radius=1)
+assert counts[0, 0][1, 1, 1] == 1
+assert counts[0, 1][1, 1, 0] == counts[0, 1][1, 0, 1] == 1
+```
+
+Index by class, original call and displaced call. Positive offsets
+sample below or to the right, the opposite of rolling a map by the
+same amount. Freeze each arm's held-out cutoffs. Report the effect
+of restricting the labels at zero separately from the effect of
+moving on that subset. Keep the [comparison](preregistration/2026-12-30_ink_call_offsets.md)
+private for owner review.
+
 ### Remove a region from ink calibration and scoring
 
 Each region helps set the cutoffs used to score other regions.

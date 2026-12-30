@@ -327,6 +327,8 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     To check whether two half-map shifts give a representative control,
     [score all circular shifts](REPOSITORY_AUDIT.md#check-ink-decisions-across-circular-shifts)
     with the same cutoffs and fixed labels. Keep the original alignment for reporting.
+    For [small offsets without wrapping](REPOSITORY_AUDIT.md#check-ink-decisions-at-small-offsets-without-wrapping),
+    require support across the full window. Compare gains and losses on the same labeled cells.
     To check whether one region drives the comparison, [remove it from
     calibration as well as scoring](REPOSITORY_AUDIT.md#remove-a-region-from-ink-calibration-and-scoring).
     Its labels can change calls in the remaining regions.
