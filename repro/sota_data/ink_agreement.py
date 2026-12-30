@@ -711,6 +711,55 @@ def ink_call_patterns(
     return np.bincount(codes[mask], minlength=16).reshape((2, 2, 2, 2))
 
 
+class InkEdgeMatches(NamedTuple):
+    """False calls beside a miss and the maximum number of disjoint pairs."""
+
+    adjacent: int
+    matched: int
+
+
+def ink_edge_matches(
+    calls: np.ndarray, *, ink: np.ndarray, known: np.ndarray
+) -> InkEdgeMatches:
+    """Bound one-cell corrections in one region, keeping exact hits fixed.
+
+    Only known false positives can move, and only onto a missed known ink
+    cell sharing an edge. Each endpoint can be used once. This optimistic
+    count allows unrelated moves, so it cannot establish a registration error.
+    """
+    from scipy.sparse import csr_matrix
+    from scipy.sparse.csgraph import maximum_bipartite_matching
+
+    if not isinstance(calls, np.ndarray) or calls.ndim != 2 or not calls.size:
+        raise ValueError("expected a nonempty 2D region")
+    for mask in (calls, ink, known):
+        _check_mask(mask, calls.shape)
+
+    y, x = np.nonzero(known & calls & ~ink)
+    missed = np.pad(known & ink & ~calls, 1)
+    # Padded coordinates avoid wrapping at region edges. Use only the
+    # neighboring misses as graph columns, even on a large sparse map.
+    rows, columns = [], []
+    for dy, dx in ((0, 1), (2, 1), (1, 0), (1, 2)):
+        yy, xx = y + dy, x + dx
+        ids = np.flatnonzero(missed[yy, xx])
+        rows.append(ids)
+        columns.append(yy[ids] * missed.shape[1] + xx[ids])
+
+    row = np.concatenate(rows)
+    if not row.size:
+        return InkEdgeMatches(0, 0)
+    destinations, col = np.unique(np.concatenate(columns), return_inverse=True)
+    graph = csr_matrix(
+        (np.ones(row.size, bool), (row, col)), shape=(y.size, destinations.size)
+    )
+    partner = maximum_bipartite_matching(graph, perm_type="column")
+    return InkEdgeMatches(
+        int(np.count_nonzero(np.diff(graph.indptr))),
+        int(np.count_nonzero(partner >= 0)),
+    )
+
+
 class InkPairCounts(NamedTuple):
     """Known ink–bare pairs and how often the ink score wins or ties."""
 

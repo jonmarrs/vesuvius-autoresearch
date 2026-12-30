@@ -12246,6 +12246,35 @@ both on each assignment as in the
 [private comparison](preregistration/2026-12-29_fit_direction.md).
 Independent reference geometry is still needed to assess surface quality.
 
+## Bound ink errors from one-cell moves
+
+A false positive beside missed ink might reflect imprecise placement.
+Counting every such call can give two calls credit for the same miss.
+Keep exact hits fixed. Within one region, match each known false
+positive to at most one missed known ink cell sharing an edge. Each
+miss can receive only one call. Use the largest possible matching
+because taking the first available neighbor can block another call.
+
+```python
+import numpy as np
+from repro.sota_data.ink_agreement import ink_edge_matches
+
+calls = np.array([[True, False, True]])
+ink = np.array([[False, True, False]])
+known = np.ones_like(ink)
+result = ink_edge_matches(calls, ink=ink, known=known)
+assert result.adjacent == 2
+assert result.matched == 1
+```
+
+For each input, add the matched count to exact hits and subtract it
+from both false positives and misses. Report exact counts alongside
+these optimistic bounds. Keep each input's held-out cutoffs fixed.
+Use the same known cells for all maps. The moves can point in different
+directions, so they cannot identify a common offset. Keep the
+[paired results](preregistration/2026-12-29_adjacent_ink_misses.md)
+private for owner review.
+
 ## Test ink ranking at small offsets
 
 After a depth rebuild, check whether the change in ROC AUC depends on
