@@ -150,5 +150,7 @@ def test_plane_interval_requires_positive_length_and_includes_parallel_boundary(
 
 def test_plane_interval_preserves_thin_crossing_on_long_edge():
     plane = LocalPlane(np.zeros(3), np.array([1.0, 0, 0]), 0.0)
-    start, end = plane.near_interval([[-1e18, 0, 0], [1e18, 0, 0]], tolerance=1)
+    interval = plane.near_interval([[-1e18, 0, 0], [1e18, 0, 0]], tolerance=1)
+    assert interval is not None
+    start, end = interval
     assert (end - start) * 10**18 == 1
