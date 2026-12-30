@@ -56,3 +56,28 @@ def test_snapshot_keeps_no_arrays_alive():
 def test_unknown_backing_storage_is_not_reported_as_a_measured_size(points):
     with pytest.raises(ValueError):
         fit_storage([fit(points, np.zeros(8, bool))])
+
+
+# --- review of #1339: every trace counts, and fresh arrays keep their own IDs ---
+def test_every_trace_of_a_held_block_is_counted():
+    first, second = np.zeros((4, 3), np.float32), np.zeros((5, 3), np.float64)
+    mask = np.zeros(8, dtype=bool)
+    trim = SimpleNamespace(
+        black=SimpleNamespace(any_zero=mask[::2], all_zero=mask[1::2]),
+        held=[("block", None, None, [(0, first), (1, second)], None)],
+    )
+    assert fit_storage([trim]) == FitStorage(168, 8, 176)
+
+
+def test_arrays_made_on_access_are_not_merged_by_a_reused_id():
+    class Fresh:
+        @property
+        def any_zero(self):
+            return np.zeros(8, dtype=bool)
+
+        @property
+        def all_zero(self):
+            return np.zeros(8, dtype=bool)
+
+    trims = [SimpleNamespace(black=Fresh(), held=[]) for _ in range(100)]
+    assert fit_storage(trims) == FitStorage(0, 1600, 1600)

@@ -115,3 +115,42 @@ def test_invalid_masked_out_values_are_ignored():
     m = segmentation_metrics(prob, lab, mask)
     assert m["n_pixels"] == 3
     assert m["val_f1"] == 1.0
+
+
+# --- review of #1342: each new refusal has a case of its own ---
+_CHECKER = np.array([[0.0, 1.0], [1.0, 0.0]])
+_ALL = np.ones((2, 2), bool)
+
+
+def test_a_text_label_or_mask_is_refused():
+    import pytest
+
+    text = np.array([["0", "1"], ["1", "0"]])
+    with pytest.raises(ValueError, match="label must be a numeric array"):
+        segmentation_metrics(_CHECKER, text, _ALL)
+    with pytest.raises(ValueError, match="mask must be a numeric array"):
+        segmentation_metrics(_CHECKER, _CHECKER, np.full((2, 2), "1"))
+
+
+def test_a_negative_selected_label_is_refused():
+    import pytest
+
+    label = np.array([[0.0, 1.0], [1.0, -1.0]])
+    with pytest.raises(ValueError, match="selected probabilities and labels"):
+        segmentation_metrics(_CHECKER, label, _ALL)
+
+
+def test_a_nan_probability_is_refused_even_without_label_contrast():
+    import pytest
+
+    prob = np.array([[0.0, np.nan], [0.0, 0.0]])
+    with pytest.raises(ValueError, match="selected probabilities and labels"):
+        segmentation_metrics(prob, np.zeros((2, 2)), _ALL)
+
+
+def test_an_invalid_masked_out_label_is_ignored():
+    label = np.array([[0.0, 1.0], [1.0, np.nan]])
+    mask = np.array([[True, True], [True, False]])
+    m = segmentation_metrics(_CHECKER, label, mask)
+    assert m["n_pixels"] == 3
+    assert m["val_f1"] == 1.0

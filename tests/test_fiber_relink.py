@@ -321,3 +321,15 @@ def test_invalid_relink_parameters_fail_even_on_empty_inputs(name, value):
 def test_invalid_fragment_geometry_is_rejected(points):
     with pytest.raises(ValueError, match="fragment points"):
         relink_fragments(_result([_frag(points)]))
+
+
+# --- review of #1338: a fragment left unjoined keeps its mean exactly ---
+def test_an_unjoined_fragment_keeps_its_mean_response_exactly():
+    """In floating point 0.1 * 3 / 3 is 0.10000000000000002, not 0.1."""
+    frags = [
+        _frag(_line(16, 16, 0, 2), mean=0.1, mn=0.05),
+        _frag(_line(2, 2, 40, 42), mean=0.7, mn=0.05),
+    ]
+    out = relink_fragments(_result(frags), RelinkParams(max_gap=6.0))
+    assert len(out) == 2
+    assert sorted(f.mean_response for f in out.fibers) == [0.1, 0.7]

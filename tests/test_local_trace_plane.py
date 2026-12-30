@@ -221,3 +221,17 @@ def test_fixed_plane_preserves_unresolved_sites_and_rejects_invalid_centers():
     assert local_plane(seg[:1], [0, 0, 0], radius=2) is None
     with pytest.raises(ValueError):
         local_plane(seg, np.ma.masked_all(3), radius=2)
+
+
+# --- review of #1337: the edge is checked before the site is fitted ---
+def test_distance_names_a_bad_edge_even_at_an_unresolved_site():
+    segments = [[[0, 0, 0], [1, 0, 0]]]
+    with pytest.raises(ValueError, match="expected two 3D endpoints"):
+        trace_plane_distance(segments, np.zeros((3, 3)), radius=2)
+
+
+def test_distance_raises_on_an_edge_whose_midpoint_overflows():
+    segments = [[[-1, 0, 3], [1, 0, 3]], [[0, -1, 3], [0, 1, 3]]]
+    edge = [[0, 0, 1e308], [0, 0, 1.5e308]]
+    with pytest.raises(FloatingPointError):
+        trace_plane_distance(segments, edge, radius=5)
