@@ -91,14 +91,22 @@ def depth_band_for(saved_config, volume_uri, *, recorded_base_dir=None):
     applies this function) and reads any other over its whole depth.
     """
     band = saved_config.get("depth_band")
-    if not band:
+    if band is None:
         return None
     if (
         not isinstance(band, (list, tuple))
         or len(band) != 2
         or not all(isinstance(v, int) and not isinstance(v, bool) for v in band)
+        or not 0 <= band[0] < band[1]
     ):
-        raise ValueError(f"checkpoint depth_band must be [start, end), not {band!r}")
+        # A saved config bypasses ExperimentConfig's own check. A negative
+        # start would wrap in slice arithmetic and name slices from the end
+        # of the volume; an empty or reversed band names none. A falsy
+        # non-None value ([], 0, False) is corrupt, not "whole depth".
+        raise ValueError(
+            f"checkpoint depth_band must be [start, end) with "
+            f"0 <= start < end, not {band!r}"
+        )
     recorded = []
     for key in ("uri", "uris", "val_uri"):
         value = saved_config.get(key)
