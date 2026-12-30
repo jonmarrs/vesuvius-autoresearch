@@ -176,3 +176,25 @@ def test_plane_interval_uses_center_relative_distances_at_large_coordinates():
         plane = LocalPlane(center, normal, 0.0)
         edge = [center - delta, center + delta]
         assert plane.near_interval(edge, tolerance=640) == pytest.approx((0.25, 0.75))
+
+
+# --- review of #1357: overflow at one end of an edge, and motion far from the origin ---
+def test_overflow_at_one_end_of_an_edge_fails_instead_of_scoring():
+    n = np.full(3, 1 / np.sqrt(3))
+    left = LocalPlane(np.full(3, -1e308), n, 0.0)
+    right = LocalPlane(np.zeros(3), n, 0.0)
+    with pytest.raises(FloatingPointError):
+        projection_rms(left, right, [np.zeros(3), np.full(3, 1e308)])
+
+
+def test_motion_far_from_the_origin_matches_the_same_motion_near_it():
+    n = np.array([0.6, 0.8, 0.0])
+
+    def score(shift):
+        left = LocalPlane(shift, n, 0.0)
+        right = LocalPlane(shift + [768.0, 1024.0, 0.0], n, 0.0)
+        return projection_rms(left, right, [shift, shift + [2048.0, 0.0, 0.0]])
+
+    near = score(np.zeros(3))
+    assert near == pytest.approx(1280)
+    assert score(np.full(3, 2.0**60)) == near
