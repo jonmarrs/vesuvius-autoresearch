@@ -1272,6 +1272,11 @@ def _refit_join(job, prepare, original, expected_fit, ranked_digest):
     return original, final if checks["kept"] else original, checks
 
 
+def _check_ranked_paths(job, paths, expected):
+    if digest(paths) != expected:
+        raise ValueError(f"changed ranked paths for {job!r}")
+
+
 def ranked_joins(order, prepare, *, count: int, fit_slots: int | None = None):
     """Trim the highest duplicate shares, breaking ties by lower job ID.
 
@@ -1282,6 +1287,8 @@ def ranked_joins(order, prepare, *, count: int, fit_slots: int | None = None):
     fit_slots caps pending fits, excluding the active job and saved paths.
     Under a tighter cap, prepare may run twice for selected jobs. Use
     identical inputs, fresh masks and deterministic fits on each call.
+    Keep path buffers independent. When the cap permits refits, check
+    the original scored paths before trim and again at batch return.
     """
     if fit_slots is not None and (type(fit_slots) is not int or fit_slots < 0):
         raise ValueError("fit_slots must be a nonnegative integer or None")
@@ -1323,6 +1330,10 @@ def ranked_joins(order, prepare, *, count: int, fit_slots: int | None = None):
         if seen > n - count:
             _, winner = ranked.pop(0)
             if winner in pending:
+                if may_refit:
+                    _check_ranked_paths(
+                        winner, outputs[winner][0], ranked_digests[winner]
+                    )
                 outputs[winner] = (outputs[winner][0], *pending.pop(winner)())
             else:
                 refits.append(winner)
@@ -1337,6 +1348,10 @@ def ranked_joins(order, prepare, *, count: int, fit_slots: int | None = None):
         outputs[winner] = _refit_join(
             winner, prepare, outputs[winner][0], evicted[winner], ranked_digests[winner]
         )
+    # Later prepares or trims can overwrite even a skipped job or a
+    # winner whose trim already ran. Check all original ranking inputs.
+    for job, expected in ranked_digests.items():
+        _check_ranked_paths(job, outputs[job][0], expected)
     return outputs, scores
 
 

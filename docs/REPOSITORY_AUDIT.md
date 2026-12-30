@@ -144,8 +144,18 @@ first job's duplicate share from one to zero, below both skipped
 jobs at two thirds. A replacement that
 matched those overwritten points reached trim whether the overwrite
 came before eviction or after it. Both cases now stop before the
-affected trim. The check covers refitted winners only. Keep buffers
-independent even for skipped jobs and fits retained in memory.
+affected trim.
+
+[Checking the other jobs](preregistration/2026-12-30_ranked_outputs.md)
+caught three more synthetic overwrites. A skipped job scored zero but
+returned paths with duplicate share one. A winner kept in memory
+scored one but returned paths with share zero whether the overwrite
+came before or after trim. In batches where the cap can force a refit,
+the runner now checks a retained winner before trim and all original
+paths again before returning. All three cases now raise an error.
+Keep buffers independent. These checks cover the ranking inputs only.
+They cannot detect a change to a separate trimmed output or undo a
+trim that already ran. Batches with enough slots still skip hashing.
 
 The [verification timing study](preregistration/2026-12-29_ranking_paths.md)
 counts path checks and fitted input checks separately, including
