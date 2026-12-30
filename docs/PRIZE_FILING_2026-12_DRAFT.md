@@ -136,10 +136,14 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     for the four skipped jobs and two discarded fits left the worst order
     between a 0.1-second saving and a 0.9-second loss. Allowing either timing
     per job widened that range to a 25.00-second saving through a 1.20-second
-    loss. Two slots therefore give no clear saving. Three slots plus the active
-    job left at least 74.35 seconds before ranking and storage costs across
-    those timing choices. With one slot, even keeping the most
-    expensive fit lost time when the selected four arrived first.
+    loss. Two slots under the rank rule give no clear saving.
+    Three slots plus the active job left at least 74.35 seconds before
+    ranking and storage costs across those timing choices. With one slot,
+    even keeping the most expensive fit lost time when the selected four
+    arrived first.
+    To test whether the time already spent preparing a fit can guide
+    [which fits to keep](REPOSITORY_AUDIT.md#compare-seam-fit-eviction-by-rank-and-preparation-time),
+    keep the same trim selection and compare costs within each arrival order.
     The replay leaves actual overhead and peak memory unmeasured. Ranking includes
     [finding nearby fibers](REPOSITORY_AUDIT.md#time-the-duplicate-share-used-to-rank-fiber-jobs)
     on every cube. A [deferred trim](REPOSITORY_AUDIT.md#defer-a-seam-trim-without-fitting-the-blocks-again)

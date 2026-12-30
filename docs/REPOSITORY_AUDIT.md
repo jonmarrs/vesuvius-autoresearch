@@ -172,6 +172,32 @@ use the full precision of their own scores. Retained outputs still take
 space. Verify real refits and fitter responses and measure peak resident
 memory and total time on the original jobs before relying on the estimate.
 
+### Compare seam fit eviction by rank and preparation time
+
+The [hindsight estimate](../reports/afv_generator_seam_cost.md#why-the-first-four-arrivals-matter)
+can identify the most expensive winners. At eviction the runner knows
+only the scores and initial times of jobs that have already arrived.
+Test a rule that keeps the slower preparations, with rank breaking
+ties. Keep two pending slots and settle winners and losers first.
+
+```python
+from repro.fibers.seam_cost import eviction_table
+
+print(eviction_table())
+```
+
+The replay compares both rules on identical orders. Read the histogram
+from zero refits through the number of winners. A definite saving beats
+trimming all even at the upper cost bound. The worst interval takes
+the maximum of each endpoint across orders. The last column compares
+time retention with rank retention, canceling common charges before
+applying the two main timings and rounding. A change in refit sets
+that could tie counts as unresolved.
+
+Keep the [comparison](preregistration/2026-12-30_timed_eviction.md)
+for owner review. The replay leaves the runner unchanged. Measure
+ranking, verification and storage costs before claiming a live saving.
+
 ### Count array storage in pending seam fits
 
 A slot limits the number of fits waiting for a trim decision. It does

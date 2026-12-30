@@ -943,7 +943,9 @@ def refit_table() -> str:
     return "\n".join(ranked) + "\n\n" + "\n".join(subsets)
 
 
-def _refits(order: tuple[int, ...], slots: int) -> tuple[int, ...]:
+def _refits(
+    order: tuple[int, ...], slots: int, *, initial: Sequence[Decimal] | None = None
+) -> tuple[int, ...]:
     """Return selected ranks that need another fit. Smaller ranks win.
 
     Use ranks only to compare jobs already seen. Scores survive eviction,
@@ -966,7 +968,11 @@ def _refits(order: tuple[int, ...], slots: int) -> tuple[int, ...]:
             held.discard(pending.pop())
         # Only the active job can have increased the number of fits.
         if len(held) > slots:
-            held.remove(max(held))
+            if initial is None:
+                held.remove(max(held))
+            else:
+                # Time is known on arrival. Protect the better rank on a tie.
+                held.remove(min(held, key=lambda i: (initial[i], -i)))
     return tuple(sorted(missed))
 
 
@@ -1056,8 +1062,16 @@ def _repeat_bounds(ranked: list[dict], slots: int):
         raise ValueError("expected zero to half the batch in slots")
     # Ranks before slots are retained. Winners below them need refits,
     # and all nonwinners still need one untrimmed pass for ranking.
+    return _reprice(ranked, tuple(range(slots, half)))
+
+
+def _reprice(ranked: list[dict], refits: tuple[int, ...]):
+    """Price discarded winners and all skipped jobs against trimming all."""
+    half = _half_size(ranked)
     charges = [
-        (c["seconds"]["main"], c["previous_main_seconds"]) for c in ranked[slots:]
+        (c["seconds"]["main"], c["previous_main_seconds"])
+        for i, c in enumerate(ranked)
+        if i >= half or i in refits
     ]
 
     def delta(times):
@@ -1080,6 +1094,82 @@ def repeat_table() -> str:
             for slots in range(_half_size(jobs) + 1):
                 cells = [_interval(b) for b in _repeat_bounds(jobs, slots)]
                 lines.append(f"| {label} | {side} | {slots} | {' | '.join(cells)} |")
+    return "\n".join(lines)
+
+
+def _paired_refit_bounds(
+    jobs: Sequence[dict], timed: tuple[int, ...], rank: tuple[int, ...]
+) -> tuple[Decimal, Decimal]:
+    """Timed minus rank. Identical charges must use the same observation."""
+    extra = set(timed) - set(rank)
+    saved = set(rank) - set(timed)
+
+    low = high = Decimal(0)
+    for i in extra | saved:
+        a, b = jobs[i]["seconds"]["main"], jobs[i]["previous_main_seconds"]
+        if i in saved:
+            a, b = -a, -b
+        low += min(a, b) - Decimal("0.05")
+        high += max(a, b) + Decimal("0.05")
+    return low, high
+
+
+def _eviction_rows(jobs: list[dict]) -> tuple[str, str, str]:
+    """Replay both policies on identical orders with two pending slots."""
+    initial = [_stage_times(c)[0] for c in jobs]
+    pairs = Counter(
+        (_refits(p, 2), _refits(p, 2, initial=initial))
+        for p in permutations(range(len(jobs)))
+    )
+    half = _half_size(jobs)
+
+    def summary(counts: Counter[tuple[int, ...]]) -> str:
+        refits: Counter[int] = Counter()
+        saving = 0
+        gaps = []
+        for missed, orders in counts.items():
+            refits[len(missed)] += orders
+            gap = _reprice(jobs, missed)[2]
+            gaps.append(gap)
+            if gap[1] < 0:
+                saving += orders
+        histogram = " / ".join(str(refits[i]) for i in range(half + 1))
+        worst = max(lo for lo, _ in gaps), max(hi for _, hi in gaps)
+        return f"{histogram} | {saving:,} | {_interval(worst)}"
+
+    rank_counts: Counter[tuple[int, ...]] = Counter()
+    timed_counts: Counter[tuple[int, ...]] = Counter()
+    better = same = unclear = worse = 0
+    for (rank, timed), n in pairs.items():
+        rank_counts[rank] += n
+        timed_counts[timed] += n
+        lo, hi = _paired_refit_bounds(jobs, timed, rank)
+        if rank == timed:
+            same += n
+        elif hi < 0:
+            better += n
+        elif lo > 0:
+            worse += n
+        else:
+            unclear += n
+    return (
+        summary(rank_counts),
+        summary(timed_counts),
+        f"{better:,} / {same:,} / {unclear:,} / {worse:,}",
+    )
+
+
+def eviction_table() -> str:
+    lines = [
+        "| Scrolls, size | Half | Keep by | Orders by refit count from zero | Definite savings | Worst Δ s | Less / same jobs / unresolved / more vs rank |",
+        "|---|---|---|---|---:|---:|---|",
+    ]
+    for label, cubes in _checked_groups():
+        ranked = _ranked(cubes)
+        for side, jobs in (("High", ranked), ("Low", ranked[::-1])):
+            rank, timed, changes = _eviction_rows(jobs)
+            lines.append(f"| {label} | {side} | Rank | {rank} | — |")
+            lines.append(f"| {label} | {side} | Time | {timed} | {changes} |")
     return "\n".join(lines)
 
 
