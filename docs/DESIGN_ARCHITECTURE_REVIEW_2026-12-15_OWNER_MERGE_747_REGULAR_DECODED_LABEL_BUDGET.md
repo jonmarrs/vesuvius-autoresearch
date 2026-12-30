@@ -32,9 +32,6 @@ Later merges reshaped the function around these branches. None of this code is r
   - **`test_an_edge_inside_cells_is_cut_only_at_faces_between_its_ends`**;
   - **`test_a_boolean_side_is_refused`**;
   - **`test_pieces_too_short_for_float64_are_refused`**.
-- **One assertion changed for #1345.** In `test_depth_band_for_matches_recorded_volumes_by_path`, in
-  `tests/test_volume_inference_contracts.py`, an empty `depth_band` is now expected to be refused. See "The owner's
-  #1345" below.
 
 Nothing else changed. No defect was found in #747's part.
 
@@ -95,8 +92,14 @@ not in the portable profile, so the `portable` check did not run it. The new `te
 `[]` to be refused, and `ExperimentConfig` refuses it too. No saved config or other test in the repository uses an
 empty or other falsy band.
 
-This round changed that one assertion to expect `ValueError` naming `depth_band`. Of five mutants of #1345's check, all
-are killed. Review 6556837766 raised the stale assertion.
+Of five mutants of #1345's check, all are killed. Review 6556837766 raised the stale assertion. This round first
+changed it to expect `ValueError` naming `depth_band`.
+
+The owner's open #1348, opened during this round, makes the same fix, and also lists `tests/test_depth_band_for.py` in
+the standard suite, which `test_every_test_of_the_loops_code_is_in_the_standard_suite` requires. Both tests fail on
+`14d472d` and pass on its head. With `if not band` in place of `if band is None`, its version of the test fails too.
+So that the two don't conflict, this round dropped its own change and left the test to #1348. Review 6557402008 found
+no problems.
 
 ### The owner's #1347
 
@@ -141,12 +144,13 @@ None this round.
 
 ## Verification
 
-The full checks ran on `a66383d`, before #1347 merged. The branch was then brought up to `14d472d`, and the docs, the
-doc audit, Ruff, mypy and the eight test files the round touches, or that #1347 touches, were run again there:
+The full checks ran on `a66383d`, before #1347 merged, and with the changed assertion this round later dropped. The
+branch was then brought up to `14d472d`, the assertion was dropped, and the docs, the doc audit, Ruff, mypy and the
+eight test files the round touches, or that #1347 touches, were run again there:
 - `tests/test_ink_edge_matches.py`, `tests/test_proofreader_launcher.py`, `tests/test_volume_inference_contracts.py`,
   `tests/test_trace_grid.py`, `tests/test_depth_band_for.py`, `tests/test_local_trace_plane.py`,
-  `tests/test_trace_plane.py` and `tests/test_proofreader_session.py` give 612 passed against main's 606. Both sides
-  have 194 failing ids, with the two exchanged as described below;
+  `tests/test_trace_plane.py` and `tests/test_proofreader_session.py` give 611 passed against main's 606. The branch
+  has main's 194 failing ids and the new #747 test, which needs villa;
 - Ruff `check` is clean over the repository, and mypy is clean over 1,324 files;
 - `ruff format` leaves `tests/test_trace_grid.py` unchanged too;
 - the docs and the doc audit below were run there.
@@ -157,13 +161,11 @@ On `a66383d`:
   described at the end, it passes.
 - **Ruff and mypy.**
   - Ruff 0.9.10 `check` is clean over the repository, as the CPU workflow runs it. `ruff format` leaves
-    `tests/test_ink_edge_matches.py` and `tests/test_proofreader_launcher.py` unchanged. In
-    `tests/test_volume_inference_contracts.py` it would make the same changes to the owner's lines on this branch as on
-    main, and none to the changed assertion.
+    `tests/test_ink_edge_matches.py` and `tests/test_proofreader_launcher.py` unchanged.
   - Mypy is clean over the worktree's 1,323 files with `--python-executable ./.venv/bin/python`.
 - **The standard suite**, 278 modules, gives 411 failing ids on each side, with 9,154 passed against main's 9,153. The
-  two sides differ in two ids. `test_depth_band_for_matches_recorded_volumes_by_path` fails on main only. The new #747
-  test fails on this branch only, for want of villa.
+  two sides differ in two ids. `test_depth_band_for_matches_recorded_volumes_by_path` failed on main only, before the
+  changed assertion was dropped. The new #747 test fails on this branch only, for want of villa.
 - **The 372 test modules outside the suite** give the same 23 failing ids as main, with 5,810 passed against main's
   5,808, 138 skipped and 2 xfailed.
 - **The smoke test** gives 8 passed and 3 skipped.
@@ -174,14 +176,13 @@ On `14d472d`, with this record's final text:
   the LeJEPA launcher's ignored runner script behind, which four dated records cite, so the audit and mypy were run
   without it.
 
-Every other failing id is this container's: it has no villa checkout. This round ran its mutants for
+Every failing id is this container's, for want of villa, except the two that #1348 mends. This round ran its mutants for
 the owner's other merges outside the harness with `PYTHONDONTWRITEBYTECODE` set, and the branch's worktree held no
 bytecode caches when its checks began.
 
 ## A note on this round's work
 
-- **No code change.** The mutants were run in worktrees, and each was restored afterwards. The only owner line this
-  round changed is the assertion described above.
+- **No code change.** The mutants were run in worktrees, and each was restored afterwards. No owner line changed.
 - **The killing test for each of #747's mutants** is the first failure the harness met, which stops at the first
   failure. The mutants for the owner's other merges ran every test in their files, and a mutant counts as killed when
   an id fails that passes at baseline.
@@ -235,9 +236,9 @@ bytecode caches when its checks began.
   The owner's #1339, #1341 and #1342, which merged during round #381, were reviewed just after they merged, in
   6555984836, 6556140969 and 6556337553. Round #381 added two tests for #1339, one for #1341 and four for #1342.
   The owner's #1343 and #1345, which merged between rounds #381 and #382, were reviewed after they merged, in
-  6556837655 and 6556837766. Round #382 added two tests for #1343, and changed one assertion of an older test that
-  #1345 left failing. The owner's #1347, which merged during round #382, was reviewed just after it merged, in
-  6557013486, and round #382 added three tests for it.
+  6556837655 and 6556837766. Round #382 added two tests for #1343. The owner's open #1348, which mends an older test
+  that #1345 left failing, was reviewed in 6557402008. The owner's #1347, which merged during round #382, was reviewed
+  just after it merged, in 6557013486, and round #382 added three tests for it.
   The owner's #1304 was reviewed while open, in 6542604407, and merged during round #368 on the commit reviewed. Round
   #368 added six tests for it.
   The owner's #1321 was reviewed while open, in 6549348840, 6549618029, 6550094776, 6553272573 and 6554545746,
