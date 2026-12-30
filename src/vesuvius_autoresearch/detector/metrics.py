@@ -31,7 +31,11 @@ def _confusion_at(p, y, t):
 def segmentation_metrics(prob, label, mask, thresholds=None):
     if thresholds is None:
         thresholds = np.linspace(0.05, 0.95, 19)
-    thresholds = np.asarray(thresholds, dtype=np.float64)
+    thresholds = np.asarray(thresholds)
+    if thresholds.dtype.kind not in "uif":
+        # Booleans and numeric strings would silently coerce to 1.0 / 0.5.
+        raise ValueError("thresholds must be a nonempty set of values in [0, 1]")
+    thresholds = thresholds.astype(np.float64)
     if (
         thresholds.ndim != 1
         or not thresholds.size
@@ -44,9 +48,28 @@ def segmentation_metrics(prob, label, mask, thresholds=None):
     prob, label, mask = np.asarray(prob), np.asarray(label), np.asarray(mask)
     if prob.shape != label.shape or prob.shape != mask.shape:
         raise ValueError("probability, label, and mask shapes must match")
+    for name, array in (("probability", prob), ("label", label), ("mask", mask)):
+        if array.dtype.kind not in "buif":
+            raise ValueError(f"{name} must be a numeric array")
+    if not np.isfinite(mask).all() or np.any(mask < 0):
+        # A nan or negative mask value would silently select its pixel.
+        raise ValueError("mask must be finite and nonnegative")
     sel = mask.astype(bool)
     p = prob[sel].astype(np.float64)
-    y = (label[sel] > 0.5).astype(np.uint8)
+    selected_label = label[sel].astype(np.float64)
+    if (
+        not np.isfinite(p).all()
+        or np.any((p < 0) | (p > 1))
+        or not np.isfinite(selected_label).all()
+        or np.any((selected_label < 0) | (selected_label > 1))
+    ):
+        # A nan label would silently count as a negative pixel, and an
+        # out-of-range probability could still score a perfect F1/AP.
+        # Masked-out pixels are exempt: they never enter the metrics.
+        raise ValueError(
+            "selected probabilities and labels must be finite values in [0, 1]"
+        )
+    y = (selected_label > 0.5).astype(np.uint8)
     n = int(y.size)
     pos = int(y.sum())
     positive_rate = pos / n if n else float("nan")
