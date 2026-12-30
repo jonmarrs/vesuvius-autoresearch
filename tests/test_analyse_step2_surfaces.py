@@ -1,6 +1,8 @@
 """Step-2 across-surfaces summary: tested before any step-2 arm rendered."""
 
 import json
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -222,3 +224,37 @@ def test_cli_accepts_counts_that_match_total_pixels_and_strips(tmp_path, monkeyp
     out = tmp_path / "report.json"
     assert _run(spiral, out, monkeypatch) == 0
     assert json.loads(out.read_text())["ink"]["detfit_s4"] == 3_000_000
+
+
+def test_direct_cli_launch_adds_the_repo_root_to_sys_path(tmp_path):
+    """Launch the script itself. Pytest already has the repo root on sys.path."""
+    script = (
+        Path(__file__).resolve().parents[1] / "scripts" / "analyse_step2_surfaces.py"
+    )
+    env = os.environ.copy()
+    env.pop("PYTHONPATH", None)
+    helped = subprocess.run(
+        [sys.executable, str(script), "--help"],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert helped.returncode == 0, helped.stderr
+    assert "usage:" in helped.stdout
+    assert "ModuleNotFoundError" not in helped.stderr
+
+    out = tmp_path / "report.json"
+    ran = subprocess.run(
+        [sys.executable, str(script), "--out", str(out)],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert ran.returncode != 0
+    assert "ModuleNotFoundError" not in ran.stderr
+    assert "partial sample refused" in ran.stderr
+    assert not out.exists()
