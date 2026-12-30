@@ -149,8 +149,10 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     the active job. In a [check of the ranked runner](REPOSITORY_AUDIT.md#limit-pending-fits-in-the-ranked-seam-runner)
     with the recorded shares and synthetic paths, three slots required one
     refit in 576 of 40,320 arrival orders and none in the rest. The number
-    of fits alone cannot establish peak memory. When repeating a discarded
-    fit, [check the splines and exterior mask used for trimming](REPOSITORY_AUDIT.md#check-the-splines-before-trimming-a-refitted-job).
+    of fits alone cannot establish peak memory. [Count the array storage](REPOSITORY_AUDIT.md#count-array-storage-in-pending-seam-fits)
+    for the active and pending fits together, including shared buffers only once.
+    When repeating a discarded fit,
+    [check the splines and exterior mask used for trimming](REPOSITORY_AUDIT.md#check-the-splines-before-trimming-a-refitted-job).
     Matching ranking paths can hide changes to short traces or to the CT
     mask used to remove fibers near the exterior. The timing replay excludes
     verification costs, including [saving a digest of the paths at ranking time](preregistration/2026-12-29_ranking_paths.md)
@@ -208,6 +210,10 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     can agree with hand-traced directions even on the wrong sheet.
     For [local estimates near the seam](REPOSITORY_AUDIT.md#check-local-plane-estimates-near-the-seam),
     compare the same reference edges even where only one arm resolves a plane.
+    Check [distance along the hand trace](REPOSITORY_AUDIT.md#check-plane-position-against-the-hand-trace)
+    separately. Matching the direction leaves the plane's offset unknown.
+    A search centered on a hand trace uses its location. Also
+    [fit at fixed sites before assigning the traces](REPOSITORY_AUDIT.md#fit-planes-before-assigning-hand-traces).
     We have no evidence of a better fitted surface.
   * Villa closed it on 2026-12-21, after 14 days without activity (00:16 Pacific,
     [December 21 UTC snapshot](../reports/evidence/villa_open_prs_2026-12-21.json)).
@@ -304,6 +310,10 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     A different pair might work in each region even when no single pair works everywhere.
     Test whether [counting training regions meeting both targets](REPOSITORY_AUDIT.md#select-ink-cutoffs-by-the-number-of-regions-meeting-both-targets)
     when selecting cutoffs helps on held-out regions. Report ink hits forgone.
+    When recalibrating, [apply both cutoff pairs to both sets of maps](REPOSITORY_AUDIT.md#separate-changed-ink-maps-from-changed-cutoffs).
+    A new cutoff can undo a change on the same cell.
+    To check sensitivity to local placement, [pair false positives with adjacent misses](REPOSITORY_AUDIT.md#bound-ink-errors-from-one-cell-moves).
+    Keep exact hits fixed and count each missed cell at most once.
     If the log shows zero patches on a known nonempty region, the [all-zero TIFF](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L1447-L1458)
     can come from scheduling alone. Restore the scan chunks or read the verified level-0 array directly
     to bypass the group scan. This is a local cache precaution. The depth check does not verify occupancy.

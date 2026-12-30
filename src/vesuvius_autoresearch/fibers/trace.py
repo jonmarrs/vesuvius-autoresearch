@@ -883,7 +883,8 @@ def relink_fragments(
         # start from whichever end of `seed` is free, if any
         start_ep = 2 * seed if not used[2 * seed] else 2 * seed + 1
         chain_pts: list[np.ndarray] = []
-        resp_mean: list[float] = []
+        resp_total = 0.0
+        resp_count = 0
         resp_min: list[float] = []
         ep = start_ep
         while True:
@@ -896,7 +897,12 @@ def relink_fragments(
             if ep % 2 == 1:
                 pts = pts[::-1]
             chain_pts.append(pts)
-            resp_mean.append(frags[fi].mean_response)
+            # A fragment's mean is over its sampled points (trace_fibers), so
+            # weight it by that count: averaging fragment means would let a
+            # three-point fragment move the chain's mean as much as a
+            # hundred-point one. Gap-fill points carry no sampled response.
+            resp_total += frags[fi].mean_response * len(pts)
+            resp_count += len(pts)
             resp_min.append(frags[fi].min_response)
             far = 2 * fi + (0 if ep % 2 == 1 else 1)
             nxt = links.get(far)
@@ -923,10 +929,14 @@ def relink_fragments(
             bridged.append(next_seg)
         merged = np.concatenate(bridged, axis=0)
         first, last = frags[start_ep // 2], frags[ep // 2]
+        # An unjoined fragment keeps its own mean: m * n / n can move it by an ulp.
+        mean_response = (
+            resp_total / resp_count if len(chain_pts) > 1 else first.mean_response
+        )
         out.append(
             TracedFiber(
                 points=merged,
-                mean_response=float(np.mean(resp_mean)),
+                mean_response=mean_response,
                 min_response=float(np.min(resp_min)),
                 stop_start=first.stop_start if start_ep % 2 == 0 else first.stop_end,
                 stop_end=last.stop_end if ep % 2 == 0 else last.stop_start,

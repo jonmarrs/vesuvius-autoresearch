@@ -10,6 +10,7 @@ from repro.sota_data.ink_agreement import (
     held_out_background_thresholds,
     held_out_ink_thresholds,
     held_out_joint_thresholds,
+    ink_call_patterns,
     ink_cutoff_limits,
     ink_detail_loss,
     ink_loss_bounds,
@@ -937,3 +938,90 @@ def test_joint_cutoff_mask_rejects_an_invalid_recall_target(recall):
             max_fp_percent=10,
             min_recall_percent=recall,
         )
+
+
+def test_call_patterns_reveal_offsetting_changes():
+    before = np.array([[[90, 90, 210]], [[150, 150, 150]]], np.uint8)
+    after = np.array([[[120, 210, 90]], [[150, 150, 150]]], np.uint8)
+    counts = ink_call_patterns(
+        before,
+        after,
+        before_cutoffs=(100, 150),
+        after_cutoffs=(200, 150),
+        mask=np.ones((1, 3), bool),
+    )
+    # Both final and original masks call one cell, but different ones.
+    assert counts[0, 1, 0, 0] == 1  # New call undone by recalibration.
+    assert counts[0, 1, 0, 1] == 1
+    assert counts[1, 0, 1, 0] == 1
+    assert counts.sum() == 3
+
+
+@pytest.mark.parametrize(
+    "old,new", [((0, 256), (255, 0)), ((2, 1), (1, 2)), ((0, 0), (256, 256))]
+)
+def test_call_patterns_match_individual_scores(old, new):
+    values = np.array(list(product([0, 1, 2, 255], repeat=4)), np.uint8)
+    a, b = values[:, :2].T.reshape(2, 16, 16), values[:, 2:].T.reshape(2, 16, 16)
+    mask = np.arange(256).reshape(16, 16) % 3 != 0
+    expected = np.zeros((2,) * 4, dtype=int)
+    for x, y, keep in zip(values[:, :2], values[:, 2:], mask.flat, strict=True):
+        if keep:
+            calls = tuple(
+                int(int(m[0]) >= u and int(m[1]) >= v)
+                for u, v in (old, new)
+                for m in (x, y)
+            )
+            expected[calls] += 1
+    got = ink_call_patterns(a, b, before_cutoffs=old, after_cutoffs=new, mask=mask)
+    np.testing.assert_array_equal(got, expected)
+    assert not ink_call_patterns(
+        a, b, before_cutoffs=old, after_cutoffs=new, mask=mask & False
+    ).any()
+
+
+@pytest.mark.parametrize("bad", [None, (0,), (-1, 0), (0, 257), (False, 0), (0, 1.5)])
+def test_call_patterns_reject_bad_cutoffs(bad):
+    a = np.zeros((2, 2, 3), np.uint8)
+    for left, right in ((bad, (0, 1)), ((0, 1), bad)):
+        with pytest.raises(ValueError):
+            ink_call_patterns(
+                a, a, before_cutoffs=left, after_cutoffs=right, mask=a[0] == 0
+            )
+
+
+def test_call_patterns_require_aligned_maps_and_mask():
+    a = np.zeros((2, 2, 3), np.uint8)
+    mask = a[0] == 0
+    for other, keep in [
+        (a[:, :, :1], mask),
+        (a.astype(float), mask),
+        (a, mask.T),
+        (a, a[0]),
+    ]:
+        with pytest.raises(ValueError):
+            ink_call_patterns(
+                a, other, before_cutoffs=(0, 1), after_cutoffs=(1, 0), mask=keep
+            )
+
+
+# --- review of #1331: refusals name the cutoff pair or the mask ---
+@pytest.mark.parametrize("bad", [(), (0,), (0, 1, 2)])
+def test_call_patterns_name_a_cutoff_pair_of_the_wrong_length(bad):
+    a = np.zeros((2, 2, 3), np.uint8)
+    with pytest.raises(ValueError, match="expected two integer cutoffs from 0 to 256"):
+        ink_call_patterns(
+            a, a, before_cutoffs=bad, after_cutoffs=(0, 1), mask=a[0] == 0
+        )
+
+
+def test_call_patterns_refuse_a_masked_or_listed_mask():
+    a = np.zeros((2, 2, 3), np.uint8)
+    keep = a[0] == 0
+    hidden = np.zeros_like(keep)
+    hidden[0, 0] = True
+    for mask in (np.ma.masked_array(keep, mask=hidden), keep.tolist()):
+        with pytest.raises(ValueError, match="expected one aligned unmasked boolean"):
+            ink_call_patterns(
+                a, a, before_cutoffs=(0, 1), after_cutoffs=(1, 0), mask=mask
+            )

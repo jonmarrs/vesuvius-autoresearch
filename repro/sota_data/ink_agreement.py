@@ -677,6 +677,89 @@ def held_out_joint_thresholds(
     return tuple(cutoffs)
 
 
+def ink_call_patterns(
+    before: np.ndarray,
+    after: np.ndarray,
+    *,
+    before_cutoffs: tuple[int, int],
+    after_cutoffs: tuple[int, int],
+    mask: np.ndarray,
+) -> np.ndarray:
+    """Count paired binary decisions on selected cells of two checkpoint stacks.
+
+    Each stack has shape (2, y, x). Both byte scores must meet their
+    inclusive cutoffs. Zero accepts all and 256 rejects all for that map.
+    Index the 2 × 2 × 2 × 2 result by four calls (0 absent, 1 present):
+    original, maps changed alone, cutoffs changed alone, both changed.
+    Use the same checkpoint order and a separate mask for each class.
+    """
+    _check_pair(before, after)
+    _check_mask(mask, before.shape[1:])
+    codes = np.zeros(mask.shape, dtype=np.uint8)
+    for pair in (before_cutoffs, after_cutoffs):
+        if (
+            not isinstance(pair, tuple)
+            or len(pair) != 2
+            or any(type(c) is not int or not 0 <= c <= 256 for c in pair)
+        ):
+            raise ValueError("expected two integer cutoffs from 0 to 256")
+        u, v = pair
+        for maps in (before, after):
+            # Store decisions from most to least significant bit in axis order.
+            codes <<= 1
+            codes |= (maps[0] >= u) & (maps[1] >= v)
+    return np.bincount(codes[mask], minlength=16).reshape((2, 2, 2, 2))
+
+
+class InkEdgeMatches(NamedTuple):
+    """False calls beside a miss and the maximum number of disjoint pairs."""
+
+    adjacent: int
+    matched: int
+
+
+def ink_edge_matches(
+    calls: np.ndarray, *, ink: np.ndarray, known: np.ndarray
+) -> InkEdgeMatches:
+    """Bound one-cell corrections in one region, keeping exact hits fixed.
+
+    Only known false positives can move, and only onto a missed known ink
+    cell sharing an edge. Each endpoint can be used once. This optimistic
+    count allows unrelated moves, so it cannot establish a registration error.
+    """
+    from scipy.sparse import csr_matrix
+    from scipy.sparse.csgraph import maximum_bipartite_matching
+
+    if not isinstance(calls, np.ndarray) or calls.ndim != 2 or not calls.size:
+        raise ValueError("expected a nonempty 2D region")
+    for mask in (calls, ink, known):
+        _check_mask(mask, calls.shape)
+
+    y, x = np.nonzero(known & calls & ~ink)
+    missed = np.pad(known & ink & ~calls, 1)
+    # Padded coordinates avoid wrapping at region edges. Use only the
+    # neighboring misses as graph columns, even on a large sparse map.
+    rows, columns = [], []
+    for dy, dx in ((0, 1), (2, 1), (1, 0), (1, 2)):
+        yy, xx = y + dy, x + dx
+        ids = np.flatnonzero(missed[yy, xx])
+        rows.append(ids)
+        columns.append(yy[ids] * missed.shape[1] + xx[ids])
+
+    row = np.concatenate(rows)
+    if not row.size:
+        return InkEdgeMatches(0, 0)
+    destinations, col = np.unique(np.concatenate(columns), return_inverse=True)
+    graph = csr_matrix(
+        (np.ones(row.size, bool), (row, col)), shape=(y.size, destinations.size)
+    )
+    partner = maximum_bipartite_matching(graph, perm_type="column")
+    return InkEdgeMatches(
+        int(np.count_nonzero(np.diff(graph.indptr))),
+        int(np.count_nonzero(partner >= 0)),
+    )
+
+
 class InkPairCounts(NamedTuple):
     """Known ink–bare pairs and how often the ink score wins or ties."""
 

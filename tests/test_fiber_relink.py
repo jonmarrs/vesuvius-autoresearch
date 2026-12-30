@@ -184,6 +184,26 @@ def test_confidence_uses_worst_fragment():
     assert out.fibers[0].min_response == 0.2
 
 
+def test_joined_mean_response_is_weighted_by_sampled_points():
+    """A short fragment must not move the chain mean as much as a long one.
+
+    Each fragment's mean is over its own sampled points, so the joined mean
+    is the point-weighted mean: 21 points at 0.9 and 3 at 0.1 give 0.8, not
+    the 0.5 an average of the two fragment means would report (and feed to
+    confidence filtering).
+    """
+    r = _result(
+        [
+            _frag(_line(16, 16, 0, 20), mean=0.9, mn=0.9),
+            _frag(_line(16, 16, 25, 27), mean=0.1, mn=0.1),
+        ]
+    )
+    out = relink_fragments(r, RelinkParams(max_gap=6.0))
+    assert len(out) == 1
+    assert out.fibers[0].mean_response == pytest.approx(0.8)
+    assert out.fibers[0].min_response == 0.1
+
+
 @pytest.mark.parametrize("reverse_first", [False, True])
 @pytest.mark.parametrize("reverse_last", [False, True])
 def test_stop_reasons_follow_the_output_endpoints(reverse_first, reverse_last):
@@ -301,3 +321,15 @@ def test_invalid_relink_parameters_fail_even_on_empty_inputs(name, value):
 def test_invalid_fragment_geometry_is_rejected(points):
     with pytest.raises(ValueError, match="fragment points"):
         relink_fragments(_result([_frag(points)]))
+
+
+# --- review of #1338: a fragment left unjoined keeps its mean exactly ---
+def test_an_unjoined_fragment_keeps_its_mean_response_exactly():
+    """In floating point 0.1 * 3 / 3 is 0.10000000000000002, not 0.1."""
+    frags = [
+        _frag(_line(16, 16, 0, 2), mean=0.1, mn=0.05),
+        _frag(_line(2, 2, 40, 42), mean=0.7, mn=0.05),
+    ]
+    out = relink_fragments(_result(frags), RelinkParams(max_gap=6.0))
+    assert len(out) == 2
+    assert sorted(f.mean_response for f in out.fibers) == [0.1, 0.7]

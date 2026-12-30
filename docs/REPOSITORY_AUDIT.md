@@ -172,6 +172,40 @@ use the full precision of their own scores. Retained outputs still take
 space. Verify real refits and fitter responses and measure peak resident
 memory and total time on the original jobs before relying on the estimate.
 
+### Count array storage in pending seam fits
+
+A slot limits the number of fits waiting for a trim decision. It does
+not specify how many bytes those fits retain. Summing array sizes can
+miss a large buffer behind a small view or count a shared buffer twice.
+
+```python
+from types import SimpleNamespace
+import numpy as np
+from repro.fibers.fit_storage import fit_storage
+
+points = np.zeros((100, 3), dtype=np.float32)
+mask = np.zeros(8, dtype=bool)
+black = SimpleNamespace(any_zero=mask[::2], all_zero=mask[1::2])
+block = ("block", None, None, [(0, points[:2])], None)
+trim = SimpleNamespace(black=black, held=[block])
+size = fit_storage([trim])
+assert (size.spline_bytes, size.mask_bytes) == (24, 8)
+assert size.backing_bytes == 1208
+```
+
+Pass the live callbacks returned by `prepare_joins` together so each
+NumPy owner counts once across the batch. Record sizes just before
+preparing a job and again when the new fit is ready, before releasing
+a winner or loser. Track callbacks by weak reference so measurement
+does not keep fits alive.
+
+These snapshots cover fitted spline coordinates and the two exterior
+grids. Other objects can still hold the same buffers after a callback
+is released. Measure process peak memory separately to include paths,
+inputs, scratch space and work inside each fit. Keep the
+[paired storage results](preregistration/2026-12-29_fit_array_storage.md)
+private for owner review.
+
 ### Check the splines before trimming a refitted job
 
 The reviewed trim uses every block's fitted splines. Cleanup can drop
@@ -11763,6 +11797,38 @@ region separately. Better training coverage need not transfer. Keep
 the [paired comparison](preregistration/2026-12-29_regional_ink_targets.md)
 private for owner review.
 
+### Separate changed ink maps from changed cutoffs
+
+After rebuilding an input, changing the cutoffs too can undo a change
+on the very same cell. Even identical totals before and after can hide
+both gains and losses. Apply each held-out cutoff pair to both inputs.
+Count the four decisions on the same cells, separately for known ink
+and known bare papyrus.
+
+```python
+import numpy as np
+from repro.sota_data.ink_agreement import ink_call_patterns
+
+old = np.array([[[90, 90, 210]], [[150, 150, 150]]], np.uint8)
+new = np.array([[[120, 210, 90]], [[150, 150, 150]]], np.uint8)
+counts = ink_call_patterns(
+    old, new, before_cutoffs=(100, 150), after_cutoffs=(200, 150),
+    mask=np.ones((1, 3), bool),
+)
+assert counts[0, 1, 0, 0] == 1
+assert counts[0, 1, 0, 1] == counts[1, 0, 1, 0] == 1
+```
+
+The axes give the original call, the call after changing just the maps,
+the call after changing just the cutoffs, and the final call. On the
+first cell the new maps add a call that raising the cutoff removes.
+The second cell gains a call under either cutoff pair and the third
+loses one under either pair. Each endpoint mask flags just one cell.
+
+Keep the [paired replay](preregistration/2026-12-29_ink_cutoff_changes.md)
+private for owner review. The results depend on the two calibration
+choices. A refused input supplies no mask to compare.
+
 ## Defer a seam trim without fitting the blocks again
 
 The [retained fit replay](../reports/afv_generator_seam_cost.md#how-many-fitted-cubes-need-to-stay-available)
@@ -11971,6 +12037,59 @@ would let a change in coverage look like a change in accuracy.
 Keep the [paired seam study](preregistration/2026-12-29_local_trace_planes.md)
 private for owner review. Nearby chords can still belong to different sheets.
 
+### Check plane position against the hand trace
+
+A plane can be parallel to a hand trace and still miss it. Keep the
+normal estimated from predicted directions. Pass the plane through
+the centroid of the predicted chord pieces inside the ball, weighting
+each midpoint by the length inside. Forcing the plane through the
+query point would erase the offset we need to measure.
+
+```python
+from repro.fibers.trace_plane import trace_plane_distance
+
+segments = [[[-1, 0, 3], [1, 0, 3]], [[0, -1, 3], [0, 1, 3]]]
+edge = [[-1, 0, 0], [1, 0, 0]]
+assert trace_plane_distance(segments, edge, radius=5) == 3
+```
+
+The direction error is zero here, but every point on the edge is
+three voxels from the plane. For a tilted edge the mean squared
+distance equals the squared midpoint offset plus one twelfth of
+the squared change in signed distance between endpoints. Average
+these squared distances by edge length before taking the square root.
+
+Use the same fallback in both arms when either local fit is unresolved.
+Keep the [paired distance comparison](preregistration/2026-12-29_trace_plane_position.md)
+private for owner review. Even a close plane can mix several sheets.
+
+### Fit planes before assigning hand traces
+
+Centering the search on each hand edge uses its location to choose
+which fibers supply the plane. A query can follow the reference to a
+second layer and score both layers perfectly. To check what can be
+predicted without those locations, fit once per fixed grid site.
+
+```python
+import numpy as np
+from repro.fibers.trace_plane import local_plane, trace_plane_distance
+
+lower = np.array([[[-1, 0, 0], [1, 0, 0]], [[0, -1, 0], [0, 1, 0]]])
+upper = lower + [0, 0, 6]
+segments = np.vstack((lower, upper))
+plane = local_plane(segments, [0, 0, 1], radius=2)
+assert plane.distance(lower[0]) == 0
+assert plane.distance(upper[0]) == 6
+assert trace_plane_distance(segments, upper[0], radius=2) == 0
+```
+
+Record unresolved sites even in cells without hand traces. Assign each
+edge by its midpoint and score the entire edge against that cell's
+plane. A score can change because a different set of sites requires
+fallback. Compare the two methods on edges with all four local
+estimates as well. Keep the [fixed grid comparison](preregistration/2026-12-29_fixed_plane_grid.md)
+private for owner review.
+
 ### Measure hand-traced length near retained points
 
 A strip count asks whether one trace supports the sampled points.
@@ -12126,6 +12245,35 @@ To check whether two schedules give opposite signs together, evaluate
 both on each assignment as in the
 [private comparison](preregistration/2026-12-29_fit_direction.md).
 Independent reference geometry is still needed to assess surface quality.
+
+## Bound ink errors from one-cell moves
+
+A false positive beside missed ink might reflect imprecise placement.
+Counting every such call can give two calls credit for the same miss.
+Keep exact hits fixed. Within one region, match each known false
+positive to at most one missed known ink cell sharing an edge. Each
+miss can receive only one call. Use the largest possible matching
+because taking the first available neighbor can block another call.
+
+```python
+import numpy as np
+from repro.sota_data.ink_agreement import ink_edge_matches
+
+calls = np.array([[True, False, True]])
+ink = np.array([[False, True, False]])
+known = np.ones_like(ink)
+result = ink_edge_matches(calls, ink=ink, known=known)
+assert result.adjacent == 2
+assert result.matched == 1
+```
+
+For each input, add the matched count to exact hits and subtract it
+from both false positives and misses. Report exact counts alongside
+these optimistic bounds. Keep each input's held-out cutoffs fixed.
+Use the same known cells for all maps. The moves can point in different
+directions, so they cannot identify a common offset. Keep the
+[paired results](preregistration/2026-12-29_adjacent_ink_misses.md)
+private for owner review.
 
 ## Test ink ranking at small offsets
 

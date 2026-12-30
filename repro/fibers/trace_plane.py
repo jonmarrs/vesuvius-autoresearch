@@ -1,4 +1,6 @@
-"""Check a common plane orientation against a separate set of fiber directions."""
+"""Check predicted plane orientation and position against separate fiber traces."""
+
+from dataclasses import dataclass
 
 import numpy as np
 from numpy.typing import ArrayLike
@@ -62,6 +64,14 @@ def clip_chords(segments: ArrayLike, center: ArrayLike, *, radius: float) -> np.
     Keep segment order and direction. Misses, touches and stationary
     segments return zero vectors, which fit_plane ignores.
     """
+    chords, _ = _clip_geometry(segments, center, radius)
+    return chords
+
+
+def _clip_geometry(
+    segments: ArrayLike, center: ArrayLike, radius: float
+) -> tuple[np.ndarray, np.ndarray]:
+    """Displacements and center-relative midpoints, zero for absent pieces."""
     pairs, origin, r = _real(segments), _real(center), _real(radius)
     if pairs.ndim != 3 or pairs.shape[1:] != (2, 3) or origin.shape != (3,):
         raise ValueError("expected N pairs of 3D points and one 3D center")
@@ -82,4 +92,70 @@ def clip_chords(segments: ArrayLike, center: ArrayLike, *, radius: float) -> np.
         hi = np.minimum(length_sq, projection + half)
         fraction = np.zeros_like(length_sq)
         np.divide(hi - lo, length_sq, out=fraction, where=hi > lo)
-        return d * fraction[:, None]
+        keep = fraction > 0
+        mid = (lo[keep] / length_sq[keep]) + 0.5 * fraction[keep]
+        midpoints = np.zeros_like(d)
+        midpoints[keep] = d[keep] * mid[:, None] - v[keep]
+        return d * fraction[:, None], midpoints
+
+
+def _edge(edge: ArrayLike) -> np.ndarray:
+    ref = _real(edge)
+    if ref.shape != (2, 3):
+        raise ValueError("expected two 3D endpoints for the reference edge")
+    return ref
+
+
+@dataclass(frozen=True, eq=False)
+class LocalPlane:
+    """A fitted plane with signed offset measured from the query center."""
+
+    center: np.ndarray
+    normal: np.ndarray
+    offset: float
+
+    def distance(self, edge: ArrayLike) -> float | None:
+        """RMS perpendicular distance along a complete nonzero edge in voxels."""
+        ref = _edge(edge)
+        if np.array_equal(ref[0], ref[1]):
+            return None
+        with np.errstate(over="raise", invalid="raise"):
+            # Along the edge the signed distance is middle + t * rise.
+            # Uniform t on [-1/2, 1/2] has zero mean and variance 1/12.
+            middle = (ref.mean(axis=0) - self.center) @ self.normal - self.offset
+            rise = (ref[1] - ref[0]) @ self.normal
+            return float(np.hypot(middle, rise / np.sqrt(12)))
+
+
+def local_plane(
+    segments: ArrayLike, center: ArrayLike, *, radius: float
+) -> LocalPlane | None:
+    """Fit once at a fixed site, before choosing any reference edges.
+
+    The predicted pieces inside the ball set both the orientation and
+    the length-weighted centroid. An unresolved site returns None.
+    """
+    origin = _real(center).copy()
+    with np.errstate(over="raise", invalid="raise"):
+        chords, midpoints = _clip_geometry(segments, origin, radius)
+        normal, _ = fit_plane(chords)
+        if normal is None:
+            return None
+        lengths = np.hypot.reduce(chords, axis=1)
+        offset = np.average(midpoints @ normal, weights=lengths)
+        origin.setflags(write=False)
+        normal.setflags(write=False)
+        return LocalPlane(origin, normal, float(offset))
+
+
+def trace_plane_distance(
+    segments: ArrayLike, edge: ArrayLike, *, radius: float
+) -> float | None:
+    """RMS distance in voxels with the query centered on the reference edge.
+
+    Return None for a zero-length edge or an unresolved orientation.
+    """
+    ref = _edge(edge)
+    with np.errstate(over="raise", invalid="raise"):
+        plane = local_plane(segments, ref.mean(axis=0), radius=radius)
+    return None if plane is None else plane.distance(ref)
