@@ -71,3 +71,32 @@ def test_crossings_one_float_apart_are_not_a_corner():
     pieces = list(grid_pieces(edge, side=1))
     assert [k for k, _ in pieces] == [(0, 0, 0), (0, 1, 0)]
     assert pieces[1][1][0, 0] < 1
+
+
+# --- review of #1347: edges inside cells, a boolean side, pieces too short ---
+def test_an_edge_inside_cells_is_cut_only_at_faces_between_its_ends():
+    edge = np.array([[0.1, 0.2, 0.3], [2.9, 1.7, 0.4]])
+    pieces = list(grid_pieces(edge, side=1))
+    assert [k for k, _ in pieces] == [(0, 0, 0), (1, 0, 0), (1, 1, 0), (2, 1, 0)]
+    # Each cut is the float64 nearest the exact point on the edge.
+    cuts = [
+        [1.0, 0.6821428571428572, 0.33214285714285713],
+        [1.5933333333333333, 1.0, 0.35333333333333333],
+        [2.0, 1.217857142857143, 0.3678571428571429],
+    ]
+    points = np.array([edge[0], *cuts, edge[1]])
+    np.testing.assert_array_equal(
+        [p for _, p in pieces], np.stack((points[:-1], points[1:]), axis=1)
+    )
+
+
+def test_a_boolean_side_is_refused():
+    with pytest.raises(ValueError):
+        list(grid_pieces(np.zeros((2, 3)), side=True))
+
+
+def test_pieces_too_short_for_float64_are_refused():
+    # Float64 values are 2 apart at 2**53, so the face between rounds onto the start.
+    edge = [[2.0**53, 0, 0], [2.0**53 + 2, 0, 0]]
+    with pytest.raises(FloatingPointError, match="coincide"):
+        list(grid_pieces(edge, side=1))

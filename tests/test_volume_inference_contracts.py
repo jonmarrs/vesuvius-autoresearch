@@ -1809,7 +1809,8 @@ def test_depth_band_for_matches_recorded_volumes_by_path(tmp_path, monkeypatch):
     assert depth_band_for(saved, "s3://bucket/scroll.zarr") is None
     assert depth_band_for(saved, "local_data/Fr3/surface_volume.zarr") is None
     assert depth_band_for({**saved, "depth_band": None}, str(own)) is None
-    assert depth_band_for({**saved, "depth_band": []}, str(own)) is None
+    with pytest.raises(ValueError, match="depth_band"):
+        depth_band_for({**saved, "depth_band": []}, str(own))
     assert depth_band_for({"depth_band": [1, 27]}, str(own)) is None
     # A single path recorded as a string is one volume, not its characters.
     assert depth_band_for({"depth_band": [1, 27], "uris": "ab"}, "a") is None

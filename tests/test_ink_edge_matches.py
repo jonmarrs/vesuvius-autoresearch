@@ -60,3 +60,21 @@ def test_refuse_invalid_region_or_masks():
         with pytest.raises(ValueError):
             ink_edge_matches(bad, ink=bad, known=bad)
     assert ink_edge_matches(mask.T, ink=mask.T, known=mask.T) == (0, 0)
+
+
+# --- review of #1343: shared misses, and misses far apart on a wide region ---
+def test_two_calls_sharing_one_miss_leave_a_third_call_its_own():
+    # Three calls each have a miss beside them, and there are three misses,
+    # but the first two calls can only use the same one.
+    calls = np.array([[True, False, True, False, False, True, False]])
+    ink = np.array([[False, True, False, False, True, False, True]])
+    known = np.array([[True, True, True, False, True, True, True]])
+    assert ink_edge_matches(calls, ink=ink, known=known) == (3, 2)
+
+
+def test_misses_at_opposite_ends_of_a_wide_region_stay_distinct():
+    calls = np.zeros((2, 5), bool)
+    ink = np.zeros((2, 5), bool)
+    calls[0, 3] = calls[1, 1] = True
+    ink[0, 4] = ink[1, 0] = True
+    assert ink_edge_matches(calls, ink=ink, known=calls | ink) == (2, 2)
