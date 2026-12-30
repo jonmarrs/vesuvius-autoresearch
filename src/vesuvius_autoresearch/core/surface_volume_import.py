@@ -59,6 +59,10 @@ def _state(path):
     return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
 
 
+def _digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
 def _capture_stable(path, limit):
     before = _state(path)
     resolved, data = capture_bytes(path, limit)
@@ -68,12 +72,29 @@ def _capture_stable(path, limit):
     return resolved, data, after
 
 
+def _still_matches(path, state, digest, limit):
+    """Return whether a captured file still has the same stat and bytes.
+
+    ``_state`` records device, inode, size and timestamps. A same-size rewrite
+    can leave those fields unchanged, so the recheck also re-reads the file
+    and compares the captured digest.
+    """
+    path = Path(path)
+    if path.is_symlink() or _state(path) != state:
+        return False
+    try:
+        _, data, after = _capture_stable(path, limit)
+    except (OSError, ValueError):
+        return False
+    return after == state and _digest(data) == digest
+
+
 def _capture(path, limit):
     resolved, data, state = _capture_stable(path, limit)
     record = {
         "path": str(resolved),
         "bytes": len(data),
-        "sha256": hashlib.sha256(data).hexdigest(),
+        "sha256": _digest(data),
     }
     return record, data, state
 
@@ -122,13 +143,13 @@ def _capture_ct_tile(path, tile_shape):
         raise ValueError(f"missing CT chunk: {path}") from exc
     if len(raw) != chunk_bytes:
         raise ValueError(f"incomplete CT chunk: {path}")
-    return np.frombuffer(raw, dtype="<u2").reshape(tile_shape), state
+    return np.frombuffer(raw, dtype="<u2").reshape(tile_shape), state, _digest(raw)
 
 
 def _check_written_ct_plane(store, z, values, tile_shape):
     for cy, cx, region in _ct_plane_regions(values.shape, tile_shape):
         path = store / f"{z}.{cy}.{cx}"
-        tile, _ = _capture_ct_tile(path, tile_shape)
+        tile, _, _ = _capture_ct_tile(path, tile_shape)
         expected = values[region]
         if not np.array_equal(tile[: expected.shape[0], : expected.shape[1]], expected):
             raise ValueError(f"CT readback differs at output slice {z}: {path}")
@@ -202,10 +223,10 @@ def plan_import(
             records["layers"].append({"index": index, **record})
         else:
             records[role] = record
-        states.append((record["path"], state))
+        states.append((record["path"], state, record["sha256"], max_file_bytes))
         del values, data
-    for path, state in states:
-        if _state(path) != state:
+    for path, state, digest, limit in states:
+        if not _still_matches(path, state, digest, limit):
             raise ValueError(f"source changed during planning: {path}")
     assert shape is not None  # The required label image establishes the XY shape.
     return {
@@ -355,7 +376,14 @@ def build_import(
         )
     entries = _entries(plan)
     target = new_output(output, manifest_path, *(r["path"] for _, r in entries))
-    states = [(str(manifest_path), manifest_state)]
+    states = [
+        (
+            str(manifest_path),
+            manifest_state,
+            manifest_record["sha256"],
+            MANIFEST_BYTES,
+        )
+    ]
     digest = hashlib.sha256()
     with publish_new(target) as staged:
         store = staged / "surface_volume.zarr"
@@ -389,7 +417,9 @@ def build_import(
                 (
                     staged / ("inklabels.png" if role == "labels" else "mask.png")
                 ).write_bytes(data)
-            states.append((record["path"], state))
+            states.append(
+                (record["path"], state, record["sha256"], limits["max_file_bytes"])
+            )
             del data, values
         record = {
             "contract": 1,
@@ -405,8 +435,8 @@ def build_import(
         (staged / "import.json").write_text(
             json.dumps(record, indent=2, allow_nan=False) + "\n"
         )
-        for path, state in states:
-            if _state(path) != state:
+        for path, state, digest, limit in states:
+            if not _still_matches(path, state, digest, limit):
                 raise ValueError(f"source changed during import: {path}")
     return target
 
@@ -449,7 +479,7 @@ def verify_import(
     def read(path, limit):
         validate_output_file(path, label="prepared fragment")
         _, raw, state = _capture_stable(path, limit)
-        states[path] = state
+        states[path] = (state, _digest(raw), limit)
         return raw
 
     receipt_path = root / "import.json"
@@ -539,15 +569,23 @@ def verify_import(
     for z in range(depth):
         for cy, cx, region in _ct_plane_regions(plane.shape, tile_shape):
             chunk = store / f"{z}.{cy}.{cx}"
-            tile, states[chunk] = _capture_ct_tile(chunk, tile_shape)
+            tile, state, tile_digest = _capture_ct_tile(chunk, tile_shape)
+            states[chunk] = (state, tile_digest, chunk_bytes)
             target = plane[region]
             target[:] = tile[: target.shape[0], : target.shape[1]]
         digest.update(memoryview(plane).cast("B"))
     actual = digest.hexdigest()
     if actual != receipt["ct_decoded_sha256"]:
         raise ValueError("decoded CT digest differs from the import receipt")
-    for path, state in states.items():
-        if path.is_symlink() or _state(path) != state:
+    for path, recorded in states.items():
+        if path in (root, store):
+            if path.is_symlink() or _state(path) != recorded:
+                raise ValueError(
+                    f"prepared fragment changed during verification: {path}"
+                )
+            continue
+        state, digest, limit = recorded
+        if not _still_matches(path, state, digest, limit):
             raise ValueError(f"prepared fragment changed during verification: {path}")
     return {
         "status": "verified",

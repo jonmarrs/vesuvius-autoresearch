@@ -547,6 +547,35 @@ def test_verify_detects_chunk_changed_after_capture(source, tmp_path, monkeypatc
         importer.verify_import(dest)
 
 
+def test_verify_detects_a_chunk_rewrite_that_leaves_stat_unchanged(
+    source, tmp_path, monkeypatch
+):
+    dest = importer.build_import(pin(source, tmp_path), tmp_path / "out")
+    target = dest / "surface_volume.zarr/0.0.0"
+    capture = importer._capture_stable
+    recorded = importer._state
+    held = {}
+
+    def sticky_state(path):
+        if Path(path) == target and "state" in held:
+            return held["state"]
+        return recorded(path)
+
+    def change_after_capture(path, limit):
+        result = capture(path, limit)
+        if Path(path) == target:
+            held["state"] = result[2]
+            held["original"] = target.read_bytes()
+            target.write_bytes(bytes([held["original"][0] ^ 1]) + held["original"][1:])
+        return result
+
+    monkeypatch.setattr(importer, "_state", sticky_state)
+    monkeypatch.setattr(importer, "_capture_stable", change_after_capture)
+    with pytest.raises(ValueError, match="changed during verification"):
+        importer.verify_import(dest)
+    assert target.read_bytes() != held["original"]
+
+
 @pytest.mark.parametrize("module", [False, True])
 def test_help_needs_no_scientific_imports(tmp_path, module):
     traps = tmp_path / "traps"
@@ -727,9 +756,25 @@ def test_verify_reports_the_fragment_s_geometry_and_the_digests_it_checked(
     assert report["image_sha256"] == {
         name: _sha256(dest / name) for name in ("inklabels.png", "mask.png")
     }
+    store = dest / "surface_volume.zarr"
+    receipt = (dest / "import.json").read_bytes()
+    header = (store / ".zarray").read_bytes()
+    attrs = (store / ".zattrs").read_bytes()
+    labels = (dest / "inklabels.png").read_bytes()
+    mask = (dest / "mask.png").read_bytes()
+    chunks = [(store / f"{z}.0.0").read_bytes() for z in range(3)]
+    captured = [receipt, header, attrs, labels, mask, *chunks]
     assert file_hash_inputs == [
-        (dest / name).read_bytes()
-        for name in ("import.json", "inklabels.png", "mask.png")
+        receipt,
+        receipt,
+        header,
+        attrs,
+        labels,
+        labels,
+        mask,
+        mask,
+        *chunks,
+        *captured,
     ]
 
 
