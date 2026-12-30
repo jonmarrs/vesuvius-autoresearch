@@ -36,9 +36,10 @@ VOLUMES = {
     "PHerc0191": ("20250821151635-9.362um-1.2m-113keV-masked", "20261223220531-9.362um-1.2m-113keV-vctomo-pag1000-masked"),
     "PHerc0257": ("20250821151750-9.362um-1.2m-113keV-masked", "20261223202814-9.362um-1.2m-113keV-vctomo-pag1000-masked"),
     "PHerc0813": ("20250821151723-9.362um-1.2m-113keV-masked", "20261223203449-9.362um-1.2m-113keV-vctomo-pag1000-masked"),
+    "PHerc0358": ("20250821151737-9.362um-1.2m-113keV-masked", "20261223203033-9.362um-1.2m-113keV-vctomo-pag1000-masked"),
 }  # fmt: skip
 # our drawing runs along the mesh's normals; on these scrolls they point outward, so the drawn layers are turned round
-TURNED = {"PHerc0211"}
+TURNED = {"PHerc0211", "PHerc0358"}
 LAYERS = 21
 BLOCK = 512  # pixels drawn at a time
 AHEAD = 2  # drawn windings that may wait for the reader
