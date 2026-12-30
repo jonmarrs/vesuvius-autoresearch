@@ -926,3 +926,25 @@ def test_a_denied_listing_reads_only_the_stored_chunks(tmp_path, monkeypatch):
     launcher._inputs(ct, labels, tmp_path / "out", 8)
     # The fallback probes the expected keys in grid order and reads the four that exist.
     assert reads == stored
+
+
+# --- review of #742: preflight resources are reported only on request ---
+def test_a_launch_without_profile_resources_writes_nothing_to_stderr(
+    tmp_path, monkeypatch, capsys
+):
+    root = tmp_path / "root"
+    proofreader = root / "villa/segmentation/vc_proofreader/main.py"
+    proofreader.parent.mkdir(parents=True)
+    proofreader.touch()
+    monkeypatch.setattr(launcher, "ROOT", root)
+    ct, labels = _volumes(tmp_path)
+    argv = [*_arguments(ct, labels), "--out-dir", str(tmp_path / "session")]
+
+    def launch(command, **kwargs):
+        assert command[1] == str(proofreader)
+        assert not capsys.readouterr().err
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(launcher.subprocess, "run", launch)
+    assert launcher.main(argv) == 0
+    assert not capsys.readouterr().err
