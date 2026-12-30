@@ -18,6 +18,7 @@ from repro.sota_data.ink_agreement import (
     ink_rank_changes,
     ink_rank_offsets,
     joint_cutoff_mask,
+    leave_two_out_joint_thresholds,
     nearby_ink_pairs,
     regional_ink_auc,
     shared_ink_contrast,
@@ -1025,3 +1026,47 @@ def test_call_patterns_refuse_a_masked_or_listed_mask():
             ink_call_patterns(
                 a, a, before_cutoffs=(0, 1), after_cutoffs=(1, 0), mask=mask
             )
+
+
+def test_deleting_calibration_region_can_change_remaining_test_call():
+    a = np.array([[[150, 90]], [[100, 40]], [[200, 50]]], np.uint8)
+    ink = np.array([[[True, False]]] * 3)
+    opts = {"ink": ink, "known": np.ones_like(ink), "max_fp_percent": 0}
+    assert held_out_joint_thresholds(a, a, **opts)[0] == (100, 100)
+    assert leave_two_out_joint_thresholds(a, a, **opts) == {
+        (0, 1): (200, 200),
+        (0, 2): (100, 100),
+        (1, 2): (150, 150),
+    }
+
+
+@pytest.mark.parametrize("cap", [0, 10, 100])
+def test_each_pair_matches_deleting_a_region_before_cross_validation(cap):
+    rng = np.random.default_rng(2933)
+    a, b = rng.integers(0, 8, size=(2, 5, 3, 4), dtype=np.uint8)
+    ink = rng.random(a.shape) < 0.5
+    known = rng.random(a.shape) < 0.8
+    pairs = leave_two_out_joint_thresholds(
+        a, b, ink=ink, known=known, max_fp_percent=cap
+    )
+    assert len(pairs) == 10
+    for deleted in range(5):
+        keep = np.arange(5) != deleted
+        fits = held_out_joint_thresholds(
+            a[keep], b[keep], ink=ink[keep], known=known[keep], max_fp_percent=cap
+        )
+        for test, cut in zip(np.flatnonzero(keep), fits, strict=True):
+            assert pairs[min(test, deleted), max(test, deleted)] == cut
+
+
+def test_pair_calibration_needs_both_classes_and_a_training_region():
+    scores = np.full((3, 1, 2), 255, np.uint8)
+    ink = np.array([[[True, False]], [[True, True]], [[False, False]]])
+    known = np.ones_like(ink)
+    assert leave_two_out_joint_thresholds(
+        scores, scores, ink=ink, known=known, max_fp_percent=0
+    ) == {(0, 1): None, (0, 2): None, (1, 2): (256, 256)}
+    with pytest.raises(ValueError, match="three"):
+        leave_two_out_joint_thresholds(
+            scores[:2], scores[:2], ink=ink[:2], known=known[:2], max_fp_percent=10
+        )

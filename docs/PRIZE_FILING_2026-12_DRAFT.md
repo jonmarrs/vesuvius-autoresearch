@@ -320,6 +320,9 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     A different pair might work in each region even when no single pair works everywhere.
     Test whether [counting training regions meeting both targets](REPOSITORY_AUDIT.md#select-ink-cutoffs-by-the-number-of-regions-meeting-both-targets)
     when selecting cutoffs helps on held-out regions. Report ink hits forgone.
+    To check whether one region drives the comparison, [remove it from
+    calibration as well as scoring](REPOSITORY_AUDIT.md#remove-a-region-from-ink-calibration-and-scoring).
+    Its labels can change calls in the remaining regions.
     When recalibrating, [apply both cutoff pairs to both sets of maps](REPOSITORY_AUDIT.md#separate-changed-ink-maps-from-changed-cutoffs).
     A new cutoff can undo a change on the same cell.
     To check sensitivity to local placement, [pair false positives with adjacent misses](REPOSITORY_AUDIT.md#bound-ink-errors-from-one-cell-moves).
