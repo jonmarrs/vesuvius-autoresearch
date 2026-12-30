@@ -223,6 +223,53 @@ def ink_rank_changes(
     return InkRankChanges(pairs, gains, losses, half_gains, half_losses)
 
 
+def _offset_centers(
+    known: np.ndarray, support: np.ndarray, radius: int
+) -> tuple[tuple[slice, slice], np.ndarray]:
+    """Fix label centers before scoring either ranks or calls at any offset."""
+    _check_mask(support, known.shape)
+    if type(radius) is not int or radius < 0 or 2 * radius >= min(known.shape):
+        raise ValueError("expected an integer radius leaving a complete window")
+
+    width = 2 * radius + 1
+    windows = np.lib.stride_tricks.sliding_window_view(support, (width, width))
+    h, w = windows.shape[:2]
+    center = (slice(radius, radius + h), slice(radius, radius + w))
+    return center, known[center] & windows.all(axis=(-2, -1))
+
+
+def ink_call_offsets(
+    calls: np.ndarray,
+    *,
+    ink: np.ndarray,
+    known: np.ndarray,
+    support: np.ndarray,
+    radius: int,
+) -> dict[tuple[int, int], np.ndarray]:
+    """Count binary decisions at the same supported centers as ink_rank_offsets.
+
+    For each (dy, dx), index the 2 x 2 x 2 counts by true class (0 bare,
+    1 ink), call at the center and call at (y + dy, x + dx). Use the
+    full boolean prediction. A neighbor needs support but no label.
+    Missing classes have zero counts at all offsets.
+    """
+    if not isinstance(calls, np.ndarray) or calls.ndim != 2 or not calls.size:
+        raise ValueError("expected a nonempty 2D region")
+    for mask in (calls, ink, known):
+        _check_mask(mask, calls.shape)
+    center, keep = _offset_centers(known, support, radius)
+    h, w = keep.shape
+    base = 4 * ink[center][keep] + 2 * calls[center][keep]
+    result = {}
+    for y in range(2 * radius + 1):
+        for x in range(2 * radius + 1):
+            codes = base + calls[y : y + h, x : x + w][keep]
+            result[y - radius, x - radius] = np.bincount(codes, minlength=8).reshape(
+                2, 2, 2
+            )
+    return result
+
+
 def ink_rank_offsets(
     before: np.ndarray,
     after: np.ndarray,
@@ -239,15 +286,9 @@ def ink_rank_offsets(
     Neighbors need valid input support but need not have a class label.
     """
     _check_labeled_maps(before, after, ink, known)
-    _check_mask(support, before.shape)
-    if type(radius) is not int or radius < 0 or 2 * radius >= min(before.shape):
-        raise ValueError("expected an integer radius leaving a complete window")
-
+    center, keep = _offset_centers(known, support, radius)
+    h, w = keep.shape
     width = 2 * radius + 1
-    windows = np.lib.stride_tricks.sliding_window_view(support, (width, width))
-    h, w = windows.shape[:2]
-    center = np.s_[radius : radius + h, radius : radius + w]
-    keep = known[center] & windows.all(axis=(-2, -1))
     return {
         (y - radius, x - radius): ink_rank_changes(
             before[y : y + h, x : x + w],
