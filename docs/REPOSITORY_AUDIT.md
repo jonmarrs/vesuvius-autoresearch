@@ -12361,6 +12361,32 @@ a filter for new data. Keep the
 [comparison](preregistration/2026-12-30_ink_components.md)
 private for owner review.
 
+## Bound what rejecting whole ink detections can fix
+
+A minimum area treats equally large detections alike. Even with the
+same total counts at that size, a reviewer could face very different
+choices. Suppose two detections each cover two known cells. In one
+case all the false calls are together. In the other they are mixed
+with ink hits.
+
+```python
+from repro.sota_data.ink_agreement import ink_removal_frontier
+
+# One (known ink hits, known false positives) pair per detection.
+assert ink_removal_frontier([(2, 0), (0, 2)]) == [(0, 2)]
+assert ink_removal_frontier([(1, 1), (1, 1)]) == [(0, 0), (1, 1), (2, 2)]
+```
+
+Group calls within each region before masking unknown labels. Keep
+one pair per component, including repeated pairs. Each output gives
+hits lost and false positives removed. To keep at least 95% of the
+original hits, take the last pair with `20 * lost <= original_hits`.
+If even perfect label knowledge cannot meet the target, dropping
+whole detections alone cannot suffice. Splitting at unlabeled cells
+gives a more permissive bound. Neither calculation estimates reviewer
+performance. Keep the [comparison](preregistration/2026-12-30_ink_pruning.md)
+private for owner review.
+
 ## Test ink ranking at small offsets
 
 After a depth rebuild, check whether the change in ROC AUC depends on

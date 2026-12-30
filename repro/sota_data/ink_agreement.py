@@ -1,5 +1,6 @@
 """Compare the location, direction and magnitude of two ink prediction changes."""
 
+from collections.abc import Iterable
 from typing import NamedTuple
 
 import numpy as np
@@ -709,6 +710,38 @@ def ink_call_patterns(
             codes <<= 1
             codes |= (maps[0] >= u) & (maps[1] >= v)
     return np.bincount(codes[mask], minlength=16).reshape((2, 2, 2, 2))
+
+
+def ink_removal_frontier(
+    components: Iterable[tuple[int, int]],
+) -> list[tuple[int, int]]:
+    """Best (hits lost, false positives removed) pairs for whole detections.
+
+    Supply the two known cell counts as nonnegative Python ints per
+    disjoint component. Both columns strictly increase. The last pair
+    within a hit budget maximizes removals, then minimizes hit loss.
+    This label-informed bound is for retrospective evaluation only.
+    """
+    frontier = [(0, 0)]
+    for hits, false in components:
+        if any(type(n) is not int or n < 0 for n in (hits, false)):
+            raise ValueError("expected nonnegative integer cell counts")
+        if not false:
+            continue
+
+        # Extend only the previous states, so each detection is used once.
+        best = dict(frontier)
+        for lost, removed in frontier:
+            cost = lost + hits
+            best[cost] = max(best.get(cost, 0), removed + false)
+
+        # A cheaper state with equal or greater removals stays at least
+        # as good under every possible choice of the remaining detections.
+        frontier = []
+        for cost, gain in sorted(best.items()):
+            if not frontier or gain > frontier[-1][1]:
+                frontier.append((cost, gain))
+    return frontier
 
 
 class InkEdgeMatches(NamedTuple):
