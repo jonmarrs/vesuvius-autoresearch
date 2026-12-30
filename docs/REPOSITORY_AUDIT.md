@@ -12190,6 +12190,33 @@ and cannot establish a break in the sheet. Keep the
 [comparison](preregistration/2026-12-30_projection_gap.md) private
 for owner review.
 
+### Compare projected positions along the same edge
+
+Two fits can have the same RMS distance to a hand edge and agree at
+its midpoint while placing the rest of the edge in different places.
+For example, the projections onto the planes x = 0 and y = 0 coincide
+at the origin and separate toward both ends.
+
+```python
+import numpy as np
+from repro.fibers.trace_plane import LocalPlane, projection_gap, projection_rms
+
+x, y = [LocalPlane(np.zeros(3), n, 0.0) for n in np.eye(3)[:2]]
+edge = np.array([[-3, -3, 0], [3, 3, 0]])
+assert x.distance(edge) == y.distance(edge)
+assert projection_gap(x, y, edge.mean(axis=0)) == 0
+assert np.isclose(projection_rms(x, y, edge), np.sqrt(6))
+```
+
+Split wherever either grid changes cells. For two side-32 grids
+offset by 16 voxels on any combination of axes, a side-16 grid
+includes every cut. Keep both planes fixed within each piece.
+Average squared separations by piece length before taking the square
+root. Measure the effect of trimming at a fixed origin separately
+from moving the grid with the trim held fixed. Displacement has no
+direction of improvement. Keep the [paired comparison](preregistration/2026-12-30_plane_motion.md)
+private for owner review.
+
 ### Measure hand-traced length near retained points
 
 A strip count asks whether one trace supports the sampled points.
