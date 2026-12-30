@@ -151,6 +151,8 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     refit in 576 of 40,320 arrival orders and none in the rest. The number
     of fits alone cannot establish peak memory. [Count the array storage](REPOSITORY_AUDIT.md#count-array-storage-in-pending-seam-fits)
     for the active and pending fits together, including shared buffers only once.
+    [Check whether those arrays survive](preregistration/2026-12-30_fit_buffer_lifetime.md)
+    after releasing a fit. A small view can keep the whole allocation alive.
     When repeating a discarded fit,
     [check the splines and exterior mask used for trimming](REPOSITORY_AUDIT.md#check-the-splines-before-trimming-a-refitted-job).
     Matching ranking paths can hide changes to short traces or to the CT

@@ -2,6 +2,7 @@
 
 from collections.abc import Iterable
 from typing import NamedTuple
+from weakref import WeakValueDictionary
 
 import numpy as np
 
@@ -20,8 +21,32 @@ def fit_storage(trims: Iterable) -> FitStorage:
     including unused portions of views. This excludes paths, geometry
     metadata and temporary workspaces and does not measure resident memory.
     """
-    owners: dict[int, np.ndarray] = {}
+    return _snapshot(trims, {})
 
+
+class FitBufferTracker:
+    """Follow observed NumPy owners across successive samples of one batch."""
+
+    def __init__(self) -> None:
+        self._seen: WeakValueDictionary[int, np.ndarray] = WeakValueDictionary()
+
+    def sample(self, trims: Iterable) -> tuple[FitStorage, int]:
+        """Return current fit storage and additional surviving backing bytes.
+
+        Pass all active and pending callbacks, including an empty collection
+        after release. The second count covers previously observed owners
+        still alive outside this sample. Neither result keeps arrays alive.
+        """
+        current: dict[int, np.ndarray] = {}
+        storage = _snapshot(trims, current)
+        surviving = sum(
+            owner.nbytes for key, owner in self._seen.items() if key not in current
+        )
+        self._seen.update(current)
+        return storage, surviving
+
+
+def _snapshot(trims: Iterable, owners: dict[int, np.ndarray]) -> FitStorage:
     def record(array: np.ndarray) -> int:
         owner = array
         while True:
