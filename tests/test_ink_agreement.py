@@ -1003,3 +1003,25 @@ def test_call_patterns_require_aligned_maps_and_mask():
             ink_call_patterns(
                 a, other, before_cutoffs=(0, 1), after_cutoffs=(1, 0), mask=keep
             )
+
+
+# --- review of #1331: refusals name the cutoff pair or the mask ---
+@pytest.mark.parametrize("bad", [(), (0,), (0, 1, 2)])
+def test_call_patterns_name_a_cutoff_pair_of_the_wrong_length(bad):
+    a = np.zeros((2, 2, 3), np.uint8)
+    with pytest.raises(ValueError, match="expected two integer cutoffs from 0 to 256"):
+        ink_call_patterns(
+            a, a, before_cutoffs=bad, after_cutoffs=(0, 1), mask=a[0] == 0
+        )
+
+
+def test_call_patterns_refuse_a_masked_or_listed_mask():
+    a = np.zeros((2, 2, 3), np.uint8)
+    keep = a[0] == 0
+    hidden = np.zeros_like(keep)
+    hidden[0, 0] = True
+    for mask in (np.ma.masked_array(keep, mask=hidden), keep.tolist()):
+        with pytest.raises(ValueError, match="expected one aligned unmasked boolean"):
+            ink_call_patterns(
+                a, a, before_cutoffs=(0, 1), after_cutoffs=(1, 0), mask=mask
+            )
