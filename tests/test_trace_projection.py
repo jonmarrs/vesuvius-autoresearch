@@ -50,3 +50,24 @@ def test_bad_points_and_overflow_fail_instead_of_scoring():
             projection_gap(p, p, bad)
     with pytest.raises(FloatingPointError):
         projection_gap(p, replace(p, center=np.full(3, -1e308)), np.full(3, 1e308))
+
+
+# --- review of #1350: a one-element point, a diagonal overflow, a large finite gap ---
+def test_a_one_element_point_is_refused_rather_than_broadcast():
+    p = LocalPlane(np.zeros(3), np.array([0.0, 0.0, 1.0]), 0.0)
+    with pytest.raises(ValueError, match="single 3D"):
+        projection_gap(p, p, [1.0])
+
+
+def test_overflow_along_a_diagonal_normal_fails_instead_of_scoring():
+    # Every coordinate of the normal is nonzero, so the overflow makes no NaN.
+    p = LocalPlane(np.zeros(3), np.full(3, 1 / np.sqrt(3)), 0.0)
+    far = replace(p, center=np.full(3, -1e308))
+    with pytest.raises(FloatingPointError):
+        projection_gap(p, far, np.full(3, 1e308))
+
+
+def test_a_large_finite_gap_is_scored_without_squaring_it():
+    x = LocalPlane(np.zeros(3), np.array([1.0, 0.0, 0.0]), 1e200)
+    y = LocalPlane(np.zeros(3), np.array([0.0, 1.0, 0.0]), 1e200)
+    assert projection_gap(x, y, np.zeros(3)) == np.hypot(1e200, 1e200)

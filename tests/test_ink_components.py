@@ -48,3 +48,23 @@ def test_reject_ambiguous_regions():
     ):
         with pytest.raises(ValueError):
             ink_component_maps(bad)
+
+
+# --- review of #1351: each side of the region flags its own components ---
+def test_each_side_of_the_region_flags_only_its_own_components():
+    calls = np.array(
+        [
+            [0, 0, 1, 0, 0],
+            [0, 0, 0, 0, 0],
+            [1, 0, 1, 0, 1],
+            [0, 0, 0, 0, 0],
+            [0, 0, 1, 0, 0],
+        ],
+        dtype=bool,
+    )
+    area, boundary = ink_component_maps(calls)
+    np.testing.assert_array_equal(area, calls)
+    # Only the center call is inside; each other call touches a different side.
+    expected = calls.copy()
+    expected[2, 2] = False
+    np.testing.assert_array_equal(boundary, expected)
