@@ -35,6 +35,23 @@ def read_patch_catalog(path, shape, patch_size):
     ):
         raise ValueError("patch catalog patch_size must be a positive integer")
     patch_size = int(patch_size)
+    # int() below would silently truncate a float extent (100.9 -> 100) or
+    # coerce a string one ("100" -> 100), validating origins against a YX
+    # shape the volume does not have. Refuse a corrupt shape like a corrupt
+    # patch_size, before reading the catalog.
+    if (
+        not isinstance(shape, (tuple, list))
+        or len(shape) < 2
+        or any(
+            not isinstance(n, Integral) or isinstance(n, bool) or n < 1
+            for n in shape
+        )
+    ):
+        raise ValueError(
+            "patch catalog shape must contain at least two positive integer "
+            "dimensions, ending in the YX extent"
+        )
+    shape_yx = (int(shape[-2]), int(shape[-1]))
     raw = capture_patch_catalog(path)
     try:
         catalog = json.loads(raw, object_pairs_hook=_unique_keys)
@@ -51,7 +68,7 @@ def read_patch_catalog(path, shape, patch_size):
                 f"patch catalog {path} has {key} inconsistent with {expected}"
             )
 
-    max_y, max_x = (int(n) - patch_size for n in shape[-2:])
+    max_y, max_x = (n - patch_size for n in shape_yx)
     coords = []
     for i, patch in enumerate(patches):
         y, x = (
@@ -66,7 +83,7 @@ def read_patch_catalog(path, shape, patch_size):
         if not (0 <= y <= max_y and 0 <= x <= max_x):
             raise ValueError(
                 f"patch catalog {path}, entry {i}: origin {(y, x)} cannot fit a "
-                f"{patch_size}px patch within YX shape {tuple(shape[-2:])}"
+                f"{patch_size}px patch within YX shape {shape_yx}"
             )
         coords.append((y, x))
     return coords, hashlib.sha256(raw).hexdigest()
