@@ -3894,3 +3894,27 @@ def test_a_thin_chunk_is_read_in_slabs_along_its_first_long_axis(thin_axis):
         for axis in range(3):
             if axis != slab_axis:
                 assert region[axis] == 0 and region[3 + axis] == extent[axis]
+
+
+# --- review of #744: a preflight prepares the bytes that publication writes ---
+def test_the_published_receipt_holds_the_prepared_bytes(tmp_path):
+    """Preparing writes nothing; publishing writes the same indented JSON with a final newline."""
+    ct, labels, proofreader, root = _receipt_inputs(tmp_path)
+    config = sessions.recorded_config(ct, labels, root, 8)
+    prepared = sessions.prepare_record(config, proofreader, sessions.DEFAULT_LIMITS)
+    assert not any(root.iterdir())
+    receipt = sessions.create_record(config, proofreader, sessions.DEFAULT_LIMITS)
+    raw = receipt.read_text()
+    assert raw == prepared
+    assert raw == json.dumps(json.loads(raw), indent=2, allow_nan=False) + "\n"
+
+
+@pytest.mark.parametrize("source", ["ct", "labels"])
+def test_a_receipt_inside_an_input_source_is_refused(tmp_path, source):
+    """Publication keeps the receipt out of both hashed sources."""
+    ct, labels, proofreader, _ = _receipt_inputs(tmp_path)
+    root = (ct if source == "ct" else labels) / "session"
+    config = sessions.recorded_config(ct, labels, root, 8)
+    with pytest.raises(ValueError, match="source and output paths must not overlap"):
+        sessions.create_record(config, proofreader, sessions.DEFAULT_LIMITS)
+    assert not root.exists()

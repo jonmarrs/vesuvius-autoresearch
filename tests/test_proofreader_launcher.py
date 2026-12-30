@@ -948,3 +948,28 @@ def test_a_launch_without_profile_resources_writes_nothing_to_stderr(
     monkeypatch.setattr(launcher.subprocess, "run", launch)
     assert launcher.main(argv) == 0
     assert not capsys.readouterr().err
+
+
+# --- review of #744: a recorded launch names its receipt before the GUI starts ---
+def test_a_recorded_launch_names_its_receipt_before_the_child_starts(
+    tmp_path, monkeypatch, capsys
+):
+    root = tmp_path / "root"
+    proofreader = root / "villa/segmentation/vc_proofreader/main.py"
+    proofreader.parent.mkdir(parents=True)
+    proofreader.write_text("a stand-in for the pinned source")
+    monkeypatch.setattr(launcher, "ROOT", root)
+    ct, labels = _volumes(tmp_path)
+    output = (tmp_path / "session").resolve()
+    argv = [*_arguments(ct, labels), "--out-dir", str(output), "--record-session"]
+
+    def launch(command, **kwargs):
+        lines = capsys.readouterr().out.splitlines()
+        receipt = output / "autoresearch_session.json"
+        assert receipt.is_file()
+        assert lines[0] == f"Initial input record: {receipt}"
+        assert lines[1] == f"Launching VC Proofreader; approved patches go to {output}"
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(launcher.subprocess, "run", launch)
+    assert launcher.main(argv) == 0
