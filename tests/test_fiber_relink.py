@@ -184,6 +184,26 @@ def test_confidence_uses_worst_fragment():
     assert out.fibers[0].min_response == 0.2
 
 
+def test_joined_mean_response_is_weighted_by_sampled_points():
+    """A short fragment must not move the chain mean as much as a long one.
+
+    Each fragment's mean is over its own sampled points, so the joined mean
+    is the point-weighted mean: 21 points at 0.9 and 3 at 0.1 give 0.8, not
+    the 0.5 an average of the two fragment means would report (and feed to
+    confidence filtering).
+    """
+    r = _result(
+        [
+            _frag(_line(16, 16, 0, 20), mean=0.9, mn=0.9),
+            _frag(_line(16, 16, 25, 27), mean=0.1, mn=0.1),
+        ]
+    )
+    out = relink_fragments(r, RelinkParams(max_gap=6.0))
+    assert len(out) == 1
+    assert out.fibers[0].mean_response == pytest.approx(0.8)
+    assert out.fibers[0].min_response == 0.1
+
+
 @pytest.mark.parametrize("reverse_first", [False, True])
 @pytest.mark.parametrize("reverse_last", [False, True])
 def test_stop_reasons_follow_the_output_endpoints(reverse_first, reverse_last):
