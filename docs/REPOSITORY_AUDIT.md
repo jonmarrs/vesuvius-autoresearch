@@ -11825,6 +11825,34 @@ allows errors above the cap elsewhere. A calibration region with no
 known bare cells makes the separate cap undefined. Report that fold as
 missing, distinct from a valid cutoff that calls no ink.
 
+### Check ink decisions across circular shifts
+
+Two half-map shifts sample just two displacements. In this example
+neither improves on the aligned result, yet a diagonal shift recovers
+the only ink cell.
+
+```python
+import numpy as np
+from repro.sota_data.ink_agreement import ink_shift_counts
+
+calls = np.zeros((4, 4), bool)
+calls[0, 0] = True
+ink = np.zeros_like(calls)
+ink[1, 1] = True
+hits, errors = ink_shift_counts(calls, ink=ink, known=np.ones_like(ink))
+assert hits[0, 0] == hits[0, 2] == hits[2, 0] == 0
+assert hits[1, 1] == 1 and errors[1, 1] == 0
+```
+
+Freeze the cutoffs fitted on the other regions. Shift the complete
+decision map before applying the known-cell mask. Otherwise calls
+on unlabeled cells disappear even when they move onto labeled cells.
+Count passing regions at the same shift across maps. Keep alignment
+as the reported placement. Wrapped shifts reuse cells and introduce
+artificial boundaries, so their ranks are descriptive. Keep the
+[comparison](preregistration/2026-12-30_ink_shift_controls.md)
+private for owner review.
+
 ### Remove a region from ink calibration and scoring
 
 Each region helps set the cutoffs used to score other regions.

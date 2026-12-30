@@ -324,6 +324,9 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     when selecting cutoffs helps on held-out regions. Report ink hits forgone.
     Separately [require the false positive cap in every calibration region](preregistration/2026-12-30_ink_regional_cap.md).
     Count held-out regions above the cap and those with no calls on known cells.
+    To check whether two half-map shifts give a representative control,
+    [score all circular shifts](REPOSITORY_AUDIT.md#check-ink-decisions-across-circular-shifts)
+    with the same cutoffs and fixed labels. Keep the original alignment for reporting.
     To check whether one region drives the comparison, [remove it from
     calibration as well as scoring](REPOSITORY_AUDIT.md#remove-a-region-from-ink-calibration-and-scoring).
     Its labels can change calls in the remaining regions.
