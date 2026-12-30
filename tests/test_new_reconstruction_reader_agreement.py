@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-NAMES = ("reader_agreement", "known_text_chance", "known_text_v5", "band_v5_record", "band_v5")  # fmt: skip
+NAMES = ("reader_agreement", "reader_agreement_report", "known_text_v5_report", "band_v5_report", "known_text_chance", "known_text_v5", "band_v5_record", "band_v5")  # fmt: skip
 
 
 @pytest.fixture
@@ -160,3 +160,28 @@ def test_the_scroll_is_turned_like_the_other_awarded_one(ra):
 def test_the_usage(ra):
     with pytest.raises(SystemExit, match="reader_agreement.py measure OUT"):
         ra.main(["judge", "OUT"])
+
+
+def test_the_report_scores_the_predictions(ra, tmp_path, capsys):
+    import reader_agreement_report as rr
+
+    run = tmp_path / rr.RUN
+    run.mkdir(parents=True)
+    (run / "windings.txt").write_text("w011\nw012\n")
+    (run / "record.json").write_text(json.dumps({"windings": 2}))
+
+    def came_true(verdict: str, first: int, ranking: str = rr.WITHIN) -> set[str]:
+        v = {"verdict": verdict, "agreement": {"windows": 886, "first_with_1000_cells": first},
+             "described": {"finding_164s_verdict": {"verdict": ranking}}}  # fmt: skip
+        (run / "verdict.json").write_text(json.dumps(v))
+        assert rr.main([str(tmp_path), "abc"]) == 0
+        got = json.loads(capsys.readouterr().out)
+        assert got["what_follows"] == rr.FOLLOWS[verdict]
+        return {k for k, p in got["predictions"].items() if p["came_true"]}
+
+    first = "a_window_of_the_place_ranks_in_the_first_5_percent"
+    assert came_true("AGREEMENT_FINDS_THE_PLACE", 45) == {"AGREEMENT_FINDS_THE_PLACE", first, rr.WITHIN}  # fmt: skip
+    assert came_true("NOT_READ", 46, rr.MISSES) == {"NOT_READ", rr.MISSES}
+    (run / "record.json").write_text(json.dumps({"windings": 1}))
+    with pytest.raises(SystemExit, match="1 of 2 windings"):
+        rr.report(tmp_path, "abc")
