@@ -216,6 +216,8 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     [fit at fixed sites before assigning the traces](REPOSITORY_AUDIT.md#fit-planes-before-assigning-hand-traces).
     [Split hand edges at grid boundaries](REPOSITORY_AUDIT.md#split-hand-edges-at-plane-grid-boundaries)
     to check whether the midpoint score depends on trace sampling.
+    [Check for projection jumps](REPOSITORY_AUDIT.md#check-projection-jumps-between-fitted-planes)
+    where a trace crosses cells. Equal distances can hide disagreement about its position.
     We have no evidence of a better fitted surface.
   * Villa closed it on 2026-12-21, after 14 days without activity (00:16 Pacific,
     [December 21 UTC snapshot](../reports/evidence/villa_open_prs_2026-12-21.json)).
