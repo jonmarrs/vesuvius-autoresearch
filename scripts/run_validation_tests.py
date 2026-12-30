@@ -306,6 +306,7 @@ VALIDATION_TESTS = [
     "tests/test_wandb_tracking.py",
     # Reads train.py's promotion constants to check FINDINGS' description of the rule.
     "tests/test_findings_headline_numbers.py",
+    "tests/test_patch_catalog_shape.py",
 ]
 
 
