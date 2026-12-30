@@ -594,6 +594,7 @@ def held_out_joint_thresholds(
     max_fp_percent: int,
     single_only: bool = False,
     min_regional_recall_percent: int | None = None,
+    per_region_fp: bool = False,
 ) -> tuple[tuple[int, int] | None, ...]:
     """Fit two inclusive cutoffs for calling ink only when both scores pass.
 
@@ -604,7 +605,10 @@ def held_out_joint_thresholds(
     Zero admits all scores and 256 admits none. Return None if either
     training class is missing. Held-out rates can exceed the limit.
 
-    With min_regional_recall_percent, keep the pooled limit but first
+    With per_region_fp, require the same cutoffs to meet the limit in
+    every training region. Return None if any lacks known bare cells.
+
+    With min_regional_recall_percent, among eligible pairs first
     maximize the number of training regions meeting both that recall
     floor and the false positive limit individually. Break ties by the
     pooled rule above. Return None if any training region lacks a class.
@@ -624,6 +628,7 @@ def held_out_joint_thresholds(
             held_out=1,
             single_only=single_only,
             min_regional_recall_percent=min_regional_recall_percent,
+            per_region_fp=per_region_fp,
         )
     )
 
@@ -666,7 +671,10 @@ def _joint_folds(
     held_out: int,
     single_only: bool = False,
     min_regional_recall_percent: int | None = None,
+    per_region_fp: bool = False,
 ) -> Iterator[tuple[tuple[int, ...], tuple[int, int] | None]]:
+    if type(per_region_fp) is not bool:
+        raise ValueError("per_region_fp must be a boolean")
     if type(single_only) is not bool:
         raise ValueError("single_only must be a boolean")
     if min_regional_recall_percent is not None:
@@ -696,6 +704,12 @@ def _joint_folds(
             min_recall_percent=recall,
         )
 
+    def violations(bare: np.ndarray) -> np.ndarray:
+        errors = _joint_counts(bare)
+        n = int(errors[0, 0])
+        # Without bare labels no cutoff can certify this region's rate.
+        return errors > (n * max_fp_percent // 100 if n else -1)
+
     # Subtract one region at a time so the number of 256² grids stays bounded.
     total = np.zeros((2, 256, 256), dtype=np.int64)
     missing = 0
@@ -707,20 +721,35 @@ def _joint_folds(
                 missing += 1
             else:
                 passes += mask
+    if per_region_fp:
+        failures = np.zeros((257, 257), dtype=np.int64)
     for i in range(len(first)):
-        total[0] += histogram(i, False)
+        bare = histogram(i, False)
+        if per_region_fp:
+            failures += violations(bare)
+        total[0] += bare
         total[1] += histogram(i, True)
 
     for fold in combinations(range(len(first)), held_out):
         counts = total.copy()
+        if per_region_fp:
+            remaining = failures.copy()
         for i in fold:
-            counts[0] -= histogram(i, False)
+            bare = histogram(i, False)
+            if per_region_fp:
+                remaining -= violations(bare)
+            counts[0] -= bare
             counts[1] -= histogram(i, True)
         fp, tp = map(_joint_counts, counts)
         if not fp[0, 0] or not tp[0, 0]:
             yield fold, None
             continue
         allowed = fp <= int(fp[0, 0]) * max_fp_percent // 100
+        if per_region_fp:
+            allowed &= remaining == 0
+            if not allowed.any():
+                yield fold, None
+                continue
         if single_only:
             # The first row and column include both reject-all choices.
             allowed[1:, 1:] = False
