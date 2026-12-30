@@ -166,7 +166,7 @@ def test_plane_interval_clips_to_each_end_of_the_segment():
 def test_plane_interval_reports_overflow_before_converting_to_fractions():
     plane = LocalPlane(np.full(3, -1e308), np.array([1.0, 0, 0]), 0.0)
     with pytest.raises(FloatingPointError):
-        plane.near_interval([np.zeros(3), np.full(3, 1e308)], tolerance=1)
+        plane.near_interval([np.zeros(3), [1e308, 0, 0]], tolerance=1)
 
 
 def test_plane_interval_uses_center_relative_distances_at_large_coordinates():
