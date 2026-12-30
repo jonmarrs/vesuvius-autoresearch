@@ -291,6 +291,54 @@ def test_prediction_writer_accepts_direct_and_single_call_results(
 
 
 @pytest.mark.parametrize("output_format", ["npy", "npz"])
+@pytest.mark.parametrize("lazy", [False, True])
+@pytest.mark.parametrize(
+    "probability,coverage,fragment_mask",
+    [
+        # Non-finite and out-of-range probabilities score as nothing sane.
+        (np.array([[np.nan, 0.5]], np.float32), np.ones((1, 2), bool), None),
+        (np.array([[0.5, 1.5]], np.float32), np.ones((1, 2), bool), None),
+        (np.array([[-0.1, 0.5]], np.float32), np.ones((1, 2), bool), None),
+        # Empty and non-2D probability maps are not a fragment prediction.
+        (np.zeros((0, 2), np.float32), np.ones((0, 2), bool), None),
+        (np.zeros(2, np.float32), np.ones((1, 2), bool), None),
+        # Coverage/mask maps must be boolean and match the probability map;
+        # otherwise the bundle's maps describe different fragments.
+        (np.zeros((1, 2), np.float32), np.ones((1, 2), np.uint8), None),
+        (np.zeros((1, 2), np.float32), np.ones((2, 2), bool), None),
+        (
+            np.zeros((1, 2), np.float32),
+            np.ones((1, 2), bool),
+            np.ones((2, 2), bool),
+        ),
+    ],
+)
+def test_prediction_writer_refuses_invalid_maps_before_replacing_previous(
+    tmp_path, monkeypatch, output_format, lazy, probability, coverage, fragment_mask
+):
+    from vesuvius_autoresearch.detector.prediction import (
+        InferenceResult,
+        write_prediction,
+    )
+
+    if fragment_mask is None:
+        fragment_mask = np.ones(coverage.shape, bool)
+    result = InferenceResult(probability, coverage, fragment_mask)
+    serialized = []
+    monkeypatch.setattr(np, "save", lambda *a, **k: serialized.append(True))
+    monkeypatch.setattr(np, "savez_compressed", lambda *a, **k: serialized.append(True))
+    output = tmp_path / "prediction.exact"
+    output.write_bytes(b"previous prediction")
+    with pytest.raises(ValueError, match="prediction|coverage"):
+        write_prediction(
+            output, (lambda: result) if lazy else result, output_format, []
+        )
+    assert output.read_bytes() == b"previous prediction"
+    assert not serialized
+    assert not list(tmp_path.glob(".prediction-*"))
+
+
+@pytest.mark.parametrize("output_format", ["npy", "npz"])
 def test_output_alias_created_during_serialization_is_not_published(
     tmp_path, monkeypatch, output_format
 ):
