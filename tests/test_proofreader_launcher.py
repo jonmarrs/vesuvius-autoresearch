@@ -973,3 +973,28 @@ def test_a_recorded_launch_names_its_receipt_before_the_child_starts(
 
     monkeypatch.setattr(launcher.subprocess, "run", launch)
     assert launcher.main(argv) == 0
+
+
+# --- review of #747: without the flag, a regular launch has no decoded chunk cap ---
+def test_regular_preflight_has_no_default_decoded_label_chunk_cap(
+    tmp_path, monkeypatch, capsys
+):
+    shape = (8, 16, 16)
+    ct, labels = _volumes(tmp_path, shape=shape)
+    # A 128 MiB declared chunk, over the recorded default of 64 MiB. No chunk
+    # is stored and the fill is in range, so the regular scan decodes nothing.
+    zarr.open_array(
+        str(labels), mode="w", shape=shape, chunks=(64, 1024, 1024), dtype="u2"
+    )
+    monkeypatch.setattr(
+        launcher.subprocess, "run", lambda *a, **k: pytest.fail("GUI launched")
+    )
+    output = tmp_path / "session"
+    argv = [*_arguments(ct, labels), "--out-dir", str(output), "--preflight-only"]
+
+    assert launcher.main(argv) == 0
+    assert capsys.readouterr().out == "Proofreader preflight passed.\n"
+    assert launcher.main([*argv, "--max-file-bytes", str(64 * 1024**2)]) == 1
+    error = capsys.readouterr().err
+    assert "decoded label chunk exceeds max_file_bytes=67108864" in error
+    assert not output.exists()
