@@ -996,3 +996,70 @@ def test_direction_bounds_reject_a_nonfinite_reverse_change():
     for value in (float("inf"), float("-inf"), float("nan")):
         with pytest.raises(ValueError, match="finite"):
             seam_cost.trim_response_bounds(pair, {"a": (value, 1.0)}, set())
+
+
+def test_eviction_uses_times_only_for_pending_fits_and_breaks_ties_by_rank():
+    order = (0, 1, 2, 3)
+    assert seam_cost._refits(order, 1, initial=[Decimal(1)] * 4) == (1,)
+    # Evict the faster winner. A slow late loser cannot displace a settled job.
+    times = list(map(Decimal, [1, 3, 9, 10]))
+    assert seam_cost._refits(order, 1, initial=times) == (0,)
+
+
+def _prefix_refits(order, times):
+    half = len(order) // 2
+    seen, held, selected, missed = set(), set(), set(), set()
+    for j in order:
+        seen.add(j)
+        held.add(j)
+        winners = {i for i in seen if sum(k > i for k in seen) >= half}
+        losers = {i for i in seen if sum(k < i for k in seen) >= half}
+        missed.update(winners - selected - held)
+        selected = winners
+        held = set(sorted(held - winners - losers, key=lambda i: (-times[i], i))[:2])
+    assert selected == set(range(half))
+    return tuple(sorted(missed))
+
+
+def test_timed_eviction_matches_prefixes_and_all_timing_choices():
+    for _, cubes in seam_cost._checked_groups():
+        high = seam_cost._ranked(cubes)
+        for jobs in (high, high[::-1]):
+            times = [
+                c["checks"]["line"]["seconds"]["fit_stitch_and_write"] for c in jobs
+            ]
+            pairs = set()
+            for order in permutations(range(len(jobs))):
+                timed = seam_cost._refits(order, 2, initial=times)
+                assert timed == _prefix_refits(order, times)
+                pairs.add((timed, seam_cost._refits(order, 2)))
+
+            earlier = [
+                {**c, "seconds": {**c["seconds"], "main": c["previous_main_seconds"]}}
+                for c in jobs
+            ]
+            choices = list(product(*zip(jobs, earlier, strict=True)))
+            for timed, rank in pairs:
+                gaps = [_replay_delta(j, True, timed) for j in choices]
+                assert seam_cost._reprice(jobs, timed)[2] == (
+                    min(lo for lo, _ in gaps),
+                    max(hi for _, hi in gaps),
+                )
+                deltas = [
+                    sum(j[i]["seconds"]["main"] for i in timed)
+                    - sum(j[i]["seconds"]["main"] for i in rank)
+                    for j in choices
+                ]
+                radius = Decimal("0.05") * len(set(timed) ^ set(rank))
+                assert seam_cost._paired_refit_bounds(jobs, timed, rank) == (
+                    min(deltas) - radius,
+                    max(deltas) + radius,
+                )
+
+
+def test_timed_eviction_can_keep_two_losers():
+    # With two slots, both early winners can lose to slow preparations.
+    order = (0, 1, 4, 5, 2, 3, 6, 7)
+    times = list(map(Decimal, [1, 2, 3, 4, 8, 9, 5, 6]))
+    assert seam_cost._refits(order, 2) == ()
+    assert seam_cost._refits(order, 2, initial=times) == (0, 1)
