@@ -650,3 +650,53 @@ def test_both_training_datasets_count_their_reads(tmp_path):
     unlabeled[0]
     assert labeled_counts.snapshot() == {"returned": 1, "raised": 0}
     assert unlabeled_counts.snapshot() == {"returned": 1, "raised": 0}
+
+
+# --- review of #750: the loader's own readers when the wrapper is unavailable ---
+def _loader_without_wrapper(monkeypatch):
+    """A fresh copy of the loader that takes its fallback readers."""
+    import importlib.util
+    import sys
+
+    monkeypatch.setitem(sys.modules, "volume_cartographer_wrapper.volume", None)
+    name = "vesuvius_autoresearch.core._loader_without_wrapper"
+    spec = importlib.util.spec_from_file_location(name, loader.__file__)
+    module = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, name, module)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.mark.parametrize("reader", ["local", "url"])
+def test_fallback_readers_refuse_undefined_missing_chunks_when_strict(
+    tmp_path, monkeypatch, capsys, reader
+):
+    fallback = _loader_without_wrapper(monkeypatch)
+    assert "using direct Zarr fallback" in capsys.readouterr().out
+    path = tmp_path / "ct.zarr"
+    array = zarr.open_array(
+        str(path),
+        mode="w",
+        shape=(4, 8, 8),
+        chunks=(2, 4, 4),
+        dtype="u1",
+        fill_value=None,
+    )
+    array[:] = 128
+    (path / "1.1.1").unlink()
+
+    def open_reader(strict):
+        if reader == "local":
+            return fallback.FastLocalVolume(str(path), require_defined_chunks=strict)
+        return fallback.VolumeCartographerVolume(
+            url=str(path), require_defined_chunks=strict
+        )
+
+    strict = open_reader(True)
+    assert strict.backend == "zarr"
+    np.testing.assert_array_equal(strict.get_chunk(0, 0, 0, 2, 4, 4), 128)
+    with pytest.raises(
+        ValueError, match=r"undefined fill_value and missing chunk 1\.1\.1"
+    ):
+        strict.get_chunk(0, 0, 0, 4, 8, 8)
+    assert open_reader(False).get_chunk(0, 0, 0, 4, 8, 8).shape == (4, 8, 8)
