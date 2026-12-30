@@ -677,6 +677,40 @@ def held_out_joint_thresholds(
     return tuple(cutoffs)
 
 
+def ink_call_patterns(
+    before: np.ndarray,
+    after: np.ndarray,
+    *,
+    before_cutoffs: tuple[int, int],
+    after_cutoffs: tuple[int, int],
+    mask: np.ndarray,
+) -> np.ndarray:
+    """Count paired binary decisions on selected cells of two checkpoint stacks.
+
+    Each stack has shape (2, y, x). Both byte scores must meet their
+    inclusive cutoffs. Zero accepts all and 256 rejects all for that map.
+    Index the 2 × 2 × 2 × 2 result by four calls (0 absent, 1 present):
+    original, maps changed alone, cutoffs changed alone, both changed.
+    Use the same checkpoint order and a separate mask for each class.
+    """
+    _check_pair(before, after)
+    _check_mask(mask, before.shape[1:])
+    codes = np.zeros(mask.shape, dtype=np.uint8)
+    for pair in (before_cutoffs, after_cutoffs):
+        if (
+            not isinstance(pair, tuple)
+            or len(pair) != 2
+            or any(type(c) is not int or not 0 <= c <= 256 for c in pair)
+        ):
+            raise ValueError("expected two integer cutoffs from 0 to 256")
+        u, v = pair
+        for maps in (before, after):
+            # Store decisions from most to least significant bit in axis order.
+            codes <<= 1
+            codes |= (maps[0] >= u) & (maps[1] >= v)
+    return np.bincount(codes[mask], minlength=16).reshape((2, 2, 2, 2))
+
+
 class InkPairCounts(NamedTuple):
     """Known ink–bare pairs and how often the ink score wins or ties."""
 

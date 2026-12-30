@@ -11763,6 +11763,38 @@ region separately. Better training coverage need not transfer. Keep
 the [paired comparison](preregistration/2026-12-29_regional_ink_targets.md)
 private for owner review.
 
+### Separate changed ink maps from changed cutoffs
+
+After rebuilding an input, changing the cutoffs too can undo a change
+on the very same cell. Even identical totals before and after can hide
+both gains and losses. Apply each held-out cutoff pair to both inputs.
+Count the four decisions on the same cells, separately for known ink
+and known bare papyrus.
+
+```python
+import numpy as np
+from repro.sota_data.ink_agreement import ink_call_patterns
+
+old = np.array([[[90, 90, 210]], [[150, 150, 150]]], np.uint8)
+new = np.array([[[120, 210, 90]], [[150, 150, 150]]], np.uint8)
+counts = ink_call_patterns(
+    old, new, before_cutoffs=(100, 150), after_cutoffs=(200, 150),
+    mask=np.ones((1, 3), bool),
+)
+assert counts[0, 1, 0, 0] == 1
+assert counts[0, 1, 0, 1] == counts[1, 0, 1, 0] == 1
+```
+
+The axes give the original call, the call after changing just the maps,
+the call after changing just the cutoffs, and the final call. On the
+first cell the new maps add a call that raising the cutoff removes.
+The second cell gains a call under either cutoff pair and the third
+loses one under either pair. Each endpoint mask flags just one cell.
+
+Keep the [paired replay](preregistration/2026-12-29_ink_cutoff_changes.md)
+private for owner review. The results depend on the two calibration
+choices. A refused input supplies no mask to compare.
+
 ## Defer a seam trim without fitting the blocks again
 
 The [retained fit replay](../reports/afv_generator_seam_cost.md#how-many-fitted-cubes-need-to-stay-available)
