@@ -1,11 +1,13 @@
 # Design and architecture review — the owner's #751, strict label reads in both proofreader launches
 
-Date: 2026-12-17, checked on 2026-12-30. Baseline: `3fd97a5` (main after the owner's #1359), rechecked on `a12237b`.
+Date: 2026-12-17, checked on 2026-12-30. Baseline: `3fd97a5` (main after the owner's #1359), rechecked on `a12237b`
+and `780d011`.
 Reviewer: Claude (Anthropic), at the owner's request.
 
 This round covers the 00:12 UTC firing on 2026-12-17. The firings from 01:12 onward are left for later rounds.
 Since round #385's baseline, `301c4fc`, main gained the owner's #1357, round #385's own record and test, and the
-owner's #1359. During this round the owner's #1360, #1361 and #1362 merged too, and main reached `a12237b`.
+owner's #1359. During this round the owner's #1360, #1361 and #1362 merged too, then #1348 and #1346, and main
+reached `780d011`.
 
 It takes **#751** (2026-12-01), the next merge in order. Both proofreader launches scan the label array's range when
 its dtype is wider than one byte. They check up front that every label chunk is stored when the fill is undefined, but
@@ -113,9 +115,13 @@ merged, its diff was also checked on `5f001c6`:
   against main's 166;
 - Ruff `check`, the format check and mypy, over 1,328 files, were clean.
 
-### The owner's open #1346 and #1348
+### The owner's #1346 and #1348
 
-Neither has moved since round #382 reviewed them, in 6556842099 and 6557402008.
+Both merged after this round's checks, on the heads that round #382 reviewed, in 6556842099 and 6557402008. Neither
+touches this branch's files. #1348 mends the two tests that failed on main for a reason other than villa.
+
+That review of #1346 found four surviving mutants that bear on its registered rules, and proposed tests for them.
+#1346 merged without those tests. Round #387 is to add them, after checking them again on main.
 
 ## Verified, no change needed
 
@@ -157,7 +163,17 @@ them. The checks that these merges could change were run again on `a12237b`, on 
   full run leaves the LeJEPA launcher's ignored runner script behind, which four dated records cite, so the audit and
   mypy were run without it.
 
-Every failing id is this container's, for want of villa, except the two that the owner's open #1348 mends. This round
+The owner's #1348 and #1346 then merged, just before this branch's first commit was pushed. So its diff was applied
+on `780d011`, and the same checks were run there on both sides:
+- the ten files above and the five that #1348's review ran give 649 passed against main's 643, with the
+  same two failing ids, which need villa's structure-tensor source. The two tests that #1348 mends pass on
+  both sides;
+- the 24 modules that read the docs, with this record's final text, give the same 48 failing ids as main,
+  with 919 passed against 919;
+- the doc audit lists the same unresolved references as main;
+- Ruff `check`, the format check and mypy, over 1,345 files, are clean.
+
+Every failing id is this container's, for want of villa, except the two that the owner's #1348 mends. This round
 ran its mutants for the owner's #1357, #1359, #1360, #1361 and #1362 outside the harness with
 `PYTHONDONTWRITEBYTECODE` set, and the branch's worktree held no bytecode caches when its checks began.
 
@@ -233,6 +249,9 @@ ran its mutants for the owner's #1357, #1359, #1360, #1361 and #1362 outside the
   The owner's #1360, #1361 and #1362 merged during round #386. #1360 and #1362 were reviewed just after they merged,
   in 6561797773 and 6562290802, and #1361 while it was open, in 6561827275. #1360 needed no new test. The owner added
   versions of the three tests proposed for #1361 before it merged, and round #386 added two tests for #1362.
+  The owner's #1346 and #1348, which round #382 reviewed while open, in 6556842099 and 6557402008, merged during
+  round #386 on the commits reviewed. #1348 needed no new test. Round #387 is to add the tests that the review
+  proposed for #1346.
   The owner's #1304 was reviewed while open, in 6542604407, and merged during round #368 on the commit reviewed. Round
   #368 added six tests for it.
   The owner's #1321 was reviewed while open, in 6549348840, 6549618029, 6550094776, 6553272573 and 6554545746,
