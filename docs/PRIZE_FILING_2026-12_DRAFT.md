@@ -164,7 +164,10 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     Matching ranking paths can hide changes to short traces or to the CT
     mask used to remove fibers near the exterior. The timing replay excludes
     verification costs, including [saving a digest of the paths at ranking time](preregistration/2026-12-29_ranking_paths.md)
-    when the slot limit can force a refit.
+    when the slot limit can force a refit. In that case, also count the
+    [cost of checking the scored paths](preregistration/2026-12-30_ranked_outputs.md)
+    before trimming a retained fit and again for every job at return.
+    A later job can overwrite even a skipped job's coordinates.
     Before treating a faster schedule as equivalent, [check the fitter response](REPOSITORY_AUDIT.md#check-fitter-response-before-skipping-a-trim)
     on every job, including those left untrimmed. Path counts alone cannot show
     whether the same points reach the fitter.

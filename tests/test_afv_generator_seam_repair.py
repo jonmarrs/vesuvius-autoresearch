@@ -2645,3 +2645,40 @@ def test_ranked_slots_covering_fewer_trims_need_no_path_hash(monkeypatch, slots)
         "bacd", lambda _: ([], lambda: ([], {"kept": False})), count=1, fit_slots=slots
     )
     assert [job for job in "abcd" if outputs[job][2] is not None] == ["a"]
+
+
+@pytest.mark.parametrize("victim,when", [("b", "c"), ("a", "c"), ("a", "d")])
+def test_ranked_joins_rejects_changed_paths_without_a_refit(victim, when):
+    # a wins at c. b is evicted at arrival and skipped. c wins at d.
+    # Reusing the second path changes the victim's share between zero and one.
+    shared = np.array([[0.0, 1.0, 0.0], [1.0, 1.0, 0.0]])
+    if victim == "b":
+        shared[:, 1] = 4
+    trimmed = []
+
+    def prepare(job):
+        if job == when:
+            shared[:, 1] = 1 if victim == "b" else 4
+        y = 4 if job == "b" else 1
+        paths = [
+            {"family": 0, "points": [[0, 0, 0], [1, 0, 0]]},
+            {
+                "family": 0,
+                "points": shared if job == victim else [[0, y, 0], [1, y, 0]],
+            },
+        ]
+        if job in "cd":
+            paths.append({"family": 0, "points": [[0, 4, 0], [1, 4, 0]]})
+
+        def trim():
+            trimmed.append(job)
+            return paths, {"kept": False}
+
+        return paths, trim
+
+    with pytest.raises(ValueError, match=f"changed ranked paths for '{victim}'"):
+        sr.ranked_joins("abcd", prepare, count=2, fit_slots=1)
+    if victim == "a" and when == "c":
+        assert not trimmed
+    else:
+        assert trimmed == ["a", "c"]
