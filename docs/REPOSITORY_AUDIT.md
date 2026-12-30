@@ -11925,6 +11925,38 @@ before finding the highest attainable success count for that budget.
 Return `None` for a missing class. Keep this [retrospective comparison](preregistration/2026-12-30_ink_cap_violations.md)
 private for owner review and separate from held-out estimates.
 
+### Check the same ink cutoffs on the same regions after a rebuild
+
+Separate histograms discard region identity. In this synthetic example,
+each input has 10,200 cutoff pairs that meet both targets in one region.
+The retry reverses the scores across regions while labels stay fixed.
+
+```python
+import numpy as np
+from repro.sota_data.ink_agreement import joint_cutoff_tradeoff
+
+scores = np.array([[[100, 0]], [[0, 100]]], np.uint8)
+retry = scores[::-1]
+ink = np.array([[[True, False]], [[True, False]]])
+options = dict(ink=ink, known=np.ones_like(ink),
+               max_fp_percent=10, min_recall_percent=20)
+before = joint_cutoff_tradeoff(scores, scores, **options)
+after = joint_cutoff_tradeoff(retry, retry, **options)
+assert np.array_equal(before, after) and before[1, 1] == 10200
+both = joint_cutoff_tradeoff(scores, scores, retry=(retry, retry), **options)
+assert both[2, 0] == 10201 and not both[:, 1:].any()
+```
+
+For a larger cutoff between 1 and 100 inclusive, the first region
+passes only on the original and the second only on the retry. Each
+exceeds the false positive cap on the other input. At (0, 0) both
+regions exceed the cap twice and each still counts once.
+
+Use the same region order, checkpoint order and known cells. A shared
+success can involve different ink hits within a region. Keep the
+[retrospective comparison](preregistration/2026-12-30_ink_cutoff_transfer.md)
+private for owner review and separate from held-out calibration.
+
 ### Check ink decisions across circular shifts
 
 Two half-map shifts sample just two displacements. In this example
