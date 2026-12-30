@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from repro.fibers.fit_storage import FitStorage, fit_storage
+from repro.fibers.fit_storage import FitBufferTracker, FitStorage, fit_storage
 
 
 def fit(points, mask):
@@ -81,3 +81,36 @@ def test_arrays_made_on_access_are_not_merged_by_a_reused_id():
 
     trims = [SimpleNamespace(black=Fresh(), held=[]) for _ in range(100)]
     assert fit_storage(trims) == FitStorage(0, 1600, 1600)
+
+
+def test_surviving_view_counts_whole_owner_until_last_reference_dies():
+    tracker = FitBufferTracker()
+    trim = fit(np.zeros((100, 3), np.float32), np.zeros(8, bool))
+    view = trim.held[0][3][0][1][:1]
+    ready = tracker.sample([trim])
+    assert ready == (FitStorage(1200, 8, 1208), 0)
+    del trim
+    assert tracker.sample([]) == (FitStorage(0, 0, 0), 1200)
+    del view
+    assert tracker.sample([]) == (FitStorage(0, 0, 0), 0)
+
+
+def test_survivors_exclude_shared_or_reintroduced_owners():
+    tracker = FitBufferTracker()
+    points, mask = np.zeros((5, 3), np.float32), np.zeros(8, bool)
+    first, second = fit(points, mask), fit(points[::-1], mask)
+    assert tracker.sample(iter([first, second])) == (FitStorage(120, 16, 68), 0)
+    assert tracker.sample([second]) == (FitStorage(60, 8, 68), 0)
+    assert tracker.sample([]) == (FitStorage(0, 0, 0), 68)
+    other = fit(points.copy(), mask)
+    assert tracker.sample([other]) == (FitStorage(60, 8, 68), 60)
+    del other
+    assert tracker.sample([first]) == (FitStorage(60, 8, 68), 0)
+
+
+def test_failed_sample_does_not_register_partial_owners():
+    tracker = FitBufferTracker()
+    mask = np.zeros(8, bool)
+    with pytest.raises(ValueError):
+        tracker.sample([fit(np.zeros(3, object), mask)])
+    assert tracker.sample([]) == (FitStorage(0, 0, 0), 0)

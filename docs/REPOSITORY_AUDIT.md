@@ -181,7 +181,7 @@ miss a large buffer behind a small view or count a shared buffer twice.
 ```python
 from types import SimpleNamespace
 import numpy as np
-from repro.fibers.fit_storage import fit_storage
+from repro.fibers.fit_storage import FitBufferTracker, fit_storage
 
 points = np.zeros((100, 3), dtype=np.float32)
 mask = np.zeros(8, dtype=bool)
@@ -191,6 +191,15 @@ trim = SimpleNamespace(black=black, held=[block])
 size = fit_storage([trim])
 assert (size.spline_bytes, size.mask_bytes) == (24, 8)
 assert size.backing_bytes == 1208
+
+tracker = FitBufferTracker()
+assert tracker.sample([trim]) == (size, 0)
+view = points[:1]
+del trim, block, black, mask, points
+assert view.nbytes == 12
+assert tracker.sample([]) == (fit_storage([]), 1200)
+del view
+assert tracker.sample([]) == (fit_storage([]), 0)
 ```
 
 Pass the live callbacks returned by `prepare_joins` together so each
@@ -199,12 +208,18 @@ preparing a job and again when the new fit is ready, before releasing
 a winner or loser. Track callbacks by weak reference so measurement
 does not keep fits alive.
 
-These snapshots cover fitted spline coordinates and the two exterior
-grids. Other objects can still hold the same buffers after a callback
-is released. Measure process peak memory separately to include paths,
+A 12-byte view above keeps 1,200 bytes alive after the callback is
+gone. Use one tracker per batch and sample again at return while the
+outputs are still in scope. Add the second value to `size.backing_bytes`
+for that sample. It counts previously seen owners still alive outside
+the current set of fits, using weak references.
+
+The tracker sees only sampled spline and exterior grid allocations.
+Measure peak process memory separately to include independent paths,
 inputs, scratch space and work inside each fit. Keep the
-[paired storage results](preregistration/2026-12-29_fit_array_storage.md)
-private for owner review.
+[paired storage](preregistration/2026-12-29_fit_array_storage.md) and
+[buffer lifetime](preregistration/2026-12-30_fit_buffer_lifetime.md)
+results private for owner review.
 
 ### Check the splines before trimming a refitted job
 
