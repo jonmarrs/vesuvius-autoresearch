@@ -245,3 +245,26 @@ def test_direct_cli_launch_adds_the_repo_root_to_sys_path(tmp_path):
     assert helped.returncode == 0, helped.stderr
     assert "usage:" in helped.stdout
     assert "ModuleNotFoundError" not in helped.stderr
+
+
+def test_cli_launch_through_a_symlink_still_finds_the_repo_root(tmp_path):
+    """`.resolve()` must follow a symlink back to the script's real directory."""
+    script = (
+        Path(__file__).resolve().parents[1] / "scripts" / "analyse_step2_surfaces.py"
+    )
+    link = tmp_path / "analyse_step2_surfaces.py"
+    link.symlink_to(script)
+    env = os.environ.copy()
+    env.pop("PYTHONPATH", None)
+    helped = subprocess.run(
+        [sys.executable, str(link), "--help"],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert helped.returncode == 0, helped.stderr
+    assert "usage:" in helped.stdout
+    assert "ModuleNotFoundError" not in helped.stderr
