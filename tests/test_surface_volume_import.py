@@ -920,3 +920,364 @@ def test_verify_reads_the_receipt_as_a_finite_json_object(source, tmp_path):
     (dest / "import.json").write_bytes(b"[]")
     with pytest.raises(ValueError, match="expected a JSON object"):
         importer.verify_import(dest)
+
+
+def _rewrite_same_size(path):
+    data = path.read_bytes()
+    path.write_bytes(bytes([data[0] ^ 1]) + data[1:])
+    return data
+
+
+@pytest.mark.parametrize("stage", ["planning", "import"])
+def test_a_source_rewrite_that_leaves_stat_unchanged_is_refused(
+    source, tmp_path, monkeypatch, stage
+):
+    manifest = pin(source, tmp_path)
+    target = (source / "inklabels.png").resolve()
+    capture = importer._capture_stable
+    recorded = importer._state
+    held = {}
+
+    def sticky_state(path):
+        if Path(path) == target and "state" in held:
+            return held["state"]
+        return recorded(path)
+
+    def change_after_capture(path, limit):
+        result = capture(path, limit)
+        if Path(path).resolve() == target and "state" not in held:
+            held["state"] = result[2]
+            held["original"] = _rewrite_same_size(target)
+        return result
+
+    monkeypatch.setattr(importer, "_state", sticky_state)
+    monkeypatch.setattr(importer, "_capture_stable", change_after_capture)
+    with pytest.raises(ValueError, match=f"source changed during {stage}"):
+        if stage == "planning":
+            plan(source)
+        else:
+            importer.build_import(manifest, tmp_path / "out")
+    assert "state" in held and target.read_bytes() != held["original"]
+    assert not (tmp_path / "out").exists()
+
+
+def test_an_import_manifest_rewrite_that_leaves_stat_unchanged_is_refused(
+    source, tmp_path, monkeypatch
+):
+    manifest = pin(source, tmp_path).resolve()
+    capture = importer._capture_stable
+    recorded = importer._state
+    held = {}
+
+    def sticky_state(path):
+        if Path(path) == manifest and "state" in held:
+            return held["state"]
+        return recorded(path)
+
+    def change_after_capture(path, limit):
+        result = capture(path, limit)
+        if Path(path).resolve() == manifest and "state" not in held:
+            held["state"] = result[2]
+            held["original"] = _rewrite_same_size(manifest)
+        return result
+
+    monkeypatch.setattr(importer, "_state", sticky_state)
+    monkeypatch.setattr(importer, "_capture_stable", change_after_capture)
+    with pytest.raises(ValueError, match="source changed during import"):
+        importer.build_import(manifest, tmp_path / "out")
+    assert "state" in held and manifest.read_bytes() != held["original"]
+    assert not (tmp_path / "out").exists()
+
+
+def _swap_to_same_inode_symlink(path, moved):
+    path.rename(moved)
+    path.symlink_to(moved)
+    assert path.is_symlink() and path.stat().st_ino == moved.stat().st_ino
+
+
+@pytest.mark.parametrize("stage", ["planning", "import", "verify"])
+def test_a_same_inode_symlink_swap_is_refused(source, tmp_path, monkeypatch, stage):
+    manifest = pin(source, tmp_path)
+    dest = None
+    if stage == "verify":
+        dest = importer.build_import(manifest, tmp_path / "out")
+        target = (dest / "surface_volume.zarr/0.0.0").resolve()
+        message = "changed during verification"
+    else:
+        target = (source / "inklabels.png").resolve()
+        message = f"source changed during {stage}"
+    capture = importer._capture_stable
+    recorded = importer._state
+    held = {}
+    moved = tmp_path / "moved-target"
+    directories = {}
+    if dest is not None:
+        # Replacing a chunk with a symlink also changes the store directory.
+        directories = {
+            dest.resolve(): recorded(dest.resolve()),
+            (dest / "surface_volume.zarr").resolve(): recorded(
+                (dest / "surface_volume.zarr").resolve()
+            ),
+        }
+
+    def sticky_state(path):
+        path = Path(path)
+        if path in directories:
+            return directories[path]
+        if path == target and "state" in held:
+            return held["state"]
+        return recorded(path)
+
+    def swap_after_capture(path, limit):
+        result = capture(path, limit)
+        if Path(path).resolve() == target and "state" not in held:
+            held["state"] = result[2]
+            _swap_to_same_inode_symlink(target, moved)
+        return result
+
+    monkeypatch.setattr(importer, "_state", sticky_state)
+    monkeypatch.setattr(importer, "_capture_stable", swap_after_capture)
+    with pytest.raises(ValueError, match=message):
+        if stage == "planning":
+            plan(source)
+        elif stage == "import":
+            importer.build_import(manifest, tmp_path / "out")
+        else:
+            importer.verify_import(dest)
+    assert target.is_symlink()
+    if stage != "verify":
+        assert not (tmp_path / "out").exists()
+
+
+def test_an_import_manifest_same_inode_symlink_swap_is_refused(
+    source, tmp_path, monkeypatch
+):
+    manifest = pin(source, tmp_path).resolve()
+    capture = importer._capture_stable
+    recorded = importer._state
+    held = {}
+    moved = tmp_path / "moved-manifest"
+
+    def sticky_state(path):
+        if Path(path) == manifest and "state" in held:
+            return held["state"]
+        return recorded(path)
+
+    def swap_after_capture(path, limit):
+        result = capture(path, limit)
+        if Path(path).resolve() == manifest and "state" not in held:
+            held["state"] = result[2]
+            _swap_to_same_inode_symlink(manifest, moved)
+        return result
+
+    monkeypatch.setattr(importer, "_state", sticky_state)
+    monkeypatch.setattr(importer, "_capture_stable", swap_after_capture)
+    with pytest.raises(ValueError, match="source changed during import"):
+        importer.build_import(manifest, tmp_path / "out")
+    assert manifest.is_symlink() and not (tmp_path / "out").exists()
+
+
+def _replace_with_same_bytes(path):
+    data = path.read_bytes()
+    replacement = path.with_name(path.name + ".replacement")
+    replacement.write_bytes(data)
+    previous = path.stat().st_ino
+    os.replace(replacement, path)
+    assert path.stat().st_ino != previous and path.read_bytes() == data
+
+
+@pytest.mark.parametrize("stage", ["planning", "import", "verify"])
+def test_a_same_bytes_inode_swap_after_the_first_recheck_stat_is_refused(
+    source, tmp_path, monkeypatch, stage
+):
+    manifest = pin(source, tmp_path)
+    dest = None
+    if stage == "verify":
+        dest = importer.build_import(manifest, tmp_path / "out")
+        target = (dest / "surface_volume.zarr/0.0.0").resolve()
+        message = "changed during verification"
+    else:
+        target = (source / "inklabels.png").resolve()
+        message = f"source changed during {stage}"
+    recorded = importer._state
+    seen = {"count": 0, "swapped": False}
+
+    def swap_after_first_recheck_stat(path):
+        result = recorded(path)
+        if Path(path) == target:
+            seen["count"] += 1
+            # Capture stats the file twice; the next stat is the recheck.
+            if seen["count"] == 3 and not seen["swapped"]:
+                _replace_with_same_bytes(target)
+                seen["swapped"] = True
+        return result
+
+    monkeypatch.setattr(importer, "_state", swap_after_first_recheck_stat)
+    with pytest.raises(ValueError, match=message):
+        if stage == "planning":
+            plan(source)
+        elif stage == "import":
+            importer.build_import(manifest, tmp_path / "out")
+        else:
+            importer.verify_import(dest)
+    assert seen["swapped"]
+    if stage != "verify":
+        assert not (tmp_path / "out").exists()
+
+
+def test_import_manifest_inode_swap_after_the_first_recheck_stat_is_refused(
+    source, tmp_path, monkeypatch
+):
+    manifest = pin(source, tmp_path).resolve()
+    recorded = importer._state
+    seen = {"count": 0, "swapped": False}
+
+    def swap_after_first_recheck_stat(path):
+        result = recorded(path)
+        if Path(path) == manifest:
+            seen["count"] += 1
+            if seen["count"] == 3 and not seen["swapped"]:
+                _replace_with_same_bytes(manifest)
+                seen["swapped"] = True
+        return result
+
+    monkeypatch.setattr(importer, "_state", swap_after_first_recheck_stat)
+    with pytest.raises(ValueError, match="source changed during import"):
+        importer.build_import(manifest, tmp_path / "out")
+    assert seen["swapped"] and not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize(
+    "error", [OSError("re-read failed"), ValueError("re-read failed")]
+)
+@pytest.mark.parametrize("stage", ["planning", "import", "verify"])
+def test_a_re_read_error_is_reported_as_a_change(
+    source, tmp_path, monkeypatch, stage, error
+):
+    manifest = pin(source, tmp_path)
+    dest = None
+    if stage == "verify":
+        dest = importer.build_import(manifest, tmp_path / "out")
+        target = (dest / "surface_volume.zarr/0.0.0").resolve()
+        message = "changed during verification"
+    else:
+        target = (source / "inklabels.png").resolve()
+        message = f"source changed during {stage}"
+    capture = importer._capture_stable
+    seen = {"count": 0}
+
+    def fail_on_reread(path, limit):
+        if Path(path).resolve() == target:
+            seen["count"] += 1
+            if seen["count"] == 2:
+                raise error
+        return capture(path, limit)
+
+    monkeypatch.setattr(importer, "_capture_stable", fail_on_reread)
+    with pytest.raises(ValueError, match=message):
+        if stage == "planning":
+            plan(source)
+        elif stage == "import":
+            importer.build_import(manifest, tmp_path / "out")
+        else:
+            importer.verify_import(dest)
+    assert seen["count"] == 2
+    if stage != "verify":
+        assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize(
+    "error", [OSError("re-read failed"), ValueError("re-read failed")]
+)
+def test_an_import_manifest_re_read_error_is_reported_as_a_change(
+    source, tmp_path, monkeypatch, error
+):
+    manifest = pin(source, tmp_path).resolve()
+    capture = importer._capture_stable
+    seen = {"count": 0}
+
+    def fail_on_reread(path, limit):
+        if Path(path).resolve() == manifest:
+            seen["count"] += 1
+            if seen["count"] == 2:
+                raise error
+        return capture(path, limit)
+
+    monkeypatch.setattr(importer, "_capture_stable", fail_on_reread)
+    with pytest.raises(ValueError, match="source changed during import"):
+        importer.build_import(manifest, tmp_path / "out")
+    assert seen["count"] == 2 and not (tmp_path / "out").exists()
+
+
+def _sticky_directory_state(recorded, directories):
+    held = {path: recorded(path) for path in directories}
+
+    def sticky(path):
+        path = Path(path)
+        if path in held:
+            return held[path]
+        return recorded(path)
+
+    return sticky
+
+
+@pytest.mark.parametrize("stage", ["planning", "import", "verify"])
+def test_a_file_missing_at_the_recheck_is_reported_as_a_change(
+    source, tmp_path, monkeypatch, stage
+):
+    manifest = pin(source, tmp_path)
+    dest = None
+    recorded = importer._state
+    if stage == "verify":
+        dest = importer.build_import(manifest, tmp_path / "out")
+        target = (dest / "surface_volume.zarr/0.0.0").resolve()
+        message = "changed during verification"
+        # Deleting a chunk also changes the store directory. Keep those stats
+        # fixed so the missing file is observed by the file recheck itself.
+        monkeypatch.setattr(
+            importer,
+            "_state",
+            _sticky_directory_state(
+                recorded, (dest.resolve(), (dest / "surface_volume.zarr").resolve())
+            ),
+        )
+    else:
+        target = (source / "inklabels.png").resolve()
+        message = f"source changed during {stage}"
+    capture = importer._capture_stable
+
+    def delete_after_capture(path, limit):
+        result = capture(path, limit)
+        if Path(path).resolve() == target and target.exists():
+            target.unlink()
+        return result
+
+    monkeypatch.setattr(importer, "_capture_stable", delete_after_capture)
+    with pytest.raises(ValueError, match=message):
+        if stage == "planning":
+            plan(source)
+        elif stage == "import":
+            importer.build_import(manifest, tmp_path / "out")
+        else:
+            importer.verify_import(dest)
+    assert not target.exists()
+    if stage != "verify":
+        assert not (tmp_path / "out").exists()
+
+
+def test_an_import_manifest_missing_at_the_recheck_is_reported_as_a_change(
+    source, tmp_path, monkeypatch
+):
+    manifest = pin(source, tmp_path).resolve()
+    capture = importer._capture_stable
+
+    def delete_after_capture(path, limit):
+        result = capture(path, limit)
+        if Path(path).resolve() == manifest and manifest.exists():
+            manifest.unlink()
+        return result
+
+    monkeypatch.setattr(importer, "_capture_stable", delete_after_capture)
+    with pytest.raises(ValueError, match="source changed during import"):
+        importer.build_import(manifest, tmp_path / "out")
+    assert not manifest.exists() and not (tmp_path / "out").exists()
