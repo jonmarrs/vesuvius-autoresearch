@@ -73,6 +73,53 @@ def test_this_checkout_resolves_to_a_main_checkout():
     assert (main_checkout(REPO) / ".git").is_dir()
 
 
+def _checkout_with_git_file(tmp_path, contents):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / ".git").write_text(contents)
+    return repo
+
+
+@pytest.mark.parametrize(
+    "contents", ["garbage\n", "gitdir: \n", "gitdir: ../main/.git\nextra\n"]
+)
+def test_an_unreadable_git_file_is_refused(tmp_path, contents):
+    # Split on "gitdir:" and index [1] raised IndexError on the first, and an
+    # empty target resolved to the checkout itself, silently.
+    with pytest.raises(ValueError, match=r"\.git|gitdir"):
+        main_checkout(_checkout_with_git_file(tmp_path, contents))
+
+
+def test_a_gitdir_that_is_not_there_is_refused(tmp_path):
+    repo = _checkout_with_git_file(
+        tmp_path, f"gitdir: {tmp_path}/gone/.git/worktrees/wt\n"
+    )
+    with pytest.raises(ValueError, match="not a directory"):
+        main_checkout(repo)
+
+
+def _worktree(tmp_path, commondir):
+    gitdir = tmp_path / "main" / ".git" / "worktrees" / "wt"
+    gitdir.mkdir(parents=True)
+    if commondir is not None:
+        (gitdir / "commondir").write_text(commondir)
+    return _checkout_with_git_file(tmp_path, f"gitdir: {gitdir}\n")
+
+
+def test_a_gitdir_without_a_commondir_is_a_submodule(tmp_path):
+    repo = _worktree(tmp_path, None)
+    assert main_checkout(repo) == repo
+
+
+@pytest.mark.parametrize("commondir", ["\n", "../../nowhere/.git\n"])
+def test_an_empty_or_dangling_commondir_is_refused(tmp_path, commondir):
+    # An empty commondir resolved to <main>/.git/worktrees and a dangling one
+    # to a path that does not exist; siblings built from either root find
+    # nothing and their checks skip instead of running.
+    with pytest.raises(ValueError, match="commondir"):
+        main_checkout(_worktree(tmp_path, commondir))
+
+
 def _code_lines(path):
     for line in path.read_text().splitlines():
         code = line.split("#")[0]
