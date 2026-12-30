@@ -100,6 +100,40 @@ def validate_output(output, inputs):
     validate_plan_paths([(output, "prediction output")], inputs)
 
 
+def _validate_result(result):
+    """Refuse a result whose maps cannot describe one prediction.
+
+    Without this, a non-finite or out-of-range probability, or coverage and
+    fragment-mask maps that do not match the probability map, would replace
+    the previous prediction and only fail when a reader (or the CLI's
+    coverage summary, printed after publication) next inspected it.
+    """
+    try:
+        probability = np.asarray(result.probability)
+        coverage = np.asarray(result.coverage)
+        fragment_mask = np.asarray(result.fragment_mask)
+    except AttributeError as exc:
+        raise ValueError(
+            "prediction result must carry probability, coverage and fragment_mask"
+        ) from exc
+    if (
+        probability.ndim != 2
+        or not probability.size
+        or probability.dtype.kind not in "buif"
+        or not np.isfinite(probability).all()
+        or np.any((probability < 0) | (probability > 1))
+    ):
+        raise ValueError(
+            "prediction probability must be a nonempty finite 2D map in [0, 1]"
+        )
+    # Validates that both maps are matching nonempty 2D boolean maps.
+    coverage_summary(coverage, fragment_mask)
+    if coverage.shape != probability.shape:
+        raise ValueError(
+            "prediction coverage and fragment mask must match the probability shape"
+        )
+
+
 def write_prediction(
     output,
     result: InferenceResult | Callable[[], InferenceResult],
@@ -119,6 +153,8 @@ def write_prediction(
         raise ValueError("output_format must be npy or npz")
     output = Path(output)
     validate_output(output, inputs)
+    if not callable(result):
+        _validate_result(result)
     permissions = replacement_mode(output)
     output.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(prefix=".prediction-", dir=output.parent)
@@ -126,6 +162,7 @@ def write_prediction(
         with os.fdopen(fd, "wb") as stream:
             if callable(result):
                 result = result()
+                _validate_result(result)
             validate_output(output, inputs)
             os.fchmod(stream.fileno(), permissions)
             if output_format == "npy":
