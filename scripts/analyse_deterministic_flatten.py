@@ -15,6 +15,7 @@ import argparse
 import json
 import math
 import re
+import statistics
 import sys
 from numbers import Real
 from pathlib import Path
@@ -52,8 +53,10 @@ def median_its(log: Path) -> float | None:
                 vals.append(value)
     if not vals:
         return None
-    vals.sort()
-    return vals[len(vals) // 2]
+    # The median, not the upper of the two middle rates: with an even number
+    # of log lines the upper order statistic overstates the speed (and so
+    # understates the determinism slowdown this number is compared against).
+    return statistics.median(vals)
 
 
 def band_for(mean: float, warns: list[str]) -> tuple[str, str]:
