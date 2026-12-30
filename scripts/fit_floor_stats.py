@@ -36,7 +36,31 @@ def ink(so: Path, arm: str) -> int:
         raise ValueError(f"{arm}: cannot read ink count: {exc}") from exc
 
 
+def _spread(value: float, name: str) -> float:
+    """A coefficient of variation / MDE: a finite, non-negative real number.
+
+    A negative or non-finite spread is corrupt input, not a result: ci()
+    would otherwise return an inverted or NaN interval and fmt() would
+    print it as a valid 95% CI.
+    """
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{name} must be a number, got {value!r}")
+    value = float(value)
+    if not math.isfinite(value) or value < 0:
+        raise ValueError(f"{name} must be finite and non-negative, got {value!r}")
+    return value
+
+
 def ci(cv: float, df: int, alpha: float = 0.05) -> tuple[float, float] | None:
+    cv = _spread(cv, "cv")
+    if isinstance(df, bool) or not isinstance(df, int) or df < 1:
+        raise ValueError(f"df must be a positive integer, got {df!r}")
+    if (
+        isinstance(alpha, bool)
+        or not isinstance(alpha, (int, float))
+        or not 0 < alpha < 1
+    ):
+        raise ValueError(f"alpha must lie strictly between 0 and 1, got {alpha!r}")
     if cv == 0:
         return None
     return (
@@ -47,6 +71,7 @@ def ci(cv: float, df: int, alpha: float = 0.05) -> tuple[float, float] | None:
 
 def fmt_cv(value: float) -> str:
     """Keep small positive spreads distinguishable from zero."""
+    value = _spread(value, "cv")
     return f"{value:.3g}" if 0 < value < 0.0001 else f"{value:.4f}"
 
 
@@ -59,8 +84,10 @@ def fmt(cv: float, df: int) -> str:
 
 
 def mde_3v3(cv: float) -> float | None:
+    cv = _spread(cv, "cv")
     return 2.802 * cv * math.sqrt(2 / 3) if cv > 0 else None
 
 
 def fmt_mde(value: float) -> str:
+    value = _spread(value, "mde")
     return f"{100 * value:.3g}%" if value < 0.001 else f"{value:.1%}"
