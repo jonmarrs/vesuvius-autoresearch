@@ -246,6 +246,7 @@ VALIDATION_TESTS = [
     "tests/test_disable_augmentation.py",
     "tests/test_f1_improvement_criterion.py",
     "tests/test_file_modes.py",
+    "tests/test_fit_floor_stats.py",
     "tests/test_staged_file_naming.py",
     "tests/test_prune_fit_checkpoints.py",
     "tests/test_reclaim_fit_checkpoints.py",
