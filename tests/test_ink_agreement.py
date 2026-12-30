@@ -18,6 +18,7 @@ from repro.sota_data.ink_agreement import (
     ink_rank_changes,
     ink_rank_offsets,
     joint_cutoff_mask,
+    joint_cutoff_tradeoff,
     leave_two_out_joint_thresholds,
     nearby_ink_pairs,
     regional_ink_auc,
@@ -877,6 +878,87 @@ def test_nearby_pairs_reject_a_mismatched_ink_mask():
     for ink in (known.T, known.astype(np.uint8)):
         with pytest.raises(ValueError, match="boolean"):
             nearby_ink_pairs(scores, ink=ink, known=known, radius=1)
+
+
+def test_joint_cutoff_tradeoff_exposes_cost_hidden_by_the_shared_ceiling():
+    ink = np.array([[[True, False]], [[True, False]]])
+    for bare, safe in [(220, 0), (20, 101**2 - 21**2)]:
+        scores = np.array([[[100, 0]], [[0, bare]]], np.uint8)
+        counts = joint_cutoff_tradeoff(
+            scores,
+            scores,
+            ink=ink,
+            known=np.ones_like(ink),
+            max_fp_percent=10,
+            min_recall_percent=20,
+        )
+        # Only region one can pass, for 0 < max(u, v) <= 100.
+        assert counts[:, 1].sum() == 101**2 - 1
+        assert counts[0, 1] == safe
+        assert not counts[:, 2].any()
+
+
+@pytest.mark.parametrize("single", [False, True])
+@pytest.mark.parametrize(("fp", "recall"), [(0, 0), (25, 50), (33, 67), (100, 100)])
+def test_joint_cutoff_tradeoff_matches_direct_calls(single, fp, recall):
+    a = np.array(
+        [[[0, 11, 255, 11, 0, 11, 255, 11]], [[255, 200, 11, 0, 0, 255, 11, 11]]],
+        np.uint8,
+    )
+    b = a[..., ::-1]
+    ink = np.zeros_like(a, bool)
+    ink[..., :4] = True
+    known = np.ones_like(ink)
+    known[0, 0, 0] = known[1, 0, -1] = False
+    actual = joint_cutoff_tradeoff(
+        a,
+        b,
+        ink=ink,
+        known=known,
+        max_fp_percent=fp,
+        min_recall_percent=recall,
+        single_only=single,
+    )
+    cut = np.arange(257)
+    calls = (a >= cut[:, None, None, None, None]) & (b >= cut[:, None, None, None])
+    if single:
+        calls = calls[(cut[:, None] == 0) | (cut == 0)]
+    tp = (calls & known & ink).sum(axis=(-2, -1))
+    errors = (calls & known & ~ink).sum(axis=(-2, -1))
+    over = 100 * errors > fp * np.array([4, 3])
+    passed = ~over & (100 * tp >= recall * np.array([3, 4]))
+    expected = np.zeros((3, 3), int)
+    for v, s in product(range(3), repeat=2):
+        expected[v, s] = np.sum((over.sum(-1) == v) & (passed.sum(-1) == s))
+    np.testing.assert_array_equal(actual, expected)
+
+
+def test_joint_cutoff_tradeoff_requires_aligned_regions_and_known_classes():
+    a = np.array([[[0, 1]], [[1, 0]]], np.uint8)
+    ink = a > 0
+    known = np.ones_like(ink)
+
+    def run(b=a, mask=known, single=False):
+        return joint_cutoff_tradeoff(
+            a,
+            b,
+            ink=ink,
+            known=mask,
+            max_fp_percent=10,
+            min_recall_percent=20,
+            single_only=single,
+        )
+
+    for label in (True, False):
+        mask = known.copy()
+        mask[1] = ink[1] == label
+        assert run(mask=mask) is None
+    with pytest.raises(ValueError, match="shapes"):
+        run(a.transpose(0, 2, 1))
+    with pytest.raises(ValueError, match="boolean"):
+        run(mask=known.astype(int))
+    with pytest.raises(ValueError, match="boolean"):
+        run(single=1)
 
 
 def test_joint_cutoff_mask_regions_can_require_incompatible_pairs():

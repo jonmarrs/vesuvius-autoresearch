@@ -11892,6 +11892,39 @@ allows errors above the cap elsewhere. A calibration region with no
 known bare cells makes the separate cap undefined. Report that fold as
 missing, distinct from a valid cutoff that calls no ink.
 
+### Count false positive cap violations at shared ink cutoffs
+
+The shared ceiling counts regions meeting both targets. It does not
+say how many other regions must exceed the false positive cap to reach
+it. Consider two regions with one ink cell and one bare cell each.
+Give both checkpoints the same scores.
+
+```python
+import numpy as np
+from repro.sota_data.ink_agreement import joint_cutoff_tradeoff
+
+ink = np.array([[[True, False]], [[True, False]]])
+for bare, safe in [(220, 0), (20, 9760)]:
+    scores = np.array([[[100, 0]], [[0, bare]]], np.uint8)
+    counts = joint_cutoff_tradeoff(
+        scores, scores, ink=ink, known=np.ones_like(ink),
+        max_fp_percent=10, min_recall_percent=20,
+    )
+    assert counts[:, 1].sum() == 10200
+    assert counts[0, 1] == safe
+```
+
+In both cases only the first region can pass. The larger cutoff must
+be between 1 and 100. When the second region's bare score is 220,
+every such pair calls that bare cell ink. At 20, cutoffs above 20 can
+avoid that error. A region that misses the recall floor while staying
+under the cap counts as neither a success nor a violation.
+
+Row v counts pairs with exactly v violations. Sum rows zero through v
+before finding the highest attainable success count for that budget.
+Return `None` for a missing class. Keep this [retrospective comparison](preregistration/2026-12-30_ink_cap_violations.md)
+private for owner review and separate from held-out estimates.
+
 ### Check ink decisions across circular shifts
 
 Two half-map shifts sample just two displacements. In this example

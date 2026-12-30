@@ -617,13 +617,81 @@ def joint_cutoff_mask(
     _check_percent(max_fp_percent)
     _check_percent(min_recall_percent)
     _check_labeled_maps(first, second, ink, known)
+    targets = _joint_region_targets(
+        first, second, ink, known, max_fp_percent, min_recall_percent
+    )
+    return None if targets is None else targets[1]
+
+
+def _joint_region_targets(
+    first: np.ndarray,
+    second: np.ndarray,
+    ink: np.ndarray,
+    known: np.ndarray,
+    max_fp_percent: int,
+    min_recall_percent: int,
+) -> tuple[np.ndarray, np.ndarray] | None:
     fp = _joint_counts(_joint_histogram(first, second, known & ~ink))
     tp = _joint_counts(_joint_histogram(first, second, known & ink))
     if not fp[0, 0] or not tp[0, 0]:
         return None
     allowed = int(fp[0, 0]) * max_fp_percent // 100
     required = (int(tp[0, 0]) * min_recall_percent + 99) // 100
-    return (fp <= allowed) & (tp >= required)
+    over = fp > allowed
+    return over, ~over & (tp >= required)
+
+
+def joint_cutoff_tradeoff(
+    first: np.ndarray,
+    second: np.ndarray,
+    *,
+    ink: np.ndarray,
+    known: np.ndarray,
+    max_fp_percent: int,
+    min_recall_percent: int,
+    single_only: bool = False,
+) -> np.ndarray | None:
+    """Count shared cutoff pairs by regional cap violations and successes.
+
+    Supply aligned stacks (region, y, x) for disjoint regions. Entry [v, s]
+    counts pairs exceeding the bare false positive cap in exactly v regions
+    and meeting both targets in exactly s. A region below the recall floor
+    but within the cap contributes to neither count. Sum rows through v
+    to allow up to v violations. This bound uses the scored labels.
+
+    Include 0 and 256 on both axes. With single_only, require at least one
+    cutoff zero. Return None if any region lacks a known class.
+    """
+    if type(single_only) is not bool:
+        raise ValueError("single_only must be a boolean")
+    _check_percent(max_fp_percent)
+    _check_percent(min_recall_percent)
+    _check_region_scores(first)
+    _check_region_scores(second)
+    if first.shape != second.shape:
+        raise ValueError("prediction shapes differ")
+    _check_mask(ink, first.shape)
+    _check_mask(known, first.shape)
+
+    violations = np.zeros((257, 257), dtype=np.intp)
+    successes = np.zeros_like(violations)
+    for i in range(len(first)):
+        targets = _joint_region_targets(
+            first[i], second[i], ink[i], known[i], max_fp_percent, min_recall_percent
+        )
+        if targets is None:
+            return None
+        over, passed = targets
+        violations += over
+        successes += passed
+
+    if single_only:
+        # The two axes share (0, 0).
+        violations = np.concatenate((violations[0], violations[1:, 0]))
+        successes = np.concatenate((successes[0], successes[1:, 0]))
+    counts = np.zeros((len(first) + 1, len(first) + 1), dtype=np.int64)
+    np.add.at(counts, (violations, successes), 1)
+    return counts
 
 
 def held_out_joint_thresholds(
