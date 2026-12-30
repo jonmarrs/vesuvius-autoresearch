@@ -304,6 +304,8 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     A different pair might work in each region even when no single pair works everywhere.
     Test whether [counting training regions meeting both targets](REPOSITORY_AUDIT.md#select-ink-cutoffs-by-the-number-of-regions-meeting-both-targets)
     when selecting cutoffs helps on held-out regions. Report ink hits forgone.
+    When recalibrating, [apply both cutoff pairs to both sets of maps](REPOSITORY_AUDIT.md#separate-changed-ink-maps-from-changed-cutoffs).
+    A new cutoff can undo a change on the same cell.
     If the log shows zero patches on a known nonempty region, the [all-zero TIFF](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L1447-L1458)
     can come from scheduling alone. Restore the scan chunks or read the verified level-0 array directly
     to bypass the group scan. This is a local cache precaution. The depth check does not verify occupancy.
