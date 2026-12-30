@@ -3977,3 +3977,71 @@ def test_strips_of_other_valid_cube_layouts_are_accepted(tmp_path, layout):
     limit = sessions.DEFAULT_LIMITS["max_file_bytes"]
     decoded, _ = sessions._capture_tiff(path, edge, limit, "image")
     np.testing.assert_array_equal(decoded, expected)
+
+
+# --- review of #749: crop ends inside a chunk, more than one crop, and stale inventories ---
+def _undefined_ct(path, chunks):
+    return SimpleNamespace(
+        shape=(16, 16, 16), chunks=chunks, fill_value=None, sep=".", path=path
+    )
+
+
+def _stored(*keys):
+    return {key: (0, 0, stat.S_IFREG | 0o644) for key in keys}, ""
+
+
+def test_a_crop_ending_one_voxel_into_a_chunk_needs_that_chunk(tmp_path):
+    ct = _undefined_ct(tmp_path, (8, 8, 8))
+    every = [f"{z}.{y}.{x}" for z in (0, 1) for y in (0, 1) for x in (0, 1)]
+    sessions._check_approved_ct_coverage(
+        ct, [{"coords": (0, 0, 0)}], 9, _stored(*every)
+    )
+    with pytest.raises(ValueError, match=r"missing chunk 1\.1\.1"):
+        sessions._check_approved_ct_coverage(
+            ct, [{"coords": (0, 0, 0)}], 9, _stored(*every[:-1])
+        )
+    # The last voxel of the crop is compared too.
+    expected = np.zeros((9, 9, 9), dtype="u1")
+    stored = expected.copy()
+    stored[8, 8, 8] = 1
+    assert not sessions._zarr_crop_matches(
+        ct, expected, (0, 0, 0), lambda selection: stored[selection], match_dtype=True
+    )
+
+
+def test_every_approved_crop_is_covered_before_any_is_read(tmp_path):
+    ct = _undefined_ct(tmp_path, (8, 8, 8))
+    approved = [{"coords": (0, 0, 0)}, {"coords": (8, 8, 8)}]
+    with pytest.raises(ValueError, match=r"missing chunk 1\.1\.1"):
+        sessions._check_approved_ct_coverage(ct, approved, 8, _stored("0.0.0"))
+
+
+def test_without_an_inventory_a_directory_is_not_a_chunk(tmp_path):
+    ct = _undefined_ct(tmp_path, (16, 16, 16))
+    (tmp_path / "0.0.0").mkdir()
+    with pytest.raises(ValueError, match=r"missing chunk 0\.0\.0"):
+        sessions._check_approved_ct_coverage(ct, [{"coords": (0, 0, 0)}], 8, (None, ""))
+    (tmp_path / "0.0.0").rmdir()
+    (tmp_path / "0.0.0").write_bytes(b"")
+    sessions._check_approved_ct_coverage(ct, [{"coords": (0, 0, 0)}], 8, (None, ""))
+
+
+def test_a_chunk_removed_after_the_coverage_check_is_refused_when_read(tmp_path):
+    from volume_cartographer_wrapper.volume import FastLocalVolume
+
+    path = tmp_path / "ct.zarr"
+    values = np.arange(8**3, dtype="u2").reshape((8, 8, 8))
+    array = zarr.open(
+        str(path), mode="w", shape=(8, 8, 8), chunks=(4, 4, 4), dtype="u2"
+    )
+    array[:] = values
+    metadata = json.loads((path / ".zarray").read_bytes())
+    metadata["fill_value"] = None
+    (path / ".zarray").write_text(json.dumps(metadata))
+    ct = FastLocalVolume(path)
+    assert sessions._ct_crop_matches(ct, values, (0, 0, 0))
+    (path / "1.1.1").unlink()
+    with pytest.raises(
+        ValueError, match=r"undefined fill_value and missing chunk 1\.1\.1"
+    ):
+        sessions._ct_crop_matches(ct, values, (0, 0, 0))
