@@ -172,6 +172,40 @@ use the full precision of their own scores. Retained outputs still take
 space. Verify real refits and fitter responses and measure peak resident
 memory and total time on the original jobs before relying on the estimate.
 
+### Count array storage in pending seam fits
+
+A slot limits the number of fits waiting for a trim decision. It does
+not specify how many bytes those fits retain. Summing array sizes can
+miss a large buffer behind a small view or count a shared buffer twice.
+
+```python
+from types import SimpleNamespace
+import numpy as np
+from repro.fibers.fit_storage import fit_storage
+
+points = np.zeros((100, 3), dtype=np.float32)
+mask = np.zeros(8, dtype=bool)
+black = SimpleNamespace(any_zero=mask[::2], all_zero=mask[1::2])
+block = ("block", None, None, [(0, points[:2])], None)
+trim = SimpleNamespace(black=black, held=[block])
+size = fit_storage([trim])
+assert (size.spline_bytes, size.mask_bytes) == (24, 8)
+assert size.backing_bytes == 1208
+```
+
+Pass the live callbacks returned by `prepare_joins` together so each
+NumPy owner counts once across the batch. Record sizes just before
+preparing a job and again when the new fit is ready, before releasing
+a winner or loser. Track callbacks by weak reference so measurement
+does not keep fits alive.
+
+These snapshots cover fitted spline coordinates and the two exterior
+grids. Other objects can still hold the same buffers after a callback
+is released. Measure process peak memory separately to include paths,
+inputs, scratch space and work inside each fit. Keep the
+[paired storage results](preregistration/2026-12-29_fit_array_storage.md)
+private for owner review.
+
 ### Check the splines before trimming a refitted job
 
 The reviewed trim uses every block's fitted splines. Cleanup can drop

@@ -149,8 +149,10 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     the active job. In a [check of the ranked runner](REPOSITORY_AUDIT.md#limit-pending-fits-in-the-ranked-seam-runner)
     with the recorded shares and synthetic paths, three slots required one
     refit in 576 of 40,320 arrival orders and none in the rest. The number
-    of fits alone cannot establish peak memory. When repeating a discarded
-    fit, [check the splines and exterior mask used for trimming](REPOSITORY_AUDIT.md#check-the-splines-before-trimming-a-refitted-job).
+    of fits alone cannot establish peak memory. [Count the array storage](REPOSITORY_AUDIT.md#count-array-storage-in-pending-seam-fits)
+    for the active and pending fits together, including shared buffers only once.
+    When repeating a discarded fit,
+    [check the splines and exterior mask used for trimming](REPOSITORY_AUDIT.md#check-the-splines-before-trimming-a-refitted-job).
     Matching ranking paths can hide changes to short traces or to the CT
     mask used to remove fibers near the exterior. The timing replay excludes
     verification costs, including [saving a digest of the paths at ranking time](preregistration/2026-12-29_ranking_paths.md)
