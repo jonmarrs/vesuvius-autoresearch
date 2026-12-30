@@ -12262,6 +12262,31 @@ from moving the grid with the trim held fixed. Displacement has no
 direction of improvement. Keep the [paired comparison](preregistration/2026-12-30_plane_motion.md)
 private for owner review.
 
+### Measure hand-traced length near fitted planes
+
+Two planes can have identical RMS distance and cover the same length
+while exchanging every covered segment. At a four-voxel tolerance the
+planes below cover opposite halves of the edge.
+
+```python
+import numpy as np
+from repro.fibers.trace_plane import LocalPlane
+
+edge = [[0, 0, 0], [16, 0, 0]]
+a, b = [LocalPlane(np.zeros(3), np.array([1., 0, 0]), x) for x in (4, 12)]
+assert a.distance(edge) == b.distance(edge)
+assert a.near_interval(edge, tolerance=4) == (0, 0.5)
+assert b.near_interval(edge, tolerance=4) == (0.5, 1)
+```
+
+Split at all grid boundaries first. On each piece the signed distance
+varies linearly. Intersect the two parameter intervals, then multiply
+their overlap by piece length to get the length covered in both arms.
+Here the overlap has zero length, so eight voxels were gained and
+eight lost. Compare the same locations across origins to check whether
+gains persist. Keep the [paired results](preregistration/2026-12-30_plane_coverage.md)
+private for owner review. An infinite plane can pass near unrelated fibers.
+
 ### Measure hand-traced length near retained points
 
 A strip count asks whether one trace supports the sampled points.

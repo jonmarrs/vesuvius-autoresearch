@@ -114,3 +114,41 @@ def test_motion_requires_finite_edges_and_skips_stationary_points():
         projection_rms(
             p, replace(p, center=np.full(3, -1e308)), [[0, 0, 0], [0, 0, 1e308]]
         )
+
+
+def test_equal_rms_can_cover_opposite_halves():
+    plane = LocalPlane(np.zeros(3), np.array([1.0, 0, 0]), 4.0)
+    other = replace(plane, offset=12.0)
+    edge = [[0, 0, 0], [16, 0, 0]]
+    assert plane.distance(edge) == other.distance(edge)
+    assert plane.near_interval(edge, tolerance=4) == (0, 0.5)
+    assert other.near_interval(edge, tolerance=4) == (0.5, 1)
+    assert plane.near_interval(edge[::-1], tolerance=4) == (0.5, 1)
+
+
+def test_plane_interval_interior_and_normal_sign():
+    plane = LocalPlane(np.array([3.0, 0, 0]), np.array([1.0, 0, 0]), 1.0)
+    edge = [[0, 1, 0], [16, 2, 0]]
+    for p in (plane, replace(plane, normal=-plane.normal, offset=-1.0)):
+        assert p.near_interval(edge, tolerance=2) == (0.125, 0.375)
+        assert p.near_interval(edge, tolerance=0) is None
+        assert p.near_interval(edge, tolerance=12) == (0, 1)
+
+
+def test_plane_interval_requires_positive_length_and_includes_parallel_boundary():
+    plane = LocalPlane(np.zeros(3), np.array([1.0, 0, 0]), 0.0)
+    assert plane.near_interval([[0, 0, 0], [0, 0, 0]], tolerance=1) is None
+    assert plane.near_interval([[1, 0, 0], [2, 0, 0]], tolerance=1) is None
+    edge = [[1, 0, 0], [1, 3, 0]]
+    assert plane.near_interval(edge, tolerance=1) == (0, 1)
+    assert plane.near_interval(edge, tolerance=0.5) is None
+    assert plane.near_interval([[0, 0, 0], [0, 1, 0]], tolerance=0) == (0, 1)
+    for bad in (-1, True, [1], np.inf, np.nan):
+        with pytest.raises(ValueError):
+            plane.near_interval(edge, tolerance=bad)
+
+
+def test_plane_interval_preserves_thin_crossing_on_long_edge():
+    plane = LocalPlane(np.zeros(3), np.array([1.0, 0, 0]), 0.0)
+    start, end = plane.near_interval([[-1e18, 0, 0], [1e18, 0, 0]], tolerance=1)
+    assert (end - start) * 10**18 == 1
