@@ -541,8 +541,14 @@ finder of the layer order turns w058 the wrong way round, where it reads at chan
 released, on the new volume, and any later tuning must choose its settings on a scroll it leaves out.
 
 **Reader V5 finds hand-labelled ink better than Studio, the reader of our band reads (December 28).** On PHerc. 1447, which neither was trained on, Reader V5 leads by 0.0308 in AUC on the new volume (interval +0.0160 to +0.0473) and by
-0.0278 on the old ([report](../reports/studio_vs_reader_v5.md), finding 162). Studio's own gain from the new volume is not settled (+0.0041). Proposed to the owner, not approved: read PHerc. 0125, 0191, 0257 and 0813 again with Reader V5 from
-the new volumes, on the surfaces we have.
+0.0278 on the old ([report](../reports/studio_vs_reader_v5.md), finding 162). Studio's own gain from the new volume is not settled (+0.0041). The owner approved reading PHerc. 0125, 0191, 0257 and 0813 again
+with Reader V5 from the new volumes, on the surfaces we have; that is finding 163, below.
+
+**The four bands are read again with Reader V5, and the ranking of their windows has no support (December 29).** No scroll stands above the reversed control: 0, 1, 0 and 0 windows of 766, 563, 699 and 821 on PHerc. 0125, 0257, 0813 and
+0191, where five were needed ([report](../reports/band_reads_v5.md), finding 163). That is no evidence against text: PHerc. 211's band, whose letters are known, has none of 452 above it either, and its letters rank no better than luck
+could put them (p = 0.122; [report](../reports/known_text_v5.md), finding 164). The letters themselves show in Reader V5's maps of PHerc. 211 as level rows of strokes, to an eye that knew where to look. So the owner's look goes winding by
+winding and not by the first ten, and it is still to be made. A lead, seen only afterwards: the two windings with the letters rank 3rd and 6th of 80 in how well Reader V5 and Studio agree. It needs a registered test on another scroll with
+known letters before it orders any page.
 
 **Both of these findings used ink labels that were 7 pixels out of place (found December 26).** villa's finer ink maps, shrunk to a coarse canvas, lie 7.2 to 7.6 pixels too far down and right (villa issue #2243). With the key
 in its place finding 158 stands: 0.1307 to 0.1898, +0.0591; sharpening the old volume recovers 8.4% of it. Finding 159's readers had learned from the wrong place too, so all 12 were
