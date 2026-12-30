@@ -183,6 +183,34 @@ class LocalPlane:
             rise = (ref[1] - ref[0]) @ self.normal
             return float(np.hypot(middle, rise / np.sqrt(12)))
 
+    def near_interval(
+        self, edge: ArrayLike, *, tolerance: float
+    ) -> tuple[Fraction, Fraction] | None:
+        """Return the positive-length interval within tolerance of this plane.
+
+        Parameters run from 0 at the first endpoint to 1 at the second.
+        Include the boundary. Misses, isolated touches and stationary
+        edges return None. Split the edge wherever the fitted plane changes.
+        """
+        ref = _edge(edge)
+        limit = _real(tolerance)
+        if limit.ndim or limit < 0:
+            raise ValueError("expected a nonnegative scalar tolerance")
+        if np.array_equal(ref[0], ref[1]):
+            return None
+
+        with np.errstate(over="raise", invalid="raise"):
+            signed = (ref - self.center) @ self.normal - self.offset
+        # Keep distinct crossings even if both would round to the same
+        # float parameter. Endpoint distances are still measured in float64.
+        a, b = (Fraction(float(d)) for d in signed)
+        r = Fraction(float(limit))
+        if a == b:
+            return (Fraction(0), Fraction(1)) if abs(a) <= r else None
+        lo, hi = sorted((bound - a) / (b - a) for bound in (-r, r))
+        lo, hi = max(Fraction(0), lo), min(Fraction(1), hi)
+        return (lo, hi) if lo < hi else None
+
 
 def local_plane(
     segments: ArrayLike, center: ArrayLike, *, radius: float
