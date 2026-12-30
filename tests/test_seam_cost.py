@@ -1120,3 +1120,66 @@ def test_timed_eviction_can_keep_two_losers():
     times = list(map(Decimal, [1, 2, 3, 4, 8, 9, 5, 6]))
     assert seam_cost._refits(order, 2) == ()
     assert seam_cost._refits(order, 2, initial=times) == (0, 1)
+
+
+# --- review of #1367: the eviction table's counts, and no credit for a tie ---
+def _recount_eviction_rows(jobs):
+    half = len(jobs) // 2
+    times = [c["checks"]["line"]["seconds"]["fit_stitch_and_write"] for c in jobs]
+    pairs = [
+        (seam_cost._refits(p, 2), seam_cost._refits(p, 2, initial=times))
+        for p in permutations(range(len(jobs)))
+    ]
+    rows = []
+    for policy in (0, 1):
+        missed = [pair[policy] for pair in pairs]
+        prices = {m: seam_cost._reprice(jobs, m)[2] for m in set(missed)}
+        gaps = [prices[m] for m in missed]
+        counts = " / ".join(
+            str(sum(len(m) == k for m in missed)) for k in range(half + 1)
+        )
+        saving = sum(hi < 0 for _, hi in gaps)
+        worst = max(lo for lo, _ in gaps), max(hi for _, hi in gaps)
+        rows.append(f"{counts} | {saving:,} | {seam_cost._interval(worst)}")
+    changes = Counter()
+    for rank, timed in pairs:
+        lo, hi = seam_cost._paired_refit_bounds(jobs, timed, rank)
+        kind = (
+            "same" if rank == timed else "less" if hi < 0 else "more" if lo > 0 else "?"
+        )
+        changes[kind] += 1
+    rows.append(" / ".join(f"{changes[k]:,}" for k in ("less", "same", "?", "more")))
+    return rows
+
+
+def test_eviction_table_recounts_every_order_for_both_rankings():
+    expected = []
+    for label, cubes in seam_cost._checked_groups():
+        high = seam_cost._ranked(cubes)
+        for side, jobs in (("High", high), ("Low", high[::-1])):
+            rank, timed, changes = _recount_eviction_rows(jobs)
+            expected.append(f"| {label} | {side} | Rank | {rank} | — |")
+            expected.append(f"| {label} | {side} | Time | {timed} | {changes} |")
+    assert seam_cost.eviction_table().splitlines()[2:] == expected
+
+
+def test_eviction_rows_give_no_credit_for_a_tie(monkeypatch):
+    jobs = seam_cost._ranked(list(seam_cost._checked_groups())[2][1])
+    times = [c["checks"]["line"]["seconds"]["fit_stitch_and_write"] for c in jobs]
+    orders = list(permutations(range(len(jobs))))
+    same = sum(
+        seam_cost._refits(p, 2) == seam_cost._refits(p, 2, initial=times)
+        for p in orders
+    )
+    assert 0 < same < len(orders)
+    # A change whose bounds touch zero is unresolved, in either direction.
+    for bounds in ((Decimal(-1), Decimal(0)), (Decimal(0), Decimal(1))):
+        monkeypatch.setattr(seam_cost, "_paired_refit_bounds", lambda *a, b=bounds: b)
+        assert seam_cost._eviction_rows(jobs)[2] == (
+            f"0 / {same:,} / {len(orders) - same:,} / 0"
+        )
+    # An order whose upper bound is exactly zero saves nothing for certain.
+    tie = (Decimal(0), Decimal(0), (Decimal(-1), Decimal(0)))
+    monkeypatch.setattr(seam_cost, "_reprice", lambda *a: tie)
+    for row in seam_cost._eviction_rows(jobs)[:2]:
+        assert row.split(" | ")[1] == "0"

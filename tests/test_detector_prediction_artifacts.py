@@ -619,3 +619,66 @@ def test_output_alias_created_during_inference_is_refused_before_serialization(
     assert serialized == []
     assert checkpoint.read_bytes() == b"checkpoint to preserve"
     assert not list(tmp_path.glob(".prediction-*"))
+
+
+# --- review of #1366: maps of other dtypes, the bounds themselves, and no maps ---
+@pytest.mark.parametrize("lazy", [False, True])
+@pytest.mark.parametrize(
+    "probability",
+    [
+        np.array([[0.5 + 0j, 1 + 0j]]),
+        np.array([[0, 1]], "m8[s]"),
+        np.array([[0.5, 1.0]], object),
+    ],
+)
+def test_prediction_writer_refuses_a_map_of_other_than_real_numbers(
+    tmp_path, probability, lazy
+):
+    from vesuvius_autoresearch.detector.prediction import (
+        InferenceResult,
+        write_prediction,
+    )
+
+    mask = np.ones(probability.shape, bool)
+    result = InferenceResult(probability, mask, mask)
+    output = tmp_path / "prediction.exact"
+    output.write_bytes(b"previous prediction")
+    with pytest.raises(ValueError, match="finite 2D map"):
+        write_prediction(output, (lambda: result) if lazy else result, "npz", [])
+    assert output.read_bytes() == b"previous prediction"
+    assert not list(tmp_path.glob(".prediction-*"))
+
+
+@pytest.mark.parametrize("output_format", ["npy", "npz"])
+def test_prediction_writer_accepts_probabilities_of_exactly_zero_and_one(
+    tmp_path, output_format
+):
+    from vesuvius_autoresearch.detector.prediction import (
+        InferenceResult,
+        write_prediction,
+    )
+
+    probability = np.array([[0.0, 1.0]], np.float32)
+    mask = np.ones(probability.shape, bool)
+    output = tmp_path / "prediction.exact"
+    write_prediction(
+        output, InferenceResult(probability, mask, mask), output_format, []
+    )
+    if output_format == "npy":
+        stored = np.load(output, allow_pickle=False)
+    else:
+        with np.load(output, allow_pickle=False) as bundle:
+            stored = bundle["probability"]
+    np.testing.assert_array_equal(stored, probability)
+
+
+@pytest.mark.parametrize("lazy", [False, True])
+def test_prediction_writer_refuses_a_result_without_maps(tmp_path, lazy):
+    from vesuvius_autoresearch.detector.prediction import write_prediction
+
+    output = tmp_path / "prediction.exact"
+    output.write_bytes(b"previous prediction")
+    with pytest.raises(ValueError, match="must carry probability"):
+        write_prediction(output, (lambda: None) if lazy else object(), "npz", [])
+    assert output.read_bytes() == b"previous prediction"
+    assert not list(tmp_path.glob(".prediction-*"))

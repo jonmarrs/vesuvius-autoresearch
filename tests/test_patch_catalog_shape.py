@@ -61,3 +61,15 @@ def test_numpy_integer_shape_dimensions_are_accepted(tmp_path):
 def test_an_origin_past_the_real_extent_is_still_refused(tmp_path):
     with pytest.raises(ValueError, match=r"cannot fit a 64px patch"):
         read_patch_catalog(_catalog(tmp_path), (99, 64), 64)
+
+
+# --- review of #1369: a corrupt leading dimension, and a NumPy shape named in ints ---
+@pytest.mark.parametrize("shape", [(4.5, 100, 64), ("4", 100, 64), (0, 100, 64)])
+def test_a_corrupt_leading_dimension_is_refused(tmp_path, shape):
+    with pytest.raises(ValueError, match="shape must contain"):
+        read_patch_catalog(_catalog(tmp_path), shape, 64)
+
+
+def test_a_numpy_shape_is_named_in_plain_integers(tmp_path):
+    with pytest.raises(ValueError, match=r"within YX shape \(99, 64\)$"):
+        read_patch_catalog(_catalog(tmp_path), (np.int64(99), np.int32(64)), 64)
