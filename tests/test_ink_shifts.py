@@ -41,7 +41,14 @@ def test_shift_counts_require_aligned_nonempty_boolean_maps():
     mask = np.ones((3, 4), bool)
     for bad in (mask[0], mask[:0], mask.T, mask.astype(np.uint8), np.ma.array(mask)):
         for key in ("calls", "ink", "known"):
-            args = dict(calls=mask, ink=mask, known=mask)
+            args = {"calls": mask, "ink": mask, "known": mask}
             args[key] = bad
             with pytest.raises(ValueError):
                 ink_shift_counts(**args)
+
+
+def test_shift_counts_reject_ambiguous_rounding(monkeypatch):
+    mask = np.ones((2, 3), bool)
+    monkeypatch.setattr(np.fft, "irfft2", lambda *a, **kw: np.full(mask.shape, 0.5))
+    with pytest.raises(FloatingPointError, match="ambiguous"):
+        ink_shift_counts(mask, ink=mask, known=mask)
