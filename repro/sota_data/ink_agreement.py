@@ -1,6 +1,7 @@
 """Compare the location, direction and magnitude of two ink prediction changes."""
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
+from itertools import combinations
 from typing import NamedTuple
 
 import numpy as np
@@ -612,6 +613,60 @@ def held_out_joint_thresholds(
     (x, 0) or (0, y). Select the checkpoint and cutoff together using
     the same training labels, budget, objective and tie breaks.
     """
+    return tuple(
+        cut
+        for _, cut in _joint_folds(
+            first,
+            second,
+            ink=ink,
+            known=known,
+            max_fp_percent=max_fp_percent,
+            held_out=1,
+            single_only=single_only,
+            min_regional_recall_percent=min_regional_recall_percent,
+        )
+    )
+
+
+def leave_two_out_joint_thresholds(
+    first: np.ndarray,
+    second: np.ndarray,
+    *,
+    ink: np.ndarray,
+    known: np.ndarray,
+    max_fp_percent: int,
+) -> dict[tuple[int, int], tuple[int, int] | None]:
+    """Refit pooled joint cutoffs after removing one more region.
+
+    For disjoint regions i < j, use result[i, j] to score i after deleting
+    j, or vice versa. Neither region supplies calibration labels. Use the
+    pooled objective and tie breaks of held_out_joint_thresholds. A missing
+    training class gives None even if both classes occur in the omitted pair.
+    """
+    return {
+        (i, j): cut
+        for (i, j), cut in _joint_folds(
+            first,
+            second,
+            ink=ink,
+            known=known,
+            max_fp_percent=max_fp_percent,
+            held_out=2,
+        )
+    }
+
+
+def _joint_folds(
+    first: np.ndarray,
+    second: np.ndarray,
+    *,
+    ink: np.ndarray,
+    known: np.ndarray,
+    max_fp_percent: int,
+    held_out: int,
+    single_only: bool = False,
+    min_regional_recall_percent: int | None = None,
+) -> Iterator[tuple[tuple[int, ...], tuple[int, int] | None]]:
     if type(single_only) is not bool:
         raise ValueError("single_only must be a boolean")
     if min_regional_recall_percent is not None:
@@ -623,6 +678,9 @@ def held_out_joint_thresholds(
         raise ValueError("prediction shapes differ")
     _check_mask(ink, first.shape)
     _check_mask(known, first.shape)
+
+    if len(first) <= held_out:
+        raise ValueError("leaving out a pair requires at least three regions")
 
     def histogram(i: int, positives: bool) -> np.ndarray:
         keep = known[i] & (ink[i] == positives)
@@ -653,29 +711,36 @@ def held_out_joint_thresholds(
         total[0] += histogram(i, False)
         total[1] += histogram(i, True)
 
-    cutoffs: list[tuple[int, int] | None] = []
-    for i in range(len(first)):
-        fp = _joint_counts(total[0] - histogram(i, False))
-        tp = _joint_counts(total[1] - histogram(i, True))
+    for fold in combinations(range(len(first)), held_out):
+        counts = total.copy()
+        for i in fold:
+            counts[0] -= histogram(i, False)
+            counts[1] -= histogram(i, True)
+        fp, tp = map(_joint_counts, counts)
         if not fp[0, 0] or not tp[0, 0]:
-            cutoffs.append(None)
+            yield fold, None
             continue
         allowed = fp <= int(fp[0, 0]) * max_fp_percent // 100
         if single_only:
             # The first row and column include both reject-all choices.
             allowed[1:, 1:] = False
         if min_regional_recall_percent is not None:
-            omitted = regional_mask(i, min_regional_recall_percent)
-            if missing > int(omitted is None):
-                cutoffs.append(None)
+            training = passes.copy()
+            missing_training = missing
+            for i in fold:
+                omitted = regional_mask(i, min_regional_recall_percent)
+                if omitted is None:
+                    missing_training -= 1
+                else:
+                    training -= omitted
+            if missing_training:
+                yield fold, None
                 continue
-            training = passes if omitted is None else passes - omitted
             allowed &= training == training[allowed].max()
         best = allowed & (tp == tp[allowed].max())
         best &= fp == fp[best].min()
         # Last in row-major order maximizes the first cutoff, then the second.
-        cutoffs.append(divmod(int(np.flatnonzero(best)[-1]), 257))
-    return tuple(cutoffs)
+        yield fold, divmod(int(np.flatnonzero(best)[-1]), 257)
 
 
 def ink_call_patterns(

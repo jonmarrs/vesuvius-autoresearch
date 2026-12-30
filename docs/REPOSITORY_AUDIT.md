@@ -11812,6 +11812,38 @@ region separately. Better training coverage need not transfer. Keep
 the [paired comparison](preregistration/2026-12-29_regional_ink_targets.md)
 private for owner review.
 
+### Remove a region from ink calibration and scoring
+
+Each region helps set the cutoffs used to score other regions.
+Subtracting one region's test counts leaves its calibration labels
+in place. For example, each region below has one ink and one bare
+cell. Both checkpoints give the same scores.
+
+```python
+import numpy as np
+from repro.sota_data.ink_agreement import (
+    held_out_joint_thresholds, leave_two_out_joint_thresholds,
+)
+
+scores = np.array([[[150, 90]], [[100, 40]], [[200, 50]]], np.uint8)
+ink = np.array([[[True, False]]] * 3)
+options = {"ink": ink, "known": np.ones_like(ink), "max_fp_percent": 0}
+original = held_out_joint_thresholds(scores, scores, **options)
+refit = leave_two_out_joint_thresholds(scores, scores, **options)
+assert original[0] == (100, 100)
+assert refit[0, 1] == (200, 200)
+```
+
+Region 0's ink score of 150 passes the original cutoffs. Removing
+region 1 leaves only region 2 for calibration, so the same cell
+now fails. For each deletion, score the remaining regions twice,
+first with the original cutoffs and then with both the deleted and
+test regions excluded from calibration. Look up each pair by ascending
+index. Keep missing fits undefined. Compare the same known cells and
+pool hits and errors with their respective denominators. The folds
+overlap. Keep the [sensitivity analysis](preregistration/2026-12-30_ink_region_influence.md)
+private for owner review.
+
 ### Separate changed ink maps from changed cutoffs
 
 After rebuilding an input, changing the cutoffs too can undo a change
