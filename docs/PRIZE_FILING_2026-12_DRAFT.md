@@ -222,6 +222,8 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     to check whether the direction of the trim effect depends on placement.
     [Check for projection jumps](REPOSITORY_AUDIT.md#check-projection-jumps-between-fitted-planes)
     where a trace crosses cells. Equal distances can hide disagreement about its position.
+    [Compare positions along the same edges](REPOSITORY_AUDIT.md#compare-projected-positions-along-the-same-edge)
+    to see how much the grid alone moves the projections compared with trimming.
     We have no evidence of a better fitted surface.
   * Villa closed it on 2026-12-21, after 14 days without activity (00:16 Pacific,
     [December 21 UTC snapshot](../reports/evidence/villa_open_prs_2026-12-21.json)).

@@ -205,6 +205,12 @@ def local_plane(
         return LocalPlane(origin, normal, float(offset))
 
 
+def _displacement(plane: LocalPlane, points: np.ndarray) -> np.ndarray:
+    # Use relative displacements to preserve small offsets at large positions.
+    signed = (points - plane.center) @ plane.normal - plane.offset
+    return signed[..., None] * plane.normal
+
+
 def projection_gap(left: LocalPlane, right: LocalPlane, point: ArrayLike) -> float:
     """Distance between the two orthogonal projections of one crossing.
 
@@ -215,14 +221,29 @@ def projection_gap(left: LocalPlane, right: LocalPlane, point: ArrayLike) -> flo
     if p.shape != (3,):
         raise ValueError("expected a single 3D crossing point")
 
-    def displacement(plane: LocalPlane) -> np.ndarray:
-        # Subtract relative displacements, so small offsets are not lost
-        # by adding each one back to a large common position.
-        signed = (p - plane.center) @ plane.normal - plane.offset
-        return signed * plane.normal
-
     with np.errstate(over="raise", invalid="raise"):
-        return float(np.hypot.reduce(displacement(left) - displacement(right)))
+        gap = _displacement(left, p) - _displacement(right, p)
+        return float(np.hypot.reduce(gap))
+
+
+def projection_rms(
+    left: LocalPlane, right: LocalPlane, edge: ArrayLike
+) -> float | None:
+    """RMS separation of two projections along one straight edge, in voxels.
+
+    Use fixed planes throughout the edge. Split at changes to either plane
+    and combine squared scores by length. A stationary edge has no score.
+    """
+    ref = _edge(edge)
+    if np.array_equal(ref[0], ref[1]):
+        return None
+    with np.errstate(over="raise", invalid="raise"):
+        # The vector gap is affine. On [-1, 1] its squared norm integrates
+        # to a mean of |midpoint|² + |half change|² / 3.
+        a, b = 0.5 * (_displacement(left, ref) - _displacement(right, ref))
+        middle = np.hypot.reduce(a + b)
+        change = np.hypot.reduce((b - a) / np.sqrt(3))
+        return float(np.hypot(middle, change))
 
 
 def trace_plane_distance(
