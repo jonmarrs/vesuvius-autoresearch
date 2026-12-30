@@ -52,3 +52,25 @@ def test_shift_counts_reject_ambiguous_rounding(monkeypatch):
     monkeypatch.setattr(np.fft, "irfft2", lambda *a, **kw: np.full(mask.shape, 0.5))
     with pytest.raises(FloatingPointError, match="ambiguous"):
         ink_shift_counts(mask, ink=mask, known=mask)
+
+
+# --- review of #1362: a list or a map of the wrong rank, and one ambiguous count ---
+@pytest.mark.parametrize("calls", [[[True, False]], np.ones(2, bool), np.array(True)])
+def test_shift_counts_refuse_a_list_or_wrong_rank_even_when_aligned(calls):
+    labels = np.ones(np.shape(calls), bool)
+    with pytest.raises(ValueError, match="nonempty 2D region"):
+        ink_shift_counts(calls, ink=labels, known=labels)
+
+
+def test_shift_counts_reject_one_ambiguous_count_among_exact_ones(monkeypatch):
+    mask = np.ones((2, 3), bool)
+    exact = np.fft.irfft2
+
+    def one_off(*args, **kwargs):
+        counts = exact(*args, **kwargs)
+        counts[0, 0] += 0.5
+        return counts
+
+    monkeypatch.setattr(np.fft, "irfft2", one_off)
+    with pytest.raises(FloatingPointError, match="ambiguous"):
+        ink_shift_counts(mask, ink=mask, known=mask)
