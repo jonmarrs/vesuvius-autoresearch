@@ -15,7 +15,6 @@ import sys
 from pathlib import Path
 
 import numpy as np
-import tifffile
 
 WORK = Path("/home/jon/openclaw-workspace/Neo-VM/spiral_out/gt_interp/study")
 BUCKET = "https://vesuvius-challenge-open-data.s3.amazonaws.com/"
@@ -30,8 +29,27 @@ BLOCK, N_BOOT, SEED, SHIFT, GATE_TOL = 512, 2000, 20261003, 3, 1
 # ----------------------------------------------------------------------------- metrics from histograms
 
 
+def _checked_hist(hist: np.ndarray, name: str) -> np.ndarray:
+    hist = np.asarray(hist)
+    if (
+        hist.ndim != 1
+        or not hist.size
+        or hist.dtype.kind not in "iuf"
+        or not np.isfinite(hist).all()
+        or np.any(hist < 0)
+    ):
+        # A negative or NaN count used to flow into the cumulative sums and
+        # could report an impossible best F1 above 1 instead of failing.
+        raise ValueError(f"{name} histogram must be nonempty finite nonnegative counts")
+    return hist
+
+
 def metrics_from_hist(pos: np.ndarray, neg: np.ndarray) -> dict:
     """AP, ROC-AUC and best F1 for integer scores 0..255, ties grouped (as scikit-learn does)."""
+    pos = _checked_hist(pos, "positive")
+    neg = _checked_hist(neg, "negative")
+    if pos.shape != neg.shape:
+        raise ValueError("positive and negative histograms must have the same shape")
     tp = np.cumsum(pos[::-1].astype(np.float64))
     fp = np.cumsum(neg[::-1].astype(np.float64))
     P, N = tp[-1], fp[-1]
@@ -52,6 +70,8 @@ def metrics_from_hist(pos: np.ndarray, neg: np.ndarray) -> dict:
 
 
 def maxcomp(out: Path, tifdir: Path) -> None:
+    import tifffile
+
     fs = sorted(tifdir.glob("*.tif"))
     if len(fs) != 16:
         sys.exit(f"{tifdir}: {len(fs)} slices, expected 16")
@@ -79,6 +99,8 @@ def fetch_labels(seg: str, out: Path) -> None:
 
 def domain_mask(mesh_x: Path, shape: tuple[int, int]) -> np.ndarray:
     """Canvas pixels whose source grid cell is valid (x != -1), nearest-upsampled to the canvas."""
+    import tifffile
+
     gx = tifffile.imread(mesh_x)
     valid = np.isfinite(gx) & (gx != -1)
     gh, gw = valid.shape
@@ -91,10 +113,37 @@ def domain_mask(mesh_x: Path, shape: tuple[int, int]) -> np.ndarray:
 # ----------------------------------------------------------------------------- per segment
 
 
+def _checked_canvas(
+    score: np.ndarray, lab: np.ndarray, dom: np.ndarray
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    score, lab, dom = np.asarray(score), np.asarray(lab), np.asarray(dom)
+    if score.ndim != 2 or not score.size or lab.shape != score.shape or dom.shape != score.shape:
+        # Mismatched shapes used to slice silently, scoring a truncated canvas.
+        raise ValueError("score, label, and domain must be nonempty 2D arrays of one shape")
+    if (
+        score.dtype.kind not in "iuf"
+        or not np.isfinite(score).all()
+        or np.any((score < 0) | (score > 255))
+        or np.any(score != np.floor(score))
+    ):
+        # The block index arithmetic assumes integer scores 0..255: a score of
+        # 256 spilled into the next block's histogram as a score of 0, and a
+        # fractional score silently truncated.
+        raise ValueError("scores must be integer values in [0, 255]")
+    if lab.dtype.kind not in "iuf" or not np.isfinite(lab).all():
+        # Boolean labels would compare False against the >127 ink threshold,
+        # silently scoring every ink pixel as background.
+        raise ValueError("labels must be finite numbers")
+    if dom.dtype.kind not in "biuf" or not np.isfinite(dom).all() or not np.isin(dom, (0, 1)).all():
+        raise ValueError("domain must be binary")
+    return score, lab, dom.astype(bool)
+
+
 def block_hists(
     score: np.ndarray, lab: np.ndarray, dom: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray]:
     """(n_blocks, 256) positive and negative histograms, accumulated in 512-row strips."""
+    score, lab, dom = _checked_canvas(score, lab, dom)
     H, W = score.shape
     nby, nbx = -(-H // BLOCK), -(-W // BLOCK)
     pos = np.zeros((nby * nbx, 256), np.int64)
@@ -112,10 +161,14 @@ def block_hists(
 def alignment_peak(score: np.ndarray, lab: np.ndarray, dom: np.ndarray) -> dict:
     """AUC of score vs labels shifted by (dy, dx) in [-SHIFT, SHIFT]^2, exact, on the central window of up
     to 4096 x 4096 canvas px (score[y, x] is compared with label[y + dy, x + dx])."""
+    score, lab, dom = _checked_canvas(score, lab, dom)
     H, W = score.shape
+    if H <= 2 * SHIFT or W <= 2 * SHIFT:
+        raise ValueError(f"canvas must exceed {2 * SHIFT}px in each dimension to shift")
     h, w = min(H - 2 * SHIFT, 4096), min(W - 2 * SHIFT, 4096)
     y0, x0 = (H - h) // 2, (W - w) // 2
-    s, d = score[y0 : y0 + h, x0 : x0 + w], dom[y0 : y0 + h, x0 : x0 + w]
+    s = score[y0 : y0 + h, x0 : x0 + w].astype(np.int64)
+    d = dom[y0 : y0 + h, x0 : x0 + w]
     out = {}
     for dy in range(-SHIFT, SHIFT + 1):
         for dx in range(-SHIFT, SHIFT + 1):
@@ -146,6 +199,8 @@ def bootstrap(hl: tuple, hs: tuple, rng: np.random.Generator) -> dict:
 
 
 def analyse_segment(seg: str, rng: np.random.Generator) -> dict:
+    import tifffile
+
     d = WORK / seg
     lab = np.load(d / "labels_L2.npy")
     lin = tifffile.imread(d / "linear_max.tif")

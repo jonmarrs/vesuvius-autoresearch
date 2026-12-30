@@ -299,6 +299,7 @@ VALIDATION_TESTS = [
     "tests/test_fiber_relink_record.py",
     "tests/test_model_shapes.py",
     "tests/test_pixel_auc.py",
+    "tests/test_analyse_interp_vs_labels.py",
     "tests/test_resnet3d_decoder.py",
     "tests/test_scroll_aug_library.py",
     "tests/test_timesformer.py",
