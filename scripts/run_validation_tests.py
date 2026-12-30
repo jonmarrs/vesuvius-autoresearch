@@ -154,6 +154,7 @@ VALIDATION_TESTS = [
     "tests/test_active_learning_queue_contracts.py",
     "tests/test_generate_pseudo_labels.py",
     "tests/test_volume_inference_contracts.py",
+    "tests/test_depth_band_for.py",
     "tests/test_region_tile_iteration.py",
     "tests/test_regional_artifact_plan.py",
     "tests/test_regional_resource_plan.py",

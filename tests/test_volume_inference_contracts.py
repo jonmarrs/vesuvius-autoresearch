@@ -193,7 +193,10 @@ def test_shard_normalization_preserves_forward_gradient(width):
         )
         assert actual is not values
         torch.testing.assert_close(
-            forward_ad.unpack_dual(actual), forward_ad.unpack_dual(expected), rtol=0, atol=0
+            forward_ad.unpack_dual(actual),
+            forward_ad.unpack_dual(expected),
+            rtol=0,
+            atol=0,
         )
 
 
@@ -636,7 +639,9 @@ def test_invalid_stem_refuses_before_checkpoint_loading(tmp_path, monkeypatch, m
 
 
 @pytest.mark.parametrize("large", [False, True])
-def test_checkpoint_hash_is_bound_to_bytes_actually_loaded(tmp_path, monkeypatch, large):
+def test_checkpoint_hash_is_bound_to_bytes_actually_loaded(
+    tmp_path, monkeypatch, large
+):
     import hashlib
     import io
     import os
@@ -769,7 +774,9 @@ def test_complete_region_has_no_black_edges_and_consistent_exports(
         ("--part_id", "1"),
     ],
 )
-def test_bad_geometry_fails_before_model_setup(tmp_path, monkeypatch, mode, option, value):
+def test_bad_geometry_fails_before_model_setup(
+    tmp_path, monkeypatch, mode, option, value
+):
     runner, argv, models, _, _ = setup_prediction(tmp_path, monkeypatch, mode)
     if option in argv:
         argv[argv.index(option) + 1] = value
@@ -858,7 +865,9 @@ def test_regional_prediction_releases_unused_checkpoint_storage(
     configs = [
         {"patch_size": 8, "num_layers": layers, "base_feat": 4} for layers in depths
     ]
-    runner, argv, _, _, checkpoints = setup_prediction(tmp_path, monkeypatch, mode, configs)
+    runner, argv, _, _, checkpoints = setup_prediction(
+        tmp_path, monkeypatch, mode, configs
+    )
     argv.extend(["--artifact_stem", "region", "--disable_tta"])
     for path in checkpoints:
         saved = torch.load(path, weights_only=True)
@@ -1809,13 +1818,13 @@ def test_depth_band_for_matches_recorded_volumes_by_path(tmp_path, monkeypatch):
     assert depth_band_for(saved, "s3://bucket/scroll.zarr") is None
     assert depth_band_for(saved, "local_data/Fr3/surface_volume.zarr") is None
     assert depth_band_for({**saved, "depth_band": None}, str(own)) is None
-    assert depth_band_for({**saved, "depth_band": []}, str(own)) is None
     assert depth_band_for({"depth_band": [1, 27]}, str(own)) is None
     # A single path recorded as a string is one volume, not its characters.
     assert depth_band_for({"depth_band": [1, 27], "uris": "ab"}, "a") is None
     assert depth_band_for({"depth_band": [1, 27], "uris": "ab"}, "ab") == [1, 27]
-    with pytest.raises(ValueError, match="depth_band"):
-        depth_band_for({**saved, "depth_band": [1]}, str(own))
+    for corrupt in ([1], []):  # an empty band is corrupt too, not the whole depth
+        with pytest.raises(ValueError, match="depth_band"):
+            depth_band_for({**saved, "depth_band": corrupt}, str(own))
     # Relative paths recorded from config.json also resolve against the checkout,
     # so a tool run from scripts/ still finds the validation fragment.
     monkeypatch.setattr(inference_constants, "_REPO", str(tmp_path))
