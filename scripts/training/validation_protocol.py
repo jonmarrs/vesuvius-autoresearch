@@ -16,5 +16,20 @@ def validation_protocol(depth_band=None, base: str = VALIDATION_PROTOCOL) -> str
     INK_ONLY_PROTOCOL only to reproduce a v2 measurement."""
     if depth_band is None:
         return base
+    # Promotion and planning reach this without ExperimentConfig's check, so
+    # refuse a band that names no slices here too: otherwise a reversed,
+    # negative, boolean or fractional band mints a protocol string for a
+    # sample that can never be drawn, and a fingerprint or incumbent record
+    # can be filed and compared under it.
+    if (
+        not isinstance(depth_band, (list, tuple))
+        or len(depth_band) != 2
+        or not all(
+            isinstance(value, int) and not isinstance(value, bool)
+            for value in depth_band
+        )
+        or not 0 <= depth_band[0] < depth_band[1]
+    ):
+        raise ValueError("depth_band must be [start, end) with 0 <= start < end")
     start, end = depth_band
     return f"{base}+z{start}-{end}"
