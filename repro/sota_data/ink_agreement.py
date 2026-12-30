@@ -718,6 +718,30 @@ class InkEdgeMatches(NamedTuple):
     matched: int
 
 
+def ink_component_maps(calls: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Return area and boundary contact at each called cell in one region.
+
+    Use the full boolean prediction before masking unknown labels.
+    Components share edges only. Background gets zero area and False.
+    Boundary contact flags the entire component, which could extend
+    outside the region.
+    """
+    from scipy.ndimage import label
+
+    if not isinstance(calls, np.ndarray) or calls.ndim != 2 or not calls.size:
+        raise ValueError("expected a nonempty 2D region")
+    _check_mask(calls, calls.shape)
+
+    labels, count = label(calls)  # Default 2D connectivity is four neighbors.
+    sizes = np.bincount(labels.ravel(), minlength=count + 1)
+    sizes[0] = 0
+    boundary = np.zeros(count + 1, dtype=bool)
+    boundary[labels[[0, -1], :]] = True
+    boundary[labels[:, [0, -1]]] = True
+    boundary[0] = False
+    return sizes[labels], boundary[labels]
+
+
 def ink_edge_matches(
     calls: np.ndarray, *, ink: np.ndarray, known: np.ndarray
 ) -> InkEdgeMatches:

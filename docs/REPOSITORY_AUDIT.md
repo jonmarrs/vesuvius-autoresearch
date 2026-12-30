@@ -12333,6 +12333,34 @@ directions, so they cannot identify a common offset. Keep the
 [paired results](preregistration/2026-12-29_adjacent_ink_misses.md)
 private for owner review.
 
+## Check the size of connected ink detections
+
+To check whether small detections explain excess false positives,
+group calls sharing an edge within one region. Measure area before
+applying the label mask. An unlabeled positive can connect two known
+positives. Masking it first can turn one detection into two singletons.
+
+```python
+import numpy as np
+from repro.sota_data.ink_agreement import ink_component_maps
+
+calls = np.array([[True, True, True]])
+known = np.array([[True, False, True]])
+area, boundary = ink_component_maps(calls)
+assert (known & (area >= 2)).sum() == 2
+assert boundary.all()
+masked_area, _ = ink_component_maps(calls & known)
+assert (masked_area >= 2).sum() == 0
+```
+
+Keep the original cutoffs. For each minimum area, count known ink
+hits lost alongside false positives removed. A component can contain
+both. Repeat with boundary components retained because a region can
+cut through a larger detection. A retrospective bound cannot choose
+a filter for new data. Keep the
+[comparison](preregistration/2026-12-30_ink_components.md)
+private for owner review.
+
 ## Test ink ranking at small offsets
 
 After a depth rebuild, check whether the change in ROC AUC depends on
