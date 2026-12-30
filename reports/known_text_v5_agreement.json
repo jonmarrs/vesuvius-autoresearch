@@ -1,0 +1,64 @@
+{
+ "finding": 164,
+ "registered": false,
+ "r_with_studio": {
+  "windings": 80,
+  "median": 0.732,
+  "letters": {
+   "w033": {
+    "value": 0.82,
+    "rank": 3
+   },
+   "w035": {
+    "value": 0.813,
+    "rank": 6
+   }
+  },
+  "luck_that_all_rank_this_high": 0.0047
+ },
+ "r_of_the_reversed_read_with_studio": {
+  "windings": 80,
+  "median": 0.127,
+  "letters": {
+   "w033": {
+    "value": -0.085,
+    "rank": 78
+   },
+   "w035": {
+    "value": 0.032,
+    "rank": 65
+   }
+  },
+  "luck_that_all_rank_this_high": 0.9503
+ },
+ "its_own_finder_reading": {
+  "windings": 80,
+  "median": 0.653,
+  "letters": {
+   "w033": {
+    "value": 0.818,
+    "rank": 23
+   },
+   "w035": {
+    "value": 0.756,
+    "rank": 31
+   }
+  },
+  "luck_that_all_rank_this_high": 0.1472
+ },
+ "its_own_finder_reading_less_reversed": {
+  "windings": 80,
+  "median": 0.29,
+  "letters": {
+   "w033": {
+    "value": 0.567,
+    "rank": 22
+   },
+   "w035": {
+    "value": 0.375,
+    "rank": 38
+   }
+  },
+  "luck_that_all_rank_this_high": 0.2225
+ }
+}

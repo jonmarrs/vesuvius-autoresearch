@@ -1,0 +1,328 @@
+{
+ "finding": 164,
+ "registration": "docs/preregistration/2026-12-29_known_text_v5.md",
+ "registration_commit": "7e2e5a9c",
+ "amendment_commit": "a3f0f33b",
+ "result": {
+  "verdict": "RANKING_FINDS_IT_WITHIN_THE_CONTROL",
+  "windows": 452,
+  "windows_holding_the_place": 11,
+  "best_place_window": {
+   "winding": "w032",
+   "x0": 0,
+   "glyph": 14.266,
+   "reversed": 11.547
+  },
+  "its_rank": 6,
+  "lines": {
+   "first": 10,
+   "high": 23
+  },
+  "largest_reversed": 14.852,
+  "windows_above_every_reversed_one": 0,
+  "of_them_holding_the_place": 0,
+  "stands_above_the_control": false,
+  "described": {
+   "rank_in_studios_maps_of_the_old_volume": 2,
+   "place_windows": [
+    {
+     "winding": "w032",
+     "x0": 0,
+     "glyph": 14.266,
+     "rank": 6,
+     "reversed": 11.547,
+     "studio": 9.172
+    },
+    {
+     "winding": "w035",
+     "x0": 1300,
+     "glyph": 13.414,
+     "rank": 29,
+     "reversed": 7.98,
+     "studio": 13.164
+    },
+    {
+     "winding": "w035",
+     "x0": 2280,
+     "glyph": 13.273,
+     "rank": 37,
+     "reversed": 7.906,
+     "studio": 12.578
+    },
+    {
+     "winding": "w037",
+     "x0": 1300,
+     "glyph": 12.898,
+     "rank": 60,
+     "reversed": 10.797,
+     "studio": 10.93
+    },
+    {
+     "winding": "w035",
+     "x0": 0,
+     "glyph": 12.391,
+     "rank": 102,
+     "reversed": 11.422,
+     "studio": 13.336
+    },
+    {
+     "winding": "w033",
+     "x0": 1300,
+     "glyph": 12.32,
+     "rank": 109,
+     "reversed": 10.445,
+     "studio": 12.766
+    },
+    {
+     "winding": "w033",
+     "x0": 2000,
+     "glyph": 12.203,
+     "rank": 122,
+     "reversed": 9.422,
+     "studio": 13.977
+    },
+    {
+     "winding": "w032",
+     "x0": 1820,
+     "glyph": 11.602,
+     "rank": 195,
+     "reversed": 11.375,
+     "studio": 10.609
+    },
+    {
+     "winding": "w032",
+     "x0": 1300,
+     "glyph": 11.375,
+     "rank": 228,
+     "reversed": 11.672,
+     "studio": 10.398
+    },
+    {
+     "winding": "w037",
+     "x0": 0,
+     "glyph": 10.984,
+     "rank": 266,
+     "reversed": 7.383,
+     "studio": 10.656
+    },
+    {
+     "winding": "w033",
+     "x0": 0,
+     "glyph": 4.41,
+     "rank": 444,
+     "reversed": 12.914,
+     "studio": 13.039
+    }
+   ],
+   "best_rank_among_reversed": 28
+  }
+ },
+ "against_luck": {
+  "the_order_has_support": false,
+  "line": 0.05,
+  "reading": {
+   "windings": [
+    "w033",
+    "w035"
+   ],
+   "ranks": {
+    "w033": [
+     109,
+     122,
+     444
+    ],
+    "w035": [
+     29,
+     37,
+     102
+    ]
+   },
+   "mean_rank": 140.5,
+   "windows": 452,
+   "pairs_elsewhere": 43775,
+   "p": 0.12233
+  },
+  "luck_of_the_best_window": 0.1381,
+  "luck_of_the_registered_line": 0.4407,
+  "described": {
+   "reversed": {
+    "windings": [
+     "w033",
+     "w035"
+    ],
+    "ranks": {
+     "w033": [
+      28,
+      289,
+      358
+     ],
+     "w035": [
+      173,
+      402,
+      405
+     ]
+    },
+    "mean_rank": 275.83,
+    "windows": 452,
+    "pairs_elsewhere": 43775,
+    "p": 0.77047
+   }
+  }
+ },
+ "what_follows": {
+  "a_low_count_above_the_control_is_weak_evidence_against_such_text": false,
+  "the_order_of_the_look_first_pages_has_support": false,
+  "known_text_reaches_the_line_of_five_windows": false
+ },
+ "predictions": {
+  "the_place_ranks_in_the_first_ten": {
+   "given": 0.5,
+   "came_true": true
+  },
+  "the_place_ranks_within_the_line": {
+   "given": 0.7,
+   "came_true": true
+  },
+  "RANKING_FINDS_IT_ABOVE_THE_CONTROL": {
+   "given": 0.45,
+   "came_true": false
+  },
+  "RANKING_FINDS_IT_WITHIN_THE_CONTROL": {
+   "given": 0.25,
+   "came_true": true
+  },
+  "RANKING_MISSES_THE_TEXT": {
+   "given": 0.3,
+   "came_true": false
+  },
+  "the_band_stands_above_the_control": {
+   "given": 0.4,
+   "came_true": false
+  },
+  "p_is_at_most_0.05": {
+   "given": 0.65,
+   "came_true": false
+  }
+ },
+ "read": {
+  "place": {
+   "scroll": "PHerc0211",
+   "tried": 44,
+   "measured": 40,
+   "matched": 40,
+   "normals_inward_median": 0.021,
+   "miss_median": 0.028,
+   "miss_p90": 0.073,
+   "across_the_sheet_median": 0.016
+  },
+  "windings": 80,
+  "its_own_finder_prefers_the_reading_order": 58,
+  "share_at_half_or_more": {
+   "reading": {
+    "n": 80,
+    "median": 0.053,
+    "p10": 0.02,
+    "p90": 0.117
+   },
+   "reversed": {
+    "n": 80,
+    "median": 0.052,
+    "p10": 0.017,
+    "p90": 0.095
+   }
+  },
+  "map_r_with_studio_old_volume": {
+   "n": 80,
+   "median": 0.732,
+   "p10": 0.532,
+   "p90": 0.805
+  },
+  "map_r_reading_with_reversed": {
+   "n": 80,
+   "median": 0.226,
+   "p10": 0.01,
+   "p90": 0.46
+  },
+  "windows": {
+   "reading": 452,
+   "reversed": 452
+  },
+  "glyph": {
+   "reading": {
+    "n": 452,
+    "median": 11.387,
+    "p10": 7.915,
+    "p90": 13.17,
+    "largest": 14.516
+   },
+   "reversed": {
+    "n": 452,
+    "median": 11.066,
+    "p10": 7.802,
+    "p90": 12.688,
+    "largest": 14.852
+   }
+  },
+  "windows_above_every_reversed_one": 0,
+  "glyph_rank_r_with_studio": 0.563,
+  "first_ten_shared_with_studio": 2
+ },
+ "ink_share_of_finding_163s_bands": {
+  "PHerc0125": {
+   "reading": {
+    "n": 98,
+    "median": 0.021,
+    "p10": 0.011,
+    "p90": 0.047
+   },
+   "reversed": {
+    "n": 98,
+    "median": 0.02,
+    "p10": 0.009,
+    "p90": 0.043
+   }
+  },
+  "PHerc0257": {
+   "reading": {
+    "n": 104,
+    "median": 0.032,
+    "p10": 0.008,
+    "p90": 0.069
+   },
+   "reversed": {
+    "n": 104,
+    "median": 0.016,
+    "p10": 0.004,
+    "p90": 0.027
+   }
+  },
+  "PHerc0813": {
+   "reading": {
+    "n": 110,
+    "median": 0.038,
+    "p10": 0.02,
+    "p90": 0.055
+   },
+   "reversed": {
+    "n": 110,
+    "median": 0.034,
+    "p10": 0.022,
+    "p90": 0.065
+   }
+  },
+  "PHerc0191": {
+   "reading": {
+    "n": 115,
+    "median": 0.015,
+    "p10": 0.007,
+    "p90": 0.031
+   },
+   "reversed": {
+    "n": 115,
+    "median": 0.016,
+    "p10": 0.004,
+    "p90": 0.027
+   }
+  }
+ }
+}

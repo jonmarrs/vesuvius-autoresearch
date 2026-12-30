@@ -1,0 +1,277 @@
+{
+ "finding": 163,
+ "registration": "docs/preregistration/2026-12-28_band_reads_v5.md",
+ "registration_commit": "33a94480",
+ "scrolls": {
+  "PHerc0125": {
+   "state": "READ",
+   "stands_above_the_control": false,
+   "place": {
+    "scroll": "PHerc0125",
+    "tried": 48,
+    "measured": 41,
+    "matched": 41,
+    "miss_median": 0.03,
+    "miss_p90": 0.068,
+    "across_the_sheet_median": 0.019
+   },
+   "windings": 98,
+   "its_own_finder_prefers_the_reading_order": 77,
+   "share_at_half_or_more": {
+    "reading": {
+     "n": 98,
+     "median": 0.021,
+     "p10": 0.011,
+     "p90": 0.047
+    },
+    "reversed": {
+     "n": 98,
+     "median": 0.02,
+     "p10": 0.009,
+     "p90": 0.043
+    }
+   },
+   "map_r_with_studio_old_volume": {
+    "n": 98,
+    "median": 0.684,
+    "p10": 0.337,
+    "p90": 0.758
+   },
+   "map_r_reading_with_reversed": {
+    "n": 98,
+    "median": 0.393,
+    "p10": 0.22,
+    "p90": 0.65
+   },
+   "windows": {
+    "reading": 766,
+    "reversed": 766
+   },
+   "glyph": {
+    "reading": {
+     "n": 766,
+     "median": 11.207,
+     "p10": 7.615,
+     "p90": 13.047,
+     "largest": 14.664
+    },
+    "reversed": {
+     "n": 766,
+     "median": 10.742,
+     "p10": 7.078,
+     "p90": 12.656,
+     "largest": 14.766
+    }
+   },
+   "windows_above_every_reversed_one": 0,
+   "glyph_rank_r_with_studio": 0.523,
+   "first_ten_shared_with_studio": 0
+  },
+  "PHerc0257": {
+   "state": "READ",
+   "stands_above_the_control": false,
+   "place": {
+    "scroll": "PHerc0257",
+    "tried": 50,
+    "measured": 40,
+    "matched": 40,
+    "miss_median": 0.03,
+    "miss_p90": 0.069,
+    "across_the_sheet_median": 0.013
+   },
+   "windings": 104,
+   "its_own_finder_prefers_the_reading_order": 85,
+   "share_at_half_or_more": {
+    "reading": {
+     "n": 104,
+     "median": 0.032,
+     "p10": 0.008,
+     "p90": 0.069
+    },
+    "reversed": {
+     "n": 104,
+     "median": 0.016,
+     "p10": 0.004,
+     "p90": 0.027
+    }
+   },
+   "map_r_with_studio_old_volume": {
+    "n": 104,
+    "median": 0.731,
+    "p10": 0.569,
+    "p90": 0.784
+   },
+   "map_r_reading_with_reversed": {
+    "n": 104,
+    "median": 0.31,
+    "p10": 0.13,
+    "p90": 0.515
+   },
+   "windows": {
+    "reading": 563,
+    "reversed": 563
+   },
+   "glyph": {
+    "reading": {
+     "n": 563,
+     "median": 11.602,
+     "p10": 8.4,
+     "p90": 13.417,
+     "largest": 15.562
+    },
+    "reversed": {
+     "n": 563,
+     "median": 10.867,
+     "p10": 7.752,
+     "p90": 12.852,
+     "largest": 14.828
+    }
+   },
+   "windows_above_every_reversed_one": 1,
+   "glyph_rank_r_with_studio": 0.525,
+   "first_ten_shared_with_studio": 0
+  },
+  "PHerc0813": {
+   "state": "READ",
+   "stands_above_the_control": false,
+   "place": {
+    "scroll": "PHerc0813",
+    "tried": 50,
+    "measured": 40,
+    "matched": 40,
+    "miss_median": 0.033,
+    "miss_p90": 0.055,
+    "across_the_sheet_median": 0.016
+   },
+   "windings": 110,
+   "its_own_finder_prefers_the_reading_order": 87,
+   "share_at_half_or_more": {
+    "reading": {
+     "n": 110,
+     "median": 0.038,
+     "p10": 0.02,
+     "p90": 0.055
+    },
+    "reversed": {
+     "n": 110,
+     "median": 0.034,
+     "p10": 0.022,
+     "p90": 0.065
+    }
+   },
+   "map_r_with_studio_old_volume": {
+    "n": 110,
+    "median": 0.712,
+    "p10": 0.627,
+    "p90": 0.768
+   },
+   "map_r_reading_with_reversed": {
+    "n": 110,
+    "median": 0.283,
+    "p10": 0.132,
+    "p90": 0.409
+   },
+   "windows": {
+    "reading": 699,
+    "reversed": 699
+   },
+   "glyph": {
+    "reading": {
+     "n": 699,
+     "median": 11.422,
+     "p10": 9.27,
+     "p90": 13.016,
+     "largest": 14.891
+    },
+    "reversed": {
+     "n": 699,
+     "median": 11.164,
+     "p10": 8.856,
+     "p90": 12.891,
+     "largest": 15.289
+    }
+   },
+   "windows_above_every_reversed_one": 0,
+   "glyph_rank_r_with_studio": 0.378,
+   "first_ten_shared_with_studio": 0
+  },
+  "PHerc0191": {
+   "state": "READ",
+   "stands_above_the_control": false,
+   "place": {
+    "scroll": "PHerc0191",
+    "tried": 42,
+    "measured": 41,
+    "matched": 41,
+    "miss_median": 0.022,
+    "miss_p90": 0.058,
+    "across_the_sheet_median": 0.011
+   },
+   "windings": 115,
+   "its_own_finder_prefers_the_reading_order": 104,
+   "share_at_half_or_more": {
+    "reading": {
+     "n": 115,
+     "median": 0.015,
+     "p10": 0.007,
+     "p90": 0.031
+    },
+    "reversed": {
+     "n": 115,
+     "median": 0.016,
+     "p10": 0.004,
+     "p90": 0.027
+    }
+   },
+   "map_r_with_studio_old_volume": {
+    "n": 115,
+    "median": 0.657,
+    "p10": 0.523,
+    "p90": 0.758
+   },
+   "map_r_reading_with_reversed": {
+    "n": 115,
+    "median": 0.448,
+    "p10": 0.243,
+    "p90": 0.557
+   },
+   "windows": {
+    "reading": 821,
+    "reversed": 821
+   },
+   "glyph": {
+    "reading": {
+     "n": 821,
+     "median": 11.188,
+     "p10": 8.703,
+     "p90": 12.859,
+     "largest": 15.062
+    },
+    "reversed": {
+     "n": 821,
+     "median": 11.211,
+     "p10": 9.102,
+     "p90": 13.078,
+     "largest": 15.812
+    }
+   },
+   "windows_above_every_reversed_one": 0,
+   "glyph_rank_r_with_studio": 0.39,
+   "first_ten_shared_with_studio": 0
+  }
+ },
+ "predictions": {
+  "all_four_pass_the_placement_check": {
+   "given": 0.95,
+   "came_true": true
+  },
+  "at_least_one_stands_above_the_control": {
+   "given": 0.35,
+   "came_true": false
+  },
+  "median_r_with_studio_on_0125_from_0.2_to_0.6": {
+   "given": 0.65,
+   "came_true": false
+  }
+ }
+}
