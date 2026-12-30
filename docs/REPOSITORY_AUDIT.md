@@ -12003,6 +12003,32 @@ would let a change in coverage look like a change in accuracy.
 Keep the [paired seam study](preregistration/2026-12-29_local_trace_planes.md)
 private for owner review. Nearby chords can still belong to different sheets.
 
+### Check plane position against the hand trace
+
+A plane can be parallel to a hand trace and still miss it. Keep the
+normal estimated from predicted directions. Pass the plane through
+the centroid of the predicted chord pieces inside the ball, weighting
+each midpoint by the length inside. Forcing the plane through the
+query point would erase the offset we need to measure.
+
+```python
+from repro.fibers.trace_plane import trace_plane_distance
+
+segments = [[[-1, 0, 3], [1, 0, 3]], [[0, -1, 3], [0, 1, 3]]]
+edge = [[-1, 0, 0], [1, 0, 0]]
+assert trace_plane_distance(segments, edge, radius=5) == 3
+```
+
+The direction error is zero here, but every point on the edge is
+three voxels from the plane. For a tilted edge the mean squared
+distance equals the squared midpoint offset plus one twelfth of
+the squared change in signed distance between endpoints. Average
+these squared distances by edge length before taking the square root.
+
+Use the same fallback in both arms when either local fit is unresolved.
+Keep the [paired distance comparison](preregistration/2026-12-29_trace_plane_position.md)
+private for owner review. Even a close plane can mix several sheets.
+
 ### Measure hand-traced length near retained points
 
 A strip count asks whether one trace supports the sampled points.
