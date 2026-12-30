@@ -198,3 +198,41 @@ def test_motion_far_from_the_origin_matches_the_same_motion_near_it():
     near = score(np.zeros(3))
     assert near == pytest.approx(1280)
     assert score(np.full(3, 2.0**60)) == near
+
+
+def test_nearby_crossing_and_tangent_can_have_equal_covered_length():
+    plane = LocalPlane(np.zeros(3), np.array([0.0, 0.0, 1.0]), 0.0)
+    across = [[0, 0, -4], [0, 0, 4]]
+    along = [[-4, 0, 0], [4, 0, 0]]
+    for edge in (across, along):
+        assert plane.near_interval(edge, tolerance=4) == (0, 1)
+        assert plane.near_interval(edge, tolerance=4, max_sine=1) == (0, 1)
+    assert plane.near_interval(across, tolerance=4, max_sine=0.25) is None
+    assert plane.near_interval(along, tolerance=4, max_sine=0) == (0, 1)
+
+
+def test_angle_limit_includes_boundary_and_preserves_partial_intervals():
+    plane = LocalPlane(np.zeros(3), np.array([1.0, 0.0, 0.0]), 0.0)
+    for p in (plane, replace(plane, normal=-plane.normal)):
+        edge = [[0, 0, 0], [3, 4, 0]]
+        assert p.near_interval(edge, tolerance=1.5, max_sine=0.6) == (0, 0.5)
+        assert p.near_interval(edge[::-1], tolerance=1.5, max_sine=0.6) == (0.5, 1)
+        assert (
+            p.near_interval(edge, tolerance=1.5, max_sine=np.nextafter(0.6, 0)) is None
+        )
+
+
+def test_angle_limit_uses_edge_direction_even_far_from_the_plane_center():
+    # The two rounded signed distances coincide. The direction is still normal.
+    p = LocalPlane(np.array([1e20, 0.0, 0.0]), np.array([1.0, 0.0, 0.0]), 0.0)
+    assert (
+        p.near_interval([[0, 0, 0], [1, 0, 0]], tolerance=1e20, max_sine=0.25) is None
+    )
+    assert p.near_interval(np.zeros((2, 3)), tolerance=1e20, max_sine=1) is None
+
+
+@pytest.mark.parametrize("bad", [-0.1, 1.1, True, [0.5], np.inf, np.nan])
+def test_check_angle_limit_even_on_a_stationary_edge(bad):
+    p = LocalPlane(np.zeros(3), np.array([1.0, 0.0, 0.0]), 0.0)
+    with pytest.raises(ValueError):
+        p.near_interval(np.zeros((2, 3)), tolerance=1, max_sine=bad)

@@ -235,6 +235,8 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     to see how much the grid alone moves the projections compared with trimming.
     [Measure hand-traced length gained and lost near the planes](REPOSITORY_AUDIT.md#measure-hand-traced-length-near-fitted-planes)
     at the same locations across grids. Equal distances can hide a change in coverage.
+    [Check direction on those same stretches](REPOSITORY_AUDIT.md#check-direction-on-the-same-length-near-the-plane).
+    A trace can stay within four voxels while crossing the plane at right angles.
     We have no evidence of a better fitted surface.
   * Villa closed it on 2026-12-21, after 14 days without activity (00:16 Pacific,
     [December 21 UTC snapshot](../reports/evidence/villa_open_prs_2026-12-21.json)).
