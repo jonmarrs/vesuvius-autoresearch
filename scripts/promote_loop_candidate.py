@@ -95,7 +95,7 @@ def comparison_checks(candidate: dict, incumbent: dict, config: dict, inputs: st
         incumbent.get("val_f1"),
         candidate.get("ap_prevalence_lift"),
     )
-    finite = all(isinstance(x, (int, float)) and math.isfinite(x) for x in (f1, inc_f1))
+    finite = all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) for x in (f1, inc_f1))  # fmt: skip
     gates = (
         not config.get("enforce_prize_gates", True)
         or candidate.get("submittable") is True
@@ -132,6 +132,7 @@ def comparison_checks(candidate: dict, incumbent: dict, config: dict, inputs: st
         (
             "AP lift",
             isinstance(lift, (int, float))
+            and not isinstance(lift, bool)
             and math.isfinite(lift)
             and lift > 1 + LIFT_MARGIN,
             f"{lift} (above {1 + LIFT_MARGIN})",

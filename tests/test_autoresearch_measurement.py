@@ -633,6 +633,7 @@ def test_an_incumbent_that_is_not_a_checkpoint_blocks_promotion(tmp_path):
         ({"val_protocol": "older"}, "older"),
         ({"val_f1": float("nan")}, "no finite val_f1"),
         ({"val_f1": None}, "no finite val_f1"),
+        ({"val_f1": True}, "no finite val_f1"),  # a bool is not a score of 1.0
     ],
 )
 def test_an_incomparable_incumbent_blocks_promotion(tmp_path, fields, message):

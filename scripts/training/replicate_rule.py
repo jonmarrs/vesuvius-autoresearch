@@ -105,7 +105,9 @@ def _scored(record: dict) -> bool:
     ):
         return False
     return all(
-        isinstance(result.get(k), (int, float)) and math.isfinite(result[k])
+        isinstance(result.get(k), (int, float))
+        and not isinstance(result.get(k), bool)
+        and math.isfinite(result[k])
         for k in ("val_f1", "roc_auc", "incumbent_val_f1")
     )
 
@@ -175,10 +177,10 @@ def eligible(result: dict, enforce_prize_gates: bool) -> str | None:
     if enforce_prize_gates and result.get("submittable") is not True:
         return "it fails the prize gates"
     lift = result.get("ap_prevalence_lift")
-    if not (isinstance(lift, (int, float)) and math.isfinite(lift) and lift > 1 + LIFT_MARGIN):  # fmt: skip
+    if not (isinstance(lift, (int, float)) and not isinstance(lift, bool) and math.isfinite(lift) and lift > 1 + LIFT_MARGIN):  # fmt: skip
         return f"its AP lift {lift} is not above {1 + LIFT_MARGIN}"
     f1, inc = result.get("val_f1"), result.get("incumbent_val_f1")
-    if not (isinstance(f1, (int, float)) and isinstance(inc, (int, float)) and f1 > inc):  # fmt: skip
+    if not (isinstance(f1, (int, float)) and not isinstance(f1, bool) and isinstance(inc, (int, float)) and not isinstance(inc, bool) and f1 > inc):  # fmt: skip
         return f"its val_f1 {f1} does not beat the incumbent's {inc}"
     return None
 
