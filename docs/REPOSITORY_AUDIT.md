@@ -12090,6 +12090,36 @@ fallback. Compare the two methods on edges with all four local
 estimates as well. Keep the [fixed grid comparison](preregistration/2026-12-29_fixed_plane_grid.md)
 private for owner review.
 
+### Split hand edges at plane grid boundaries
+
+Assigning an entire reference edge by its midpoint makes the result
+depend on where someone saved vertices. Consider two horizontal planes
+at heights 0 and 2, one per cell. An edge runs from x = 0 to x = 3
+at height 0. Its midpoint picks the first plane and gives zero error.
+Bisecting the same straight edge assigns the last 1.5 units to the
+second plane, giving an integrated squared error of 6.
+
+```python
+import numpy as np
+from repro.fibers.trace_plane import grid_pieces
+
+edge = [[0, 1, 0], [3, 1, 0]]
+heights = [0, 2]
+total = 0
+for (x, y, z), (a, b) in grid_pieces(edge, side=2):
+    total += np.linalg.norm(b - a) * heights[x] ** 2
+assert total == 4
+```
+
+Only the last unit of length lies in the second cell. For a general
+plane, multiply each piece's length by its squared `LocalPlane.distance`.
+Sum across pieces, divide by total length and take the square root.
+Keep the original edge selection fixed before splitting. Apply paired
+fallback on each piece where either local plane is unresolved. Report
+how much length changes fallback status and retain the midpoint score
+as a control. Keep the [comparison](preregistration/2026-12-29_plane_crossings.md)
+private for owner review.
+
 ### Measure hand-traced length near retained points
 
 A strip count asks whether one trace supports the sampled points.

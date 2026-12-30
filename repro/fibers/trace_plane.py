@@ -1,6 +1,11 @@
 """Check predicted plane orientation and position against separate fiber traces."""
 
+from collections.abc import Iterator
 from dataclasses import dataclass
+from fractions import Fraction
+from heapq import merge
+from math import ceil
+from numbers import Integral
 
 import numpy as np
 from numpy.typing import ArrayLike
@@ -104,6 +109,50 @@ def _edge(edge: ArrayLike) -> np.ndarray:
     if ref.shape != (2, 3):
         raise ValueError("expected two 3D endpoints for the reference edge")
     return ref
+
+
+def grid_pieces(
+    edge: ArrayLike, *, side: int
+) -> Iterator[tuple[tuple[int, ...], np.ndarray]]:
+    """Yield (cell index, endpoints) for each positive-length part of a hand edge.
+
+    Use coordinates relative to the grid origin. Cells are half-open cubes
+    of the given voxel side. A segment along a face belongs to the cell
+    starting at that face. A stationary edge yields nothing.
+    """
+    if isinstance(side, bool) or not isinstance(side, Integral) or side <= 0:
+        raise ValueError("expected a positive integer grid side")
+    step = int(side)
+    start, end = _edge(edge)
+    if np.array_equal(start, end):
+        return
+
+    # Order crossings exactly for the supplied float64 coordinates. An
+    # edge through a corner crosses several faces at the same parameter.
+    a = [Fraction(float(x)) for x in start]
+    delta = [Fraction(float(x)) - p for x, p in zip(end, a, strict=True)]
+
+    def crossings(p: Fraction, d: Fraction) -> Iterator[Fraction]:
+        lo, hi = sorted((p, p + d))
+        faces = range(lo // step + 1, ceil(hi / step))
+        for k in faces if d > 0 else reversed(faces):
+            yield (k * step - p) / d
+
+    streams = [crossings(p, d) for p, d in zip(a, delta, strict=True) if d]
+    prev = Fraction(0)
+    left = start
+    for t in merge(*streams, [Fraction(1)]):
+        if t == prev:
+            continue
+        mid = (prev + t) / 2
+        key = tuple((p + mid * d) // step for p, d in zip(a, delta, strict=True))
+        right = np.array([float(p + t * d) for p, d in zip(a, delta, strict=True)])
+        if np.array_equal(left, right):
+            raise FloatingPointError(
+                "grid piece endpoints coincide at float64 precision"
+            )
+        yield key, np.stack((left, right))
+        prev, left = t, right
 
 
 @dataclass(frozen=True, eq=False)
