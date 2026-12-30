@@ -3918,3 +3918,62 @@ def test_a_receipt_inside_an_input_source_is_refused(tmp_path, source):
     with pytest.raises(ValueError, match="source and output paths must not overlap"):
         sessions.create_record(config, proofreader, sessions.DEFAULT_LIMITS)
     assert not root.exists()
+
+
+# --- review of #748: strips one byte off, one table too long, and other valid layouts ---
+def _edit_first_page(path, edit):
+    with tifffile.TiffFile(path, mode="r+") as tiff:
+        page = tiff.pages[0]
+        counts, offsets = list(page.databytecounts), list(page.dataoffsets)
+        tag, values = edit(counts, offsets)
+        page.tags[tag].overwrite(values)
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [
+        lambda c, o: ("StripByteCounts", (*c[:-1], c[-1] + 1)),
+        lambda c, o: ("StripByteCounts", (*c[:-1], c[-1] - 1)),
+        lambda c, o: ("StripByteCounts", (*c, c[-1])),
+        lambda c, o: ("StripOffsets", (*o, o[-1])),
+        lambda c, o: ("StripOffsets", (0, *o[1:])),
+        lambda c, o: ("RowsPerStrip", 0),
+    ],
+    ids=[
+        "last_strip_long",
+        "last_strip_short",
+        "extra_count",
+        "extra_offset",
+        "offset_zero",
+        "zero_rows",
+    ],
+)
+def test_each_strip_table_entry_must_match_the_page(tmp_path, edit):
+    path = tmp_path / "crop.tif"
+    edge = 9
+    values = np.arange(edge**3, dtype=np.uint16).reshape((edge,) * 3)
+    tifffile.imwrite(path, values, photometric="minisblack", rowsperstrip=4)
+    _edit_first_page(path, edit)
+    limit = sessions.DEFAULT_LIMITS["max_file_bytes"]
+    with pytest.raises(ValueError, match="invalid or incomplete proofreader TIFF data"):
+        sessions._capture_tiff(path, edge, limit, "image")
+
+
+@pytest.mark.parametrize(
+    "layout",
+    [
+        {"volumetric": True},
+        {"planarconfig": "separate"},
+        {"planarconfig": "contig"},
+        {"ome": True},
+    ],
+    ids=["volumetric", "separate_planes", "contiguous_samples", "ome_frames"],
+)
+def test_strips_of_other_valid_cube_layouts_are_accepted(tmp_path, layout):
+    path = tmp_path / "crop.tif"
+    edge = 9
+    expected = np.arange(edge**3, dtype=np.uint16).reshape((edge,) * 3)
+    tifffile.imwrite(path, expected, photometric="minisblack", rowsperstrip=4, **layout)
+    limit = sessions.DEFAULT_LIMITS["max_file_bytes"]
+    decoded, _ = sessions._capture_tiff(path, edge, limit, "image")
+    np.testing.assert_array_equal(decoded, expected)
