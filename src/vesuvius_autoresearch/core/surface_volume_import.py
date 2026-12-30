@@ -80,9 +80,11 @@ def _still_matches(path, state, digest, limit):
     and compares the captured digest.
     """
     path = Path(path)
-    if path.is_symlink() or _state(path) != state:
+    if path.is_symlink():
         return False
     try:
+        if _state(path) != state:
+            return False
         _, data, after = _capture_stable(path, limit)
     except (OSError, ValueError):
         return False
