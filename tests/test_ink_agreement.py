@@ -898,9 +898,40 @@ def test_joint_cutoff_tradeoff_exposes_cost_hidden_by_the_shared_ceiling():
         assert not counts[:, 2].any()
 
 
+def test_joint_cutoff_tradeoff_retry_requires_the_same_region_to_pass():
+    scores = np.array([[[100, 0]], [[0, 100]]], np.uint8)
+    ink = np.array([[[True, False]], [[True, False]]])
+
+    def count(a, retry=None):
+        return joint_cutoff_tradeoff(
+            a,
+            a,
+            ink=ink,
+            known=np.ones_like(ink),
+            max_fp_percent=10,
+            min_recall_percent=20,
+            retry=retry,
+        )
+
+    other = scores[::-1]
+    original = count(scores)
+    np.testing.assert_array_equal(original, count(other))
+    np.testing.assert_array_equal(original, count(scores, (scores, scores)))
+    assert original[1, 1] == 10200
+    both = count(scores, (other, other))
+    assert both[2, 0] == 10201
+    assert not both[:, 1:].any()
+    for bad in (scores.astype(float), np.ma.array(scores), scores.transpose(0, 2, 1)):
+        with pytest.raises(ValueError):
+            count(scores, (bad, scores))
+        with pytest.raises(ValueError):
+            count(scores, (scores, bad))
+
+
+@pytest.mark.parametrize("with_retry", [False, True])
 @pytest.mark.parametrize("single", [False, True])
 @pytest.mark.parametrize(("fp", "recall"), [(0, 0), (25, 50), (33, 67), (100, 100)])
-def test_joint_cutoff_tradeoff_matches_direct_calls(single, fp, recall):
+def test_joint_cutoff_tradeoff_matches_direct_calls(single, fp, recall, with_retry):
     a = np.array(
         [[[0, 11, 255, 11, 0, 11, 255, 11]], [[255, 200, 11, 0, 0, 255, 11, 11]]],
         np.uint8,
@@ -918,15 +949,24 @@ def test_joint_cutoff_tradeoff_matches_direct_calls(single, fp, recall):
         max_fp_percent=fp,
         min_recall_percent=recall,
         single_only=single,
+        retry=(b, a) if with_retry else None,
     )
     cut = np.arange(257)
-    calls = (a >= cut[:, None, None, None, None]) & (b >= cut[:, None, None, None])
-    if single:
-        calls = calls[(cut[:, None] == 0) | (cut == 0)]
-    tp = (calls & known & ink).sum(axis=(-2, -1))
-    errors = (calls & known & ~ink).sum(axis=(-2, -1))
-    over = 100 * errors > fp * np.array([4, 3])
-    passed = ~over & (100 * tp >= recall * np.array([3, 4]))
+
+    def classify(x, y):
+        calls = (x >= cut[:, None, None, None, None]) & (y >= cut[:, None, None, None])
+        if single:
+            calls = calls[(cut[:, None] == 0) | (cut == 0)]
+        tp = (calls & known & ink).sum(axis=(-2, -1))
+        errors = (calls & known & ~ink).sum(axis=(-2, -1))
+        over = 100 * errors > fp * np.array([4, 3])
+        return over, ~over & (100 * tp >= recall * np.array([3, 4]))
+
+    over, passed = classify(a, b)
+    if with_retry:
+        other_over, other_passed = classify(b, a)
+        over |= other_over
+        passed &= other_passed
     expected = np.zeros((3, 3), int)
     for v, s in product(range(3), repeat=2):
         expected[v, s] = np.sum((over.sum(-1) == v) & (passed.sum(-1) == s))

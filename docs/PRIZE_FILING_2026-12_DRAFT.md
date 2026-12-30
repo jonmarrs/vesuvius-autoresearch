@@ -335,6 +335,8 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     A different pair might work in each region even when no single pair works everywhere.
     At that shared ceiling, [count how many other regions must exceed the false positive cap](REPOSITORY_AUDIT.md#count-false-positive-cap-violations-at-shared-ink-cutoffs).
     A region with too few hits can still respect the cap.
+    Before reusing cutoffs after a rebuild, [check the same regions on both inputs](REPOSITORY_AUDIT.md#check-the-same-ink-cutoffs-on-the-same-regions-after-a-rebuild).
+    Equal success counts can hide a change in which regions pass.
     Test whether [counting training regions meeting both targets](REPOSITORY_AUDIT.md#select-ink-cutoffs-by-the-number-of-regions-meeting-both-targets)
     when selecting cutoffs helps on held-out regions. Report ink hits forgone.
     Separately [require the false positive cap in every calibration region](preregistration/2026-12-30_ink_regional_cap.md).

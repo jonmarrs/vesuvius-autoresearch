@@ -650,6 +650,7 @@ def joint_cutoff_tradeoff(
     max_fp_percent: int,
     min_recall_percent: int,
     single_only: bool = False,
+    retry: tuple[np.ndarray, np.ndarray] | None = None,
 ) -> np.ndarray | None:
     """Count shared cutoff pairs by regional cap violations and successes.
 
@@ -658,6 +659,10 @@ def joint_cutoff_tradeoff(
     and meeting both targets in exactly s. A region below the recall floor
     but within the cap contributes to neither count. Sum rows through v
     to allow up to v violations. This bound uses the scored labels.
+
+    For a retry, supply two aligned stacks in the same checkpoint order.
+    Apply the same cutoffs to both inputs. A region must pass on both
+    to count as a success. Count it once if either exceeds the cap.
 
     Include 0 and 256 on both axes. With single_only, require at least one
     cutoff zero. Return None if any region lacks a known class.
@@ -670,6 +675,13 @@ def joint_cutoff_tradeoff(
     _check_region_scores(second)
     if first.shape != second.shape:
         raise ValueError("prediction shapes differ")
+    if retry is not None:
+        if not isinstance(retry, tuple) or len(retry) != 2:
+            raise ValueError("expected two retry prediction stacks")
+        for scores in retry:
+            _check_region_scores(scores)
+            if scores.shape != first.shape:
+                raise ValueError("retry prediction shapes differ")
     _check_mask(ink, first.shape)
     _check_mask(known, first.shape)
 
@@ -682,6 +694,19 @@ def joint_cutoff_tradeoff(
         if targets is None:
             return None
         over, passed = targets
+        if retry is not None:
+            other = _joint_region_targets(
+                retry[0][i],
+                retry[1][i],
+                ink[i],
+                known[i],
+                max_fp_percent,
+                min_recall_percent,
+            )
+            # Class support depends only on the shared labels and mask.
+            assert other is not None
+            over |= other[0]
+            passed &= other[1]
         violations += over
         successes += passed
 
