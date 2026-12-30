@@ -189,3 +189,19 @@ def test_the_record_counts_windows_above_the_control(rec, tmp_path):
     assert r["first_ten_shared_with_studio"] == 3
     assert r["its_own_finder_prefers_the_reading_order"] == 1
     assert "rows" not in r["place"]
+
+
+# --- review of #1346: a reading window level with the top reversed one ---
+def test_a_window_level_with_the_top_reversed_one_is_not_above_it(rec, tmp_path):
+    out, studio = tmp_path / "out", tmp_path / "studio"
+    for order, values in {"reading": [3.0, 1.0, 0.5], "reversed": [1.0, 0.0]}.items():
+        (out / order).mkdir(parents=True)
+        listed = [{"x0": 100 * i, "glyph": g} for i, g in enumerate(values)]
+        (out / order / "glyph.json").write_text(
+            json.dumps({"windings": {"w011": listed}})
+        )
+    studio.mkdir()
+    (studio / "glyph.json").write_text((out / "reading" / "glyph.json").read_text())
+    (out / "place.json").write_text(json.dumps({"measured": 40}))
+    (out / "log.jsonl").write_text("")
+    assert rec.record(out, studio)["windows_above_every_reversed_one"] == 1

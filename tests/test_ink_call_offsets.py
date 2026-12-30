@@ -71,3 +71,12 @@ def test_only_aligned_binary_maps_and_complete_windows():
     for r in (True, 1.5, -1, 2):
         with pytest.raises(ValueError):
             ink_call_offsets(mask, ink=mask, known=mask, support=mask, radius=r)
+
+
+# --- review of #1363: a list of calls with aligned labels ---
+def test_call_offsets_refuse_a_list_of_calls_with_aligned_labels():
+    labels = np.ones((1, 3), bool)
+    with pytest.raises(ValueError, match="nonempty 2D region"):
+        ink_call_offsets(
+            [[True, False, True]], ink=labels, known=labels, support=labels, radius=0
+        )
