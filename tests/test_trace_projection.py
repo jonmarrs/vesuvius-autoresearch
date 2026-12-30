@@ -154,3 +154,25 @@ def test_plane_interval_preserves_thin_crossing_on_long_edge():
     assert interval is not None
     start, end = interval
     assert (end - start) * 10**18 == 1
+
+
+def test_plane_interval_clips_to_each_end_of_the_segment():
+    plane = LocalPlane(np.array([14.0, 0, 0]), np.array([1.0, 0, 0]), 0.0)
+    edge = [[0, 0, 0], [16, 0, 0]]
+    assert plane.near_interval(edge, tolerance=4) == (0.625, 1)
+    assert plane.near_interval(edge[::-1], tolerance=4) == (0, 0.375)
+
+
+def test_plane_interval_reports_overflow_before_converting_to_fractions():
+    plane = LocalPlane(np.full(3, -1e308), np.array([1.0, 0, 0]), 0.0)
+    with pytest.raises(FloatingPointError):
+        plane.near_interval([np.zeros(3), np.full(3, 1e308)], tolerance=1)
+
+
+def test_plane_interval_uses_center_relative_distances_at_large_coordinates():
+    normal = np.array([0.6, 0.8, 0.0])
+    delta = np.array([768.0, 1024.0, 0.0])
+    for center in (np.zeros(3), np.full(3, 2.0**60)):
+        plane = LocalPlane(center, normal, 0.0)
+        edge = [center - delta, center + delta]
+        assert plane.near_interval(edge, tolerance=640) == pytest.approx((0.25, 0.75))
