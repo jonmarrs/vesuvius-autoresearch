@@ -143,3 +143,30 @@ def test_a_winding_stopped_before_its_log_line_is_read_again(modules, monkeypatc
     logged = [json.loads(line)["winding"] for line in (tmp_path / "log.jsonl").read_text().splitlines()]  # fmt: skip
     assert logged == ["w002", "w003"] and not list((tmp_path / "layers").iterdir())
     assert sorted(p.name for p in (tmp_path / "sheet").iterdir()) == ["w002_2.zarr", "w003_2.zarr"]  # fmt: skip
+
+
+# --- review of #1346: runs on one winding, a share of exactly a tenth, and p at the line ---
+def test_two_runs_on_one_winding_are_not_a_pair(modules):
+    kc, _ = modules
+    b = band(5)
+    for w, listed in b["windings"].items():
+        if w not in ("w010", "w012"):
+            listed.append({"x0": 2700, "glyph": 0.5})
+    got = kc.judge(b, band(0), place(), names(b))["reading"]
+    # 16 free windings of four windows hold two runs of three each: 32 runs
+    assert got["pairs_elsewhere"] == 32 * 31 // 2 - 16
+
+
+def test_a_winding_with_exactly_a_tenth_of_the_letters_is_one_of_theirs(modules):
+    b, p = band(1), place()
+    for w, cells in (("w008", 0), ("w009", 100), ("w010", 450), ("w012", 450)):
+        p["windows"][w]["place_cells"] = cells
+    with pytest.raises(SystemExit, match="two windings"):
+        modules[0].judge(b, b, p, names(b))
+
+
+def test_a_p_of_exactly_the_line_has_support(modules, monkeypatch):
+    kc, _ = modules
+    monkeypatch.setattr(kc, "letters_rank", lambda scores, place: {"p": kc.LINE})
+    b = band(5)
+    assert kc.judge(b, band(0), place(), names(b))["the_order_has_support"] is True
