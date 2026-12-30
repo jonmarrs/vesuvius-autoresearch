@@ -226,6 +226,18 @@ def test_cli_accepts_counts_that_match_total_pixels_and_strips(tmp_path, monkeyp
     assert json.loads(out.read_text())["ink"]["detfit_s4"] == 3_000_000
 
 
+def test_cli_refuses_a_partial_sample_and_keeps_the_prior_report(tmp_path, monkeypatch):
+    spiral = _spiral(tmp_path)
+    (spiral / "step2_s4" / "ink_metric" / "metrics.json").unlink()
+    out = tmp_path / "report.json"
+    out.write_text("prior report")
+    with pytest.raises(
+        ValueError, match=r"partial sample refused: missing \['step2_s4'\]"
+    ):
+        _run(spiral, out, monkeypatch)
+    assert out.read_text() == "prior report"
+
+
 def test_direct_cli_launch_adds_the_repo_root_to_sys_path(tmp_path):
     """Launch the script itself. Pytest already has the repo root on sys.path."""
     script = (
