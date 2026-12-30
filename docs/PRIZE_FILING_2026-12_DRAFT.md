@@ -318,6 +318,8 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     A new cutoff can undo a change on the same cell.
     To check sensitivity to local placement, [pair false positives with adjacent misses](REPOSITORY_AUDIT.md#bound-ink-errors-from-one-cell-moves).
     Keep exact hits fixed and count each missed cell at most once.
+    Before discarding small detections, [measure connected areas](REPOSITORY_AUDIT.md#check-the-size-of-connected-ink-detections)
+    on the full prediction. Masking unlabeled calls first can split a detection.
     If the log shows zero patches on a known nonempty region, the [all-zero TIFF](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L1447-L1458)
     can come from scheduling alone. Restore the scan chunks or read the verified level-0 array directly
     to bypass the group scan. This is a local cache precaution. The depth check does not verify occupancy.
