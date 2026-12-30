@@ -3655,3 +3655,224 @@ def test_the_launch_scans_only_label_bounds_the_dtype_can_exceed(
     volume, label_volume = FastLocalVolume(ct), FastLocalVolume(labels)
     assert sessions.validate_input_arrays(volume, label_volume, 8) is None
     assert scans == expected * 8
+
+
+# --- review of #708: the checker's clock spans verification and the report ---
+
+
+def test_checker_clock_spans_verification_and_the_report(monkeypatch, capsys):
+    """The profile's elapsed time starts before verification starts and stops only
+    after the verification report is serialized, as the session records say."""
+    from vesuvius_autoresearch.core import regional_memory
+
+    events = []
+    ticks = iter((3.0, 5.5))
+
+    def clock():
+        events.append("clock")
+        return next(ticks)
+
+    def verify(*args, **kwargs):
+        events.append("verify")
+        return {"ok": True}
+
+    def dumps(value, **kwargs):
+        events.append("dump")
+        return json.dumps(value, **kwargs)
+
+    monkeypatch.setattr(check, "perf_counter", clock)
+    monkeypatch.setattr(sessions, "verify_record", verify)
+    monkeypatch.setattr(check, "json", SimpleNamespace(dumps=dumps))
+    monkeypatch.setattr(regional_memory, "process_lifetime_peak_rss_bytes", lambda: 7)
+
+    assert check.main(["--session", "unused", "--profile-resources"]) == 0
+    assert events == ["clock", "verify", "dump", "clock", "dump"]
+    streams = capsys.readouterr()
+    assert json.loads(streams.out) == {"ok": True}
+    assert json.loads(streams.err) == {
+        "elapsed_seconds": 2.5,
+        "process_lifetime_peak_rss_bytes": 7,
+    }
+
+
+# --- review of #710: the regular launch also reads before planning later chunks ---
+
+
+@pytest.mark.parametrize(
+    ("fill", "planner"),
+    [(0, "_regular_stored_label_origins"), (None, "_label_scan_regions")],
+)
+def test_regular_label_scan_reads_before_planning_later_chunks(
+    inputs, monkeypatch, fill, planner
+):
+    """Every stored chunk is out of range, so the first read rejects the labels. A
+    regular launch lists stored chunks when a missing one would read as an in-range
+    fill, and otherwise plans the whole grid after checking that every chunk exists."""
+    from volume_cartographer_wrapper.volume import FastLocalVolume
+
+    ct, labels, _ = inputs
+    array = zarr.open_array(
+        str(labels),
+        mode="w",
+        shape=(8, 16, 16),
+        chunks=(1, 8, 8),
+        dtype="u2",
+        fill_value=fill,
+    )
+    array[:] = 256
+    plan = getattr(sessions, planner)
+    drawn = []
+
+    def counted(*args, **kwargs):
+        drawn.append(0)
+        for item in plan(*args, **kwargs):
+            drawn[-1] += 1
+            yield item
+
+    monkeypatch.setattr(sessions, planner, counted)
+    with pytest.raises(ValueError, match="proofreader labels must be in 0..255"):
+        sessions.validate_input_arrays(FastLocalVolume(ct), FastLocalVolume(labels), 8)
+    assert drawn[-1] == 1
+
+
+# --- review of #712: only keys Zarr would read count as stored chunks ---
+
+
+def _check_recorded_inputs(ct, labels):
+    from volume_cartographer_wrapper.volume import FastLocalVolume
+
+    budget = sessions.limits(**sessions.DEFAULT_LIMITS)
+    sessions.validate_input_arrays(
+        FastLocalVolume(ct),
+        FastLocalVolume(labels, require_defined_chunks=True),
+        8,
+        recorded=True,
+        max_label_chunk_bytes=budget["max_file_bytes"],
+        label_entries=sessions._fingerprint_inventory(labels, budget)[0],
+        ct_entries=sessions._fingerprint_inventory(ct, budget)[0],
+    )
+
+
+@pytest.mark.parametrize("role", ["ct", "labels"])
+def test_recorded_coverage_ignores_keys_in_other_decimal_digits(
+    inputs, monkeypatch, role
+):
+    """Python reads Arabic-Indic one as a decimal digit, but Zarr never opens that file."""
+    from volume_cartographer_wrapper.volume import FastLocalVolume
+
+    ct, labels, _ = inputs
+    path = ct if role == "ct" else labels
+    array = zarr.open_array(
+        str(path),
+        mode="w",
+        shape=(8, 16, 16),
+        chunks=(4, 8, 8),
+        dtype="u2",
+        fill_value=None,
+    )
+    array[:] = 1
+    (path / "1.1.1").unlink()
+    (path / "\u0661.1.1").write_bytes(b"not a chunk key Zarr reads")
+    monkeypatch.setattr(
+        FastLocalVolume,
+        "get_chunk",
+        lambda *args: pytest.fail("read labels with a chunk missing"),
+    )
+    with pytest.raises(ValueError, match="missing chunks and undefined fill_value"):
+        _check_recorded_inputs(ct, labels)
+
+
+def test_recorded_sparse_scan_ignores_a_leftover_partial_write(inputs, monkeypatch):
+    from volume_cartographer_wrapper.volume import FastLocalVolume
+
+    ct, labels, _ = inputs
+    array = zarr.open_array(
+        str(labels), mode="w", shape=(8, 16, 16), chunks=(4, 8, 8), dtype="u2"
+    )
+    array[0, 0, 0] = 255
+    # Zarr 2 writes each chunk through a file named after its key, a hex string and .partial.
+    (labels / "1.1.1.3f2a.partial").write_bytes(b"an interrupted write")
+    get_chunk = FastLocalVolume.get_chunk
+    reads = []
+
+    def track_read(self, *args):
+        reads.append(args)
+        return get_chunk(self, *args)
+
+    monkeypatch.setattr(FastLocalVolume, "get_chunk", track_read)
+    assert _check_recorded_inputs(ct, labels) is None
+    assert reads == [(0, 0, 0, 4, 8, 8)]
+
+
+# --- review of #726: the recorded stored-chunk scan streams its origins ---
+
+
+def test_recorded_stored_chunk_scan_reads_before_listing_later_chunks(
+    inputs, monkeypatch
+):
+    ct, labels, _ = inputs
+    array = zarr.open_array(
+        str(labels), mode="w", shape=(8, 16, 16), chunks=(4, 8, 8), dtype="u2"
+    )
+    array[:] = 256
+    stored, listed = sessions._stored_chunk_origins, []
+
+    def track(volume, entries, **kwargs):
+        for origin in stored(volume, entries, **kwargs):
+            listed.append(volume.path)
+            yield origin
+
+    monkeypatch.setattr(sessions, "_stored_chunk_origins", track)
+    with pytest.raises(ValueError, match="proofreader labels must be in 0..255"):
+        _check_recorded_inputs(ct, labels)
+    # Sorting the origins first would list all eight chunks before the first read fails.
+    assert listed == [labels.resolve()]
+
+
+# --- review of #730: only an in-range fill lets a regular scan skip missing chunks ---
+
+
+@pytest.mark.parametrize(("dtype", "fill"), [("i2", -1), ("u2", 256)])
+def test_regular_scan_with_an_out_of_range_fill_plans_the_grid(
+    inputs, monkeypatch, dtype, fill
+):
+    """A missing chunk would read as an invalid fill, so coverage is checked first and the
+    scan then plans the grid, as for an undefined fill, rather than listing stored chunks."""
+    from volume_cartographer_wrapper.volume import FastLocalVolume
+
+    ct, labels, _ = inputs
+    array = zarr.open_array(
+        str(labels),
+        mode="w",
+        shape=(8, 16, 16),
+        chunks=(1, 8, 8),
+        dtype=dtype,
+        fill_value=fill,
+    )
+    array[:] = 256
+    plan = sessions._label_scan_regions
+    drawn = []
+
+    def counted(*args, **kwargs):
+        drawn.append(0)
+        for item in plan(*args, **kwargs):
+            drawn[-1] += 1
+            yield item
+
+    monkeypatch.setattr(sessions, "_label_scan_regions", counted)
+    with pytest.raises(ValueError, match="proofreader labels must be in 0..255"):
+        sessions.validate_input_arrays(FastLocalVolume(ct), FastLocalVolume(labels), 8)
+    # The coverage walk visits all 32 chunks. The scan's own plan stops at its first block.
+    assert drawn == [32, 1]
+
+
+# --- review of #736: a chunk too wide for any slab keeps the block grid ---
+def test_a_chunk_too_wide_for_any_slab_keeps_the_block_grid():
+    """With every in-bounds axis over 512 voxels, no one-axis slab fits 64³ voxels."""
+    labels = SimpleNamespace(shape=(513, 513, 513), chunks=(513, 513, 513))
+    regions = list(
+        sessions._regular_label_regions(labels, (64, 64, 64), skip_missing=False)
+    )
+    assert len(regions) == 9**3
+    assert {size for region in regions for size in region[3:]} == {1, 64}
+    assert regions[-1] == (512, 512, 512, 1, 1, 1)

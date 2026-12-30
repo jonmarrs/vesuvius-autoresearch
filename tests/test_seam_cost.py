@@ -953,3 +953,46 @@ def test_two_slot_cost_in_filing_matches_six_charges():
         f"{-either[0]:.2f}-second saving through a {either[1]:.2f}-second loss" in text
     )
     assert f"at least {-three[1]:.2f} seconds before ranking" in text
+
+
+def test_direction_bounds_keep_each_trim_pair_together():
+    # Both uniform directions give zero mean. Mixed directions do not.
+    forward = {"a": (1.0, 3.0), "b": (4.0, 2.0)}
+    reverse = {"b": (10.0, 13.0), "a": (14.0, 11.0)}
+    for selected in (set(), {"a"}, {"b"}, set(forward)):
+        observed = []
+        for sources in product((forward, reverse), repeat=2):
+            pairs = {
+                job: source[job] for job, source in zip(forward, sources, strict=True)
+            }
+            observed.append(seam_cost.trim_response(pairs, selected))
+        lo, hi = seam_cost.trim_response_bounds(forward, reverse, selected)
+        assert lo == tuple(map(min, zip(*observed, strict=True)))
+        assert hi == tuple(map(max, zip(*observed, strict=True)))
+        assert (lo.all_change, hi.all_change) == (Fraction(-5, 2), Fraction(5, 2))
+    # Zero is inside the signed interval, but neither direction is zero.
+    lo, hi = seam_cost.trim_response_bounds(forward, reverse, {"a"})
+    assert (lo.mean_absolute_gap, hi.mean_absolute_gap) == (1, Fraction(3, 2))
+
+
+def test_direction_bounds_reject_unpaired_or_invalid_jobs():
+    pair = {"a": (1.0, 2.0)}
+    for x, y, selected in [
+        ({}, {}, set()),
+        (pair, {"b": (1.0, 2.0)}, set()),
+        (pair, pair, {"b"}),
+        (pair, {"a": (float("nan"), 1.0)}, set()),
+        ({"a": (0.0, float("inf"))}, pair, set()),
+    ]:
+        with pytest.raises(ValueError):
+            seam_cost.trim_response_bounds(x, y, selected)
+
+
+# --- review of #1308: the reverse direction is checked as the forward one is ---
+
+
+def test_direction_bounds_reject_a_nonfinite_reverse_change():
+    pair = {"a": (1.0, 2.0)}
+    for value in (float("inf"), float("-inf"), float("nan")):
+        with pytest.raises(ValueError, match="finite"):
+            seam_cost.trim_response_bounds(pair, {"a": (value, 1.0)}, set())

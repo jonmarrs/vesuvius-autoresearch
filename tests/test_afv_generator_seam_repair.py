@@ -2591,3 +2591,57 @@ def test_ranked_refit_hashes_only_evictions_and_their_refits(monkeypatch, slots)
     else:
         assert prepared == list("abcab")
         assert hashed == [0, 0.25, 0, 0.25]
+
+
+@pytest.mark.parametrize("slots", [0, 1])
+def test_ranked_refit_rejects_delayed_overwrite(slots):
+    # a and b score 1, c and d score 2/3. Preparing a changes b's
+    # share to zero after eviction with zero slots, or before it with one.
+    points = np.array([[0.0, 1.0, 0.0], [1.0, 1.0, 0.0]])
+    prepared, trimmed = [], []
+
+    def prepare(job):
+        prepared.append(job)
+        if job == "a":
+            points[:, 1] = 4
+        paths = [
+            {"family": 0, "points": [[0, 0, 0], [1, 0, 0]]},
+            {"family": 0, "points": points if job == "b" else [[0, 1, 0], [1, 1, 0]]},
+        ]
+        if job in "cd":
+            paths.append({"family": 0, "points": [[0, 4, 0], [1, 4, 0]]})
+
+        def trim():
+            trimmed.append(job)
+            return paths, {"kept": False}
+
+        return paths, trim
+
+    with pytest.raises(ValueError, match="changed untrimmed paths on refit of 'b'"):
+        sr.ranked_joins("bacd", prepare, count=2, fit_slots=slots)
+    assert prepared.count("b") == 1
+    assert "b" not in trimmed
+
+
+@pytest.mark.parametrize("slots", [None, 1, 2])
+def test_ranked_sufficient_slots_need_no_path_hash(monkeypatch, slots):
+    monkeypatch.setattr(sr, "digest", lambda _: pytest.fail("unexpected path hash"))
+    monkeypatch.setattr(sr.bs, "duplicated_share", lambda *args: 0.5)
+    outputs, _ = sr.ranked_joins(
+        "bac", lambda _: ([], lambda: ([], {"kept": False})), count=2, fit_slots=slots
+    )
+    assert outputs["c"][2] is None
+
+
+# --- review of #1305: slots that cover the trims need no path hash ---
+
+
+@pytest.mark.parametrize("slots", [1, 2])
+def test_ranked_slots_covering_fewer_trims_need_no_path_hash(monkeypatch, slots):
+    # One trim among four jobs: one pending fit is enough, so nothing is refitted.
+    monkeypatch.setattr(sr, "digest", lambda _: pytest.fail("unexpected path hash"))
+    monkeypatch.setattr(sr.bs, "duplicated_share", lambda *args: 0.5)
+    outputs, _ = sr.ranked_joins(
+        "bacd", lambda _: ([], lambda: ([], {"kept": False})), count=1, fit_slots=slots
+    )
+    assert [job for job in "abcd" if outputs[job][2] is not None] == ["a"]

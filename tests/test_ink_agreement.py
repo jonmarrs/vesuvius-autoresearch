@@ -16,6 +16,8 @@ from repro.sota_data.ink_agreement import (
     ink_loss_components,
     ink_rank_changes,
     ink_rank_offsets,
+    joint_cutoff_mask,
+    nearby_ink_pairs,
     regional_ink_auc,
     shared_ink_contrast,
 )
@@ -540,6 +542,20 @@ def test_offset_radius_must_leave_a_complete_window(radius):
         ink_rank_offsets(a, a, ink=mask, known=mask, support=mask, radius=radius)
 
 
+def test_single_checkpoint_uses_training_ink_for_ties():
+    # On region 0, 101 and 220 both recover both positives with no
+    # bare errors. The higher cutoff excludes the held-out score 150.
+    # On region 1 only the second checkpoint separates the classes.
+    a = np.array([[[220, 220, 100]], [[150, 150, 180]]], np.uint8)
+    b = np.array([[[90, 90, 100]], [[210, 210, 180]]], np.uint8)
+    ink = np.array([[[True, True, False]]] * 2)
+    known = np.ones_like(ink)
+    assert held_out_background_thresholds(a, bare=~ink, max_fp_percent=0)[1] == 101
+    assert held_out_joint_thresholds(
+        a, b, ink=ink, known=known, max_fp_percent=0, single_only=True
+    ) == ((0, 210), (220, 0))
+
+
 def test_joint_limit_keeps_ink_when_the_bare_errors_are_disjoint():
     # Each checkpoint alone puts one bare cell above both ink cells.
     a = np.array([[[120, 130, 240, 10]]] * 2, np.uint8)
@@ -556,26 +572,95 @@ def test_joint_limit_keeps_ink_when_the_bare_errors_are_disjoint():
     ) == ((120, 120), (120, 120))
 
 
+def test_regional_target_trades_pooled_hits_for_two_training_passes():
+    scores = np.zeros((3, 1, 10), np.uint8)
+    scores[:, 0, 0] = 210
+    scores[0, 0, 1:5] = [100, 100, 100, 120]
+    ink = np.zeros_like(scores, dtype=bool)
+    ink[:, 0, 0] = True
+    ink[0, 0, 1:4] = True
+    known = np.ones_like(ink)
+    assert held_out_joint_thresholds(
+        scores, scores, ink=ink, known=known, max_fp_percent=10
+    )[2] == (100, 100)
+    assert held_out_joint_thresholds(
+        scores,
+        scores,
+        ink=ink,
+        known=known,
+        max_fp_percent=10,
+        min_regional_recall_percent=20,
+    )[2] == (210, 210)
+
+
+def test_regional_target_ignores_missing_class_only_in_omitted_region():
+    a = np.array([[[210, 5]]] * 3, np.uint8)
+    ink = a > 100
+    known = np.ones_like(ink)
+    known[1, 0, 0] = False
+    assert held_out_joint_thresholds(
+        a,
+        a,
+        ink=ink,
+        known=known,
+        max_fp_percent=0,
+        min_regional_recall_percent=100,
+    ) == (None, (210, 210), None)
+    for bad in (True, -1, 101, 1.5):
+        with pytest.raises(ValueError):
+            held_out_joint_thresholds(
+                a,
+                a,
+                ink=ink,
+                known=known,
+                max_fp_percent=0,
+                min_regional_recall_percent=bad,
+            )
+
+
+@pytest.mark.parametrize("target", [None, 0, 20, 100])
 @pytest.mark.parametrize("limit", [0, 10, 50, 100])
-def test_joint_thresholds_match_direct_held_out_masks(limit):
+@pytest.mark.parametrize("single_only", [False, True])
+def test_joint_thresholds_match_direct_held_out_masks(limit, single_only, target):
     rng = np.random.default_rng(2933)
     shape = (4, 3, 6)
     a, b = rng.choice(np.array([0, 3, 128, 255], np.uint8), size=(2, *shape))
     known = rng.random(shape) > 0.25
     ink = rng.random(shape) > 0.5
-    pairs = held_out_joint_thresholds(a, b, ink=ink, known=known, max_fp_percent=limit)
+    pairs = held_out_joint_thresholds(
+        a,
+        b,
+        ink=ink,
+        known=known,
+        max_fp_percent=limit,
+        single_only=single_only,
+        min_regional_recall_percent=target,
+    )
     for i, pair in enumerate(pairs):
         train = known.copy()
         train[i] = False
         # Highest tied cutoffs occur at observed scores or reject-all.
         options = []
         for x, y in product([0, 3, 128, 255, 256], repeat=2):
+            if single_only and x and y:
+                continue
             called = train & (a.astype(int) >= x) & (b.astype(int) >= y)
             tp = int((called & ink).sum())
             fp = int((called & ~ink).sum())
             if fp * 100 <= limit * int((train & ~ink).sum()):
-                options.append((tp, -fp, x, y))
-        assert pair == max(options)[2:]
+                passes = 0
+                if target is not None:
+                    for j in range(len(a)):
+                        if j == i:
+                            continue
+                        hit = (called[j] & ink[j]).sum()
+                        false = (called[j] & ~ink[j]).sum()
+                        passes += int(
+                            100 * hit >= target * (train[j] & ink[j]).sum()
+                            and 100 * false <= limit * (train[j] & ~ink[j]).sum()
+                        )
+                options.append((passes, tp, -fp, x, y))
+        assert pair == max(options)[-2:]
 
 
 def test_joint_cutoffs_missing_class_reject_all_and_validation():
@@ -587,6 +672,13 @@ def test_joint_cutoffs_missing_class_reject_all_and_validation():
         (256, 256),
         (256, 256),
     )
+    assert held_out_joint_thresholds(
+        a, a, ink=ink, known=known, max_fp_percent=0, single_only=True
+    ) == (None, (256, 0), (256, 0))
+    with pytest.raises(ValueError, match="single_only"):
+        held_out_joint_thresholds(
+            a, a, ink=ink, known=known, max_fp_percent=0, single_only=1
+        )
     with pytest.raises(ValueError, match="shapes"):
         held_out_joint_thresholds(a, a[:2], ink=ink, known=known, max_fp_percent=0)
     with pytest.raises(ValueError, match="byte"):
@@ -670,3 +762,178 @@ def test_regional_auc_pair_counts_can_exceed_32_bits():
     result = regional_ink_auc(scores, ink=ink, known=np.ones_like(ink))
     assert result.between == result.pooled == (2**32, 2**32, 0)
     assert result.pooled.auc == 1
+
+
+def test_nearby_reversal_hidden_by_within_region_auc():
+    ink = np.array([[True, True, False, False]])
+    known = np.ones_like(ink)
+    before = np.array([[0, 2, 1, 3]], np.uint8)
+    after = np.array([[3, 1, 2, 0]], np.uint8)
+    assert ink_rank_changes(before, after, ink=ink, known=known).net == 0.5
+    for image, expected in [(before, 1), (after, 0)]:
+        result = nearby_ink_pairs(image, ink=ink, known=known, radius=1)
+        assert result == (1, expected, 0)
+
+
+def test_nearby_pairs_match_explicit_distances_on_strided_maps():
+    rng = np.random.default_rng(2933)
+    for h, w in [(1, 1), (5, 1), (3, 8), (7, 4)]:
+        scores = rng.integers(0, 4, size=(h, w), dtype=np.uint8)[:, ::-1]
+        ink = rng.random((h, w)) < 0.5
+        known = rng.random((h, w)) < 0.8
+        for radius in (1, 2, 4, 20):
+            pairs = [
+                (scores[y, x], scores[v, u])
+                for (y, x), (v, u) in product(
+                    np.argwhere(known & ink), np.argwhere(known & ~ink)
+                )
+                if abs(y - v) + abs(x - u) <= radius
+            ]
+            actual = nearby_ink_pairs(scores, ink=ink, known=known, radius=radius)
+            assert actual == (
+                len(pairs),
+                sum(a > b for a, b in pairs),
+                sum(a == b for a, b in pairs),
+            )
+            assert actual == nearby_ink_pairs(
+                scores.T, ink=ink.T, known=known.T, radius=radius
+            )
+
+
+def test_nearby_pairs_exclude_wrap_and_unknown_endpoints():
+    scores = np.array([[255, 0, 255]], np.uint8)
+    ink = np.array([[True, False, False]])
+    known = np.array([[True, False, True]])
+    assert nearby_ink_pairs(scores, ink=ink, known=known, radius=1).auc is None
+    assert nearby_ink_pairs(scores, ink=ink, known=known, radius=2).auc == 0.5
+
+
+def test_nearby_pairs_reject_invalid_inputs():
+    scores = np.zeros((2, 3), np.uint8)
+    ink = scores > 0
+    for radius in (True, 1.5, 0, -1):
+        with pytest.raises(ValueError, match="radius"):
+            nearby_ink_pairs(scores, ink=ink, known=ink, radius=radius)
+    with pytest.raises(ValueError, match="byte"):
+        nearby_ink_pairs(np.ma.array(scores), ink=ink, known=ink, radius=1)
+    with pytest.raises(ValueError, match="boolean"):
+        nearby_ink_pairs(scores, ink=ink, known=ink.T, radius=1)
+
+
+def test_nearby_pairs_distinguish_shared_edges_from_diagonals():
+    scores = np.array([[1, 0], [2, 1]], dtype=np.uint8)
+    ink = np.array([[True, False], [False, False]])
+    known = np.ones_like(ink)
+    assert nearby_ink_pairs(scores, ink=ink, known=known, radius=1) == (2, 1, 0)
+    assert nearby_ink_pairs(scores, ink=ink, known=known, radius=2) == (3, 1, 1)
+
+
+def test_nearby_whole_map_counts_beyond_32_bits():
+    scores = np.zeros((256, 1024), dtype=np.uint8)
+    scores[::2] = 255
+    ink = scores > 0
+    known = np.ones_like(ink)
+    assert nearby_ink_pairs(scores, ink=ink, known=known, radius=1278) == (
+        2**34,
+        2**34,
+        0,
+    )
+    assert nearby_ink_pairs(scores, ink=ink, known=ink, radius=1277).auc is None
+
+
+# --- review of #1302: the ink mask is checked as well as the known mask ---
+
+
+def test_nearby_pairs_reject_a_mismatched_ink_mask():
+    scores = np.zeros((2, 3), np.uint8)
+    known = scores == 0
+    for ink in (known.T, known.astype(np.uint8)):
+        with pytest.raises(ValueError, match="boolean"):
+            nearby_ink_pairs(scores, ink=ink, known=known, radius=1)
+
+
+def test_joint_cutoff_mask_regions_can_require_incompatible_pairs():
+    ink = np.array([[True, False, False]])
+    grids = []
+    for low in (10, 120):
+        # Each map alone ranks a different bare cell above ink.
+        first = np.array([[low + 50, low, 240]], np.uint8)
+        second = first[:, [0, 2, 1]]
+        grid = joint_cutoff_mask(
+            first,
+            second,
+            ink=ink,
+            known=np.ones_like(ink),
+            max_fp_percent=10,
+            min_recall_percent=20,
+        )
+        expected = np.zeros((257, 257), bool)
+        expected[low + 1 : low + 51, low + 1 : low + 51] = True
+        np.testing.assert_array_equal(grid, expected)
+        grids.append(grid)
+    assert not (grids[0] & grids[1]).any()
+
+
+@pytest.mark.parametrize(("fp", "recall"), [(0, 0), (25, 50), (33, 67), (100, 100)])
+def test_joint_cutoff_mask_matches_direct_calls(fp, recall):
+    a = np.array([[0, 11, 255, 0], [11, 11, 200, 255]], np.uint8)
+    b = np.array([[255, 11, 0, 1], [11, 0, 255, 255]], np.uint8)
+    ink = np.array([[True] * 4, [False] * 4])
+    known = np.ones_like(ink)
+    known[0, 3] = False
+    grid = joint_cutoff_mask(
+        a,
+        b,
+        ink=ink,
+        known=known,
+        max_fp_percent=fp,
+        min_recall_percent=recall,
+    )
+    cut = np.arange(257)[:, None, None]
+    u, v = a >= cut, b >= cut
+    calls = u[:, None] & v[None, :]
+    tp = (calls & known & ink).sum(axis=(2, 3))
+    errors = (calls & known & ~ink).sum(axis=(2, 3))
+    np.testing.assert_array_equal(
+        grid, (100 * tp >= 3 * recall) & (100 * errors <= 4 * fp)
+    )
+
+
+def test_joint_cutoff_mask_requires_both_classes_and_aligned_scores():
+    scores = np.array([[1, 2]], np.uint8)
+    ink = np.array([[True, False]])
+
+    def check(second, known, limit=10):
+        return joint_cutoff_mask(
+            scores,
+            second,
+            ink=ink,
+            known=known,
+            max_fp_percent=limit,
+            min_recall_percent=20,
+        )
+
+    for mask in (ink, ~ink):
+        assert check(scores, mask) is None
+    with pytest.raises(ValueError):
+        check(scores.T, ink)
+    with pytest.raises(ValueError):
+        check(scores, ink, True)
+
+
+# --- review of #1312: the recall target is checked like the error budget ---
+
+
+@pytest.mark.parametrize("recall", [-1, 101, True, 50.0])
+def test_joint_cutoff_mask_rejects_an_invalid_recall_target(recall):
+    scores = np.array([[1, 2]], np.uint8)
+    ink = np.array([[True, False]])
+    with pytest.raises(ValueError, match="integer percentage"):
+        joint_cutoff_mask(
+            scores,
+            scores,
+            ink=ink,
+            known=np.ones_like(ink),
+            max_fp_percent=10,
+            min_recall_percent=recall,
+        )

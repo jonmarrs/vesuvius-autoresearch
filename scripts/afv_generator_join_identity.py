@@ -278,6 +278,120 @@ def strip_bend_indices(points: np.ndarray, *, count: int) -> np.ndarray:
     return np.array(sorted(kept))
 
 
+def _strip_frames(
+    points: np.ndarray, first: float, second: float
+) -> tuple[np.ndarray, np.ndarray]:
+    if any(not math.isfinite(x) or x < 0 for x in (first, second)):
+        raise ValueError("expected finite nonnegative spacings")
+    if (
+        np.ma.isMaskedArray(points)
+        or points.ndim != 2
+        or points.shape[1:] != (3,)
+        or len(points) < 2
+        or points.dtype.kind not in "iuf"
+        or not np.isfinite(points).all()
+    ):
+        raise ValueError("expected at least two finite unmasked real strip points")
+    with np.errstate(over="ignore"):
+        zyx = np.ascontiguousarray(points, dtype=np.float32)
+    if not np.isfinite(zyx).all():
+        raise ValueError("strip coordinates exceed float32 range")
+    return np.ascontiguousarray(zyx[:, ::-1]), zyx
+
+
+def _meets_spacing(coords: np.ndarray, i: int, j: int, minimum: float) -> bool:
+    # The fitter skips distance calculations when thinning is disabled.
+    if minimum == 0:
+        return True
+    length = np.linalg.norm(coords[j] - coords[i])
+    if not np.isfinite(length):
+        raise ValueError("strip distance exceeds float32 range")
+    return bool(length >= minimum)
+
+
+def strip_traversal_indices(
+    points: np.ndarray, *, first: float, second: float
+) -> tuple[np.ndarray, np.ndarray]:
+    """Replay greedy thinning from either end of a dense unlinked ZYX strip.
+
+    Supply the entire source line inside the fitter window. Both arrays
+    give indices in increasing source order. An empty array marks a line
+    dropped because the first pass retained fewer than two vertices.
+    """
+    xyz, zyx = _strip_frames(points, first, second)
+
+    def sample(order: range) -> np.ndarray:
+        # The second pass can force only the last survivor of the first.
+        kept = [order[0]]
+        for i in order[1:]:
+            if _meets_spacing(xyz, kept[-1], i, first):
+                kept.append(i)
+        if len(kept) < 2:
+            return np.empty(0, dtype=np.intp)
+        result = [kept[0]]
+        for i in kept[1:-1]:
+            if _meets_spacing(zyx, result[-1], i, second):
+                result.append(i)
+        result.append(kept[-1])
+        return np.asarray(result, dtype=np.intp)
+
+    order = range(len(points))
+    with np.errstate(over="ignore", invalid="ignore"):
+        return sample(order), sample(order[::-1])[::-1]
+
+
+def strip_spacing_edges(
+    points: np.ndarray, *, first: float, second: float
+) -> np.ndarray:
+    """Allowed forward steps for a small unlinked ZYX strip with fixed ends.
+
+    Supply the dense source span between the *retained* endpoints. Match
+    the fitter's two float32 scalar norm checks, including the forced last
+    point only on the second pass. Allow skipping an eligible vertex.
+    """
+    xyz, zyx = _strip_frames(points, first, second)
+    n = len(points)
+    allowed = np.zeros((n, n), dtype=bool)
+    with np.errstate(over="ignore", invalid="ignore"):
+        for i in range(n - 1):
+            for j in range(i + 1, n):
+                allowed[i, j] = _meets_spacing(xyz, i, j, first) and (
+                    j == n - 1 or _meets_spacing(zyx, i, j, second)
+                )
+    return allowed
+
+
+def strip_placement_count(allowed: np.ndarray, *, count: int) -> int:
+    """Count increasing index sequences of exactly count vertices from first to last.
+
+    To test support by a specific trace, intersect the spacing matrix with
+    its chord mask before counting. Pooling masks can switch traces mid-path.
+    """
+    if (
+        np.ma.isMaskedArray(allowed)
+        or allowed.ndim != 2
+        or allowed.shape[0] != allowed.shape[1]
+        or allowed.dtype.kind != "b"
+        or np.tril(allowed).any()
+    ):
+        raise ValueError("expected a square boolean matrix of forward steps")
+    n = len(allowed)
+    if not isinstance(count, (int, np.integer)) or not 2 <= count <= n:
+        raise ValueError("expected an integer count from two to the strip length")
+
+    # Python integers keep the count exact even when it exceeds 64 bits.
+    vertices = int(count)
+    predecessors = [np.flatnonzero(column) for column in allowed.T]
+    ways = [1] + [0] * (n - 1)
+    for rank in range(1, vertices):
+        following = [0] * n
+        # Leave at least one index for each remaining vertex.
+        for j in range(rank, n - vertices + rank + 1):
+            following[j] = sum(ways[i] for i in predecessors[j])
+        ways = following
+    return ways[-1]
+
+
 def strip_chord_support(
     points: np.ndarray, edges: np.ndarray, owners: np.ndarray, *, radius: float
 ) -> tuple[frozenset[int], frozenset[int]]:

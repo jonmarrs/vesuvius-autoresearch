@@ -153,7 +153,8 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     fit, [check the splines and exterior mask used for trimming](REPOSITORY_AUDIT.md#check-the-splines-before-trimming-a-refitted-job).
     Matching ranking paths can hide changes to short traces or to the CT
     mask used to remove fibers near the exterior. The timing replay excludes
-    the cost of verifying these inputs.
+    verification costs, including [saving a digest of the paths at ranking time](preregistration/2026-12-29_ranking_paths.md)
+    when the slot limit can force a refit.
     Before treating a faster schedule as equivalent, [check the fitter response](REPOSITORY_AUDIT.md#check-fitter-response-before-skipping-a-trim)
     on every job, including those left untrimmed. Path counts alone cannot show
     whether the same points reach the fitter.
@@ -189,10 +190,24 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     leaving each individual trace. [Check the whole path against one trace at a time](REPOSITORY_AUDIT.md#check-whether-one-trace-stays-close-to-the-whole-path).
     For the fitter, [check whether a single hand trace supports all retained points](REPOSITORY_AUDIT.md#check-retained-fitter-points-against-one-hand-trace).
     Different traces can account for different points on the same strip.
+    When [separating fitter losses by trace support](REPOSITORY_AUDIT.md#separate-fitter-losses-by-hand-trace-support),
+    keep the original point weights. Longer strips can contribute more samples.
+    Equal counts can also hide [gains and losses along the hand traces](REPOSITORY_AUDIT.md#measure-hand-traced-length-near-retained-points)
+    when the retained points move.
     Even one trace can pass near the retained points and leave the
     [straight line between them](REPOSITORY_AUDIT.md#check-the-chords-between-retained-fitter-points)
     unsupported. This interpolation is a separate diagnostic.
-    To isolate point placement, [hold the strip endpoints and point count fixed](REPOSITORY_AUDIT.md#hold-strip-endpoints-and-point-count-fixed).
+    To isolate point placement, [hold the strip endpoints and point count fixed](REPOSITORY_AUDIT.md#hold-strip-endpoints-and-point-count-fixed)
+    and [check both spacing rules](REPOSITORY_AUDIT.md#check-which-point-placements-meet-the-fitter-spacing).
+    A corner that closes a gap can be too close to the preceding point.
+    Preserve [the starting end of each fiber](REPOSITORY_AUDIT.md#check-which-end-starts-fiber-thinning)
+    when comparing trims. Reversing the same path before thinning can change the samples.
+    If the starting end varies by job, [check mixed directions](REPOSITORY_AUDIT.md#bound-the-trim-response-across-fiber-directions)
+    before interpreting the mean loss change for a trim schedule.
+    A [plane estimated from fiber directions](REPOSITORY_AUDIT.md#compare-a-fitted-plane-orientation-with-hand-traced-directions)
+    can agree with hand-traced directions even on the wrong sheet.
+    For [local estimates near the seam](REPOSITORY_AUDIT.md#check-local-plane-estimates-near-the-seam),
+    compare the same reference edges even where only one arm resolves a plane.
     We have no evidence of a better fitted surface.
   * Villa closed it on 2026-12-21, after 14 days without activity (00:16 Pacific,
     [December 21 UTC snapshot](../reports/evidence/villa_open_prs_2026-12-21.json)).
@@ -230,6 +245,8 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     When pooling regions, [separate comparisons within and across regions](REPOSITORY_AUDIT.md#separate-local-ink-ranking-from-comparisons-across-regions).
     A higher pooled AUC can reflect differences in typical prediction scores
     between regions even when ink ranks worse within each one.
+    Even within a region, better ranking of distant cells can mask a
+    reversal [where labeled ink and bare cells share an edge](REPOSITORY_AUDIT.md#check-ink-ranking-across-adjacent-labeled-cells).
     If label placement is uncertain, [test small offsets](REPOSITORY_AUDIT.md#test-ink-ranking-at-small-offsets)
     using the same labeled cells throughout. A higher score at one offset
     does not establish where the labels belong.
@@ -281,6 +298,12 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     If two checkpoints must flag the same cell, [test their joint cutoffs](REPOSITORY_AUDIT.md#check-joint-ink-cutoffs-on-the-same-cells)
     on held-out regions. Report how many regions meet both targets.
     Pooled recall and false positive rates can hide regional failures.
+    To check what the second score adds, [give both rules the same calibration labels](REPOSITORY_AUDIT.md#match-calibration-labels-when-comparing-one-ink-score-with-two).
+    Optimizing for ink hits within the same false positive budget can change which cells a single map flags.
+    After scoring, [check whether one cutoff pair could meet the targets across regions](REPOSITORY_AUDIT.md#check-whether-one-pair-of-ink-cutoffs-can-work-across-regions).
+    A different pair might work in each region even when no single pair works everywhere.
+    Test whether [counting training regions meeting both targets](REPOSITORY_AUDIT.md#select-ink-cutoffs-by-the-number-of-regions-meeting-both-targets)
+    when selecting cutoffs helps on held-out regions. Report ink hits forgone.
     If the log shows zero patches on a known nonempty region, the [all-zero TIFF](https://github.com/ScrollPrize/villa/blob/56a19c62ec0f6cc0d24fd9a2874c9a55be110aae/vesuvius/src/vesuvius/ink_detection/inference/infer.py#L1447-L1458)
     can come from scheduling alone. Restore the scan chunks or read the verified level-0 array directly
     to bypass the group scan. This is a local cache precaution. The depth check does not verify occupancy.
@@ -301,6 +324,10 @@ All four remain outside the December merge list. No villa PR of ours is open as 
   cells along the crush and r 0.8362 on 0.6496 across it, against r 0.8247 on 0.8309 with the published axis
   (`TOLERATES_15_SHEETS_PARTLY`). It is what lets a band of a scroll with no published axis be fitted on villa's
   estimated axis, with the windings near it marked unreliable in advance.
+* **Which volume and which reader to read from** (findings 158, 161 and 162, 2026-12-25 to 2026-12-28; reports on
+  [the volumes](../reports/new_reconstruction_ink.md), [tuning](../reports/tuned_reader_v5.md) and
+  [the readers](../reports/studio_vs_reader_v5.md)). They measure villa's volumes and other people's readers, and add no
+  reader or volume of our own.
 
 **Not filed: what limits reading at PHerc. 0358's letters** (findings 148 to 154, 2026-12-20 to 2026-12-23). PHerc.
 0358's First Letters prize was awarded on 2026-12-17 (villa #3041), so work on it may be filed. At the winners' letters:
@@ -332,15 +359,19 @@ their costs and geometry among them (finding 142, PHerc. 0257; finding 144, PHer
 ## "What is your contribution?"
 
 A draft for the owner's review; paste from this file, from **(1)** to the end of **(4)**. It claims only what merged
-in December, villa #2880, and names two supporting items as such. Every number below comes from a record, and a test
+in December, villa #2880, and names three supporting items as such. Every number below comes from a record, and a test
 holds them to the same values.
 
-**For the owner, not for pasting.** As of 2026-12-24 December's case is thin. The criteria say fixes for issues that
+**For the owner, not for pasting.** As of 2026-12-28 December's case is thin. The criteria say fixes for issues that
 rarely cause problems are unlikely to be awarded, and how often #2880's error stopped anyone is not known. On villa's
 published data alone the config still writes no surface. Whether to file this month is the owner's decision. No villa
 PR of ours is open, so waiting for the deadline adds nothing already under way. The `pred_dt` builder defect is
 reported, as villa #3069 on 2026-12-19, but as an issue, not a fix, so (1) to (4), which claim only what merged, leave
-it out; the #2880 section above names it.
+it out; the #2880 section above names it. The item on volumes and readers was added on 2026-12-28. Its gains are
+measured on real data, which the criteria ask for, but it compares other people's work, and they discourage evaluation
+that stands alone. They also ask for side-by-side images, and here those do not help: by a rule fixed before looking
+([script](../repro/new_reconstruction/side_by_side.py)), the crops show no readable letter from either volume. So none
+is attached, and (2) says so.
 
 **(1) Which scroll data.**
 * PHerc. 211, whose First Letters prize has been awarded, at the place it was won: villa's published lasagna
@@ -350,6 +381,8 @@ it out; the #2880 section above names it.
 * Scrolls 1, 3 and 5, through ScrollGT's 21 fiber cubes, for the outside submission in (2).
 * For finding 141: our band fit of PHerc. 211's public CT, surface prediction, lasagna and spiral tracks, read by
   Studio, the ink reader that won there.
+* For findings 158, 161 and 162: villa's old and new reconstructions of PHerc. 0009B, 0343P and 1447, with villa's
+  published surfaces, ink maps and hand-refined ink labels.
 
 All of it on one RTX 4090, on a 4-core, 31 GB host.
 
@@ -366,6 +399,17 @@ All of it on one RTX 4090, on a 4-core, 31 GB host.
   published axis (finding 141). It covers less of the text: 0.7552 and 0.6496 of the mask cells, against 0.8309. So a
   band of a scroll with no published axis can be fitted on villa's estimated axis where that estimate is within about
   15 sheets, the one offset tested, with the windings near the axis marked unreliable in advance.
+* **Supporting, done here: which volume and which reader to read from.** On 2026-12-23 villa published new
+  reconstructions of 19 scrolls and pieces. villa's reader `ink_9um`, never trained on PHerc. 0009B or 0343P, agrees
+  better with villa's ink map of a separate, finer scan when it reads their 26 published surfaces from the new volumes:
+  mean r 0.1898 against 0.1307, a gain of 0.0591 (95% interval 0.0524 to 0.0656), on 25 of 26 surfaces (finding 158).
+  Sharpening the old volume recovers 0.084 of that gain. Both scores are low: in a crop of the surface with the median
+  gain of each piece, neither map shows a readable letter. Reader V3, trained on parts of both pieces, gains 0.0043,
+  which is not clear of zero. On PHerc. 1447, against hand-refined labels, the community's Reader V5 beats Studio, the
+  reader that won PHerc. 211's prize, by 0.0308 of ROC AUC on the new volume (0.0160 to 0.0473; finding 162). Training
+  Reader V5 further on the new volumes lowered it there by 0.0347 (finding 161). So: read from the new volumes, with
+  Reader V5 as released. Others asked about the volumes too: keethesh found a gain on PHerc. 1447, LynnHenry no clear
+  difference on PHerc. 0172.
 * **Supporting, used by others:** ScrollGT, our benchmark, received its first leaderboard submission from outside this
   project on 2026-12-17, on its 21 fiber cubes: Loomline, a fiber tracer whose author says an AI agent prepared it
   ([issue #19](https://github.com/jonmarrs/scrollgt/issues/19)). Its unmodified code gave the submitted scores here on
@@ -377,6 +421,7 @@ All of it on one RTX 4090, on a 4-core, 31 GB host.
 * Running villa's `init_snap.json` from VC3D's Lasagna panel or `fit.py`: before #2880 it never got past load. On
   villa's published data it now runs two of its three stages; given a `pred_dt` channel, it writes a surface.
 * Fitting a band of a scroll with no published axis on villa's estimated axis, within the limits in (2).
+* Choosing the reconstruction and the ink reader for a new read from measurements, on the pieces named in (2).
 
 **(4) Evidence.**
 * villa #2880: villa's review reproduced the error on main and recommended merging on 2026-12-13 Pacific. In our run
@@ -386,6 +431,8 @@ All of it on one RTX 4090, on a 4-core, 31 GB host.
   `villa_2880_init_snap_pred_dt_2026-12-18.json`, `villa_2880_init_snap_pred_dt_seeds_2026-12-19.json`,
   `villa_published_lasagna_channels_2026-12-18.json`, `villa_init_snap_window_2026-12-18.json`).
 * Finding 141, registered before either fit ran: `reports/first_letters_0211_axis_tolerance.md` and its record.
+* Findings 158, 161 and 162, each registered before its maps were scored: `reports/new_reconstruction_ink.md`,
+  `reports/tuned_reader_v5.md`, `reports/studio_vs_reader_v5.md` and their records.
 * The ScrollGT submission: `reports/evidence/scrollgt_issue19_loomline_2026-12-24.json`, and ScrollGT's
   `baselines/BASELINES.md`, which also says what was not checked.
 * Every figure is bound by a test to the record that produced it:
@@ -399,9 +446,13 @@ All of it on one RTX 4090, on a 4-core, 31 GB host.
     held;
   * the same run with a defect in villa's `pred_dt` builder fixed (protocol 3; reported as villa #3069): a surface nearer the winner's than 67.56 voxels, predicted at about 75%, and a
     median within 13.28, about 50%, neither held (106.92);
-  * finding 141: arm long `AXIS_READS_PARTLY` predicted, `AXIS_READS_ALIKE` found.
-* **Licences:** the winner's surface, and Studio's weights and outputs, are CC BY-NC 4.0 (non-commercial), and we use
-  them under that licence.
+  * finding 141: arm long `AXIS_READS_PARTLY` predicted, `AXIS_READS_ALIKE` found;
+  * finding 158: no real difference between the volumes predicted at 50%, a gain at 20%; a gain found;
+  * finding 161: a tuned Reader V5 that beats the released one predicted at 40%, one that loses to it at 13%; it lost.
+* **A correction:** finding 158 was first published with its answer key 7 pixels out of place (villa issue #2243,
+  reported by evilaliv3). The figures in (2) are the corrected ones; the first gain was 0.0538.
+* **Licences:** the winner's surface, Studio's weights and outputs, and Reader V5's weights are CC BY-NC 4.0
+  (non-commercial), and we use them under that licence.
 * **ScrollGT, inkdelta and inkagree** are evaluation tools and are not claimed here. ScrollGT is named in (2) only for
   its use by others.
 

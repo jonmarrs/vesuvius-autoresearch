@@ -537,6 +537,52 @@ def ink_cutoff_limits(
     return InkCutoffLimits(low, high)
 
 
+def _joint_histogram(
+    first: np.ndarray, second: np.ndarray, keep: np.ndarray
+) -> np.ndarray:
+    pairs = first[keep].astype(np.uint16) * 256 + second[keep]
+    return np.bincount(pairs, minlength=256**2).reshape(256, 256)
+
+
+def _joint_counts(histogram: np.ndarray) -> np.ndarray:
+    # Reverse cumulative counts include all ties on both axes. The
+    # last row and column represent the reject-all cutoff.
+    counts = np.zeros((257, 257), dtype=np.int64)
+    counts[:256, :256] = histogram
+    for axis in (0, 1):
+        reverse = np.flip(counts, axis=axis)
+        np.cumsum(reverse, axis=axis, out=reverse)
+    return counts
+
+
+def joint_cutoff_mask(
+    first: np.ndarray,
+    second: np.ndarray,
+    *,
+    ink: np.ndarray,
+    known: np.ndarray,
+    max_fp_percent: int,
+    min_recall_percent: int,
+) -> np.ndarray | None:
+    """Return the feasible cutoff pairs on one region's own labels.
+
+    Entry [u, v] tests the call (first >= u) & (second >= v) against
+    both targets on known cells. The first row and column test each
+    checkpoint alone. Cutoff 256 rejects all. Return None if either
+    class is missing. This retrospective check cannot estimate transfer.
+    """
+    _check_percent(max_fp_percent)
+    _check_percent(min_recall_percent)
+    _check_labeled_maps(first, second, ink, known)
+    fp = _joint_counts(_joint_histogram(first, second, known & ~ink))
+    tp = _joint_counts(_joint_histogram(first, second, known & ink))
+    if not fp[0, 0] or not tp[0, 0]:
+        return None
+    allowed = int(fp[0, 0]) * max_fp_percent // 100
+    required = (int(tp[0, 0]) * min_recall_percent + 99) // 100
+    return (fp <= allowed) & (tp >= required)
+
+
 def held_out_joint_thresholds(
     first: np.ndarray,
     second: np.ndarray,
@@ -544,6 +590,8 @@ def held_out_joint_thresholds(
     ink: np.ndarray,
     known: np.ndarray,
     max_fp_percent: int,
+    single_only: bool = False,
+    min_regional_recall_percent: int | None = None,
 ) -> tuple[tuple[int, int] | None, ...]:
     """Fit two inclusive cutoffs for calling ink only when both scores pass.
 
@@ -553,7 +601,20 @@ def held_out_joint_thresholds(
     false positives, then higher first and second cutoffs in that order.
     Zero admits all scores and 256 admits none. Return None if either
     training class is missing. Held-out rates can exceed the limit.
+
+    With min_regional_recall_percent, keep the pooled limit but first
+    maximize the number of training regions meeting both that recall
+    floor and the false positive limit individually. Break ties by the
+    pooled rule above. Return None if any training region lacks a class.
+
+    For a matched comparison, single_only restricts the search to
+    (x, 0) or (0, y). Select the checkpoint and cutoff together using
+    the same training labels, budget, objective and tie breaks.
     """
+    if type(single_only) is not bool:
+        raise ValueError("single_only must be a boolean")
+    if min_regional_recall_percent is not None:
+        _check_percent(min_regional_recall_percent)
     _check_percent(max_fp_percent)
     _check_region_scores(first)
     _check_region_scores(second)
@@ -564,30 +625,51 @@ def held_out_joint_thresholds(
 
     def histogram(i: int, positives: bool) -> np.ndarray:
         keep = known[i] & (ink[i] == positives)
-        pairs = first[i][keep].astype(np.uint16) * 256 + second[i][keep]
-        return np.bincount(pairs, minlength=256**2).reshape(256, 256)
+        return _joint_histogram(first[i], second[i], keep)
+
+    def regional_mask(i: int, recall: int) -> np.ndarray | None:
+        return joint_cutoff_mask(
+            first[i],
+            second[i],
+            ink=ink[i],
+            known=known[i],
+            max_fp_percent=max_fp_percent,
+            min_recall_percent=recall,
+        )
 
     # Subtract one region at a time so the number of 256² grids stays bounded.
     total = np.zeros((2, 256, 256), dtype=np.int64)
+    missing = 0
+    if min_regional_recall_percent is not None:
+        passes = np.zeros((257, 257), dtype=np.int64)
+        for i in range(len(first)):
+            mask = regional_mask(i, min_regional_recall_percent)
+            if mask is None:
+                missing += 1
+            else:
+                passes += mask
     for i in range(len(first)):
         total[0] += histogram(i, False)
         total[1] += histogram(i, True)
 
     cutoffs: list[tuple[int, int] | None] = []
     for i in range(len(first)):
-        # Reverse cumulative counts include all ties on both axes. The
-        # last row and column represent the reject-all cutoff.
-        counts = np.zeros((2, 257, 257), dtype=np.int64)
-        counts[0, :256, :256] = total[0] - histogram(i, False)
-        counts[1, :256, :256] = total[1] - histogram(i, True)
-        for axis in (1, 2):
-            reverse = np.flip(counts, axis=axis)
-            np.cumsum(reverse, axis=axis, out=reverse)
-        fp, tp = counts
+        fp = _joint_counts(total[0] - histogram(i, False))
+        tp = _joint_counts(total[1] - histogram(i, True))
         if not fp[0, 0] or not tp[0, 0]:
             cutoffs.append(None)
             continue
         allowed = fp <= int(fp[0, 0]) * max_fp_percent // 100
+        if single_only:
+            # The first row and column include both reject-all choices.
+            allowed[1:, 1:] = False
+        if min_regional_recall_percent is not None:
+            omitted = regional_mask(i, min_regional_recall_percent)
+            if missing > int(omitted is None):
+                cutoffs.append(None)
+                continue
+            training = passes if omitted is None else passes - omitted
+            allowed &= training == training[allowed].max()
         best = allowed & (tp == tp[allowed].max())
         best &= fp == fp[best].min()
         # Last in row-major order maximizes the first cutoff, then the second.
@@ -605,6 +687,63 @@ class InkPairCounts(NamedTuple):
     @property
     def auc(self) -> float | None:
         return (2 * self.wins + self.ties) / (2 * self.pairs) if self.pairs else None
+
+
+def _count_ink_pairs(positive: np.ndarray, negative: np.ndarray) -> InkPairCounts:
+    # Ink at a given byte beats every strictly lower bare byte.
+    # Use Python integers for pair products, which can exceed int64.
+    below = wins = ties = 0
+    for pos, neg in zip(positive.tolist(), negative.tolist(), strict=True):
+        wins += pos * below
+        ties += pos * neg
+        below += neg
+    return InkPairCounts(int(positive.sum()) * below, wins, ties)
+
+
+def nearby_ink_pairs(
+    scores: np.ndarray, *, ink: np.ndarray, known: np.ndarray, radius: int
+) -> InkPairCounts:
+    """Rank known ink against nearby known bare cells in a single region.
+
+    Use a small Manhattan radius in score-grid cells. Radius one includes
+    horizontal and vertical neighbors only. Check both endpoints, without
+    requiring labels between them. Each pair has equal weight.
+    """
+    _check_byte_map(scores)
+    _check_mask(ink, scores.shape)
+    _check_mask(known, scores.shape)
+    if type(radius) is not int or radius < 1:
+        raise ValueError("expected a positive integer radius")
+
+    height, width = scores.shape
+    positive = known & ink
+    negative = known & ~ink
+    if not positive.any() or not negative.any():
+        return InkPairCounts(0, 0, 0)
+    if radius >= height + width - 2:
+        # Every pair is in range. Avoid visiting every possible offset.
+        return _count_ink_pairs(
+            np.bincount(scores[positive], minlength=256),
+            np.bincount(scores[negative], minlength=256),
+        )
+    pairs = wins = ties = 0
+    # Visit offsets in both directions, always starting at the ink cell.
+    ry = min(radius, height - 1)
+    for dy in range(-ry, ry + 1):
+        rx = min(radius - abs(dy), width - 1)
+        for dx in range(-rx, rx + 1):
+            if dy == dx == 0:
+                continue
+            y, x = max(0, -dy), max(0, -dx)
+            h, w = height - abs(dy), width - abs(dx)
+            a = np.s_[y : y + h, x : x + w]
+            b = np.s_[y + dy : y + dy + h, x + dx : x + dx + w]
+            keep = positive[a] & negative[b]
+            pos, neg = scores[a][keep], scores[b][keep]
+            pairs += pos.size
+            wins += np.count_nonzero(pos > neg)
+            ties += np.count_nonzero(pos == neg)
+    return InkPairCounts(pairs, wins, ties)
 
 
 class RegionalInkAUC(NamedTuple):
@@ -627,16 +766,6 @@ def regional_ink_auc(
     _check_mask(ink, scores.shape)
     _check_mask(known, scores.shape)
 
-    def count(positive: np.ndarray, negative: np.ndarray) -> InkPairCounts:
-        # Ink at a given byte beats every strictly lower bare byte.
-        # Use Python integers for pair products, which can exceed int64.
-        below = wins = ties = 0
-        for pos, neg in zip(positive.tolist(), negative.tolist(), strict=True):
-            wins += pos * below
-            ties += pos * neg
-            below += neg
-        return InkPairCounts(int(positive.sum()) * below, wins, ties)
-
     all_ink = np.zeros(256, dtype=np.int64)
     all_bare = np.zeros(256, dtype=np.int64)
     pairs = wins = ties = 0
@@ -645,12 +774,12 @@ def regional_ink_auc(
         negative = np.bincount(image[valid & ~labels], minlength=256)
         all_ink += positive
         all_bare += negative
-        local = count(positive, negative)
+        local = _count_ink_pairs(positive, negative)
         pairs += local.pairs
         wins += local.wins
         ties += local.ties
 
-    pooled = count(all_ink, all_bare)
+    pooled = _count_ink_pairs(all_ink, all_bare)
     within = InkPairCounts(pairs, wins, ties)
     between = InkPairCounts(
         pooled.pairs - pairs, pooled.wins - wins, pooled.ties - ties

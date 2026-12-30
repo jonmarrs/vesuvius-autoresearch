@@ -134,9 +134,23 @@ refits discarded winners once, after all arrivals. Use a fresh mask
 and the same verified inputs and deterministic fitter on each call.
 Do not mutate returned paths or hold extra references to the callbacks.
 A change in the ordered families or coordinates stops the refit before
-trimming. The runner also hashes the original paths before and after
-preparation. In review, reusing a coordinate buffer had overwritten
-both sides of the comparison. Also [check the fitted splines](#check-the-splines-before-trimming-a-refitted-job).
+trimming. When the slot limit can force a refit, the runner records
+each path list's digest at scoring and
+checks the saved list against it before and after preparing a refit.
+Checking only across the refit missed an earlier overwrite. In a
+[four-job test](../tests/test_afv_generator_seam_repair.py), the
+second job overwrote the first job's coordinates. This dropped the
+first job's duplicate share from one to zero, below both skipped
+jobs at two thirds. A replacement that
+matched those overwritten points reached trim whether the overwrite
+came before eviction or after it. Both cases now stop before the
+affected trim. The check covers refitted winners only. Keep buffers
+independent even for skipped jobs and fits retained in memory.
+
+The [verification timing study](preregistration/2026-12-29_ranking_paths.md)
+counts path checks and fitted input checks separately, including
+work on eventual losers. Keep timings private for owner review.
+Also [check the fitted splines](#check-the-splines-before-trimming-a-refitted-job).
 Omit the limit to avoid refits.
 
 The [registered comparison](preregistration/2026-12-28_ranked_refits.md)
@@ -11418,6 +11432,37 @@ Keep the [paired comparison](preregistration/2026-12-29_regional_ink_auc.md)
 private for owner review. Check each checkpoint separately before
 averaging changes. Production incidence remains unknown.
 
+### Check ink ranking across adjacent labeled cells
+
+Even inside a single region, a score can rank distant cells better
+while reversing the order of ink and bare papyrus at their boundary.
+For these four cells, the first two are ink. The number of correctly
+ordered pairs rises from one of four to three of four, but the only
+pair sharing an edge changes from a win to a loss.
+
+```python
+import numpy as np
+from repro.sota_data.ink_agreement import nearby_ink_pairs
+
+ink = np.array([[True, True, False, False]])
+known = np.ones_like(ink)
+for row, overall, adjacent in [([0, 2, 1, 3], 0.25, 1), ([3, 1, 2, 0], 0.75, 0)]:
+    image = np.array([row], dtype=np.uint8)
+    assert nearby_ink_pairs(image, ink=ink, known=known, radius=3).auc == overall
+    assert nearby_ink_pairs(image, ink=ink, known=known, radius=1).auc == adjacent
+```
+
+Use one map per region. A radius of one compares edge neighbors in
+either direction. Larger radii include pairs whose row and column
+distances sum to at most the radius. Keep the same known endpoints
+across inputs and checkpoints. Sum wins, ties and pair counts before
+computing the fraction with half credit for ties. Report no score
+when no pairs qualify. Pairs sharing a cell are dependent.
+
+Keep the [depth comparison](preregistration/2026-12-29_neighbor_ink_ranking.md)
+private for owner review. This test measures local score ordering.
+It cannot establish label alignment or the readability of a passage.
+
 ## Check whether an ink cutoff transfers after a depth rebuild
 
 A rebuild can preserve the ranking of ink above bare papyrus and
@@ -11624,6 +11669,100 @@ meeting both targets individually. Pooled rates can pass when each
 region misses at least one target. Keep the measured results private
 for owner review. Production incidence remains unknown.
 
+### Match calibration labels when comparing one ink score with two
+
+A rule using both ink and bare labels can choose a different cutoff
+even when it uses just one map. With training ink scores 220 and 220
+and a bare score of 100, the lowest zero-error cutoff on bare cells
+is 101. Maximizing ink hits, then minimizing bare errors and breaking
+ties toward higher cutoffs selects 220. Both fit the training labels
+perfectly. Only the first marks a held-out score of 150 as ink.
+
+Use the same two stacks, labels and budget as above. Fit the single
+checkpoint on the other regions too. A cutoff of zero on either map
+admits every score there, leaving the decision to the other map.
+
+```python
+single = held_out_joint_thresholds(
+    a, b, ink=ink, known=np.ones_like(ink), max_fp_percent=10, single_only=True
+)
+assert single == ((256, 0), (256, 0))
+```
+
+In the disjoint-error example above, neither single checkpoint can
+recover ink within budget. The joint search includes every single
+choice, so it can never lose training hits. Count gains and losses
+on the omitted regions before claiming an advantage. Keep the
+[matched comparison](preregistration/2026-12-29_matched_ink_labels.md)
+private for owner review.
+
+### Check whether one pair of ink cutoffs can work across regions
+
+When a held-out region fails, check whether any cutoff pair could
+meet both targets there. Score both maps on the same cells. Then
+count how many regions pass at each fixed pair. Maximizing that
+count can give a smaller answer than tuning each region separately.
+
+```python
+import numpy as np
+from repro.sota_data.ink_agreement import joint_cutoff_mask
+
+ink = np.array([[True, False, False]])
+grids = []
+for low in (10, 120):
+    a = np.array([[low + 50, low, 240]], np.uint8)
+    b = a[:, [0, 2, 1]]
+    grids.append(joint_cutoff_mask(a, b, ink=ink, known=np.ones_like(ink),
+                                   max_fp_percent=10, min_recall_percent=20))
+assert sum(grid.any() for grid in grids) == 2
+assert np.sum(grids, axis=0).max() == 1
+```
+
+In the first region both cutoffs must be between 11 and 60 inclusive.
+In the second both must be between 121 and 170. There is no overlap.
+The grid's first row and column test either map alone. A missing
+class returns `None` and leaves that region unscorable. These limits
+use the scored labels. Keep them separate from held-out results and
+keep the [paired study](preregistration/2026-12-29_joint_cutoff_limits.md)
+private for owner review.
+
+### Select ink cutoffs by the number of regions meeting both targets
+
+The pooled rule maximizes ink hits across the training cells. A region
+with many bare cells can dilute errors in a smaller one. To check that
+effect, keep the pooled false positive cap and first maximize how many
+training regions meet both the recall floor and the false positive cap.
+Use the original pooled rule to break ties.
+
+```python
+import numpy as np
+from repro.sota_data.ink_agreement import held_out_joint_thresholds
+
+scores = np.zeros((3, 1, 10), np.uint8)
+scores[:, 0, 0] = 210
+scores[0, 0, 1:5] = [100, 100, 100, 120]
+ink = np.zeros_like(scores, dtype=bool)
+ink[:, 0, 0] = True
+ink[0, 0, 1:4] = True
+known = np.ones_like(ink)
+pairs = held_out_joint_thresholds(
+    scores, scores, ink=ink, known=known, max_fp_percent=10,
+    min_regional_recall_percent=20,
+)
+assert pairs[2] == (210, 210)
+```
+
+With the third region omitted, the pooled cutoffs of 100 recover all
+five ink cells at a cost of one bare error in fifteen. That error is
+one in six in the first region, above the 10% cap. Cutoffs of 210
+recover one ink cell in each region with no bare errors. Both regions
+now meet the targets, at a cost of three missed ink cells.
+
+Count these tradeoffs on the training regions and score the omitted
+region separately. Better training coverage need not transfer. Keep
+the [paired comparison](preregistration/2026-12-29_regional_ink_targets.md)
+private for owner review.
+
 ## Defer a seam trim without fitting the blocks again
 
 The [retained fit replay](../reports/afv_generator_seam_cost.md#how-many-fitted-cubes-need-to-stay-available)
@@ -11736,6 +11875,130 @@ multiple traces to cover all points. Keep the [three-box replay](preregistration
 private for owner review. Sparse samples cannot establish continuity
 between points or which sheet a strip belongs to.
 
+### Separate fitter losses by hand-trace support
+
+Counting supported strips gives each one vote. The unattached radius
+loss centers the radii within each strip and averages residuals across
+all sampled points. To see which strips contribute to a change, keep
+the original denominator when grouping them by support.
+
+```python
+import numpy as np
+from repro.fibers.strip_loss import strip_loss_terms
+
+short = (np.array([0, 4]), np.array([1, 3]))
+flat = (np.full(6, 90), np.ones(6))
+terms = strip_loss_terms([short, flat], margin=0.5)
+assert sum(t.loss for t in terms) == 0.375
+assert sum(t.derivative for t in terms) == 0.25
+```
+
+The two short-strip residuals are 1.5 each after the margin. The six
+flat-strip points contribute zero but still count in the denominator.
+Averaging the two strip means would give 0.75. Supply each strip's
+normalized radii and their rates under the same perturbation.
+Subtract the mean rate of all points on the strip, including points
+inside the margin, before summing the active derivatives.
+
+Score the entire draw for each job and arm separately. Sum terms for
+each support class before comparing the schedules. A change can come
+from class membership, point counts or residuals. Keep the
+[paired comparison](preregistration/2026-12-29_strip_loss_support.md)
+private for owner review. This diagnostic cannot establish fitted
+surface accuracy.
+
+### Compare a fitted plane orientation with hand-traced directions
+
+Two sets of strips can match in count and length yet imply different
+plane orientations. For example, suppose the hand traces follow the
+first two coordinate axes. Rotate one of two unit strips onto the
+third axis.
+
+```python
+import numpy as np
+from repro.fibers.trace_plane import fit_plane, tangent_error
+
+x, y, z = np.eye(3)
+original, _ = fit_plane([x, y])
+rotated, _ = fit_plane([x, z])
+assert tangent_error(original, [x, y]) == 0
+assert np.isclose(tangent_error(rotated, [x, y]), np.sqrt(0.5))
+```
+
+Use consecutive displacements within each retained strip. Concatenating
+the points first would invent edges between strips. Estimate a common
+normal from the predicted directions alone, weighting by length so
+subdividing a straight chord leaves its influence unchanged. Parallel
+directions alone cannot identify a plane. Withhold the score when the
+normal is unresolved.
+
+Hold the hand-traced edges fixed across arms. Score their unit directions
+against each estimated normal using the length-weighted root mean square
+of the dot products. Zero means every scored edge runs parallel to the
+plane. A parallel plane on another sheet would score equally well.
+Keep the [three-job comparison](preregistration/2026-12-29_trace_plane.md)
+private for owner review. Curvature and multiple sheets can make a
+single orientation misleading.
+
+### Check local plane estimates near the seam
+
+One plane can average over several bends in a box. To estimate an
+orientation near a reference edge, center a ball at the edge midpoint
+and use only the lengths of predicted chords inside it. Testing the
+endpoints alone can discard the only second direction in the fit.
+
+```python
+from repro.fibers.trace_plane import clip_chords, fit_plane
+
+segments = [[[-5, 0, 0], [5, 0, 0]], [[0, 0, 0], [0, 1, 0]]]
+local = clip_chords(segments, [0, 0, 0], radius=2)
+assert local.tolist() == [[4, 0, 0], [0, 1, 0]]
+normal, gap = fit_plane(local)
+assert abs(normal[2]) == 1
+assert fit_plane(local[1:]) == (None, 0)
+```
+
+Both ends of the first chord lie outside the ball. Four units of it
+run inside. Together with the short chord they determine a plane.
+Treat each chord as straight between retained points. This assumption
+can span a gap in the underlying fiber.
+
+Report how much hand-traced length has a usable local estimate in
+both arms. Where either estimate is missing, use each arm's own box
+normal for that edge. Compare the local and box scores separately on
+the common subset as well. Dropping unresolved edges independently
+would let a change in coverage look like a change in accuracy.
+Keep the [paired seam study](preregistration/2026-12-29_local_trace_planes.md)
+private for owner review. Nearby chords can still belong to different sheets.
+
+### Measure hand-traced length near retained points
+
+A strip count asks whether one trace supports the sampled points.
+For the converse question, measure which parts of each annotated edge
+lie within the chosen radius of any retained point. Keep the same edges
+and cube frame in both arms. Pool all boxes in an arm before measuring
+so overlapping neighborhoods count only once per edge.
+
+```python
+import numpy as np
+from repro.fibers.trace_coverage import trace_coverage
+
+edges = np.array([[[0, 0, 0], [10, 0, 0]]])
+before = np.array([[2, 0, 0]])
+after = np.array([[5, 0, 0]])
+print(trace_coverage(edges, before, after, radius=2))
+```
+
+Both samples lie on the trace. Each covers four voxels of length.
+The intervals [0, 4] and [3, 7] share one voxel, with three lost and
+three gained. The calculation clips each ball to the finite edge and
+tracks overlaps in both arms. It leaves gaps between samples uncovered
+and counts distinct annotated edges separately even where they coincide.
+
+Keep the [paired measurements](preregistration/2026-12-29_retained_trace_length.md)
+private for owner review. Nearby length alone cannot establish trace
+identity, continuous support between points or fitted surface accuracy.
+
 ### Check the chords between retained fitter points
 
 A hand trace can pass through both retained points while missing
@@ -11786,6 +12049,83 @@ Keep the [paired results](preregistration/2026-12-29_strip_bend_budget.md)
 private for owner review. The alternatives can place points closer
 than the fitter's spacing rule allows. Their effect on convergence,
 cost and independently measured surface error remains open.
+
+### Check which point placements meet the fitter spacing
+
+A bend can restore continuous support and still violate the spacing
+rule. Take the [synthetic strip](../tests/test_afv_generator_join_identity.py)
+through (0, 0), (30, 0), (30, 30) and (30, 70). With spacing 40
+then 16, the only three-point placement with the same ends goes
+through (30, 30). The diagonal misses the L-shaped trace by 15 voxels
+at its midpoint. The corner that fixes the gap is only 30 voxels
+from the start.
+
+For a small unlinked strip, [check each forward step](../scripts/afv_generator_join_identity.py)
+in the original float32 coordinates. The first pass applies its
+minimum even at the end. Only the second pass forces the last point.
+Count paths from first to last with exactly the original number of
+vertices. This allows skipping eligible points, so it bounds the
+options available under the spacing rules without requiring greedy
+selection. For a support ceiling, restrict steps to chords covered
+by one hand trace at a time. Keep unresolved chords separate.
+
+The [registered comparison](preregistration/2026-12-29_strip_spacing.md)
+also checks what survives when invalid placements revert to the original.
+Keep results private for owner review. An annotation-assisted ceiling
+cannot predict how a sampler will perform on unseen fibers or how
+closely a fitted surface will follow the sheet.
+
+### Check which end starts fiber thinning
+
+The first point survives greedy thinning. The second pass keeps
+the last point it receives, which can differ from the source end.
+Reversing a dense path can therefore change which points reach the
+fitter even when the two directions describe the same geometry.
+
+For a [synthetic L](../tests/test_afv_generator_join_identity.py)
+through (0, 0), (40, 0) and (40, 30), spacing 40 then 16 keeps
+the first two vertices when starting at (0, 0). Starting at (40, 30)
+skips the corner and keeps the two ends. All selected points lie on
+the L in both cases. The diagonal's midpoint is 15 voxels from the
+nearer leg, outside a four-voxel tolerance.
+
+Use [strip_traversal_indices](../scripts/afv_generator_join_identity.py)
+on the entire unlinked line inside the window. Both results use
+increasing source indices so the same vertex can be identified
+even when coordinates repeat. An empty result marks a dropped strip.
+Compare with reversing only the retained samples, which must leave
+point and straight-segment support unchanged.
+
+Keep the [paired comparison](preregistration/2026-12-29_strip_traversal.md)
+private for owner review. Preserve the source order in the trim
+comparison. Selecting an end using the annotations would bias the
+result. The test cannot establish fitted surface quality.
+
+### Bound the trim response across fiber directions
+
+When the starting end can vary between jobs, reversing every path
+at once can hide the largest effect. Keep each job's untrimmed and
+trimmed observations together. Use the same selection in both
+directions. In this synthetic example both uniform directions give
+zero mean change when trimming all jobs.
+
+```python
+from repro.fibers.seam_cost import trim_response_bounds
+
+forward = {"a": (1.0, 3.0), "b": (4.0, 2.0)}
+reverse = {"a": (14.0, 11.0), "b": (10.0, 13.0)}
+lo, hi = trim_response_bounds(forward, reverse, {"a"})
+```
+
+Starting a forward and b in reverse gives a mean change of +2.5.
+Swapping both gives −2.5. Trimming only a leaves an absolute gap
+from trimming both of either 1 or 1.5 averaged across the two jobs.
+Each bound sums the relevant per-job extremes and divides by the
+whole batch size. Different bounds can require different assignments.
+To check whether two schedules give opposite signs together, evaluate
+both on each assignment as in the
+[private comparison](preregistration/2026-12-29_fit_direction.md).
+Independent reference geometry is still needed to assess surface quality.
 
 ## Test ink ranking at small offsets
 

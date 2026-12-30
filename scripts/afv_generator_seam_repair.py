@@ -1248,18 +1248,19 @@ def prepare_joins(blocks, joins, reach_low_xyz, reach_high_xyz, black):
     return main, _DeferredTrim(trim, held, reach, black)
 
 
-def _refit_join(job, prepare, original, expected_fit):
+def _refit_join(job, prepare, original, expected_fit, ranked_digest):
     """Rebuild one discarded winner and release its fit before the next job."""
     # prepare may reuse a coordinate buffer. Comparing two views after
     # the call alone would then compare the new values to themselves.
-    before = digest(original)
+    if digest(original) != ranked_digest:
+        raise ValueError(f"changed untrimmed paths on refit of {job!r}")
     paths, trim = prepare(job)
     if _fit_digest(trim) != expected_fit:
         raise ValueError(
             f"changed fitted splines, geometry or exterior mask on refit of {job!r}"
         )
     if (
-        digest(original) != before
+        digest(original) != ranked_digest
         or len(paths) != len(original)
         or any(
             a["family"] != b["family"] or not np.array_equal(a["points"], b["points"])
@@ -1291,6 +1292,8 @@ def ranked_joins(order, prepare, *, count: int, fit_slots: int | None = None):
             "expected distinct jobs and a trim count from zero to batch size"
         )
 
+    may_refit = fit_slots is not None and fit_slots < min(count, n - count)
+    ranked_digests = {}
     ranked = []
     pending = {}
     evicted = {}
@@ -1304,6 +1307,10 @@ def ranked_joins(order, prepare, *, count: int, fit_slots: int | None = None):
             [np.asarray(p["points"], float) for p in paths],
             [p["family"] for p in paths],
         )
+        # A later job can reuse the path buffer even before eviction.
+        # Bind the reference to the paths scored here, not a later view.
+        if may_refit:
+            ranked_digests[job] = digest(paths)
         insort(ranked, (-scores[job], job))
 
         # Among the first 'seen' jobs, at least seen - count must lose
@@ -1328,7 +1335,7 @@ def ranked_joins(order, prepare, *, count: int, fit_slots: int | None = None):
 
     for winner in refits:
         outputs[winner] = _refit_join(
-            winner, prepare, outputs[winner][0], evicted[winner]
+            winner, prepare, outputs[winner][0], evicted[winner], ranked_digests[winner]
         )
     return outputs, scores
 

@@ -835,3 +835,94 @@ def test_an_output_inside_a_linked_level_zero_is_refused(tmp_path, role, owner):
     (store / "0").symlink_to(level, target_is_directory=True)
     with pytest.raises(ValueError, match=f"proofreader dataset .* overlaps {owner}"):
         launcher._inputs(ct, labels, level / "session", 8)
+
+
+# --- review of #728: regular launches check coverage for an out-of-range fill ---
+
+
+@pytest.mark.parametrize("fill", [255, 256])
+def test_regular_coverage_counts_255_as_a_label_fill(tmp_path, fill):
+    """255 is a valid uint8 label, so missing chunks may use it; 256 needs every chunk."""
+    ct, labels = _volumes(tmp_path)
+    array = zarr.open_array(
+        str(labels),
+        mode="w",
+        shape=(8, 16, 16),
+        chunks=(4, 8, 8),
+        dtype="u2",
+        fill_value=fill,
+    )
+    array[:4] = 7
+    assert not (labels / "1.0.0").exists()
+    output = tmp_path / "out"
+    if fill == 255:
+        assert launcher._inputs(ct, labels, output, 8) == (
+            ct.resolve(),
+            labels.resolve(),
+        )
+        return
+    with pytest.raises(ValueError) as refused:
+        launcher._inputs(ct, labels, output, 8)
+    assert str(refused.value) == (
+        "proofreader labels must be in 0..255; "
+        f"missing chunk 1.0.0 uses fill_value=256: {labels.resolve()}"
+    )
+
+
+# --- review of #732: a regular scan with a valid fill reads only stored chunk files ---
+
+
+def _sparse_labels(labels, separator):
+    array = zarr.open_array(
+        str(labels),
+        mode="w",
+        shape=(8, 16, 16),
+        chunks=(4, 8, 8),
+        dtype="u2",
+        fill_value=0,
+        dimension_separator=separator,
+    )
+    array[:4] = 1
+    return [(0, y, x, 4, 8, 8) for y in (0, 8) for x in (0, 8)]
+
+
+def _track_reads(monkeypatch):
+    from volume_cartographer_wrapper.volume import FastLocalVolume
+
+    get_chunk = FastLocalVolume.get_chunk
+    reads = []
+
+    def track_read(self, *args):
+        reads.append(args)
+        return get_chunk(self, *args)
+
+    monkeypatch.setattr(FastLocalVolume, "get_chunk", track_read)
+    return reads
+
+
+@pytest.mark.parametrize("separator", [".", "/"])
+def test_a_directory_at_a_chunk_key_is_not_read(tmp_path, monkeypatch, separator):
+    """Zarr reads a directory at a chunk key as the fill, so reading it would only cost time."""
+    ct, labels = _volumes(tmp_path)
+    stored = _sparse_labels(labels, separator)
+    (labels / separator.join(("1", "0", "0"))).mkdir(parents=True)
+    reads = _track_reads(monkeypatch)
+    launcher._inputs(ct, labels, tmp_path / "out", 8)
+    assert sorted(reads) == stored
+
+
+def test_a_denied_listing_reads_only_the_stored_chunks(tmp_path, monkeypatch):
+    ct, labels = _volumes(tmp_path)
+    stored = _sparse_labels(labels, ".")
+    scandir = os.scandir
+
+    def restrict_listing(path):
+        if Path(path) == labels.resolve():
+            raise PermissionError("directory listing denied")
+        return scandir(path)
+
+    reads = _track_reads(monkeypatch)
+    monkeypatch.setattr(os, "scandir", restrict_listing)
+    launcher._inputs(ct, labels, tmp_path / "out", 8)
+    # The fallback probes the expected keys in grid order and reads the four that exist.
+    assert reads == stored
