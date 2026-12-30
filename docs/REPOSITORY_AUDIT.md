@@ -198,6 +198,37 @@ Keep the [comparison](preregistration/2026-12-30_timed_eviction.md)
 for owner review. The replay leaves the runner unchanged. Measure
 ranking, verification and storage costs before claiming a live saving.
 
+### Vary preparation times without changing the price of refits
+
+The [time rule](#compare-seam-fit-eviction-by-rank-and-preparation-time)
+uses a single preparation timer for each job. Changing the two main
+timings used to price discarded work leaves those decisions fixed.
+To check the decisions themselves, assign each job an inclusive range
+of integer ticks. Use one consistent value for every comparison of
+that job.
+
+```python
+from repro.fibers.seam_cost import refit_scenarios
+
+order = (0, 1, 4, 5, 2, 3, 6, 7)
+bounds = [(2, 2), (1, 3), (1, 1), (1, 1), (4, 4), (1, 1), (1, 1), (1, 1)]
+scenarios = refit_scenarios(order, bounds)
+assert set(scenarios) == {(0, 2), (1,)}
+assert scenarios[0, 2][1] == 3
+```
+
+Ranks start at zero, best first. If job 0 loses its slot at the
+third arrival, job 1 must have taken at least three ticks to beat
+it. Job 1 therefore cannot lose to job 5 at the fourth arrival.
+Allowing its time to change between decisions would admit an
+impossible pair of refits.
+
+Each key lists the jobs to repeat. Its value gives one feasible timer
+per rank. The search branches at evictions, so use small batches.
+Price each set separately and keep the [sensitivity check](preregistration/2026-12-30_eviction_timer_sensitivity.md)
+for owner review. This tests the replay only. Actual overhead and
+peak memory on the larger cubes remain open.
+
 ### Count array storage in pending seam fits
 
 A slot limits the number of fits waiting for a trim decision. It does

@@ -144,6 +144,8 @@ All four remain outside the December merge list. No villa PR of ours is open as 
     To test whether the time already spent preparing a fit can guide
     [which fits to keep](REPOSITORY_AUDIT.md#compare-seam-fit-eviction-by-rank-and-preparation-time),
     keep the same trim selection and compare costs within each arrival order.
+    [Vary the preparation times used to decide eviction](REPOSITORY_AUDIT.md#vary-preparation-times-without-changing-the-price-of-refits)
+    separately from the charges for repeating discarded work.
     The replay leaves actual overhead and peak memory unmeasured. Ranking includes
     [finding nearby fibers](REPOSITORY_AUDIT.md#time-the-duplicate-share-used-to-rank-fiber-jobs)
     on every cube. A [deferred trim](REPOSITORY_AUDIT.md#defer-a-seam-trim-without-fitting-the-blocks-again)

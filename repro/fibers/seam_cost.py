@@ -976,6 +976,68 @@ def _refits(
     return tuple(sorted(missed))
 
 
+def refit_scenarios(
+    order: tuple[int, ...], bounds: Sequence[tuple[int, int]]
+) -> dict[tuple[int, ...], tuple[int, ...]]:
+    """Find possible refit sets with two pending slots and one timer per job.
+
+    Jobs are ranks from zero (best) to n - 1. Supply inclusive initial
+    time bounds in integer ticks indexed by rank. Each sorted refit tuple
+    maps to one feasible tuple of times, also indexed by rank. Enumerates
+    eviction histories, intended for the small recorded batches.
+    """
+    n = len(order)
+    if (
+        not n
+        or n % 2
+        or any(type(i) is not int for i in order)
+        or sorted(order) != list(range(n))
+    ):
+        raise ValueError("expected a permutation of an even number of ranks")
+    if len(bounds) != n or any(
+        type(lo) is not int or type(hi) is not int or not 0 <= lo <= hi
+        for lo, hi in bounds
+    ):
+        raise ValueError("expected one ordered pair of nonnegative ticks per rank")
+
+    # Scores survive eviction, so the ranks settled at each step are
+    # independent of which fits are still available.
+    pending: list[int] = []
+    states: list[tuple[set[int], list[int], tuple[int, ...]]] = [
+        (set(), [lo for lo, _ in bounds], ())
+    ]
+    for seen, job in enumerate(order, 1):
+        insort(pending, job)
+        if seen > n // 2:
+            winner, loser = pending.pop(0), pending.pop()
+        following = []
+        for held, times, missed in states:
+            held.add(job)
+            if seen > n // 2:
+                if winner not in held:
+                    missed += (winner,)
+                held.discard(winner)
+                held.discard(loser)
+            if len(held) <= 2:
+                following.append((held, times, missed))
+                continue
+
+            for drop in held:
+                # The discarded timer never competes again. Its smallest
+                # feasible value leaves the most room for each survivor.
+                keep = held - {drop}
+                raised = times.copy()
+                for i in keep:
+                    # A worse rank must strictly beat the discarded time.
+                    raised[i] = max(times[i], times[drop] + (i > drop))
+                    if raised[i] > bounds[i][1]:
+                        break
+                else:
+                    following.append((keep, raised, missed))
+        states = following
+    return {tuple(sorted(missed)): tuple(times) for _, times, missed in states}
+
+
 def _retention_summary(ranked: Sequence[dict], counts: Counter[tuple[int, ...]]) -> str:
     half = len(ranked) // 2
     initial = [_stage_times(c)[0] for c in ranked]
