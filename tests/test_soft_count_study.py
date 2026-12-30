@@ -126,3 +126,48 @@ def test_thresholds_do_not_cache_counts_for_a_missing_map(tmp_path):
     with pytest.raises(FileNotFoundError):
         thr.arm_counts(tmp_path, "seed02")
     assert not (arm / "thresholds.json").exists()
+
+
+@pytest.mark.parametrize(
+    "prob",
+    [
+        np.array([[0.5, np.nan]], dtype=np.float16),
+        np.array([[0.5, np.inf]], dtype=np.float16),
+        np.array([[0.5, 2.0]], dtype=np.float16),
+        np.array([[0.5, -1.0]], dtype=np.float16),
+        np.zeros((0, 3), dtype=np.float16),
+        np.array([[0, 255]], dtype=np.uint8),
+        np.ones((2, 2, 2), dtype=np.float16),
+        np.array(0.5, dtype=np.float16),
+    ],
+)
+def test_corrupt_probability_maps_are_refused(prob):
+    # A NaN used to make S NaN (invalid JSON) and count as background in the
+    # threshold reader; out-of-range values made soft counts no probability
+    # map can produce, and the study then took logs of them.
+    thr = _mod("soft_count_thresholds")
+    with pytest.raises(ValueError, match="probability map"):
+        sums_mod.sums(prob)
+    with pytest.raises(ValueError, match="probability map"):
+        thr.counts(prob)
+
+
+def test_corrupt_map_writes_no_sums_or_threshold_cache(tmp_path):
+    thr = _mod("soft_count_thresholds")
+    scored = tmp_path / "run"
+    predictions = scored / "predictions"
+    predictions.mkdir(parents=True)
+    (scored / "metrics.json").write_text('{"summary": {"total_fg_pixels": 1}}')
+    prob = predictions / "0_flat_prob.npy"
+    np.save(prob, np.array([[0.5, np.nan]], dtype=np.float16))
+    out = tmp_path / "sums.json"
+    with pytest.raises(ValueError, match="probability map"):
+        sums_mod.main(["soft_count_sums.py", str(scored), str(out)])
+    assert not out.exists()
+
+    arm = tmp_path / study.arm_dir("seed02")
+    arm.mkdir()
+    (arm / "sums.json").write_text(json.dumps({"prob": str(prob)}))
+    with pytest.raises(ValueError, match="probability map"):
+        thr.arm_counts(tmp_path, "seed02")
+    assert not (arm / "thresholds.json").exists()

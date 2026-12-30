@@ -18,15 +18,14 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import soft_count_study as scs  # noqa: E402
+import soft_count_sums  # noqa: E402
 
 THRESHOLDS = (0.1, 0.2, 0.3, 0.4, 0.5)
-ROWS = 256
 
 
 def counts(prob: np.ndarray) -> dict[str, int]:
     out = dict.fromkeys((f"{t:.1f}" for t in THRESHOLDS), 0)
-    for i in range(0, prob.shape[0], ROWS):
-        b = np.asarray(prob[i : i + ROWS])
+    for b in soft_count_sums.probability_rows(prob):
         for t in THRESHOLDS:
             out[f"{t:.1f}"] += int((b >= np.float16(t)).sum())
     return out
