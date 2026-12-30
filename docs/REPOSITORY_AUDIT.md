@@ -12120,6 +12120,34 @@ how much length changes fallback status and retain the midpoint score
 as a control. Keep the [comparison](preregistration/2026-12-29_plane_crossings.md)
 private for owner review.
 
+### Check projection jumps between fitted planes
+
+A small change in perpendicular distance can hide a large change in
+where a plane places the trace. At a grid crossing, project the same
+point onto the planes used immediately before and after it. Two planes
+three voxels from the trace can put those projections six voxels apart.
+
+```python
+import numpy as np
+from repro.fibers.trace_plane import grid_pieces, local_plane, projection_gap
+
+xy = np.array([[[-2, 0, 0], [2, 0, 0]], [[0, -2, 0], [0, 2, 0]]])
+left = local_plane(xy - [0, 0, 3], [-1, 0, -1], radius=5)
+right = local_plane(xy + [0, 0, 3], [1, 0, 1], radius=5)
+(_, a), (_, b) = grid_pieces([[-1, 0, 0], [1, 0, 0]], side=2)
+assert left.distance(a) == right.distance(b) == 3
+assert projection_gap(left, right, a[1]) == 6
+```
+
+Compare consecutive pieces within each original edge. Count one
+transition at a corner. Separate crossings between two local fits
+from those that switch to or from a whole-box plane. Using the same
+fallback plane on both sides gives zero by construction. Count those
+zeros explicitly. A jump describes disagreement between local estimates
+and cannot establish a break in the sheet. Keep the
+[comparison](preregistration/2026-12-30_projection_gap.md) private
+for owner review.
+
 ### Measure hand-traced length near retained points
 
 A strip count asks whether one trace supports the sampled points.

@@ -197,6 +197,26 @@ def local_plane(
         return LocalPlane(origin, normal, float(offset))
 
 
+def projection_gap(left: LocalPlane, right: LocalPlane, point: ArrayLike) -> float:
+    """Distance between the two orthogonal projections of one crossing.
+
+    Supply resolved planes from local_plane in the same voxel frame.
+    The two fitted normals need not share a sign convention.
+    """
+    p = _real(point)
+    if p.shape != (3,):
+        raise ValueError("expected a single 3D crossing point")
+
+    def displacement(plane: LocalPlane) -> np.ndarray:
+        # Subtract relative displacements, so small offsets are not lost
+        # by adding each one back to a large common position.
+        signed = (p - plane.center) @ plane.normal - plane.offset
+        return signed * plane.normal
+
+    with np.errstate(over="raise", invalid="raise"):
+        return float(np.hypot.reduce(displacement(left) - displacement(right)))
+
+
 def trace_plane_distance(
     segments: ArrayLike, edge: ArrayLike, *, radius: float
 ) -> float | None:
