@@ -845,6 +845,36 @@ class InkEdgeMatches(NamedTuple):
     matched: int
 
 
+def ink_shift_counts(
+    calls: np.ndarray, *, ink: np.ndarray, known: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """Count ink hits and bare false positives at every circular displacement.
+
+    Each returned grid at [dy, dx] scores np.roll(calls, (dy, dx), (0, 1))
+    against the same known labels. Pass a full 2D boolean prediction before
+    masking unknown cells. An absent class gives zero counts for that class.
+    """
+    if not isinstance(calls, np.ndarray) or calls.ndim != 2 or not calls.size:
+        raise ValueError("expected a nonempty 2D region")
+    for mask in (calls, ink, known):
+        _check_mask(mask, calls.shape)
+
+    # Circular cross-correlation counts all overlaps without a shifted
+    # copy per displacement. Conjugate the map that moves.
+    moving = np.fft.rfft2(calls).conj()
+
+    def overlaps(labels: np.ndarray) -> np.ndarray:
+        counts = np.fft.irfft2(
+            moving * np.fft.rfft2(labels), s=calls.shape, axes=(0, 1)
+        )
+        rounded = np.rint(counts)
+        if not np.all(np.abs(counts - rounded) < 0.25):
+            raise FloatingPointError("ambiguous circular overlap count")
+        return rounded.astype(np.int64)
+
+    return overlaps(known & ink), overlaps(known & ~ink)
+
+
 def ink_component_maps(calls: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Return area and boundary contact at each called cell in one region.
 
