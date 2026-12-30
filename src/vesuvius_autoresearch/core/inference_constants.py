@@ -110,7 +110,26 @@ def depth_band_for(saved_config, volume_uri, *, recorded_base_dir=None):
     recorded = []
     for key in ("uri", "uris", "val_uri"):
         value = saved_config.get(key)
-        recorded.extend([value] if isinstance(value, str) else value or [])
+        if value is None:
+            continue
+        if isinstance(value, str):
+            # A single path recorded as a string is one volume.
+            recorded.append(value)
+        elif (
+            key == "uris"
+            and isinstance(value, (list, tuple))
+            and all(isinstance(uri, str) for uri in value)
+        ):
+            recorded.extend(value)
+        else:
+            # Iterating a corrupt value would read a dict's keys as volumes
+            # (applying the band to a volume the checkpoint never recorded)
+            # or crash on a non-iterable; refuse it like a corrupt band.
+            raise ValueError(
+                f"checkpoint {key} must be a volume path"
+                f"{' or a list of volume paths' if key == 'uris' else ''},"
+                f" not {value!r}"
+            )
     working_dir = os.getcwd()
     recorded_bases = (
         [working_dir, _REPO] if recorded_base_dir is None else [recorded_base_dir]
