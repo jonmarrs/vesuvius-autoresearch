@@ -30,7 +30,9 @@ def _text(source):
     if isinstance(source, str):
         return source
     if isinstance(source, os.PathLike):
-        return os.fspath(source)
+        # The PathLike protocol allows a bytes path; decode it the way
+        # os.fsdecode does so the URL check sees the same name open() would.
+        return os.fsdecode(os.fspath(source))
     return None
 
 
@@ -48,6 +50,10 @@ def local_checkpoint_path(source) -> str:
     text = _text(source)
     if text is None:
         raise TypeError("a checkpoint path must be a str or os.PathLike")
+    if not text:
+        # os.path.abspath("") is the working directory: an empty path names
+        # no checkpoint, and must not hand a loader the cwd instead.
+        raise ValueError(MISSING_CHECKPOINT)
     if is_url_like(text):
         raise ValueError(URL_CHECKPOINT)
     return os.path.abspath(text)
@@ -68,8 +74,12 @@ def read_signature(source) -> bytes:
         try:
             with open(text, "rb") as handle:
                 return handle.read(len(_ZIP_LOCAL))
-        except FileNotFoundError:
+        except (FileNotFoundError, NotADirectoryError):
             raise ValueError(MISSING_CHECKPOINT) from None
+        except IsADirectoryError:
+            # A directory exists but holds no zip signature; refuse it by
+            # name so checkpoint_is_zip can answer False instead of raising.
+            raise ValueError(NON_ZIP_CHECKPOINT) from None
     if isinstance(source, (bytes, bytearray, memoryview)):
         return bytes(source[: len(_ZIP_LOCAL)])
     position = source.tell()

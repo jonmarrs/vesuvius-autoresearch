@@ -74,7 +74,7 @@ def _audit_path(source):
     it would unpickle. The position is restored afterwards.
     """
     if isinstance(source, (str, os.PathLike)):
-        return Path(os.fspath(source)), None
+        return Path(os.fsdecode(os.fspath(source))), None
     import tempfile
 
     handle = tempfile.NamedTemporaryFile(
