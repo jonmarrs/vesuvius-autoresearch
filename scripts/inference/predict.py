@@ -74,6 +74,7 @@ from vesuvius_autoresearch.core.regional_resources import (
     validate_checkpoint_capture_limit,
 )
 from vesuvius_autoresearch.core.vesuvius_loader import FastVesuviusVolume
+from vesuvius_autoresearch.core.volume_paths import is_local_file_host
 from volume_cartographer_wrapper.volume import (
     local_volume_array_path,
     local_volume_path,
@@ -532,7 +533,7 @@ def _uncertainty_sources(args, base, directory, image):
     if os.path.exists(args.uri) or not uri.scheme:
         sources.append(args.uri)
     elif uri.scheme == "file":
-        if uri.netloc not in {"", "localhost"}:
+        if not is_local_file_host(uri.netloc):
             raise ValueError("file URI must refer to the local host")
         sources.append(unquote(uri.path))
     return target, sources
