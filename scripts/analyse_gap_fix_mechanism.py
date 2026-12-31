@@ -35,6 +35,21 @@ GAP = ("gap133", "gap133s2", "gap133s3", "gap133s4", "gap133s5", "gap133s6")
 OUTER_FROM = 120  # the scored ROI is w120-w129
 
 
+def _finite_number(value: object) -> bool:
+    """True for an int or float math.isfinite can classify.
+
+    math.isfinite() raises OverflowError on an int beyond about 1.8e308, and
+    JSON parses a 400-digit integer literal as exactly that. A corrupt
+    measurement must be refused by name, not crash the table.
+    """
+    if type(value) not in (float, int):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
+
+
 def compare(b: list[float], g: list[float]) -> tuple[float | None, float | None]:
     baseline = st.mean(b)
     rel = (st.mean(g) - baseline) / baseline if baseline else None
@@ -152,7 +167,7 @@ def measurements(
         ),
     }
     for label, value in values.items():
-        if type(value) not in (float, int) or not math.isfinite(value):
+        if not _finite_number(value):
             raise ValueError(f"{tag}: expected a finite number for {label}")
     return values
 
