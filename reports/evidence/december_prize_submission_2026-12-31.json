@@ -1,0 +1,70 @@
+{
+  "schema": "december-progress-prize-submission-v1",
+  "status": "SUBMITTED_VERIFIED",
+  "month": "2026-12",
+  "entry": "one bundled entry: one villa merge, with supporting work done here named as such",
+  "submitted_as": "individual contributor",
+  "submitted_by": "repository owner in their own browser",
+  "form": {
+    "title": "December 2026 Progress Prizes",
+    "url": "https://docs.google.com/forms/d/e/1FAIpQLSf79zOCx905RYLP0LnlKZpOrlQfCu1oI7hApFwiQAPDJSwiew/viewform"
+  },
+  "receipt": {
+    "source": "Google Forms response receipt",
+    "date_utc": "2026-12-31T23:34:10+00:00",
+    "date_pacific": "2026-12-31T15:34:10-08:00",
+    "timestamp_scope": "Date of the Google response receipt and Gmail delivery; no separate form response ID or submission timestamp is provided.",
+    "emailed_copy_received": true,
+    "email_recorded_with_response": true,
+    "terms_agreed": true,
+    "verified_at_utc": "2026-12-31T23:36:07+00:00",
+    "original_location": "the owner's Gmail inbox; not copied into this repository"
+  },
+  "deadline_pacific": "2026-12-31T23:59:00-08:00",
+  "deadline_utc": "2027-01-01T07:59:00+00:00",
+  "receipt_precedes_deadline": true,
+  "merged_villa_prs": [
+    2880
+  ],
+  "contribution_words": 1107,
+  "submitted_public_fields": {
+    "urls": [
+      "https://github.com/ScrollPrize/villa/pull/2880"
+    ],
+    "contribution": "(1) Which scroll data.\n- PHerc. 211, whose First Letters prize has been awarded, at the place it was won: villa's published lasagna prediction set, surface prediction and scroll axis for it, and the winner's published surface (CC BY-NC 4.0) as the reference.\n- villa's lasagna config init_snap.json, before and after #2880.\n- Scrolls 1, 3 and 5, through ScrollGT's 21 fiber cubes, for the outside submission in (2).\n- For finding 141: our band fit of PHerc. 211's public CT, surface prediction, lasagna and spiral tracks, read by Studio, the ink reader that won there.\n- For findings 158, 161 and 162: villa's old and new reconstructions of PHerc. 0009B, 0343P and 1447, with villa's published surfaces, ink maps and hand-refined ink labels.\n\nAll of it on one RTX 4090, on a 4-core, 31 GB host.\n\n(2) How it increases the probability of reading.\n- Merged into villa this month: villa #2880 (https://github.com/ScrollPrize/villa/pull/2880), merged on 2026-12-16. init_snap.json is one of the lasagna configs that fit.py runs and VC3D's Lasagna panel offers. For 215 days it stopped at load. On real data at PHerc. 211, before #2880 it stops in 2 s; after it, it runs its first two stages on villa's published data, and, given a pred_dt channel built with villa's builder from villa's published surface prediction, all three, writing a surface in 209 s. From the five seeds tried with that channel, the surfaces are a median 19 to 68 voxels from the winner's, so the fix lets the config run; it does not show a good surface.\n- Supporting, done here: at the place PHerc. 211's prize was won, a band fit on the published axis moved 15 sheets still reads the winner's map, at r 0.8161 along the crush and r 0.8362 across it, against r 0.8247 with the published axis (finding 141). It covers less of the text: 0.7552 and 0.6496 of the mask cells, against 0.8309. So a band of a scroll with no published axis can be fitted on villa's estimated axis where that estimate is within about 15 sheets, the one offset tested, with the windings near the axis marked unreliable in advance.\n- Supporting, done here: which volume and which reader to read from. On 2026-12-23 villa published new reconstructions of 19 scrolls and pieces. villa's reader ink_9um, never trained on PHerc. 0009B or 0343P, agrees better with villa's ink map of a separate, finer scan when it reads their 26 published surfaces from the new volumes: mean r 0.1898 against 0.1307, a gain of 0.0591 (95% interval 0.0524 to 0.0656), on 25 of 26 surfaces (finding 158). Sharpening the old volume recovers 0.084 of that gain. Both scores are low: in a crop of the surface with the median gain of each piece, neither map shows a readable letter. Reader V3, trained on parts of both pieces, gains 0.0043, which is not clear of zero. On PHerc. 1447, against hand-refined labels, the community's Reader V5 beats Studio, the reader that won PHerc. 211's prize, by 0.0308 of ROC AUC on the new volume (0.0160 to 0.0473; finding 162). Training Reader V5 further on the new volumes lowered it there by 0.0347 (finding 161). So: read from the new volumes, with Reader V5 as released. Others asked about the volumes too: keethesh found a gain on PHerc. 1447, LynnHenry no clear difference on PHerc. 0172.\n- Supporting, used by others: ScrollGT, our benchmark, received its first leaderboard submission from outside this project on 2026-12-17, on its 21 fiber cubes: Loomline, a fiber tracer whose author says an AI agent prepared it (issue #19 (https://github.com/jonmarrs/scrollgt/issues/19)). Its unmodified code gave the submitted scores here on all 21 cubes, and its rows are now published beside villa's neural tracer and ours. Against connected components, its merge-penalized expected run length is higher on 21 of 21 cubes and its raw one is lower on 21 of 21, so it does not clear the benchmark's bar, which is both.\n\n(3) What it enables that was not possible before.\n- Running villa's init_snap.json from VC3D's Lasagna panel or fit.py: before #2880 it never got past load. On villa's published data it now runs two of its three stages; given a pred_dt channel, it writes a surface.\n- Fitting a band of a scroll with no published axis on villa's estimated axis, within the limits in (2).\n- Choosing the reconstruction and the ink reader for a new read from measurements, on the pieces named in (2).\n\n(4) Evidence.\n- villa #2880: villa's review reproduced the error on main and recommended merging on 2026-12-13 Pacific. In our run before the fix, the log ends in stages_json: cylinder_seed missing required stage role(s): ['cyl_init'], with no stage completed. Our runs before and after it on real data, each with its protocol written before it ran: repro/villa_2880_init_snap/ and the records in reports/evidence/ (villa_2880_init_snap_real_data_2026-12-18.json, villa_2880_init_snap_pred_dt_2026-12-18.json, villa_2880_init_snap_pred_dt_seeds_2026-12-19.json, villa_published_lasagna_channels_2026-12-18.json, villa_init_snap_window_2026-12-18.json).\n- Finding 141, registered before either fit ran: reports/first_letters_0211_axis_tolerance.md and its record.\n- Findings 158, 161 and 162, each registered before its maps were scored: reports/new_reconstruction_ink.md, reports/tuned_reader_v5.md, reports/studio_vs_reader_v5.md and their records.\n- The ScrollGT submission: reports/evidence/scrollgt_issue19_loomline_2026-12-24.json, and ScrollGT's baselines/BASELINES.md, which also says what was not checked.\n- Every figure is bound by a test to the record that produced it: https://github.com/jonmarrs/vesuvius-autoresearch\n\nRequired disclosure.\n\n- Predictions that failed this month, as each protocol or report records them:\n  - #2880 with a pred_dt channel (protocol 2): a median within the opt stage's 13.28 voxels of the winner's surface, predicted at about 50%, not held (67.56). Its other prediction, that a surface is written (about 65%), held;\n  - the same run with a defect in villa's pred_dt builder fixed (protocol 3; reported as villa #3069): a surface nearer the winner's than 67.56 voxels, predicted at about 75%, and a median within 13.28, about 50%, neither held (106.92);\n  - finding 141: arm long AXIS_READS_PARTLY predicted, AXIS_READS_ALIKE found;\n  - finding 158: no real difference between the volumes predicted at 50%, a gain at 20%; a gain found;\n  - finding 161: a tuned Reader V5 that beats the released one predicted at 40%, one that loses to it at 13%; it lost.\n- A correction: finding 158 was first published with its answer key 7 pixels out of place (villa issue #2243, reported by evilaliv3). The figures in (2) are the corrected ones; the first gain was 0.0538.\n- Licences: the winner's surface, Studio's weights and outputs, and Reader V5's weights are CC BY-NC 4.0 (non-commercial), and we use them under that licence.\n- ScrollGT, inkdelta and inkagree are evaluation tools and are not claimed here. ScrollGT is named in (2) only for its use by others."
+  },
+  "verification": {
+    "all_prepared_fields_match": true,
+    "comparison": "Receipt HTML answer values after CRLF-to-LF normalization; paragraphs preserved; compared byte for byte with the prepared text.",
+    "submitted_contribution_txt_sha256": "4d09bbfeb11da913fa2aa4acaa8fb13f162c5d26e16527964c44543511a8704b",
+    "submitted_urls_txt_sha256": "899519874090806aa61e60a7f66a88e2108582b801711d9e9c98b60f0ca48c01",
+    "text_hash_scope": "UTF-8 text with LF newlines and one trailing newline"
+  },
+  "preparation": {
+    "source_commit": "2964d7f558522b39f4370f3f6f81e773f86818bc",
+    "source_document_sha256": {
+      "docs/PRIZE_FILING_2026-12_DRAFT.md": "a849fd2134abe15dd61e36f802e7899e58ba028805fc5d7957968a81321a082f"
+    },
+    "conversion": "The draft's \"What is your contribution?\" section from (1) to the end of \"Required disclosure — include it\", as plain text: hard-wrapped lines joined, '*' bullets as '-', each link as its text and then its address in brackets, emphasis and code marks removed.",
+    "edits_from_draft": [],
+    "prefill_check": "On 2026-12-31 Google's prefilled form returned all six prepared values exactly when read without signing in. On the owner's phone that 7,376-character link stopped at Google's sign-in page with an HTTP 400 error. The owner was then given a 300-character link without the contribution, and the text to paste; the entry was received minutes later.",
+    "filing_day_checks": {
+      "form": "form() of scripts/check_prize_form_rollover.py, 2026-12-31: title matches, HTTP 200, accepting responses",
+      "rollover_prs": "The script's rollover half was not run (it needs gh pr, unavailable there). A GitHub search on 2026-12-31 found no rollover PR after villa #2858, December's own.",
+      "progress_section": "34_prizes.md Progress section at villa 9ee16ebed (2026-12-31) byte-identical to e1fc3e432 (villa #3012, 2026-12-14)",
+      "upstream_claims": "scripts/check_filing_upstream_claims.py was not run (it needs gh pr). A GitHub search on 2026-12-31 gave #2880 merged 2026-12-16, and no other villa PR of ours merged in December",
+      "draft_tests": "tests/test_december_prize_draft.py passed at 2964d7f5"
+    }
+  },
+  "open_villa_prs_at_filing": [],
+  "redaction": {
+    "public_fields": "Contribution URLs and text, individual classification, receipt dates, verification results and content hashes only.",
+    "private_fields_not_recorded": [
+      "email",
+      "full name",
+      "Discord display name",
+      "receipt message IDs",
+      "raw receipt and headers"
+    ]
+  }
+}
