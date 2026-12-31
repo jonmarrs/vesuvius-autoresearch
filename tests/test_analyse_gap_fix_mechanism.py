@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import math
 import sys
 
 import numpy as np
@@ -117,6 +118,9 @@ def test_nonfinite_measurement_preserves_existing_output(inputs):
 
 
 HUGE = 10**400
+# A 4301-digit literal never reaches the finite guard: json.loads refuses it
+# at the 4300-digit limit. A huge far_gap2 is refused earlier by the dump-shape
+# check, because the winding array cannot have that many rows.
 
 
 @pytest.mark.parametrize(
@@ -146,6 +150,78 @@ def test_a_huge_integer_measurement_is_refused_by_name_not_a_crash(
         path.write_text(json.dumps(data))
     with pytest.raises(
         ValueError, match=rf"baseline01: expected a finite number for {label}"
+    ):
+        mod.main()
+    assert inputs.read_text() == "previous"
+
+
+def test_a_negative_huge_integer_measurement_is_refused_by_name(inputs):
+    """OverflowError must refuse a negative huge int, not treat value < 0 as finite."""
+    inputs.write_text("previous")
+    path = inputs.parent / "outer_baseline01/ink_metric/metrics.json"
+    data = json.loads(path.read_text())
+    data["summary"]["overall_fg_fraction"] = -HUGE
+    path.write_text(json.dumps(data))
+    with pytest.raises(
+        ValueError,
+        match=r"baseline01: expected a finite number for ink density  fg_fraction",
+    ):
+        mod.main()
+    assert inputs.read_text() == "previous"
+
+
+@pytest.mark.parametrize("flag", [True, False])
+def test_a_boolean_measurement_is_refused_by_name(inputs, flag):
+    """bool is a subclass of int, so isinstance(..., (float, int)) would accept it."""
+    inputs.write_text("previous")
+    path = inputs.parent / "outer_baseline01/ink_metric/metrics.json"
+    data = json.loads(path.read_text())
+    data["summary"]["overall_fg_fraction"] = flag
+    path.write_text(json.dumps(data))
+    with pytest.raises(
+        ValueError,
+        match=r"baseline01: expected a finite number for ink density  fg_fraction",
+    ):
+        mod.main()
+    assert inputs.read_text() == "previous"
+
+
+def _largest_finite_int():
+    """Largest int math.isfinite accepts; the next integer raises OverflowError."""
+    lo, hi = 0, 1 << 1024
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        try:
+            finite = math.isfinite(mid)
+        except OverflowError:
+            finite = False
+        if finite:
+            lo = mid
+        else:
+            hi = mid - 1
+    return lo
+
+
+def test_the_float_conversion_boundary_is_the_finite_cutoff():
+    last = _largest_finite_int()
+    first = last + 1
+    assert mod._finite_number(last)
+    assert mod._finite_number(-last)
+    assert not mod._finite_number(first)
+    assert not mod._finite_number(-first)
+    with pytest.raises(OverflowError):
+        math.isfinite(first)
+
+
+def test_the_first_overflowing_integer_is_refused_by_name(inputs):
+    inputs.write_text("previous")
+    path = inputs.parent / "outer_baseline01/ink_metric/metrics.json"
+    data = json.loads(path.read_text())
+    data["summary"]["overall_fg_fraction"] = _largest_finite_int() + 1
+    path.write_text(json.dumps(data))
+    with pytest.raises(
+        ValueError,
+        match=r"baseline01: expected a finite number for ink density  fg_fraction",
     ):
         mod.main()
     assert inputs.read_text() == "previous"
