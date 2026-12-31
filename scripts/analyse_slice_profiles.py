@@ -25,20 +25,79 @@ THR = 128
 N_SLICES = 5
 
 
-def profile(arm_dir: Path) -> list[dict]:
+def _reject_constant(value: str) -> None:
+    raise ValueError(f"non-finite JSON number: {value}")
+
+
+def layers(arm_dir: Path) -> list[np.ndarray]:
+    """The five ink layers, refused by name if they are not what THR assumes.
+
+    THR=128 is a cut on a 0-255 grayscale layer. An RGB layer would average
+    channels into the profile, a uint16/float layer would put nearly every
+    (or no) pixel over the cut, and layers of differing shapes would
+    broadcast in the max-composite -- each silently changing the profile
+    and the composite-versus-scored-ink comparison instead of failing.
+    """
     out = []
     for k in range(N_SLICES):
-        a = np.asarray(
-            Image.open(arm_dir / "meshes/concat/w120-129_flat/ink" / f"{k:02d}.tif")
-        )
-        out.append(
-            {
-                "slice": k,
-                "mean": float(a.mean()),
-                "frac_bright": float((a > THR).mean()),
-            }
-        )
+        p = arm_dir / "meshes/concat/w120-129_flat/ink" / f"{k:02d}.tif"
+        try:
+            with Image.open(p) as im:
+                a = np.array(im)
+        except (OSError, ValueError) as exc:
+            raise SystemExit(f"{p}: corrupt ink layer ({exc}); refused") from exc
+        if a.dtype != np.uint8 or a.ndim != 2 or a.size == 0:
+            raise SystemExit(
+                f"{p}: ink layer is {a.dtype} with shape {a.shape}, not a "
+                "non-empty uint8 grayscale layer; refused, not profiled"
+            )
+        if out and a.shape != out[0].shape:
+            raise SystemExit(
+                f"{p}: ink layer shape {a.shape} differs from slice 0 "
+                f"{out[0].shape}; refused, not composited"
+            )
+        out.append(a)
     return out
+
+
+def profile(arm_dir: Path) -> list[dict]:
+    return [
+        {
+            "slice": k,
+            "mean": float(a.mean()),
+            "frac_bright": float((a > THR).mean()),
+        }
+        for k, a in enumerate(layers(arm_dir))
+    ]
+
+
+def fg_pixels(spiral_out: Path, arm: str) -> int:
+    """Scored ink for one arm; a corrupt count must not drive the verdict.
+
+    A bool, string, float, or non-positive total_fg_pixels is not a pixel
+    count: bool/float would print as a plausible count, a string crashes
+    the table format, and a non-positive value flips the
+    composite-versus-scored comparison below.
+    """
+    p = spiral_out / f"flat_study_{arm}" / "ink_metric/metrics.json"
+    try:
+        value = json.loads(p.read_text(), parse_constant=_reject_constant)["summary"][
+            "total_fg_pixels"
+        ]
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        RecursionError,
+    ) as exc:
+        raise SystemExit(f"{arm}: corrupt metrics ({exc}); refused") from exc
+    if type(value) is not int or value <= 0:
+        raise SystemExit(
+            f"{arm}: total_fg_pixels {value!r} is not a positive integer "
+            "count; refused, not reported"
+        )
+    return value
 
 
 def main() -> int:
@@ -90,26 +149,9 @@ def main() -> int:
     # something intensity does not measure.
     comp = {}
     for arm in ARMS:
-        c = None
-        for k in range(N_SLICES):
-            layer = np.asarray(
-                Image.open(
-                    Path(a.spiral_out)
-                    / f"flat_study_{arm}"
-                    / "meshes/concat/w120-129_flat/ink"
-                    / f"{k:02d}.tif"
-                )
-            )
-            c = layer if c is None else np.maximum(c, layer)
+        c = np.maximum.reduce(layers(Path(a.spiral_out) / f"flat_study_{arm}"))
         comp[arm] = float((c > THR).mean())
-    fg = {
-        arm: json.loads(
-            (
-                Path(a.spiral_out) / f"flat_study_{arm}" / "ink_metric/metrics.json"
-            ).read_text()
-        )["summary"]["total_fg_pixels"]
-        for arm in ARMS
-    }
+    fg = {arm: fg_pixels(Path(a.spiral_out), arm) for arm in ARMS}
     print("\nDOES COMPOSITE BRIGHTNESS TRACK THE SCORED INK?")
     print(f"{'arm':<6}{'composite >' + str(THR):>16}{'scored fg':>14}")
     for arm in ARMS:
