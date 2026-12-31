@@ -163,6 +163,21 @@ def test_a_file_uri_is_local_only_on_this_host(tmp_path):
     )
 
 
+@pytest.mark.parametrize("host", ["LOCALHOST", "LocalHost", "localhost."])
+def test_a_localhost_file_uri_is_local_in_any_host_spelling(tmp_path, host):
+    """Host names are case-insensitive; a trailing dot is the same host.
+
+    Either spelling names this machine, so it must not slip past the overlap
+    check as an incomparable remote address.
+    """
+    validation = tmp_path / "val.zarr"
+    validation.mkdir()
+    with pytest.raises(ValueError, match=r"training\[0\] overlaps val_uri"):
+        validate_training_split(
+            config(uris=[f"file://{host}{validation}"]), base_dir=tmp_path
+        )
+
+
 @pytest.mark.parametrize("suffix", ["?version=2", "#part"])
 def test_a_local_file_uri_with_a_query_or_fragment_is_refused(tmp_path, suffix):
     validation = tmp_path / "val.zarr"

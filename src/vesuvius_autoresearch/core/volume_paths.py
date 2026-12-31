@@ -28,8 +28,13 @@ def volume_location(uri, base, *, resolve_local=True):
     if os.path.exists(candidate):
         return (candidate.resolve() if resolve_local else candidate), None
     parts = urlsplit(uri)
+    # Host names are case-insensitive, and a trailing dot is the same host:
+    # file://LOCALHOST/... and file://localhost./... name this machine too.
+    # Treating either as remote would let it slip past the split overlap
+    # check against a local validation volume.
     if not parts.scheme or (
-        parts.scheme == "file" and parts.netloc in ("", "localhost")
+        parts.scheme == "file"
+        and parts.netloc.lower() in ("", "localhost", "localhost.")
     ):
         if parts.scheme == "file":
             if parts.query or parts.fragment:
