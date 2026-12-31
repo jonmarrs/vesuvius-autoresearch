@@ -33,6 +33,7 @@ from vesuvius_autoresearch.core.inference import (
 )
 from vesuvius_autoresearch.core.tensor_validation import validation_extent
 from vesuvius_autoresearch.core.vesuvius_loader import VesuviusLabeledDataset
+from vesuvius_autoresearch.core.volume_paths import is_local_file_host
 
 _ENTROPY_BLOCK_ELEMENTS = 262_144
 _MAX_BINARY_ENTROPY = -np.log(0.5)
@@ -386,7 +387,7 @@ def main(argv=None):
     if os.path.exists(args.volume) or not volume_uri.scheme:
         sources.append(args.volume)
     elif volume_uri.scheme == "file":
-        if volume_uri.netloc not in {"", "localhost"}:
+        if not is_local_file_host(volume_uri.netloc):
             raise ValueError("file URI must refer to the local host")
         sources.append(unquote(volume_uri.path))
     if args.patches_json:

@@ -5,6 +5,18 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 
+def is_local_file_host(netloc: str) -> bool:
+    """Whether a file URI's authority names this machine.
+
+    Host names are case-insensitive, and a trailing dot is the same host:
+    file://LOCALHOST/... and file://localhost./... are local too. Every
+    file-URI reader must agree with volume_location on this, or a spelling
+    the split check treats as the local validation volume is refused (or,
+    worse, the reverse) by another reader.
+    """
+    return netloc.lower() in ("", "localhost", "localhost.")
+
+
 def select_local_zarr_array(path: Path) -> Path:
     """Select a bare local Zarr array or its OME level 0 using filesystem metadata."""
     path = path.resolve()
@@ -28,13 +40,10 @@ def volume_location(uri, base, *, resolve_local=True):
     if os.path.exists(candidate):
         return (candidate.resolve() if resolve_local else candidate), None
     parts = urlsplit(uri)
-    # Host names are case-insensitive, and a trailing dot is the same host:
-    # file://LOCALHOST/... and file://localhost./... name this machine too.
-    # Treating either as remote would let it slip past the split overlap
-    # check against a local validation volume.
+    # Treating a localhost spelling as remote would let it slip past the
+    # split overlap check against a local validation volume.
     if not parts.scheme or (
-        parts.scheme == "file"
-        and parts.netloc.lower() in ("", "localhost", "localhost.")
+        parts.scheme == "file" and is_local_file_host(parts.netloc)
     ):
         if parts.scheme == "file":
             if parts.query or parts.fragment:
