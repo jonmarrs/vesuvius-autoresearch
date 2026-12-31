@@ -144,6 +144,11 @@ def test_positive_baselines_keep_registered_statistics(tmp_path, monkeypatch):
         ("total_pixels", 1),
         ("total_fg_pixels", -1),
         ("overall_line_score", float("nan")),
+        # JSON parses a 400-digit integer literal as an int beyond float
+        # range; math.isfinite() on it raises OverflowError, so the loader
+        # must refuse it by name like any other non-finite score.
+        ("overall_line_score", 10**400),
+        ("overall_column_score", -(10**400)),
     ],
 )
 def test_analysis_rejects_invalid_scores_without_replacing_report(

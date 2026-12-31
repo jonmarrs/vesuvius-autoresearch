@@ -99,11 +99,18 @@ def _metrics(arm: Path) -> dict:
         raise ValueError(f"{arm}: invalid line gap count")
     for name in ("overall_line_score", "overall_column_score"):
         value = s.get(name)
-        if (
-            not isinstance(value, (int, float))
-            or isinstance(value, bool)
-            or not math.isfinite(value)
-        ):
+        # math.isfinite() raises OverflowError on an int beyond ~1.8e308,
+        # and JSON parses a 400-digit integer literal as exactly that, so
+        # a corrupt score must be refused by name, not crash the loader.
+        try:
+            finite = (
+                isinstance(value, (int, float))
+                and not isinstance(value, bool)
+                and math.isfinite(value)
+            )
+        except OverflowError:
+            finite = False
+        if not finite:
             raise ValueError(f"{arm}: {name} must be finite")
     return {
         "fg": s["total_fg_pixels"],
