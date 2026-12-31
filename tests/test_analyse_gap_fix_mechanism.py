@@ -116,6 +116,41 @@ def test_nonfinite_measurement_preserves_existing_output(inputs):
     assert inputs.read_text() == "previous"
 
 
+HUGE = 10**400
+
+
+@pytest.mark.parametrize(
+    "source,field,label",
+    [
+        ("metrics", "total_fg_pixels", "ink  total_fg_pixels"),
+        ("metrics", "overall_fg_fraction", "ink density  fg_fraction"),
+        ("metrics", "total_pixels", "2D strip area"),
+        ("overlap", "occupied", "3D occupied cells"),
+    ],
+)
+def test_a_huge_integer_measurement_is_refused_by_name_not_a_crash(
+    inputs, source, field, label
+):
+    """math.isfinite() raises OverflowError on a 400-digit JSON integer;
+    corrupt input must be refused by name, not crash the table."""
+    inputs.write_text("previous")
+    if source == "metrics":
+        path = inputs.parent / "outer_baseline01/ink_metric/metrics.json"
+        data = json.loads(path.read_text())
+        data["summary"][field] = HUGE
+        path.write_text(json.dumps(data))
+    else:
+        path = inputs.parent / "ovw_baseline01.json"
+        data = json.loads(path.read_text())
+        data["quant"]["4"][field] = HUGE
+        path.write_text(json.dumps(data))
+    with pytest.raises(
+        ValueError, match=rf"baseline01: expected a finite number for {label}"
+    ):
+        mod.main()
+    assert inputs.read_text() == "previous"
+
+
 def test_empty_dump_must_agree_with_overlap_count(inputs):
     write_overlap(inputs.parent, "baseline01", 0)
     path = inputs.parent / "ovw_baseline01.json"
