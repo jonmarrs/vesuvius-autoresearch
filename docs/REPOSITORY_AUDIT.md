@@ -380,7 +380,9 @@ One read a missing leader PID and the other interrupted the leader before
 worker cleanup. Fixed timers could fire before the child was ready.
 
 The test leaders now request the initial interrupt after installing their
-TERM handler and writing their PID. A TERM-resistant leader or surviving
+TERM handler and publishing their PID by rename. Delaying a direct write
+had allowed the worker's leader to exit on an empty PID file.
+A TERM-resistant leader or surviving
 worker then signals the test from that handler during cleanup. All three
 tests passed with the same startup delay. The [supervisor](../scripts/process_supervisor.py)
 and its shutdown deadlines are unchanged.

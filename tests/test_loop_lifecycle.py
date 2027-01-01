@@ -216,7 +216,11 @@ def interrupt_test(*_):
     os.kill({os.getpid()}, signal.SIGINT)
 
 signal.signal(signal.SIGTERM, interrupt_test)
-Path({str(pidfile)!r}).write_text(str(os.getpid()))
+# The worker's leader treats the PID file's existence as readiness.
+pidfile = Path({str(pidfile)!r})
+pending = pidfile.with_suffix(".tmp")
+pending.write_text(str(os.getpid()))
+pending.replace(pidfile)
 if {interrupt_on_start}:
     interrupt_test()
 {work}
