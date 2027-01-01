@@ -10,8 +10,9 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-if __package__:
+if TYPE_CHECKING or __package__:
     from .samewinding_area import check_area, valid_area
 else:
     from samewinding_area import check_area, valid_area
