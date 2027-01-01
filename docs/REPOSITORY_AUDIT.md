@@ -354,6 +354,22 @@ control preserves the raw patch sum gate (`>= 1`) and pixel threshold
 (`> 0.5`). The scorer, mask rules and historical reports are unchanged.
 Rechecking original scores still requires the research inputs and checkpoints.
 
+### Share the same-winding ink decision
+
+On January 1, 2027, comparing the two scripts at `ebf7f251` confirmed
+identical verdict functions, endpoints and significance thresholds.
+The [pinned](preregistration/2026-09-06_same_winding_ablation.md) and
+[current](preregistration/2026-09-11_decoupling_on_current_code.md)
+registrations both use a two-sided Welch test on recovered ink.
+They now [share that decision](../scripts/same_winding_ink.py).
+The arms, design estimates and geometry predictions stay in each study.
+
+Replaying the published counts before and after extraction reproduced
+the [nine-fit](../reports/samewinding_verdict.json) and
+[six-fit](../reports/samewinding_current_verdict.json) JSON files byte
+for byte. Both ink results remain `NULL`. The [boundary tests](../tests/test_analyse_same_winding_current.py)
+check that p = 0.05 stays in the null branch and NaN stops the decision.
+
 ### Decisions still open
 
 | Priority | Review item | Recommended next step |
@@ -364,7 +380,7 @@ Rechecking original scores still requires the research inputs and checkpoints.
 | Medium | Three expected failures document a [partial TIFF pair](../tests/test_band_submission.py), a [sampler left running](../tests/test_studio_depth_sweep.py) and an [upstream channel-axis error](../tests/test_mutex_data_contracts.py). | Version replacements for registered scripts and verify a compatible upstream loader separately. Keep the original reproductions. |
 | Medium | The [seam diagnostic](../scripts/afv_generator_seam_diag.py) runs at import and is pinned by hash. | Use an isolated process for the pinned diagnostic. |
 | High | GitHub reported ten default-branch dependency alerts on push, three critical and three high. The alert API returned HTTP 403, so affected packages and applicability remain unverified. | Triage the [dependency alerts](https://github.com/jonmarrs/vesuvius-autoresearch/security/dependabot) by affected manifest and runtime. Test updates on the intended CUDA host. Representative GPU memory, production throughput and the full image remain unverified. |
-| Lower | The base scan found absolute machine path strings in 94 non-archive scripts and package files, including comments. Two same-winding analyses repeat a verdict function. | Prioritize portable commands. Confirm the two analysis versions should evolve together before extracting shared code. |
+| Lower | The base scan found absolute machine path strings in 94 non-archive scripts and package files, including comments. | Prioritize portable commands. |
 | Lower | Twelve groups of nonempty files were byte-identical. They include licenses, Zarr headers, submission copies, retired launchers, two spiral smoke scripts and candidate 009/010 fiber labels. The tracked `run.log.old` is about 11 MiB. | Verify label provenance and set a retention policy for old logs and copies. No duplicate was deleted solely on a hash match. |
 
 See also the [December 12 integrated review](#integrated-project-review-2026-12-12-utc)
