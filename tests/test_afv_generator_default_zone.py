@@ -309,7 +309,7 @@ def test_the_fetch_renames_the_scan_into_place_only_once_its_core_is_the_cubes(
     for name, value in (("SIZE", size), ("PAD", pad), ("SIDE", side), ("CONTEXT_CT", standin)):  # fmt: skip
         monkeypatch.setattr(dz, name, value)
     out = tmp_path / "context.npy"
-    args = types.SimpleNamespace(out=out, cache=tmp_path / "cache")
+    args = types.SimpleNamespace(out=out, cache=tmp_path / "cache", afv_root=tmp_path)
     if core_matches:
         dz.fetch(args)
         np.testing.assert_array_equal(np.load(out), padded)
@@ -342,6 +342,8 @@ def run_small(tmp_path, monkeypatch, seen, fail=None, *, smoke=False):
         ctx[0, 0, 0] ^= 1
     if fail == "core":
         own[0, 0, 0] ^= 1
+    if fail == "context_dtype":
+        ctx = ctx.astype(np.uint16)
     np.save(tmp_path / "context.npy", ctx)
     stitch = tmp_path / "stitch.py"
     stitch.write_text("# the patched stitch.py\n")
@@ -413,9 +415,14 @@ def run_small(tmp_path, monkeypatch, seen, fail=None, *, smoke=False):
         seen.predicted.append(ct.shape)
         return np.zeros((*ct.shape, 3), np.uint8)
 
+    def open_ct(path, mode):
+        assert Path(path) == tmp_path / "zarr" / f"{dz.CUBE}.zarr"
+        assert mode == "r"
+        return own
+
     modules = {
         "torch": types.SimpleNamespace(device=lambda d: d),
-        "zarr": types.SimpleNamespace(open=lambda path, mode: own),
+        "zarr": types.SimpleNamespace(open=open_ct),
         "scrollgt": types.ModuleType("scrollgt"),
         "scrollgt.fibers": types.ModuleType("scrollgt.fibers"),
         "scrollgt.fibers.eval_trace": types.SimpleNamespace(score_tracing=score_tracing),
@@ -438,7 +445,7 @@ def run_small(tmp_path, monkeypatch, seen, fail=None, *, smoke=False):
         (tmp_path / "context.npy").rename(ctx_path)
     else:
         ctx_path = tmp_path / "context.npy"
-    args = types.SimpleNamespace(context=ctx_path, work=tmp_path / "work", pr=tmp_path,
+    args = types.SimpleNamespace(context=ctx_path, work=tmp_path / "work", pr=tmp_path, afv_root=tmp_path,
                                  villa=tmp_path, main="7e6b82164", patched_stitch=stitch, device="cpu")  # fmt: skip
     if fail == "device":
         args.device = "cuda"
@@ -450,7 +457,9 @@ def watched():
     return types.SimpleNamespace(trim=[], black=[], predicted=[], networks=[], labels=[], tolerances=[])  # fmt: skip
 
 
-@pytest.mark.parametrize("fail", ["identity", "sha", "core", "crops", "revision"])
+@pytest.mark.parametrize(
+    "fail", ["identity", "sha", "core", "context_dtype", "crops", "revision"]
+)
 def test_a_failed_gate_check_stops_the_run_before_any_field_is_predicted(
     tmp_path, monkeypatch, fail
 ):
@@ -542,6 +551,35 @@ def test_the_launcher_parses():
     )
 
 
+@pytest.mark.parametrize("explicit", [False, True])
+def test_zone_commands_select_the_same_study_root(tmp_path, monkeypatch, explicit):
+    roots = []
+    monkeypatch.setattr(dz, "fetch", lambda args: roots.append(args.afv_root))
+    monkeypatch.setattr(dz, "run", lambda args: roots.append(args.afv_root))
+    option = ["--afv-root", str(tmp_path)] if explicit else []
+    for command in (
+        ["fetch", "--out", "context.npy", "--cache", "cache"],
+        [
+            "run",
+            "--context",
+            "context.npy",
+            "--work",
+            "work",
+            "--pr",
+            "pr",
+            "--villa",
+            "villa",
+            "--main",
+            "rev",
+            "--patched-stitch",
+            "patch.py",
+        ],
+    ):
+        monkeypatch.setattr(sys, "argv", ["zone", *command, *option])
+        dz.main()
+    assert roots == [tmp_path if explicit else bs.CT.parent] * 2
+
+
 def test_smoke_work_cannot_feed_the_zone_launcher(tmp_path):
     (tmp_path / "zone-smoke.txt").touch()
     launcher = dz.ROOT / "repro/fibers/run_afv_generator_default_zone.sh"
@@ -582,6 +620,27 @@ def test_smoke_record_is_not_a_zone_verdict(tmp_path, monkeypatch):
     with pytest.raises(SystemExit, match="smoke"):
         dz.main()
     assert not out.exists()
+
+
+@pytest.mark.parametrize(
+    "bad", [np.zeros((12, 12, 12, 3), np.uint16), np.zeros((12, 12, 12, 2), np.uint8)]
+)
+def test_smoke_refuses_malformed_cached_field_before_scoring(
+    tmp_path, monkeypatch, bad
+):
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / "zone-smoke.txt").write_text("ready\n")
+    for i in range(8):
+        np.save(
+            work / f"prob_block_{i}.npy",
+            bad if i == 0 else np.zeros((12, 12, 12, 3), np.uint8),
+        )
+    seen = watched()
+    with pytest.raises(SystemExit, match="invalid zone cache field"):
+        run_small(tmp_path, monkeypatch, seen, smoke=True)
+    assert not seen.networks and not seen.predicted
+    assert not (work / "result.json").exists()
 
 
 def test_complete_smoke_scores_cached_fields_without_loading_network(
