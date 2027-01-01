@@ -13,7 +13,9 @@ from scripts.fit_floor_stats import ci, fmt, fmt_cv, fmt_mde, mde_3v3
 
 
 def test_positive_cv_interval_brackets_the_cv():
-    lo, hi = ci(0.1, 5)
+    interval = ci(0.1, 5)
+    assert interval is not None
+    lo, hi = interval
     assert 0 < lo < 0.1 < hi
     assert "95% CI" in fmt(0.1, 5)
 
