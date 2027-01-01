@@ -10569,6 +10569,32 @@ Recheck the table and the original verdict from the repository root.
 python -m pytest -q tests/test_afv_generator_seam_repair_report.py tests/test_afv_generator_join_line.py -k 'switch_shares or preserves_published_join_line_results'
 ```
 
+### Check switching share when only some cubes are trimmed
+
+The [trim budget](../reports/afv_generator_seam_cost.md#can-we-avoid-adding-merges-on-each-job)
+limits the number of switching paths. Even a schedule that keeps
+that count flat can raise the share of written paths flagged.
+Here trimming just the first cube leaves two flagged paths among
+150 outputs, up from two among 200.
+
+```python
+from fractions import Fraction
+from repro.fibers.seam_switch_budget import switch_share_change
+
+rows = {"main": {"switches": 1, "written": 100},
+        "line": {"switches": 1, "written": 50}}
+jobs = [{"rows": rows}, {"rows": rows}]
+assert switch_share_change(jobs, (0,)) == Fraction(1, 300)
+```
+
+Use the untrimmed output on every skipped cube in both totals.
+Pool counts before dividing and compare exact shares. An empty
+pooled output leaves the comparison undefined. Keep the original
+switch count and merge limits when adding this check. The
+[comparison](preregistration/2026-12-31_switch_share_budget.md)
+uses hindsight and leaves surface quality open. Keep the schedule
+results private for owner review.
+
 ## Require matching reference windows for Villa #2711
 
 At `2129a88b`, a saved Scroll 3 row with −1 lost crossings still
