@@ -56,7 +56,10 @@ dependencies = [
     "tensorboard>=2.20.0",
     "tensorstore>=0.1.78",
     "timesformer-pytorch",
-    "torch==2.9.1",
+    # Move torch and torchvision together, from the same CUDA index: PyPI's torchvision
+    # 0.28.0 fails on import with this torch ("operator torchvision::nms does not exist").
+    "torch==2.13.0",
+    "torchvision==0.28.0",
     "volumentations>=0.1.9",
     "wandb>=0.26.1",
     "warmup-scheduler",
@@ -81,7 +84,10 @@ dev = [
 
 [tool.uv.sources]
 torch = [
-    { index = "pytorch-cu128" },
+    { index = "pytorch-cu129" },
+]
+torchvision = [
+    { index = "pytorch-cu129" },
 ]
 
 [tool.pytest.ini_options]
@@ -113,8 +119,8 @@ norecursedirs = [
 environments = ["sys_platform != 'win32'"]
 
 [[tool.uv.index]]
-name = "pytorch-cu128"
-url = "https://download.pytorch.org/whl/cu128"
+name = "pytorch-cu129"
+url = "https://download.pytorch.org/whl/cu129"
 explicit = true
 
 [tool.ruff]
