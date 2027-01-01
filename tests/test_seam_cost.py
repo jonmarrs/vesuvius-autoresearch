@@ -8,6 +8,7 @@ from itertools import combinations, permutations, product
 import pytest
 
 from repro.fibers import seam_cost
+from repro.fibers.seam_switch_budget import switch_share_change
 
 
 def cube(extra, gain, switches=0):
@@ -1183,3 +1184,57 @@ def test_eviction_rows_give_no_credit_for_a_tie(monkeypatch):
     monkeypatch.setattr(seam_cost, "_reprice", lambda *a: tie)
     for row in seam_cost._eviction_rows(jobs)[:2]:
         assert row.split(" | ")[1] == "0"
+
+
+def test_switch_budget_keeps_untrimmed_jobs_in_both_totals():
+    a = merge_job("a", "1", 2)
+    b = merge_job("b", "2", 1)
+    for job in [a, b]:
+        job["rows"]["main"]["written"] = 100
+        job["rows"]["line"]["written"] = 50
+    # Trimming a alone meets the count, crossing, ERL and time tests.
+    assert seam_cost._cutoff_result([a, b], (0,), 4, "line").tests == ("pass",) * 4
+    assert switch_share_change([a, b], ()) == 0
+    assert switch_share_change([a, b], (0,)) == Fraction(2, 150) - Fraction(2, 200)
+    assert switch_share_change([a, b], (0, 1)) == Fraction(2, 100) - Fraction(2, 200)
+    # A lower count can still have a higher share. Use the entire batch.
+    a["rows"]["line"].update(switches=0, written=1)
+    b["rows"]["line"].update(switches=1, written=98)
+    assert switch_share_change([a, b], (0,)) < 0
+    assert switch_share_change([a, b], (0, 1)) == Fraction(1, 99) - Fraction(2, 200)
+    b["rows"]["line"]["written"] = 99
+    assert switch_share_change([a, b], (0, 1)) == 0
+
+
+def test_switch_budget_rejects_bad_counts_and_selection():
+    case: dict = {
+        "rows": {
+            "main": {"switches": 1, "written": 5},
+            "line": {"switches": 0, "written": 0},
+        }
+    }
+    assert switch_share_change([case], (0,)) is None
+    for indices in [(0, 0), (-1,), (1,), (False,)]:
+        with pytest.raises(ValueError, match="indices"):
+            switch_share_change([case], indices)
+    for n, d in [(1, 0), (0, -1), (-1, 5), (True, 5), (0, True), (1, 2.0)]:
+        case["rows"]["line"].update(switches=n, written=d)
+        with pytest.raises(ValueError, match="counts"):
+            switch_share_change([case], (0,))
+
+
+def test_switch_budget_compares_before_rounding_and_pools_empty_cubes():
+    n = 2**60
+    empty = {"switches": 0, "written": 0}
+    case = {
+        "rows": {
+            "main": {"switches": 1, "written": n},
+            "line": {"switches": 1, "written": n - 1},
+        }
+    }
+    zero = {"rows": {"main": empty, "line": case["rows"]["line"]}}
+    assert switch_share_change([zero], (0,)) is None
+    assert switch_share_change([zero, case], (1,)) == Fraction(1, n * (n - 1))
+    del case["rows"]["line"]["written"]
+    with pytest.raises(ValueError, match="counts"):
+        switch_share_change([case], (0,))
