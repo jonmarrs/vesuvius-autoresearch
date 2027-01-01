@@ -61,6 +61,7 @@ from vesuvius_autoresearch.core.checkpoint_tools import (  # noqa: E402
     load_lightning_checkpoint,
     load_tool_checkpoint,
     validate_batch,
+    validate_targets,
 )
 from vesuvius_autoresearch.detector.config import DetectorConfig  # noqa: E402
 from vesuvius_autoresearch.detector.model import DetectorModel  # noqa: E402
@@ -83,8 +84,7 @@ def main(out_path, detector):
             x_raw, target, _fiber = default_collate([dataset[i] for i in chunk])
             x = x_raw[:, :, DEPTH_MARGIN : DEPTH_MARGIN + config.num_layers]
             p = ink_probabilities(model, validate_batch(x, settings)).float()
-            if target.dim() == 3:
-                target = target.unsqueeze(1)
+            target = validate_targets(target, p)
             for j, i in enumerate(chunk):
                 probs.append(p[j : j + 1])
                 targets.append(target[j : j + 1].float())

@@ -337,6 +337,23 @@ The [pilot](../reports/sheet_switch_injection_pilot_void.md) remains
 void. This check tests geometry bookkeeping only. Whether an injected
 displacement produces a satisfied neighboring winding remains open.
 
+### Validate loop targets before selecting ink patches
+
+On January 1, 2027, the [regression tests](../tests/test_loop_sample_targets.py)
+on `d3cc952b` showed that [candidate spread](../scripts/loop_candidate_spread.py)
+and [depth offset](../scripts/loop_model_depth_offset.py) could turn a NaN
+into background and omit its patch from the ink sample. The
+[full sample](../scripts/detector_on_full_v2_sample.py) also trusted a
+second read after checking the incumbent. The [shared scorer](../src/vesuvius_autoresearch/detector/metrics.py)
+has rejected invalid selected labels since `a9b98a8f`, but the scripts
+had already converted the labels to binary by then.
+
+All three now [validate targets](../src/vesuvius_autoresearch/core/checkpoint_tools.py)
+against the probabilities before filtering or thresholding. The synthetic
+control preserves the raw patch sum gate (`>= 1`) and pixel threshold
+(`> 0.5`). The scorer, mask rules and historical reports are unchanged.
+Rechecking original scores still requires the research inputs and checkpoints.
+
 ### Decisions still open
 
 | Priority | Review item | Recommended next step |
@@ -344,7 +361,6 @@ displacement produces a satisfied neighboring winding remains open.
 | High | Historical zone fields predate the [resume checks](#resuming-the-default-zone). The join-line comparison checks [zone](#checking-the-join-line-comparison) and [cube](#paired-cube-reads-for-the-join-line-comparison) reads. Earlier addenda still rely on original provenance. | Keep those work directories intact. Verify their inputs independently before making a new comparison. |
 | High | The [December draft](PRIZE_FILING_2026-12_DRAFT.md) still lacks independent surface-quality evidence for the seam change and a production incidence estimate for the depth refusal. The [strategy](RESEARCH_STRATEGY.md) flags the closure of First Letters. | Select a new research priority. Register independent controls before new measurements and retain the disclosure limits. |
 | High | [Training reads](../scripts/training/config.py) default to permissive recovery. The local Fr47 and Fr143 volumes and labels were absent. The [proofreader workflow](PROOFREADER_SESSION_RECORDS.md) still needs an agreed mapping from reviewed regions to training labels. | Test strict reads on pinned originals and settle label semantics, coordinate registration and the allowed failure budget before changing defaults. |
-| High | The [shared scorer](../src/vesuvius_autoresearch/detector/metrics.py) accepts a NaN label as background when called directly. [Detector evaluation](../src/vesuvius_autoresearch/detector/scoring.py) and training have their own checks. [Two-repository parity](../tests/test_metrics_contract_sync.py) constrains changes. | Coordinate any change to the raw metric with ScrollGT. Check historical callers and retain mask semantics. |
 | Medium | Three expected failures document a [partial TIFF pair](../tests/test_band_submission.py), a [sampler left running](../tests/test_studio_depth_sweep.py) and an [upstream channel-axis error](../tests/test_mutex_data_contracts.py). | Version replacements for registered scripts and verify a compatible upstream loader separately. Keep the original reproductions. |
 | Medium | The [seam diagnostic](../scripts/afv_generator_seam_diag.py) runs at import and is pinned by hash. | Use an isolated process for the pinned diagnostic. |
 | High | GitHub reported ten default-branch dependency alerts on push, three critical and three high. The alert API returned HTTP 403, so affected packages and applicability remain unverified. | Triage the [dependency alerts](https://github.com/jonmarrs/vesuvius-autoresearch/security/dependabot) by affected manifest and runtime. Test updates on the intended CUDA host. Representative GPU memory, production throughput and the full image remain unverified. |
