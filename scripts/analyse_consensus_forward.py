@@ -51,12 +51,14 @@ def _finite_correlation(name: str, value: float) -> float:
     every band to REFUTED and withdrew the k-seed projection. +inf read as
     BETTER THAN PREDICTED. ``compare_ink_in_volume.corr`` returns NaN when
     fewer than 50 bins are occupied. The later retest already refuses this.
+    ``float()`` raises OverflowError on an int beyond the finite float range,
+    and that crash used to escape the named refusal.
     """
     if isinstance(value, bool):
         raise ValueError(f"{name} must be a finite number, got {value!r}")
     try:
         result = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise ValueError(f"{name} must be a finite number, got {value!r}") from None
     if not np.isfinite(result):
         raise ValueError(f"{name} must be a finite number, got {value!r}")
