@@ -9,6 +9,7 @@ than its effect.
 """
 
 import json
+import math
 import os
 import sys
 
@@ -17,6 +18,7 @@ import pytest
 _REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(_REPO, "scripts"))
 
+import analyse_same_winding as pinned  # noqa: E402
 import analyse_same_winding_current as mod  # noqa: E402
 from analyse_gap_ink_arm import welch  # noqa: E402
 
@@ -61,6 +63,17 @@ def test_geometry_is_not_an_input_to_the_verdict():
     import inspect
 
     assert set(inspect.signature(mod.verdict).parameters) == {"ink"}
+
+
+@pytest.mark.parametrize("study", [pinned, mod])
+def test_both_registrations_require_p_strictly_below_alpha(study):
+    assert study.ALPHA == 0.05
+    ink = {"degenerate": False, "rel_diff": -0.1}
+    assert study.verdict(dict(ink, p=0.05))[0] == "NULL"
+    below = math.nextafter(0.05, 0.0)
+    assert study.verdict(dict(ink, p=below))[0] == "CONSTRAINTS HELP READING"
+    with pytest.raises(SystemExit, match="no finite Welch p-value"):
+        study.verdict(dict(ink, p=math.nan))
 
 
 def test_a_null_ink_result_is_NULL_whatever_geometry_did():

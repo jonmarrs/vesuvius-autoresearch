@@ -27,9 +27,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from analyse_gap_ink_arm import separation, welch  # noqa: E402
+from same_winding_ink import ALPHA, INK, verdict  # noqa: E402
 
-ALPHA = 0.05
-INK = "total_fg_pixels"
 GEOM = "satisfied_area_fraction"
 SECONDARY = ("overall_fg_fraction", "overall_line_score", "overall_column_score")
 
@@ -71,31 +70,6 @@ def load(spec: str) -> dict:
 
 def mde(n_a: int, n_b: int, cv: float = OUTER_CV) -> float:
     return 2.802 * cv * (1 / n_a + 1 / n_b) ** 0.5
-
-
-def verdict(ink: dict) -> tuple[str, str]:
-    """The registered rule. Geometry is deliberately not an input to it."""
-    if ink["degenerate"]:
-        raise SystemExit(
-            f"{INK} has zero variance in both groups. No inference is possible."
-        )
-    if not math.isfinite(ink["p"]):
-        raise SystemExit(f"{INK} has no finite Welch p-value.")
-    if ink["p"] >= ALPHA:
-        return "NULL", (
-            "Removing 5,413 same-winding constraints produced no statistically "
-            "significant change in recovered ink. A nonzero effect remains possible."
-        )
-    if ink["rel_diff"] < 0:
-        return "CONSTRAINTS HELP READING", (
-            "removing them costs ink: the constraints earn their cost on the endpoint "
-            "that matters, validating villa's emphasis with reading rather than "
-            "geometry. This is a MISS against my registered prediction."
-        )
-    return "REMOVING THEM HELPS", (
-        "ink rose when constraints were removed. Surprising; needs a mechanism "
-        "before it is believed, and is a MISS against my registered prediction."
-    )
 
 
 def main() -> int:
