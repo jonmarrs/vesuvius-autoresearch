@@ -66,7 +66,8 @@ dependencies = [
     # Strict local chunk checks require the Zarr 2 DirectoryStore API.
     "zarr>=2.18.3,<3",
     "typed-argument-parser",
-    "accelerate>=1.13.0",
+    # Not below 1.15.0: earlier releases have a path traversal (CVE-2026-69112).
+    "accelerate>=1.15.0",
     "albumentations<1.4",
 ]
 

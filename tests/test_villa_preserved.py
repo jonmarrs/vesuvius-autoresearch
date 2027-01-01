@@ -21,6 +21,12 @@ PIN = "ced62390e"
 # names as the unblock path: labels exist, geometry absent from the open bucket.
 UNBLOCK_SEGMENTS = ("20230820203112", "20230826170124", "20230903193206")
 
+# Copies kept under another name: ours -> villa's. villa's 2023 environment pins
+# pytorch-lightning 2.0.9, which has known vulnerabilities. Nothing here installs
+# from the copy, so it does not carry the name of a file that pip and GitHub's
+# dependency scan read as a live manifest.
+RENAMED = {"requirements.txt.preserved": "requirements.txt"}
+
 needs_villa = pytest.mark.villa_history(PIN)
 
 
@@ -44,6 +50,16 @@ def test_the_unblock_labels_are_preserved():
         assert p.stat().st_size > 50_000, f"{seg} label suspiciously small"
 
 
+def test_the_preserved_environment_is_a_record_and_not_a_manifest():
+    """Nothing installs from this copy, so its old pins must not read as live ones."""
+    record = PRESERVED / "requirements.txt.preserved"
+    assert "pytorch-lightning==2.0.9" in record.read_text()
+    assert not list(PRESERVED.rglob("requirements*.txt"))
+    readme = " ".join((PRESERVED.parent / "README.md").read_text().split())
+    assert "`requirements.txt.preserved`" in readme
+    assert "Do not install from it" in readme
+
+
 @needs_villa
 def test_every_preserved_file_matches_the_pin_byte_for_byte():
     """These are copies, not our work. If one drifts, it has been edited, and a
@@ -52,6 +68,7 @@ def test_every_preserved_file_matches_the_pin_byte_for_byte():
         if not path.is_file() or path.name == "README.md":
             continue
         rel = path.relative_to(PRESERVED).as_posix()
+        rel = RENAMED.get(rel, rel)
         out = subprocess.run(
             ["git", "-C", str(VILLA), "show", f"{PIN}:ink-detection/{rel}"],
             capture_output=True,
