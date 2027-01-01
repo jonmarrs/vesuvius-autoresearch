@@ -667,7 +667,12 @@ def test_pair_sweep_scores_both_arms_even_at_equal_path_counts(
     "runner,change",
     [
         pytest.param(runner, change, id=f"{name}-{change}")
-        for name, runner in [("identity", line.ji), ("gate", line.jg), ("line", line)]
+        for name, runner in [
+            ("guard", line.sr),
+            ("identity", line.ji),
+            ("gate", line.jg),
+            ("line", line),
+        ]
         for change in (
             "archive",
             "fresh",
@@ -684,7 +689,7 @@ def test_pair_sweep_scores_both_arms_even_at_equal_path_counts(
         )
         # Stage one reads each field just once.
         if (runner is not line.ji or not change.endswith("between"))
-        and (runner is line or change != "prior")
+        and (runner in (line.jg, line) or change != "prior")
     ],
 )
 def test_zone_inputs(tmp_path, monkeypatch, change, runner):
@@ -755,14 +760,19 @@ def test_zone_inputs(tmp_path, monkeypatch, change, runner):
         a8=ROOT / "reports/afv_generator_join_guard.json",
         a9=ROOT / "reports/afv_generator_join_identity_gate.json",
     )
-    if runner is line and change in ("fresh", "prior"):
-        prior = json.loads(args.a9.read_text())
+    if runner in (line.jg, line) and change in ("fresh", "prior"):
+        prior_path = args.a8 if runner is line.jg else args.a9
+        prior = json.loads(prior_path.read_text())
         hashes = dict(digests)
         if change == "prior":
             hashes[first.name] = "a" * 64
         prior["zone"]["zone_fields"] = {"manifest_sha256": None, "sha256": hashes}
-        args.a9 = tmp_path / "gate.json"
-        args.a9.write_text(json.dumps(prior))
+        prior_path = tmp_path / "prior.json"
+        prior_path.write_text(json.dumps(prior))
+        if runner is line.jg:
+            args.a8 = prior_path
+        else:
+            args.a9 = prior_path
     monkeypatch.setattr(line, "load", lambda args: None)
     monkeypatch.setattr(line.jg, "load", lambda args: (None, None))
     monkeypatch.setattr(line.ji.tjd, "load", lambda args: None)
@@ -785,6 +795,14 @@ def test_zone_inputs(tmp_path, monkeypatch, change, runner):
         record = ROOT / "reports/afv_generator_join_identity.json"
         return json.loads(record.read_text())["zone_run"]
 
+    def guard_arms(blocks, *a):
+        read_blocks(blocks)
+        if change.endswith("between"):
+            np.save(first, data)
+        read_blocks(blocks)
+        zone = json.loads(args.a8.read_text())["zone"]
+        return zone["rows"], zone["kept"], {"main_identical": True}, {}
+
     def arms(blocks, *a):
         for arm in runner.ARMS:
             if arm == runner.ARMS[-1] and change.endswith("between"):
@@ -794,18 +812,25 @@ def test_zone_inputs(tmp_path, monkeypatch, change, runner):
         checks = {arm: {"main_identical": True} for arm in runner.ARMS[1:]}
         return zone["rows"], zone["kept"], checks, {}
 
-    if runner is line.ji:
+    if runner is line.sr:
+        monkeypatch.setattr(runner, "load_guard", lambda args: None)
+        monkeypatch.setattr(runner, "guard_arms", guard_arms)
+    elif runner is line.ji:
         monkeypatch.setattr(runner, "measure", measure)
     else:
         monkeypatch.setattr(runner, "arms", arms)
+    run = runner.zone_guard if runner is line.sr else runner.zone
     out = args.out / "zone/result.json"
     if change == "prior":
-        runner.zone(args)
+        run(args)
         result = json.loads(out.read_text())
         assert not result["reproduced"]
-        assert result["problems"] == ["zone fields do not reproduce the gate inputs"]
+        prior_name = "guard" if runner is line.jg else "gate"
+        assert result["problems"] == [
+            f"zone fields do not reproduce the {prior_name} inputs"
+        ]
     elif change in ("fresh", "archive"):
-        runner.zone(args)
+        run(args)
         result = json.loads(out.read_text())
         assert result["reproduced"]
         assert result["zone_fields"] == {
@@ -814,8 +839,92 @@ def test_zone_inputs(tmp_path, monkeypatch, change, runner):
         }
     else:
         with pytest.raises(SystemExit, match="gate failed"):
-            runner.zone(args)
+            run(args)
         assert not out.exists()
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "legacy",
+        "same",
+        "cube",
+        "zone",
+        "missing_cube",
+        "missing_zone",
+        "bad_cube",
+        "bad_zone",
+    ],
+)
+def test_guard_and_gate_resume_with_published_rows(tmp_path, change):
+    from types import SimpleNamespace
+
+    def restore(name):
+        folder = tmp_path / name
+        report = json.loads((ROOT / f"reports/afv_generator_{name}.json").read_text())
+        for group, cubes in report["cubes"].items():
+            for cube, row in cubes.items():
+                path = folder / group / cube
+                path.mkdir(parents=True)
+                (path / "result.json").write_text(json.dumps(row))
+        (folder / "zone").mkdir()
+        (folder / "zone/result.json").write_text(
+            json.dumps({**report["zone"], "problems": []})
+        )
+        return folder, report
+
+    guard, old_guard = restore("join_guard")
+    gate, old_gate = restore("join_identity_gate")
+    if change != "legacy":
+        for folder in (guard, gate):
+            for kind, arm in (("zone", "block"), ("cube", "real")):
+                path = (
+                    folder
+                    / (
+                        "zone"
+                        if kind == "zone"
+                        else f"scroll3/{line.sr.SETS['scroll3'][0][0]}"
+                    )
+                    / "result.json"
+                )
+                row = json.loads(path.read_text())
+                hashes = {f"prob_{arm}_{i}.npy": str(i) * 64 for i in range(8)}
+                if folder == guard and change == f"bad_{kind}":
+                    hashes.pop(f"prob_{arm}_0.npy")
+                if folder == gate and change == kind:
+                    hashes[f"prob_{arm}_0.npy"] = "a" * 64
+                if folder == gate and change == f"missing_{kind}":
+                    continue
+                if kind == "zone":
+                    row["zone_fields"] = {"sha256": hashes, "manifest_sha256": None}
+                else:
+                    row["cube_fields_sha256"] = hashes
+                path.write_text(json.dumps(row))
+
+    a8 = tmp_path / "guard.json"
+    line.sr.record_guard(
+        SimpleNamespace(
+            out=guard, record=a8, a6=ROOT / "reports/afv_generator_seam_joins.json"
+        )
+    )
+    saved_guard = json.loads(a8.read_text())
+    if change.startswith("bad_"):
+        assert saved_guard["verdict"] == "DOES_NOT_RUN"
+        assert any("field" in p for p in saved_guard["problems"])
+        return
+    assert not saved_guard["problems"]
+    a9 = tmp_path / "gate.json"
+    line.jg.record(SimpleNamespace(out=gate, record=a9, a8=a8))
+    saved_gate = json.loads(a9.read_text())
+    if change == "legacy":
+        assert saved_guard == old_guard
+        assert saved_gate == old_gate
+    elif change == "same":
+        assert saved_guard["zone"]["zone_fields"] == saved_gate["zone"]["zone_fields"]
+        assert saved_gate["verdict"] == old_gate["verdict"]
+    else:
+        assert saved_gate["verdict"] == "DOES_NOT_RUN"
+        assert any("guard inputs" in p for p in saved_gate["problems"])
 
 
 @pytest.mark.parametrize("runner", [line.ji, line.jg], ids=["identity", "gate"])
@@ -905,14 +1014,19 @@ def test_record_compares_gate_and_line_zone_fields(saved_run, change):
         assert record["zone"] is None
 
 
-# Keep scores fixed while changing one input. Only the gate and line use
-# the single-block reference and read the predictions across multiple arms.
+# Keep scores fixed while changing one input. Only identity stage one
+# reads each prediction once and has no single-block reference.
 @pytest.mark.parametrize("group", ["scroll3", "confirm"])
 @pytest.mark.parametrize(
     "runner,change",
     [
         pytest.param(runner, change, id=f"{name}-{change}")
-        for name, runner in [("identity", line.ji), ("gate", line.jg), ("line", line)]
+        for name, runner in [
+            ("guard", line.sr),
+            ("identity", line.ji),
+            ("gate", line.jg),
+            ("line", line),
+        ]
         for change in (
             "control",
             "short",
@@ -922,7 +1036,7 @@ def test_record_compares_gate_and_line_zone_fields(saved_run, change):
             "prior",
         )
         if (runner is not line.ji or change in ("control", "short"))
-        and (runner is line or change != "prior")
+        and (runner in (line.jg, line) or change != "prior")
     ],
 )
 def test_cube_reads(tmp_path, monkeypatch, group, runner, change):
@@ -1008,6 +1122,13 @@ def test_cube_reads(tmp_path, monkeypatch, group, runner, change):
             read()
         return {"rows": rows, "check": check, "trim_overlaps": [], "main_overlaps": []}
 
+    def guard_arms(blocks, *a):
+        measure(blocks)
+        if change == "between":
+            np.save(fields / "prob_real_0.npy", data)
+        measure(blocks)
+        return rows, {}, {"main_identical": True}, {}
+
     def arms(blocks, *a):
         for arm in runner.ARMS:
             if arm == runner.ARMS[-1] and change == "between":
@@ -1017,25 +1138,32 @@ def test_cube_reads(tmp_path, monkeypatch, group, runner, change):
         checks = {arm: {"main_identical": True} for arm in runner.ARMS[1:]}
         return rows, {}, checks, {}
 
-    if runner is line.ji:
+    if runner is line.sr:
+        monkeypatch.setattr(runner, "load_guard", lambda args: None)
+        monkeypatch.setattr(runner, "guard_arms", guard_arms)
+    elif runner is line.ji:
         monkeypatch.setattr(runner, "measure", measure)
     else:
         monkeypatch.setattr(runner, "arms", arms)
+    run = runner.guard_cube if runner is line.sr else runner.cube
     out = args.out / group / cube / "result.json"
     if change == "prior":
-        runner.cube(args)
+        run(args)
         result = json.loads(out.read_text())
         assert not result["reproduced"]
-        assert result["problems"] == ["cube fields do not reproduce the gate inputs"]
+        prior_name = "guard" if runner is line.jg else "gate"
+        assert result["problems"] == [
+            f"cube fields do not reproduce the {prior_name} inputs"
+        ]
     elif change == "control":
-        runner.cube(args)
+        run(args)
         result = json.loads(out.read_text())
         assert result["reproduced"]
         assert reads.count("points") == (0 if runner is line.ji else 1)
         assert result["cube_fields_sha256"] == hashes
     else:
         with pytest.raises(SystemExit, match="gate failed"):
-            runner.cube(args)
+            run(args)
         assert not out.exists()
 
 
@@ -1129,9 +1257,9 @@ def test_stage_one_cannot_drop_hashes_while_retaining_new_block_size():
     cube = line.sr.SETS["scroll3"][0][0]
     n = line.sc.size_of(cube)
     row = {"set": "scroll3", "cube": cube, "size": n, "block": n // 2}
-    assert line.ci.identity_problems({"scroll3": {cube: row}}, stage=1) == [
-        f"scroll3/{cube}: missing cube field hashes"
-    ]
+    assert line.ci.saved_cube_problems(
+        {"scroll3": {cube: row}}, allow_size_only=True
+    ) == [f"scroll3/{cube}: missing cube field hashes"]
 
 
 def test_gate_record_refuses_unregistered_cube(tmp_path):

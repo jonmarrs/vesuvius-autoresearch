@@ -61,16 +61,16 @@ def cube_blocks(cli, cube, ct, fields):
     return n, blocks, digests
 
 
-def field_problems(result, prior=None):
-    """Published rows predate digests. New gate rows pin the line's inputs."""
+def field_problems(result, prior=None, *, prior_name="gate"):
+    """Published rows predate digests. Compare predictions when the prior row has hashes."""
     key = "cube_fields_sha256"
     if key in result and not zi.valid_field_hashes(result[key], "real"):
         return ["invalid cube field hashes"]
     if prior is not None and key in prior:
         if not zi.valid_field_hashes(prior[key], "real"):
-            return ["invalid gate cube field hashes"]
+            return [f"invalid {prior_name} cube field hashes"]
         if result.get(key) != prior[key]:
-            return ["cube fields do not reproduce the gate inputs"]
+            return [f"cube fields do not reproduce the {prior_name} inputs"]
     return []
 
 
@@ -80,7 +80,7 @@ def checked_hashes(digests):
     return digests
 
 
-def identity_problems(results, *, stage):
+def saved_cube_problems(results, *, allow_size_only=False, guard=None):
     """Recheck saved cube inputs before selecting a gate or computing its verdict."""
     problems = []
     for group, cubes in results.items():
@@ -91,10 +91,14 @@ def identity_problems(results, *, stage):
                 continue
             n = sc.size_of(cube)
             # The original stage-one rows recorded only the cube size.
-            legacy = stage == 1 and "cube_fields_sha256" not in row
+            legacy = allow_size_only and "cube_fields_sha256" not in row
             if legacy and "block" in row:
                 problems.append(f"{label}: missing cube field hashes")
             if row.get("size") != n or (not legacy and row.get("block") != n // 2):
                 problems.append(f"{label}: wrong cube size or block size")
-            problems.extend(f"{label}: {problem}" for problem in field_problems(row))
+            prior = guard[group][cube] if guard is not None else None
+            problems.extend(
+                f"{label}: {problem}"
+                for problem in field_problems(row, prior, prior_name="guard")
+            )
     return problems

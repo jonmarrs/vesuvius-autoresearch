@@ -163,7 +163,7 @@ def cube(args) -> None:
     if out_file.exists():
         raise SystemExit(f"{out_file} exists: each cube runs once")
     a6 = json.loads(args.a6.read_text())["cubes"][args.set][args.cube]["rows"]
-    a8 = json.loads(args.a8.read_text())["cubes"][args.set][args.cube]["rows"]
+    a8 = json.loads(args.a8.read_text())["cubes"][args.set][args.cube]
     guard, gate = load(args)
     from scrollgt.fibers.target import load_fiber_target
     from vesuvius.afv_spline_generator import cli
@@ -184,7 +184,10 @@ def cube(args) -> None:
     rows, kept, checks, seconds = arms(
         blocks, guard, gate, np.zeros(3, int), np.asarray(ct.shape[::-1]),
         lambda fibers, families: sr.score(fibers, families, skel, reference, n), annotation, args.cube)  # fmt: skip
-    problems = gated_problems(rows, checks, a6["main"], a8["guard"])
+    problems = gated_problems(rows, checks, a6["main"], a8["rows"]["guard"])
+    problems.extend(
+        ci.field_problems({"cube_fields_sha256": digests}, a8, prior_name="guard")
+    )
     out = {"finding": 140, "addendum": 9, "stage": 2, "set": args.set, "cube": args.cube, "size": n, "block": n // 2,
            "cube_fields_sha256": ci.checked_hashes(digests),
            "rows": rows, "kept": kept, "checks": checks, "seconds": seconds, "reproduced": not problems,
@@ -203,7 +206,7 @@ def zone(args) -> None:
         raise SystemExit(f"{out_file} exists: the zone runs once")
     producer, reference = zi.zone_record(args.work)
     a6 = json.loads(args.a6.read_text())["zone"]["rows"]
-    a8 = json.loads(args.a8.read_text())["zone"]["rows"]
+    a8 = json.loads(args.a8.read_text())["zone"]
     guard, gate = load(args)
     from scrollgt.fibers.target import load_fiber_target
     from vesuvius.afv_spline_generator import cli
@@ -216,7 +219,8 @@ def zone(args) -> None:
     rows, kept, checks, seconds = arms(
         blocks, guard, gate, reach_low, reach_high,
         lambda fibers, families: sr.zone_row(fibers, families, skel, dz), annotation, "zone")  # fmt: skip
-    problems = gated_problems(rows, checks, a6["main"], a8["guard"])
+    problems = gated_problems(rows, checks, a6["main"], a8["rows"]["guard"])
+    problems.extend(zi.field_problems({"zone_fields": fields}, a8, prior_name="guard"))
     out = {"finding": 140, "addendum": 9, "stage": 2, "cube": dz.CUBE, "rows": rows, "kept": kept, "checks": checks,
            "seconds": seconds, "reproduced": not problems, "problems": problems,
            "sha256": {"guard_stitch": sr.sha(args.guard), "gate_stitch": sr.sha(args.gate),
@@ -305,13 +309,12 @@ def record(args) -> None:
         for p in r["problems"]
     ]
     problems += [f"zone: {p}" for p in zone_result["problems"]] if zone_result else []
-    problems.extend(ci.identity_problems(results, stage=2))
-    if (
-        zone_result
-        and "zone_fields" in zone_result
-        and not zi.valid_zone_fields(zone_result["zone_fields"])
-    ):
-        problems.append("zone: invalid zone field hashes")
+    problems.extend(ci.saved_cube_problems(results, guard=a8["cubes"]))
+    if zone_result:
+        problems.extend(
+            f"zone: {p}"
+            for p in zi.field_problems(zone_result, a8["zone"], prior_name="guard")
+        )
     complete = len(results["scroll3"]) == len(sr.SETS["scroll3"][0])
     s3 = summary(results["scroll3"], a8["cubes"]["scroll3"]) if complete else None
     anywhere = sum(
