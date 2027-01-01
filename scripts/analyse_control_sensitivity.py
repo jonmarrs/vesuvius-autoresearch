@@ -15,14 +15,13 @@ same-code render noise).
 
 import argparse
 import json
+import math
 import statistics as st
 import sys
+from functools import cache
 from pathlib import Path
 
-sys.path.insert(0, "/home/jon/openclaw-workspace/Neo-VM/projects/inkdelta/src")
-from inkdelta.compare import compare  # noqa: E402
-from inkdelta.runs import load_run  # noqa: E402
-
+INKDELTA_SRC = Path("/home/jon/openclaw-workspace/Neo-VM/projects/inkdelta/src")
 SO = Path("/home/jon/openclaw-workspace/Neo-VM/spiral_out")
 CONTROLS = {
     "registered s1-s3 (old render)": [f"curbase_s{i}" for i in (1, 2, 3)],
@@ -35,14 +34,48 @@ TREATED = {
 }
 
 
-def runs(tags):
-    return [load_run(SO / f"outer_{t}", None) for t in tags]
-
-
 def main() -> int:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--json", default="reports/control_sensitivity.json")
+    ap = argparse.ArgumentParser(
+        description="Compare the same two ablations across three fixed control groups using inkdelta."
+    )
+    ap.add_argument(
+        "--spiral-out",
+        type=Path,
+        default=SO,
+        help="parent directory of the outer_* runs",
+    )
+    ap.add_argument(
+        "--json", type=Path, default=Path("reports/control_sensitivity.json")
+    )
     a = ap.parse_args()
+
+    # Preserve the research host's checkout precedence only during the imports.
+    original_path = sys.path
+    sys.path = [str(INKDELTA_SRC), *original_path]
+    try:
+        from inkdelta.compare import compare
+        from inkdelta.runs import load_run
+    except ModuleNotFoundError as exc:
+        if exc.name != "inkdelta":
+            raise
+        ap.error(
+            "inkdelta is required for analysis. Set PYTHONPATH to its src directory."
+        )
+    finally:
+        sys.path = original_path
+
+    @cache
+    def read_arm(tag):
+        folder = a.spiral_out / f"outer_{tag}"
+        run = load_run(folder, None)
+        fg = run.total_fg_pixels
+        if not run.ok or fg is None or not math.isfinite(fg) or fg <= 0:
+            ap.error(f"invalid or missing ink score in {folder}")
+        return run
+
+    def runs(tags):
+        return [read_arm(tag) for tag in tags]
+
     out = {"control_cv": {}, "effects": {}}
     for name, tags in CONTROLS.items():
         fg = [r.total_fg_pixels for r in runs(tags)]
@@ -53,11 +86,16 @@ def main() -> int:
         out["effects"][study] = {}
         for cname, c_tags in CONTROLS.items():
             r = compare(runs(c_tags), runs(t_tags), build_a="edge", build_b="edge")
+            if r.interval is None:
+                ap.error(f"{study} against {cname} returned {r.verdict}: {r.detail}")
             iv = r.interval
-            out["effects"][study][cname] = {"verdict": r.verdict, **{k: iv[k] for k in ("rel", "lo", "hi", "df")}}
+            out["effects"][study][cname] = {
+                "verdict": r.verdict,
+                **{k: iv[k] for k in ("rel", "lo", "hi", "df")},
+            }
             print(f"{study:34}{cname:32}{iv['rel']:+7.2%} [{iv['lo']:+.2%}, {iv['hi']:+.2%}] "
                   f"df={iv['df']:.2f}  {r.verdict}")  # fmt: skip
-    Path(a.json).write_text(json.dumps(out, indent=1) + "\n")
+    a.json.write_text(json.dumps(out, indent=1, allow_nan=False) + "\n")
     print(f"\nwrote {a.json}")
     return 0
 
