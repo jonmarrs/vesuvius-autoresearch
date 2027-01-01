@@ -32,8 +32,12 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import afv_generator_block_seams as bs  # noqa: E402
+import afv_generator_cross_block_duplicates as xd  # noqa: E402
+import afv_generator_cube_inputs as ci  # noqa: E402
+import afv_generator_default_zone as dz  # noqa: E402
 import afv_generator_seam_confirmation as sc  # noqa: E402
 import afv_generator_seam_repair as sr  # noqa: E402
+import afv_generator_zone_inputs as zi  # noqa: E402
 
 LINE = 1.0  # voxels: the distance the registration names, under the review's 1.4
 TIGHT_SHARE = 0.9  # of the trim's overlap joins on Scroll 3 at or under LINE
@@ -199,62 +203,40 @@ def cube(args) -> None:
         ct = np.asarray(zarr.open(str(bs.CT / f"{args.cube}.zarr"), mode="r")[:])
     else:
         ct = sc.cube_image(args.cube)
-    fields = args.fields / args.cube
-    blocks = sc.blocks_of(
-        cli, "real", ct, lambda arm, i, sl: np.load(fields / f"prob_real_{i}.npy")
-    )
-    blocks = [(lo, hi, o, s, c, (lambda i=i: np.load(fields / f"prob_real_{i}.npy")))
-              for i, (lo, hi, o, s, c, _f) in enumerate(blocks)]  # fmt: skip
+    n, blocks, digests = ci.cube_blocks(cli, args.cube, ct, args.fields / args.cube)
     result = measure(blocks, joins, np.zeros(3, int), np.asarray(ct.shape[::-1]))
     problems = problems_of(result, recorded["rows"], recorded["check"]["joins"])
-    write(out_file, {"set": args.set, "cube": args.cube, "size": ct.shape[0], **result,
+    write(out_file, {"set": args.set, "cube": args.cube, "size": n, "block": n // 2, **result,
+                     "cube_fields_sha256": ci.checked_hashes(digests),
                      "reproduced": not problems, "problems": problems})  # fmt: skip
 
 
 def zone(args) -> None:
-    import afv_generator_default_zone as dz
-
     out_file = args.out / "zone" / "result.json"
     if out_file.exists():
         raise SystemExit(f"{out_file} exists: the zone runs once")
-    work = args.work
-    recorded_zone = json.loads((work / "result.json").read_text())
-    missing = [i for i in range(8) if not (work / f"prob_block_{i}.npy").exists()]
-    if missing or recorded_zone["identity_problems"]:
-        raise SystemExit(
-            f"gate failed: fields missing {missing}, identity {recorded_zone['identity_problems']}"
-        )
+    producer, reference = zi.zone_record(args.work)
     recorded = json.loads(args.a6.read_text())["zone"]
     joins = load(args)
     from vesuvius.afv_spline_generator import cli
 
-    ct = np.load(work / "context.npy", mmap_mode="r")
-    if dz.file_sha256(work / "context.npy") != recorded_zone["context_sha256"]:
-        raise SystemExit("gate failed: the scan is not finding 107's")
-    shape_xyz = np.asarray(ct.shape[::-1])
-    reach_low, reach_high = dz.read_box(shape_xyz)
-    blocks = []
-    for i, (origin, size, low, high) in enumerate(dz.block_crops(cli, shape_xyz)):
-        sl = tuple(
-            slice(int(a), int(b)) for a, b in zip(low[::-1], high[::-1], strict=True)
-        )
-        blocks.append(
-            (
-                low,
-                high,
-                origin,
-                size,
-                np.asarray(ct[sl]),
-                (lambda i=i: np.load(work / f"prob_block_{i}.npy")),
-            )
-        )
+    blocks, reach_low, reach_high, fields = zi.zone_blocks(
+        args.work, cli, producer, reference
+    )
     result = measure(blocks, joins, reach_low, reach_high)
     problems = problems_of(
         result, recorded["rows"], recorded["check"]["joins"], row=lambda r: r["zone"]
     )
     write(
         out_file,
-        {"cube": dz.CUBE, **result, "reproduced": not problems, "problems": problems},
+        {
+            "cube": dz.CUBE,
+            **result,
+            "context_sha256": producer["context_sha256"],
+            "zone_fields": fields,
+            "reproduced": not problems,
+            "problems": problems,
+        },
     )
 
 
@@ -321,6 +303,20 @@ def verdict(s3: dict) -> str:
     )
 
 
+def saved_zone_problems(row: dict) -> list[str]:
+    problems = zi.field_problems(row)
+    if row.get("cube") != dz.CUBE:
+        problems.append("wrong zone cube")
+    # The original zone row predates both the context and prediction hashes.
+    if "context_sha256" in row or "zone_fields" in row:
+        expected = json.loads(xd.RECORD_107.read_text())["result"]["context_sha256"]
+        if row.get("context_sha256") != expected:
+            problems.append("wrong zone context hash")
+        if "zone_fields" not in row:
+            problems.append("missing zone field hashes")
+    return problems
+
+
 def record(args) -> None:
     if args.record.exists():
         raise SystemExit(f"{args.record} exists: the record is written once")
@@ -336,12 +332,19 @@ def record(args) -> None:
     zone_result = json.loads(zf.read_text()) if zf.exists() else None
     if zone_result is None:
         missing.append("zone")
-    runs = [r for s in results.values() for r in s.values()] + (
-        [zone_result] if zone_result else []
-    )
-    problems = [
-        f"{r.get('set', 'zone')}/{r['cube']}: {p}" for r in runs for p in r["problems"]
+    problems = ci.saved_cube_problems(results, allow_size_only=True)
+    runs = [
+        (f"{group}/{cube}", row)
+        for group, cubes in results.items()
+        for cube, row in cubes.items()
     ]
+    if zone_result is not None:
+        problems.extend(f"zone: {p}" for p in saved_zone_problems(zone_result))
+        runs.append(("zone", zone_result))
+    for label, row in runs:
+        problems.extend(f"{label}: {p}" for p in row["problems"])
+        if row.get("reproduced") is not True and not row["problems"]:
+            problems.append(f"{label}: reproduction did not pass")
     sets = {s: summary(results[s]) for s in results}
     out = {"finding": 140, "addendum": 7, "line": LINE, "tight_share": TIGHT_SHARE,
            "verdict": "DOES_NOT_RUN" if problems or missing else verdict(sets["scroll3"]),

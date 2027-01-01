@@ -563,11 +563,26 @@ of three times. Published rows predate the hashes and remain readable.
 The checks cannot authenticate the first read of an unmanifested field.
 No original study was rerun.
 
+### Checking trim join distances
+
+At `b56fbf50`, [synthetic controls](../tests/test_afv_generator_join_line.py)
+held the scores fixed while [addendum 7](../scripts/afv_generator_trim_join_distances.py)
+of finding 140 accepted a smoke zone, a prediction that differed from its
+manifest and shortened cube scans. The [recorder](../tests/test_afv_generator_trim_join_distances.py)
+also kept `TRIM_JOINS_TIGHT` after a saved reproduction flag changed to false.
+
+The measurement now verifies the zone against finding 107, checks cube
+dimensions and saves hashes of all eight prediction fields for each run.
+The recorder checks the saved input metadata and reproduction flags.
+Published rows still rebuild unchanged. Without independent hashes we
+cannot authenticate the first read of historical predictions. No study
+was rerun.
+
 ### Decisions still open
 
 | Priority | Review item | Recommended next step |
 | --- | --- | --- |
-| High | Historical zone fields predate the [resume checks](#resuming-the-default-zone). The join-line comparison checks [zone](#checking-the-join-line-comparison) and [cube](#paired-cube-reads-for-the-join-line-comparison) reads. Both [join identity stages](#checking-the-join-identity-inputs) check zone and [cube](#checking-the-join-identity-cubes) reads. The [join-distance guard](#checking-the-join-distance-guard) checks both as well. Addenda before 8 still rely on original provenance. | Keep those work directories intact. Verify their inputs independently before making a new comparison. |
+| High | Historical zone fields predate the [resume checks](#resuming-the-default-zone). The join-line comparison checks [zone](#checking-the-join-line-comparison) and [cube](#paired-cube-reads-for-the-join-line-comparison) reads. Both [join identity stages](#checking-the-join-identity-inputs) check zone and [cube](#checking-the-join-identity-cubes) reads. The [join-distance guard](#checking-the-join-distance-guard) checks both as well. [Trim join distances](#checking-trim-join-distances) also check both. Addenda before 7 still rely on original provenance. | Keep those work directories intact. Verify their inputs independently before making a new comparison. |
 | High | The [December draft](PRIZE_FILING_2026-12_DRAFT.md) still lacks independent surface-quality evidence for the seam change and a production incidence estimate for the depth refusal. The [strategy](RESEARCH_STRATEGY.md) flags the closure of First Letters. | Select a new research priority. Register independent controls before new measurements and retain the disclosure limits. |
 | High | [Training reads](../scripts/training/config.py) default to permissive recovery. The local Fr47 and Fr143 volumes and labels were absent. The [proofreader workflow](PROOFREADER_SESSION_RECORDS.md) still needs an agreed mapping from reviewed regions to training labels. | Test strict reads on pinned originals and settle label semantics, coordinate registration and the allowed failure budget before changing defaults. |
 | Medium | Three expected failures document a [partial TIFF pair](../tests/test_band_submission.py), a [sampler left running](../tests/test_studio_depth_sweep.py) in the original driver and an [upstream channel-axis error](../tests/test_mutex_data_contracts.py). | Use the [v2 launcher](#stop-the-studio-depth-sweep-sampler-on-failure) for sampler cleanup. Use the [v2 converter](#publish-band-tiffs-together) for standalone pairs. Verify a compatible upstream loader against [both CPU checks](#verify-mutex-channel-windows-before-training). Keep the original reproductions. |

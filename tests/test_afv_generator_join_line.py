@@ -660,6 +660,17 @@ def test_pair_sweep_scores_both_arms_even_at_equal_path_counts(
     assert result["spliced"] == {"0.8": 0, "1.0": 1}
 
 
+JOIN_RUNNERS = [
+    ("distances", line.ji.tjd),
+    ("guard", line.sr),
+    ("identity", line.ji),
+    ("gate", line.jg),
+    ("line", line),
+]
+# These measurements read each prediction once without a crossing reference.
+SINGLE_PASS = (line.ji.tjd, line.ji)
+
+
 # Synthetic controls for the zone comparison. Keep the archived and freshly
 # recorded inputs valid, then change one input at a time. Neither a smoke run
 # nor a substitution between the two arm reads may publish a comparison.
@@ -667,12 +678,7 @@ def test_pair_sweep_scores_both_arms_even_at_equal_path_counts(
     "runner,change",
     [
         pytest.param(runner, change, id=f"{name}-{change}")
-        for name, runner in [
-            ("guard", line.sr),
-            ("identity", line.ji),
-            ("gate", line.jg),
-            ("line", line),
-        ]
+        for name, runner in JOIN_RUNNERS
         for change in (
             "archive",
             "fresh",
@@ -687,8 +693,7 @@ def test_pair_sweep_scores_both_arms_even_at_equal_path_counts(
             "archive_between",
             "prior",
         )
-        # Stage one reads each field just once.
-        if (runner is not line.ji or not change.endswith("between"))
+        if (runner not in SINGLE_PASS or not change.endswith("between"))
         and (runner in (line.jg, line) or change != "prior")
     ],
 )
@@ -792,7 +797,8 @@ def test_zone_inputs(tmp_path, monkeypatch, change, runner):
 
     def measure(blocks, *a):
         read_blocks(blocks)
-        record = ROOT / "reports/afv_generator_join_identity.json"
+        study = "trim_join_distances" if runner is line.ji.tjd else "join_identity"
+        record = ROOT / f"reports/afv_generator_{study}.json"
         return json.loads(record.read_text())["zone_run"]
 
     def guard_arms(blocks, *a):
@@ -815,7 +821,7 @@ def test_zone_inputs(tmp_path, monkeypatch, change, runner):
     if runner is line.sr:
         monkeypatch.setattr(runner, "load_guard", lambda args: None)
         monkeypatch.setattr(runner, "guard_arms", guard_arms)
-    elif runner is line.ji:
+    elif runner in SINGLE_PASS:
         monkeypatch.setattr(runner, "measure", measure)
     else:
         monkeypatch.setattr(runner, "arms", arms)
@@ -833,6 +839,8 @@ def test_zone_inputs(tmp_path, monkeypatch, change, runner):
         run(args)
         result = json.loads(out.read_text())
         assert result["reproduced"]
+        if runner is line.ji.tjd:
+            assert result["context_sha256"] == archived["context_sha256"]
         assert result["zone_fields"] == {
             "sha256": digests,
             "manifest_sha256": archived.get("zone_fields_sha256"),
@@ -1030,19 +1038,13 @@ def test_record_compares_gate_and_line_zone_fields(saved_run, change):
         assert record["zone"] is None
 
 
-# Keep scores fixed while changing one input. Only identity stage one
-# reads each prediction once and has no single-block reference.
+# Keep scores fixed while changing one input.
 @pytest.mark.parametrize("group", ["scroll3", "confirm"])
 @pytest.mark.parametrize(
     "runner,change",
     [
         pytest.param(runner, change, id=f"{name}-{change}")
-        for name, runner in [
-            ("guard", line.sr),
-            ("identity", line.ji),
-            ("gate", line.jg),
-            ("line", line),
-        ]
+        for name, runner in JOIN_RUNNERS
         for change in (
             "control",
             "short",
@@ -1051,7 +1053,7 @@ def test_record_compares_gate_and_line_zone_fields(saved_run, change):
             "missing_fiber",
             "prior",
         )
-        if (runner is not line.ji or change in ("control", "short"))
+        if (runner not in SINGLE_PASS or change in ("control", "short"))
         and (runner in (line.jg, line) or change != "prior")
     ],
 )
@@ -1136,7 +1138,8 @@ def test_cube_reads(tmp_path, monkeypatch, group, runner, change):
     def measure(blocks, *a):
         for *_, read in blocks:
             read()
-        return {"rows": rows, "check": check, "trim_overlaps": [], "main_overlaps": []}
+        key = "trim_joins" if runner is line.ji.tjd else "trim_overlaps"
+        return {"rows": rows, "check": check, key: [], "main_overlaps": []}
 
     def guard_arms(blocks, *a):
         measure(blocks)
@@ -1157,7 +1160,7 @@ def test_cube_reads(tmp_path, monkeypatch, group, runner, change):
     if runner is line.sr:
         monkeypatch.setattr(runner, "load_guard", lambda args: None)
         monkeypatch.setattr(runner, "guard_arms", guard_arms)
-    elif runner is line.ji:
+    elif runner in SINGLE_PASS:
         monkeypatch.setattr(runner, "measure", measure)
     else:
         monkeypatch.setattr(runner, "arms", arms)
@@ -1175,7 +1178,7 @@ def test_cube_reads(tmp_path, monkeypatch, group, runner, change):
         run(args)
         result = json.loads(out.read_text())
         assert result["reproduced"]
-        assert reads.count("points") == (0 if runner is line.ji else 1)
+        assert reads.count("points") == (0 if runner in SINGLE_PASS else 1)
         assert result["cube_fields_sha256"] == hashes
     else:
         with pytest.raises(SystemExit, match="gate failed"):
