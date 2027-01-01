@@ -472,6 +472,29 @@ The pinned loader failed the new synthetic window check on CPU. It read
 two of six channels and all nine X positions. The [strict reproduction](../tests/test_mutex_data_contracts.py)
 remains in place. No training ran and the Villa pin is unchanged.
 
+### Run the pinned seam diagnostic in isolation
+
+On `ccb597af`, even `python -I scripts/afv_generator_seam_diag.py --help`
+failed to import the block seam helper outside the historical worktree.
+The [launcher](../scripts/run_afv_generator_seam_diag.py) checks the
+diagnostic's SHA-256 and loads the adjacent helper in an isolated interpreter
+before the diagnostic parses arguments. Import the launcher for programmatic
+use and call `main(argv)`. The original diagnostic still runs at import.
+
+For finding 106, use the generator environment and the matching cached
+fields, CT cubes, generator source and patched stitch module. Choose a fresh
+output directory because the diagnostic reuses cached traces there.
+
+```sh
+python -I scripts/run_afv_generator_seam_diag.py "$CUBE" "$ARM" \
+  --work "$WORK" --ct "$CT" --pr "$PR_SRC" --patched-stitch "$PATCHED_STITCH" --out "$OUT"
+```
+
+Use `real` or `same` for the arm. The [launcher tests](../tests/test_research_script_imports.py)
+cover import, argument handling, helper selection and script integrity.
+The original study was not repeated. The hash covers the diagnostic alone.
+Record the checkout revision and external inputs for any new run.
+
 ### Decisions still open
 
 | Priority | Review item | Recommended next step |
@@ -480,7 +503,7 @@ remains in place. No training ran and the Villa pin is unchanged.
 | High | The [December draft](PRIZE_FILING_2026-12_DRAFT.md) still lacks independent surface-quality evidence for the seam change and a production incidence estimate for the depth refusal. The [strategy](RESEARCH_STRATEGY.md) flags the closure of First Letters. | Select a new research priority. Register independent controls before new measurements and retain the disclosure limits. |
 | High | [Training reads](../scripts/training/config.py) default to permissive recovery. The local Fr47 and Fr143 volumes and labels were absent. The [proofreader workflow](PROOFREADER_SESSION_RECORDS.md) still needs an agreed mapping from reviewed regions to training labels. | Test strict reads on pinned originals and settle label semantics, coordinate registration and the allowed failure budget before changing defaults. |
 | Medium | Three expected failures document a [partial TIFF pair](../tests/test_band_submission.py), a [sampler left running](../tests/test_studio_depth_sweep.py) in the original driver and an [upstream channel-axis error](../tests/test_mutex_data_contracts.py). | Use the [v2 launcher](#stop-the-studio-depth-sweep-sampler-on-failure) for sampler cleanup. Use the [v2 converter](#publish-band-tiffs-together) for standalone pairs. Verify a compatible upstream loader against [both CPU checks](#verify-mutex-channel-windows-before-training). Keep the original reproductions. |
-| Medium | The [seam diagnostic](../scripts/afv_generator_seam_diag.py) runs at import and is pinned by hash. | Use an isolated process for the pinned diagnostic. |
+| Medium | The [seam diagnostic](../scripts/afv_generator_seam_diag.py) runs at import and is pinned by hash. | Use the [isolated launcher](#run-the-pinned-seam-diagnostic-in-isolation) and verify the study inputs separately. |
 | High | GitHub reported ten default-branch dependency alerts on push, three critical and three high. The alert API returned HTTP 403, so affected packages and applicability remain unverified. | Triage the [dependency alerts](https://github.com/jonmarrs/vesuvius-autoresearch/security/dependabot) by affected manifest and runtime. Test updates on the intended CUDA host. Representative GPU memory, production throughput and the full image remain unverified. |
 | Lower | The base scan found absolute machine path strings in 94 non-archive scripts and package files, including comments. | Prioritize portable commands. |
 | Lower | Twelve groups of nonempty files were byte-identical. They include licenses, Zarr headers, submission copies, retired launchers, two spiral smoke scripts and candidate 009/010 fiber labels. The tracked `run.log.old` is about 11 MiB. | Verify label provenance and set a retention policy for old logs and copies. No duplicate was deleted solely on a hash match. |
