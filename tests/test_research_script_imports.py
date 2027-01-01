@@ -1,6 +1,8 @@
 """Inspecting research scripts must not run a study or overwrite a report."""
 
 import importlib
+import shutil
+import subprocess
 import sys
 from types import SimpleNamespace
 
@@ -17,6 +19,7 @@ import pytest
         "samewinding_extension_posthoc",
         "seed_as_shared_nuisance",
         "afv_generator_default_zone_smoke",
+        "run_afv_generator_seam_diag",
     ],
 )
 def test_import_needs_no_study_and_does_not_consume_argv(name, tmp_path, monkeypatch):
@@ -218,3 +221,60 @@ def test_control_sensitivity_stops_on_invalid_run(
         analysis.main()
     assert "outer_curbase_s1" in capsys.readouterr().err
     assert dest.read_text() == "previous"
+
+
+def test_seam_diagnostic_help_and_errors_from_another_directory(
+    tmp_path, monkeypatch, capfd
+):
+    from scripts import run_afv_generator_seam_diag as launcher
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    (tmp_path / "afv_generator_block_seams.py").write_text(
+        "raise RuntimeError('shadow')\n"
+    )
+    before = sys.path.copy()
+    assert launcher.main(["--help"]) == 0
+    assert "--patched-stitch" in capfd.readouterr().out
+    assert launcher.main(["cube", "unknown"]) == 2
+    assert "invalid choice" in capfd.readouterr().err
+    assert sys.path == before
+    assert not (tmp_path / "cache").exists()
+
+
+def test_seam_diagnostic_uses_local_helper_in_isolated_process(tmp_path):
+    from scripts import run_afv_generator_seam_diag as launcher
+
+    folder = tmp_path / "checkout with spaces"
+    folder.mkdir()
+    script = shutil.copy(launcher.__file__, folder)
+    shutil.copy(launcher.DIAGNOSTIC, folder)
+    (folder / "afv_generator_block_seams.py").write_text(
+        "import sys\n"
+        "CT = None\n"
+        "def load(pr, patched):\n"
+        "    assert sys.flags.isolated\n"
+        "    assert str(pr) == 'source tree' and str(patched) == 'patch.py'\n"
+        "    raise SystemExit(17)\n"
+    )
+    args = [
+        sys.executable,
+        script,
+        "cube",
+        "same",
+        "--work",
+        "work",
+        "--pr",
+        "source tree",
+        "--patched-stitch",
+        "patch.py",
+        "--out",
+        "result",
+    ]
+    assert subprocess.run(args, cwd=tmp_path, check=False).returncode == 17
+    (folder / launcher.DIAGNOSTIC.name).write_text("raise SystemExit(0)\n")
+    changed = subprocess.run(
+        args, cwd=tmp_path, capture_output=True, text=True, check=False
+    )
+    assert changed.returncode != 0 and "SHA-256" in changed.stderr
+    assert not (tmp_path / "result").exists()
