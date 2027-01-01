@@ -22,6 +22,7 @@ from repro.sota_data.ink_agreement import (
     leave_two_out_joint_thresholds,
     nearby_ink_pairs,
     regional_ink_auc,
+    retuned_ink_feasible,
     shared_ink_contrast,
 )
 
@@ -1265,3 +1266,67 @@ def test_pair_calibration_needs_both_classes_and_a_training_region():
         leave_two_out_joint_thresholds(
             scores[:2], scores[:2], ink=ink[:2], known=known[:2], max_fp_percent=10
         )
+
+
+def test_retuning_recovers_ink_across_a_score_scale_change():
+    old = np.array([[200, 150]], dtype=np.uint8)
+    new = np.array([[100, 50]], dtype=np.uint8)
+    ink = np.array([[True, False]])
+    known = np.ones_like(ink)
+    options = {
+        "ink": ink,
+        "known": known,
+        "max_fp_percent": 0,
+        "min_recall_percent": 100,
+    }
+    assert not (
+        joint_cutoff_mask(old, old, **options) & joint_cutoff_mask(new, new, **options)
+    ).any()
+    assert retuned_ink_feasible(old, old, retry=(new, new), **options)
+    assert retuned_ink_feasible(old, old, retry=(new, new), single_only=True, **options)
+    assert (
+        retuned_ink_feasible(old, old, retry=(new, new), **{**options, "known": ink})
+        is None
+    )
+    with pytest.raises(ValueError, match="single_only"):
+        retuned_ink_feasible(old, old, retry=(new, new), single_only=1, **options)
+    with pytest.raises(ValueError, match="retry"):
+        retuned_ink_feasible(old, old, retry=(new,), **options)
+    with pytest.raises(ValueError, match="mask|shape"):
+        retuned_ink_feasible(old, old, retry=(new.T, new.T), **options)
+
+
+@pytest.mark.parametrize("single", [False, True])
+def test_retuning_matches_direct_independent_calls(single):
+    rng = np.random.default_rng(2933)
+    ink = np.array([[True] * 4 + [False] * 5])
+    known = np.array([[True] * 8 + [False]])
+    # All distinct decisions, including accepting all and rejecting all.
+    levels = [0, 1, 101, 256]
+    grid = [(u, v) for u, v in product(levels, repeat=2) if not single or u * v == 0]
+
+    def calls(x, y):
+        return np.array([(x.astype(int) >= u) & (y.astype(int) >= v) for u, v in grid])
+
+    for cap, recall in [(0, 0), (100, 100), (0, 25), (25, 50), (49, 51), (50, 50)]:
+        for _ in range(5):
+            a, b, c, d = rng.choice([0, 100, 255], size=(4, 1, 9)).astype(np.uint8)
+            x, y = calls(a, b)[:, None], calls(c, d)[None]
+            hits = ((x & y) & ink & known).sum((-2, -1))
+            errors = ((x | y) & ~ink & known).sum((-2, -1))
+            expected = bool(
+                ((100 * hits >= 4 * recall) & (100 * errors <= 4 * cap)).any()
+            )
+            assert (
+                retuned_ink_feasible(
+                    a,
+                    b,
+                    retry=(c, d),
+                    ink=ink,
+                    known=known,
+                    max_fp_percent=cap,
+                    min_recall_percent=recall,
+                    single_only=single,
+                )
+                is expected
+            )
