@@ -319,6 +319,24 @@ The [three-job comparison](preregistration/2026-12-28_seam_refit_identity.md)
 checks this path on cached jobs. Keep the measurements private for
 owner review. Large-cube performance and surface accuracy remain open.
 
+### Rebuild displaced sheet-switch patches
+
+On January 1, 2027, the [probe tests](../tests/test_inject_sheet_switches.py)
+reproduced a stale cache on `8fa34781` with Villa `ccb43181`. A radial
+move onto the invalid vertex marker erased the only valid quad.
+The probe swallowed the initialization error and returned six valid
+vertices with eight cached coordinates and one cached quad.
+
+Both [displacement paths](../scripts/inject_sheet_switches.py) now
+reject nonfinite coordinates and the invalid vertex marker. They
+reconstruct the patch through its dataclass constructor and propagate
+initialization errors. CPU tests warmed the original caches, moved
+selected points from radius five to seven, and checked the original
+and displaced coordinates, anchor column, masks and indices.
+The [pilot](../reports/sheet_switch_injection_pilot_void.md) remains
+void. This check tests geometry bookkeeping only. Whether an injected
+displacement produces a satisfied neighboring winding remains open.
+
 ### Decisions still open
 
 | Priority | Review item | Recommended next step |
@@ -328,7 +346,7 @@ owner review. Large-cube performance and surface accuracy remain open.
 | High | [Training reads](../scripts/training/config.py) default to permissive recovery. The local Fr47 and Fr143 volumes and labels were absent. The [proofreader workflow](PROOFREADER_SESSION_RECORDS.md) still needs an agreed mapping from reviewed regions to training labels. | Test strict reads on pinned originals and settle label semantics, coordinate registration and the allowed failure budget before changing defaults. |
 | High | The [shared scorer](../src/vesuvius_autoresearch/detector/metrics.py) accepts a NaN label as background when called directly. [Detector evaluation](../src/vesuvius_autoresearch/detector/scoring.py) and training have their own checks. [Two-repository parity](../tests/test_metrics_contract_sync.py) constrains changes. | Coordinate any change to the raw metric with ScrollGT. Check historical callers and retain mask semantics. |
 | Medium | Three expected failures document a [partial TIFF pair](../tests/test_band_submission.py), a [sampler left running](../tests/test_studio_depth_sweep.py) and an [upstream channel-axis error](../tests/test_mutex_data_contracts.py). | Version replacements for registered scripts and verify a compatible upstream loader separately. Keep the original reproductions. |
-| Medium | The [seam diagnostic](../scripts/afv_generator_seam_diag.py) runs at import and is pinned by hash. The [sheet-switch probe](../scripts/inject_sheet_switches.py) suppresses all post-init errors on the radial path. | Use an isolated process for the pinned diagnostic. Check the patch class and cached geometry against a known displacement before relying on that probe. |
+| Medium | The [seam diagnostic](../scripts/afv_generator_seam_diag.py) runs at import and is pinned by hash. | Use an isolated process for the pinned diagnostic. |
 | High | GitHub reported ten default-branch dependency alerts on push, three critical and three high. The alert API returned HTTP 403, so affected packages and applicability remain unverified. | Triage the [dependency alerts](https://github.com/jonmarrs/vesuvius-autoresearch/security/dependabot) by affected manifest and runtime. Test updates on the intended CUDA host. Representative GPU memory, production throughput and the full image remain unverified. |
 | Lower | The base scan found absolute machine path strings in 94 non-archive scripts and package files, including comments. Two same-winding analyses repeat a verdict function. | Prioritize portable commands. Confirm the two analysis versions should evolve together before extracting shared code. |
 | Lower | Twelve groups of nonempty files were byte-identical. They include licenses, Zarr headers, submission copies, retired launchers, two spiral smoke scripts and candidate 009/010 fiber labels. The tracked `run.log.old` is about 11 MiB. | Verify label provenance and set a retention policy for old logs and copies. No duplicate was deleted solely on a hash match. |

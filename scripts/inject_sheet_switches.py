@@ -33,10 +33,10 @@ Run (in the SPIRAL-FITTING venv; the extractor's environment note applies):
 """
 
 import argparse
-import copy
 import json
 import os
 import sys
+from dataclasses import replace
 
 import numpy as np
 
@@ -52,6 +52,17 @@ sys.path.insert(
 )
 
 K_ARMS = [0.0, 0.5, 1.0, 1.5, 2.0]  # frozen in the pre-registration
+
+
+def _displaced_patch(patch, selected, moved, torch):
+    """Rebuild Villa's masks, area and lazy caches from the displaced vertices."""
+    if not bool(torch.isfinite(moved).all()):
+        raise ValueError("displaced coordinates must be finite")
+    if bool((moved == -1).all(dim=-1).any()):
+        raise ValueError("displacement would create an invalid vertex")
+    zyxs = patch.zyxs.clone()
+    zyxs[selected] = moved
+    return replace(patch, zyxs=zyxs)
 
 
 def displace_half_spiral(patch, transform, dr, k, torch, device=None):
@@ -72,8 +83,7 @@ def displace_half_spiral(patch, transform, dr, k, torch, device=None):
 
     which mirrors satisfaction_metrics' target build (y = sin(theta)*r, x = cos(theta)*r).
     """
-    z = patch.zyxs.clone()
-    h, w = z.shape[:2]
+    z = patch.zyxs
     valid = torch.any(z != -1, dim=-1)
     # The displaced region must NOT contain the metric's anchor column, or the
     # injection moves the reference frame instead of creating a discontinuity.
@@ -91,7 +101,6 @@ def displace_half_spiral(patch, transform, dr, k, torch, device=None):
     sel = valid & half
     if not bool(sel.any()):
         return None
-    idx = torch.stack(torch.where(sel), dim=-1)
     # The transform's internals live on the fit device while patch zyxs are on the
     # host; calling it with CPU tensors raises a device mismatch inside interp1d.
     pts = z[sel].to(dtype=torch.float32)
@@ -105,17 +114,12 @@ def displace_half_spiral(patch, transform, dr, k, torch, device=None):
         [spiral[:, 0], torch.sin(th) * r2, torch.cos(th) * r2], dim=-1
     )
     back = transform.inv(spiral2).to(dtype=z.dtype, device=z.device)
-    z[idx[:, 0], idx[:, 1]] = back
-    new = copy.copy(patch)
-    object.__setattr__(new, "zyxs", z)
-    new.__post_init__()
-    return new
+    return _displaced_patch(patch, sel, back, torch)
 
 
 def displace_half(patch, umb_zyx_to_yx, dr, k, torch):
     """Move the valid vertices of one contiguous half radially by k*dr."""
-    z = patch.zyxs.clone()
-    h, w = z.shape[:2]
+    z = patch.zyxs
     valid = torch.any(z != -1, dim=-1)
     # The displaced region must NOT contain the metric's anchor column, or the
     # injection moves the reference frame instead of creating a discontinuity.
@@ -133,7 +137,6 @@ def displace_half(patch, umb_zyx_to_yx, dr, k, torch):
     sel = valid & half
     if not bool(sel.any()):
         return None
-    idx = torch.stack(torch.where(sel), dim=-1)
     pts = z[sel]  # (n, 3) zyx
     cy, cx = umb_zyx_to_yx(pts[:, 0].cpu().numpy().astype(np.float64)).T
     dy = pts[:, 1].cpu().numpy().astype(np.float64) - cy
@@ -144,16 +147,7 @@ def displace_half(patch, umb_zyx_to_yx, dr, k, torch):
     out = pts.clone()
     out[:, 1] = torch.tensor(cy + dy * scale, dtype=out.dtype)
     out[:, 2] = torch.tensor(cx + dx * scale, dtype=out.dtype)
-    z[idx[:, 0], idx[:, 1]] = out
-    new = copy.copy(patch)
-    object.__setattr__(new, "zyxs", z) if hasattr(
-        type(patch), "__dataclass_fields__"
-    ) else None
-    try:
-        new.__post_init__()
-    except Exception:
-        pass
-    return new
+    return _displaced_patch(patch, sel, out, torch)
 
 
 def main():
