@@ -653,6 +653,73 @@ def _joint_region_targets(
     return over, ~over & (tp >= required)
 
 
+def retuned_ink_feasible(
+    first: np.ndarray,
+    second: np.ndarray,
+    *,
+    retry: tuple[np.ndarray, np.ndarray],
+    ink: np.ndarray,
+    known: np.ndarray,
+    max_fp_percent: int,
+    min_recall_percent: int,
+    single_only: bool = False,
+) -> bool | None:
+    """Can independent cutoff pairs meet the same-cell targets in one region?
+
+    Count only shared ink hits and charge the union of bare errors.
+    With single_only each input may use either checkpoint alone. Return
+    None for missing class support. This bound uses the region's labels.
+    """
+    if type(single_only) is not bool:
+        raise ValueError("single_only must be a boolean")
+    if not isinstance(retry, tuple) or len(retry) != 2:
+        raise ValueError("expected two retry prediction maps")
+
+    # Each input must at least meet the targets alone. Enumerate the
+    # smaller candidate set and test the other grid with cumulative counts.
+    candidates = []
+    for a, b in ((first, second), retry):
+        valid = joint_cutoff_mask(
+            a,
+            b,
+            ink=ink,
+            known=known,
+            max_fp_percent=max_fp_percent,
+            min_recall_percent=min_recall_percent,
+        )
+        if valid is None:
+            # Validate the other input even when labels lack a class.
+            _check_labeled_maps(*retry, ink, known)
+            return None
+        if single_only:
+            valid[1:, 1:] = False
+        candidates.append((valid, a, b))
+    (pairs, x, y), (other, u, v) = sorted(
+        candidates, key=lambda item: np.count_nonzero(item[0])
+    )
+    bare = known & ~ink
+    positive = known & ink
+    limit = int(bare.sum()) * max_fp_percent // 100
+    required = (int(positive.sum()) * min_recall_percent + 99) // 100
+    if not required:
+        return True  # Both can reject all.
+
+    # Every nonempty call set can tighten each active cutoff to an
+    # observed score. Preserve zero for the unused checkpoint on each axis.
+    rows = np.unique(np.append(x[known], 0))
+    cols = np.unique(np.append(y[known], 0))
+    for i, j in np.argwhere(pairs[np.ix_(rows, cols)]):
+        called = (x >= rows[i]) & (y >= cols[j])
+        remaining = limit - np.count_nonzero(called & bare)
+        extra = _joint_counts(_joint_histogram(u, v, bare & ~called))
+        eligible = other & (extra <= remaining)
+        if eligible.any():
+            shared = _joint_counts(_joint_histogram(u, v, positive & called))
+            if (shared[eligible] >= required).any():
+                return True
+    return False
+
+
 def joint_cutoff_tradeoff(
     first: np.ndarray,
     second: np.ndarray,

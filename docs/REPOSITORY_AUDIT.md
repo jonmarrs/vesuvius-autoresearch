@@ -11989,6 +11989,34 @@ Keep the [paired comparison](preregistration/2026-12-31_ink_common_cells.md)
 private for owner review. This retrospective test measures agreement
 on labeled cells. Keep the held-out estimates separate.
 
+### Check whether retuning can restore the same ink hits
+
+A depth rebuild can change the score scale. Here both inputs rank
+the ink cell first. The original requires a cutoff above 150 to
+avoid the bare cell. The retry requires a cutoff at most 100 to
+keep the ink. No common cutoff pair works.
+
+```python
+import numpy as np
+from repro.sota_data.ink_agreement import retuned_ink_feasible
+
+old = np.array([[200, 150]], np.uint8)
+new = np.array([[100, 50]], np.uint8)
+ink = np.array([[True, False]])
+assert retuned_ink_feasible(
+    old, old, retry=(new, new), ink=ink, known=np.ones_like(ink),
+    max_fp_percent=0, min_recall_percent=100,
+)
+```
+
+For each feasible pair on one input, credit the other input only
+for ink the first already called. Charge additional bare calls
+against the remaining budget. Each region may choose its own four
+cutoffs. Failure rules out a fix by retuning these cutoffs alone.
+Success leaves calibration on unseen regions open. Keep the
+[comparison](preregistration/2026-12-31_ink_retuning.md) private
+for owner review.
+
 ### Check ink decisions across circular shifts
 
 Two half-map shifts sample just two displacements. In this example
