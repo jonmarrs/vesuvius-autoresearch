@@ -59,12 +59,12 @@ def main():
     root = args.afv_root or dz.bs.CT.parent
     one = np.load(root / "block_seams" / dz.CUBE / "prob_one.npy", mmap_mode="r")
     dz.validate_field(one, (dz.SIZE,) * 3)
-    own = dz.read_cube(root)
+    own = dz.open_cube(root)
     marker = work / "zone-smoke.txt"
     marker.touch(exist_ok=False)
     ctx = np.ones((dz.SIDE,) * 3, np.uint8)
     c = slice(dz.PAD, dz.PAD + dz.SIZE)
-    ctx[c, c, c] = own
+    ctx[c, c, c] = own[:]
     np.save(work / "context.npy", ctx)
     del ctx, own
 

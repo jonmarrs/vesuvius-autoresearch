@@ -121,18 +121,19 @@ def write_uint8_scan(
     return out
 
 
-def read_cube(afv_root: Path) -> np.ndarray:
+def open_cube(afv_root: Path):
+    """Validate metadata now and defer the 128 MiB read until the core comparison."""
     import zarr
 
     path = afv_root / "zarr" / f"{CUBE}.zarr"
     cube = zarr.open(str(path), mode="r")
     if getattr(cube, "shape", None) != (SIZE,) * 3 or cube.dtype != np.uint8:
         raise SystemExit(f"expected a {SIZE}³ uint8 CT cube at {path}")
-    return np.asarray(cube[:])
+    return cube
 
 
 def fetch(args) -> None:
-    own = read_cube(args.afv_root)
+    own = open_cube(args.afv_root)
     spec = importlib.util.spec_from_file_location("context_ct", CONTEXT_CT)
     cc = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(cc)
@@ -143,7 +144,7 @@ def fetch(args) -> None:
     tmp = args.out.with_suffix(".part.npy")
     padded = write_uint8_scan(cc, volume, lo, hi, args.cache / CUBE, tmp)
     assert padded.shape == (SIDE,) * 3, padded.shape
-    if not np.array_equal(cc.core(padded, PAD), own):
+    if not np.array_equal(cc.core(padded, PAD), own[:]):
         raise SystemExit("the fetched scan's core is not the cube's own CT")
     del padded
     tmp.rename(args.out)
@@ -229,12 +230,12 @@ def run(args) -> None:
     ):
         problems.append("the patched stitch.py is not the amended patch's")
     ct = np.load(args.context, mmap_mode="r")
-    own = read_cube(args.afv_root)
+    own = open_cube(args.afv_root)
     if (
         ct.dtype != np.uint8
         or ct.shape != (SIDE,) * 3
         or not np.array_equal(
-            ct[PAD : PAD + SIZE, PAD : PAD + SIZE, PAD : PAD + SIZE], own
+            ct[PAD : PAD + SIZE, PAD : PAD + SIZE, PAD : PAD + SIZE], own[:]
         )
     ):
         problems.append("the context's core is not the cube's own CT")

@@ -305,7 +305,19 @@ def test_the_fetch_renames_the_scan_into_place_only_once_its_core_is_the_cubes(
     own = padded[pad:-pad, pad:-pad, pad:-pad].copy()
     if not core_matches:
         own[0, 0, 0] ^= 1
-    monkeypatch.setitem(sys.modules, "zarr", types.SimpleNamespace(open=lambda path, mode: own))  # fmt: skip
+
+    class Cube:
+        shape = own.shape
+        dtype = own.dtype
+
+        def __getitem__(self, key):
+            # Keep the cube out of memory while converting the TIFF slabs.
+            assert (tmp_path / "context.part.npy").is_file()
+            return own[key]
+
+    monkeypatch.setitem(
+        sys.modules, "zarr", types.SimpleNamespace(open=lambda path, mode: Cube())
+    )
     for name, value in (("SIZE", size), ("PAD", pad), ("SIDE", side), ("CONTEXT_CT", standin)):  # fmt: skip
         monkeypatch.setattr(dz, name, value)
     out = tmp_path / "context.npy"
