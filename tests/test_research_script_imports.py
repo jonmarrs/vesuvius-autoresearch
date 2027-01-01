@@ -12,6 +12,7 @@ import pytest
     "name",
     [
         "audit_corpus_integrity",
+        "check_villa_copy_tree",
         "samewinding_extension_posthoc",
         "seed_as_shared_nuisance",
         "afv_generator_default_zone_smoke",

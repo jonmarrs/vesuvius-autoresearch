@@ -212,6 +212,7 @@ VALIDATION_TESTS = [
     "tests/test_ablation_harness_isolation.py",
     "tests/test_ink_ablation.py",
     "tests/test_research_script_imports.py",
+    "tests/test_check_villa_copy_tree.py",
     "tests/test_ink_depth_profile.py",
     "tests/test_ink_offset_coherence.py",
     "tests/test_overfit_probe.py",
