@@ -113,14 +113,40 @@ def alive(pid):
         return False
 
 
+def _term_resistant_child(
+    pidfile, *, interrupt_on_start=False, interrupt_on_term=False, work="time.sleep(60)"
+):
+    """Stay alive on TERM and optionally interrupt the test during shutdown.
+
+    A leader can also request the initial stop once its handler and PID are
+    ready. Use SIGINT because the supervisor defers it until registration.
+    A surviving worker needs the test PID even after its own parent exits.
+    """
+    return f"""
+import os, signal, time
+from pathlib import Path
+
+def interrupt_test(*_):
+    os.kill({os.getpid()}, signal.SIGINT)
+
+signal.signal(signal.SIGTERM, interrupt_test if {interrupt_on_term} else signal.SIG_IGN)
+# The worker's leader treats the PID file's existence as readiness.
+pidfile = Path({str(pidfile)!r})
+pending = pidfile.with_suffix(".tmp")
+pending.write_text(str(os.getpid()))
+pending.replace(pidfile)
+if {interrupt_on_start}:
+    interrupt_test()
+{work}
+"""
+
+
 @pytest.mark.parametrize("leader_exits", [False, True])
-def test_supervisor_reaps_term_resistant_descendants(tmp_path, leader_exits):
+def test_supervisor_reaps_term_resistant_descendants(
+    tmp_path, leader_exits, monkeypatch
+):
     pidfile = tmp_path / "worker.pid"
-    worker = (
-        "import os,signal,time; from pathlib import Path; "
-        "signal.signal(signal.SIGTERM,signal.SIG_IGN); "
-        f"Path({str(pidfile)!r}).write_text(str(os.getpid())); time.sleep(60)"
-    )
+    worker = _term_resistant_child(pidfile)
     leader = f"""
 import subprocess, sys, time
 from pathlib import Path
@@ -139,6 +165,20 @@ while not Path({str(pidfile)!r}).exists(): time.sleep(.01)
                 == 0
             )
         else:
+            # Start the real timeout after worker setup, inside run()'s
+            # cleanup scope. Never delay a wait while reaping the leader.
+            wait = subprocess.Popen.wait
+
+            def wait_after_setup(process, timeout=None):
+                if supervisor.active is process:
+                    deadline = time.monotonic() + 15
+                    while not pidfile.exists():
+                        if process.poll() is not None or time.monotonic() >= deadline:
+                            pytest.fail("worker did not publish its PID before timeout")
+                        time.sleep(0.01)
+                return wait(process, timeout=timeout)
+
+            monkeypatch.setattr(subprocess.Popen, "wait", wait_after_setup)
             with pytest.raises(subprocess.TimeoutExpired):
                 supervisor.run([sys.executable, "-c", leader], timeout=1)
         pid = int(pidfile.read_text())
@@ -201,30 +241,24 @@ while not Path({str(pids)!r}).exists(): time.sleep(0.01)
                     os.kill(pid, signal.SIGKILL)
 
 
-def _stop_twice_as_the_loop_does(supervisor, command, signal_times, on_stop):
-    """Run command under supervisor and deliver SIGUSR1 at signal_times, handled
-    as the loop's signal_handler handles a stop: stop the run, act on its files
-    (on_stop), exit."""
+def _stop_as_the_loop_does(supervisor, leader, on_stop=None):
+    """Handle interrupts like the loop and record which landed during stop()."""
+    in_stop = []
 
     def handler(sig, frame):
+        in_stop.append(supervisor.stopping is not None)
         supervisor.stop()
-        on_stop()
+        if on_stop is not None:
+            on_stop()
         raise SystemExit(0)
 
-    previous = signal.signal(signal.SIGUSR1, handler)
-    timers = [
-        threading.Timer(t, os.kill, (os.getpid(), signal.SIGUSR1)) for t in signal_times
-    ]
+    previous = signal.signal(signal.SIGINT, handler)
     try:
-        for timer in timers:
-            timer.start()
         with pytest.raises(SystemExit):
-            supervisor.run(command, timeout=30)
+            supervisor.run([sys.executable, "-c", leader], timeout=30)
+        return in_stop
     finally:
-        for timer in timers:
-            timer.cancel()
-            timer.join()  # none may fire once SIGUSR1's default (exit) is back
-        signal.signal(signal.SIGUSR1, previous)
+        signal.signal(signal.SIGINT, previous)
 
 
 def test_a_second_stop_kills_the_run_before_the_loop_settles(tmp_path):
@@ -234,15 +268,16 @@ def test_a_second_stop_kills_the_run_before_the_loop_settles(tmp_path):
     best_model.pt after the settle, and outlived the loop."""
     pidfile, written = tmp_path / "leader.pid", tmp_path / "best_model.pt"
     settled = tmp_path / "settled"
-    leader = f"""
-import os, signal, time
-from pathlib import Path
-signal.signal(signal.SIGTERM, signal.SIG_IGN)
-Path({str(pidfile)!r}).write_text(str(os.getpid()))
+    leader = _term_resistant_child(
+        pidfile,
+        interrupt_on_start=True,
+        interrupt_on_term=True,
+        work=f"""
 while not Path({str(settled)!r}).exists(): time.sleep(.01)
 Path({str(written)!r}).write_text('run')
 time.sleep(60)
-"""
+""",
+    )
     supervisor = ProcessSupervisor(grace_seconds=3)
     alive_at_settle = []
 
@@ -253,12 +288,7 @@ time.sleep(60)
         settled.write_text("settled")
 
     try:
-        _stop_twice_as_the_loop_does(
-            supervisor,
-            [sys.executable, "-c", leader],
-            (0.7, 1.0),
-            settle,
-        )
+        assert _stop_as_the_loop_does(supervisor, leader, settle) == [False, True]
         assert alive_at_settle == [False]
         assert not written.exists()
         assert supervisor.active is None and supervisor.stopping is None
@@ -273,11 +303,7 @@ def test_a_stop_during_the_runs_clean_up_still_kills_its_survivors(tmp_path):
     exit cut the clean-up short before its SIGKILL: a worker ignoring SIGTERM
     outlived the loop, holding the GPU."""
     pidfile = tmp_path / "worker.pid"
-    worker = (
-        "import os,signal,time; from pathlib import Path; "
-        "signal.signal(signal.SIGTERM,signal.SIG_IGN); "
-        f"Path({str(pidfile)!r}).write_text(str(os.getpid())); time.sleep(60)"
-    )
+    worker = _term_resistant_child(pidfile, interrupt_on_term=True)
     leader = f"""
 import subprocess, sys, time
 from pathlib import Path
@@ -285,15 +311,9 @@ subprocess.Popen([sys.executable, '-c', {worker!r}])
 while not Path({str(pidfile)!r}).exists(): time.sleep(.01)
 """
     supervisor = ProcessSupervisor(grace_seconds=3)
-    landed = []
     try:
-        _stop_twice_as_the_loop_does(
-            supervisor,
-            [sys.executable, "-c", leader],
-            (1.5,),
-            lambda: landed.append(supervisor.stopping is not None),
-        )
-        assert landed == [True]  # during run()'s clean-up, not before it
+        assert _stop_as_the_loop_does(supervisor, leader) == [True]
+        assert supervisor.active is None and supervisor.stopping is None
         pid = int(pidfile.read_text())
         deadline = time.monotonic() + 2
         while alive(pid) and time.monotonic() < deadline:
@@ -309,10 +329,8 @@ def test_a_second_interrupt_during_the_stop_kills_the_group(tmp_path):
     call no stop() from the handler: a second one landing inside run()'s stop
     used to skip its SIGKILL, leaving a run that ignores SIGTERM alive."""
     pidfile = tmp_path / "leader.pid"
-    leader = (
-        "import os,signal,time; from pathlib import Path; "
-        "signal.signal(signal.SIGTERM, signal.SIG_IGN); "
-        f"Path({str(pidfile)!r}).write_text(str(os.getpid())); time.sleep(60)"
+    leader = _term_resistant_child(
+        pidfile, interrupt_on_start=True, interrupt_on_term=True
     )
     supervisor = ProcessSupervisor(grace_seconds=3)
     in_stop = []
@@ -321,23 +339,15 @@ def test_a_second_interrupt_during_the_stop_kills_the_group(tmp_path):
         in_stop.append(supervisor.active is None)
         raise KeyboardInterrupt
 
-    previous = signal.signal(signal.SIGUSR1, interrupt)
-    timers = [
-        threading.Timer(t, os.kill, (os.getpid(), signal.SIGUSR1)) for t in (0.5, 1.2)
-    ]
+    previous = signal.signal(signal.SIGINT, interrupt)
     try:
-        for timer in timers:
-            timer.start()
         with pytest.raises(KeyboardInterrupt):
             supervisor.run([sys.executable, "-c", leader], timeout=30)
         assert in_stop == [False, True]  # the second one landed inside stop()
         assert not alive(int(pidfile.read_text()))
         assert supervisor.active is None and supervisor.stopping is None
     finally:
-        for timer in timers:
-            timer.cancel()
-            timer.join()
-        signal.signal(signal.SIGUSR1, previous)
+        signal.signal(signal.SIGINT, previous)
         if pidfile.exists() and alive(int(pidfile.read_text())):
             os.kill(int(pidfile.read_text()), signal.SIGKILL)
 

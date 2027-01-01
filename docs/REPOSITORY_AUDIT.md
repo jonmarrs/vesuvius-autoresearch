@@ -370,6 +370,26 @@ the [nine-fit](../reports/samewinding_verdict.json) and
 for byte. Both ink results remain `NULL`. The [boundary tests](../tests/test_analyse_same_winding_current.py)
 check that p = 0.05 stays in the null branch and NaN stops the decision.
 
+### Synchronize shutdown tests with the supervised processes
+
+On January 1, 2027, delaying supervised Python startup by 1.7 seconds on
+`ab631917` reproduced the missing second interrupt from
+[PR #1408](https://github.com/jonmarrs/vesuvius-autoresearch/pull/1408).
+Two related [lifecycle tests](../tests/test_loop_lifecycle.py) also failed.
+One read a missing leader PID and the other interrupted the leader before
+worker cleanup. Fixed timers could fire before the child was ready.
+
+The test leaders now request the initial interrupt after installing their
+TERM handler and publishing their PID by rename. Delaying a direct write
+had allowed the worker's leader to exit on an empty PID file. The child
+signals the test from its TERM handler during cleanup.
+
+The [descendant timeout case](#final-review-verification) also lost its
+worker before setup under load. The test now waits up to 15 seconds for
+the worker's PID after the supervisor registers the leader. It then runs
+the original one-second wait. The [supervisor](../scripts/process_supervisor.py)
+and its cleanup deadlines are unchanged.
+
 ### Decisions still open
 
 | Priority | Review item | Recommended next step |
