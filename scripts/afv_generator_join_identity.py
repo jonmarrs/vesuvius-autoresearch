@@ -783,7 +783,7 @@ def record(args) -> None:
     problems = [
         f"{r.get('set', 'zone')}/{r['cube']}: {p}" for r in runs for p in r["problems"]
     ]
-    problems.extend(ci.identity_problems(results, stage=1))
+    problems.extend(ci.saved_cube_problems(results, allow_size_only=True))
     if (
         zone_result
         and "zone_fields" in zone_result

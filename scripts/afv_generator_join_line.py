@@ -169,21 +169,6 @@ def cube(args) -> None:
     print(f"{args.cube}: {problems or 'reproduced'}", flush=True)
 
 
-def zone_field_problems(result: dict, prior: dict) -> list[str]:
-    """Published rows predate digests. A new gate pins the fields for the line."""
-    fields = result.get("zone_fields")
-    if "zone_fields" in result and not zi.valid_zone_fields(fields):
-        return ["invalid zone field hashes"]
-    if "zone_fields" in prior:
-        gate = prior["zone_fields"]
-        if not zi.valid_zone_fields(gate):
-            return ["invalid gate zone field hashes"]
-        # Identical predictions may come from separately written manifests.
-        if fields is None or fields["sha256"] != gate["sha256"]:
-            return ["zone fields do not reproduce the gate inputs"]
-    return []
-
-
 def zone(args) -> None:
     import afv_generator_default_zone as dz
 
@@ -205,7 +190,7 @@ def zone(args) -> None:
         blocks, line, reach_low, reach_high,
         lambda fibers, families: sr.zone_row(fibers, families, skel, dz), annotation, "zone")  # fmt: skip
     problems = gated_problems(rows, checks, a9["rows"]["main"])
-    problems.extend(zone_field_problems({"zone_fields": fields}, a9))
+    problems.extend(zi.field_problems({"zone_fields": fields}, a9))
     out = _result(args, {"cube": dz.CUBE}, rows, kept, checks, seconds, problems)
     out["sha256"]["context"] = producer["context_sha256"]
     out["zone_fields"] = fields
@@ -497,7 +482,7 @@ def saved_problems(
     if group is None:
         zone = json.loads(xd.RECORD_107.read_text())["result"]
         expected["context"] = zone["context_sha256"]
-        problems.extend(zone_field_problems(result, reference))
+        problems.extend(zi.field_problems(result, reference))
     else:
         n = sc.size_of(cube)
         if result.get("size") != n or result.get("block") != n // 2:

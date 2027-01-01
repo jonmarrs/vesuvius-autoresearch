@@ -45,7 +45,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import afv_generator_block_seams as bs  # noqa: E402
 import afv_generator_cross_block_duplicates as xd  # noqa: E402
+import afv_generator_cube_inputs as ci  # noqa: E402
 import afv_generator_seam_confirmation as sc  # noqa: E402
+import afv_generator_zone_inputs as zi  # noqa: E402
 
 SETS = {
     "scroll3": (tuple(bs.HELD_OUT), "real/patched"),
@@ -2009,16 +2011,11 @@ def guard_cube(args) -> None:
         skel, _, _ = load_fiber_target(bs.SG / "data" / f"fibers_{args.cube}")
     else:
         ct, skel = sc.cube_image(args.cube), sc.ground_truth(args.cube)
-    n = ct.shape[0]
-    shape = np.asarray(ct.shape[::-1])
-    blocks = sc.blocks_of(
-        cli, "real", ct, lambda arm, i, sl: np.load(fields / f"prob_real_{i}.npy")
+    n, blocks, digests = ci.cube_blocks(cli, args.cube, ct, fields)
+    reference = ci.crossing_reference(
+        fields / "one_main_fibers.npz", ci.reference_count(args.set, args.cube)
     )
-    blocks = [(lo, hi, o, s, c, (lambda i=i: np.load(fields / f"prob_real_{i}.npy")))
-              for i, (lo, hi, o, s, c, _f) in enumerate(blocks)]  # fmt: skip
-    ref = np.load(fields / "one_main_fibers.npz")
-    reference = ([ref["points"][a:b] for a, b in zip(ref["offsets"][:-1], ref["offsets"][1:], strict=True)],
-                 [int(f) for f in ref["family"]])  # fmt: skip
+    shape = np.asarray(ct.shape[::-1])
     rows, kept, check, seconds = guard_arms(
         blocks, guard, np.zeros(3, int), shape,
         lambda fibers, families: score(fibers, families, skel, reference, n), args.cube)  # fmt: skip
@@ -2035,6 +2032,7 @@ def guard_cube(args) -> None:
     out = {"finding": 140, "addendum": 8, "set": args.set, "cube": args.cube, "size": n, "block": n // 2,
            "rows": rows, "kept": kept, "check": check, "seconds": seconds, "reproduced": not problems,
            "problems": problems, "sha256": {"guard_stitch": sha(args.guard), **PACKAGE_2434_SHA256}}  # fmt: skip
+    out["cube_fields_sha256"] = ci.checked_hashes(digests)
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "result.json").write_text(json.dumps(out, indent=1))
     print(f"{args.cube}: {problems or 'reproduced'}", flush=True)
@@ -2047,38 +2045,15 @@ def zone_guard(args) -> None:
     out_file = args.out / "zone" / "result.json"
     if out_file.exists():
         raise SystemExit(f"{out_file} exists: the zone runs once")
-    work = args.work
-    recorded = json.loads((work / "result.json").read_text())
-    missing = [i for i in range(8) if not (work / f"prob_block_{i}.npy").exists()]
-    if missing or recorded["identity_problems"]:
-        raise SystemExit(
-            f"gate failed: fields missing {missing}, identity {recorded['identity_problems']}"
-        )
+    recorded, reference = zi.zone_record(args.work)
     a6_zone = json.loads(args.a6.read_text())["zone"]["rows"]
     guard = load_guard(args)
     from scrollgt.fibers.target import load_fiber_target
     from vesuvius.afv_spline_generator import cli
 
-    ct = np.load(work / "context.npy", mmap_mode="r")
-    if dz.file_sha256(work / "context.npy") != recorded["context_sha256"]:
-        raise SystemExit("gate failed: the scan is not finding 107's")
-    shape_xyz = np.asarray(ct.shape[::-1])
-    reach_low, reach_high = dz.read_box(shape_xyz)
-    blocks = []
-    for i, (origin, size, low, high) in enumerate(dz.block_crops(cli, shape_xyz)):
-        sl = tuple(
-            slice(int(a), int(b)) for a, b in zip(low[::-1], high[::-1], strict=True)
-        )
-        blocks.append(
-            (
-                low,
-                high,
-                origin,
-                size,
-                np.asarray(ct[sl]),
-                (lambda i=i: np.load(work / f"prob_block_{i}.npy")),
-            )
-        )
+    blocks, reach_low, reach_high, fields = zi.zone_blocks(
+        args.work, cli, recorded, reference
+    )
     skel, _, _ = load_fiber_target(bs.SG / "data" / f"fibers_{dz.CUBE}")
     rows, kept, check, seconds = guard_arms(
         blocks, guard, reach_low, reach_high,
@@ -2096,6 +2071,7 @@ def zone_guard(args) -> None:
     out = {"finding": 140, "addendum": 8, "cube": dz.CUBE, "zone": dz.ZONE, "block": dz.BLOCK, "rows": rows,
            "kept": kept, "check": check, "seconds": seconds, "reproduced": not problems, "problems": problems,
            "sha256": {"guard_stitch": sha(args.guard), "context": recorded["context_sha256"], **PACKAGE_2434_SHA256}}  # fmt: skip
+    out["zone_fields"] = fields
     out_file.parent.mkdir(parents=True, exist_ok=True)
     out_file.write_text(json.dumps(out, indent=1))
     print(f"zone: {problems or 'reproduced'}", flush=True)
@@ -2165,6 +2141,10 @@ def record_guard(args) -> None:
     a6 = json.loads(args.a6.read_text())
     results = {s: {p.parent.name: json.loads(p.read_text()) for p in sorted((args.out / s).glob("*/result.json"))}
                for s in SETS}  # fmt: skip
+    for group, cubes in results.items():
+        for cube in cubes:
+            if cube not in SETS[group][0]:
+                raise SystemExit(f"gate failed: unregistered cube {group}/{cube}")
     zone_file = args.out / "zone" / "result.json"
     zone = json.loads(zone_file.read_text()) if zone_file.exists() else None
     missing = [
@@ -2181,6 +2161,9 @@ def record_guard(args) -> None:
         for p in r["problems"]
     ]
     problems += [f"zone: {p}" for p in zone["problems"]] if zone else []
+    problems.extend(ci.saved_cube_problems(results))
+    if zone:
+        problems.extend(f"zone: {p}" for p in zi.field_problems(zone))
     complete = len(results["scroll3"]) == len(SETS["scroll3"][0])
     s3 = summary_guard(results["scroll3"], a6["cubes"]["scroll3"]) if complete else None
     anywhere = sum(
@@ -2202,6 +2185,8 @@ def record_guard(args) -> None:
         "sha256": {"guard_stitch": GUARD_STITCH_SHA256, "patch_2434": PATCH_2434_SHA256, **PACKAGE_2434_SHA256},
         "cubes": results,
     }  # fmt: skip
+    if zone and "zone_fields" in zone:
+        record["zone"]["zone_fields"] = zone["zone_fields"]
     args.record.write_text(json.dumps(record, indent=1) + "\n")
     print(json.dumps({k: record[k] for k in ("verdict", "problems", "missing", "not_kept_with_guard_anywhere",
                                              "scroll3", "confirm")}, indent=1))  # fmt: skip

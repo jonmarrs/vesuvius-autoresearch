@@ -74,6 +74,23 @@ def valid_zone_fields(fields):
     )
 
 
+def field_problems(
+    result: dict, prior: dict | None = None, *, prior_name="gate"
+) -> list[str]:
+    """Published rows predate digests. Compare predictions when the prior row has hashes."""
+    fields = result.get("zone_fields")
+    if "zone_fields" in result and not valid_zone_fields(fields):
+        return ["invalid zone field hashes"]
+    if prior is not None and "zone_fields" in prior:
+        expected = prior["zone_fields"]
+        if not valid_zone_fields(expected):
+            return [f"invalid {prior_name} zone field hashes"]
+        # Identical predictions may come from separately written manifests.
+        if fields is None or fields["sha256"] != expected["sha256"]:
+            return [f"zone fields do not reproduce the {prior_name} inputs"]
+    return []
+
+
 def zone_record(work):
     """Check provenance before loading the stitcher or its dependencies."""
     recorded = json.loads((work / "result.json").read_text())
