@@ -905,14 +905,27 @@ def test_record_compares_gate_and_line_zone_fields(saved_run, change):
         assert record["zone"] is None
 
 
-# Keep the score rows fixed and change a single cached input. A changed
-# prediction or malformed reference must stop both studies from publishing.
-# Control: two reads per block, one points lookup for all three fibers.
+# Keep scores fixed while changing one input. Only the gate and line use
+# the single-block reference and read the predictions across multiple arms.
 @pytest.mark.parametrize("group", ["scroll3", "confirm"])
 @pytest.mark.parametrize(
-    "change", ["control", "between", "offset", "short", "missing_fiber"]
+    "runner,change",
+    [
+        pytest.param(runner, change, id=f"{name}-{change}")
+        for name, runner in [("identity", line.ji), ("gate", line.jg), ("line", line)]
+        for change in (
+            "control",
+            "short",
+            "between",
+            "offset",
+            "missing_fiber",
+            "prior",
+        )
+        if (runner is not line.ji or change in ("control", "short"))
+        and (runner is line or change != "prior")
+    ],
 )
-def test_cube_reads(tmp_path, monkeypatch, group, change):
+def test_cube_reads(tmp_path, monkeypatch, group, runner, change):
     import hashlib
     import sys
     from types import SimpleNamespace
@@ -922,7 +935,7 @@ def test_cube_reads(tmp_path, monkeypatch, group, change):
     source.write_text(
         json.dumps({"cubes": {cube: {"rows": {"one/main": {"written": 3}}}}})
     )
-    monkeypatch.setitem(line.REFERENCE_RECORDS, group, source)
+    monkeypatch.setitem(line.ci.REFERENCE_RECORDS, group, source)
     monkeypatch.setitem(line.sr.SETS, group, ((cube,), "unused"))
     args = SimpleNamespace(
         set=group,
@@ -930,13 +943,21 @@ def test_cube_reads(tmp_path, monkeypatch, group, change):
         fields=tmp_path,
         out=tmp_path / "out",
         a9=tmp_path / "a9.json",
-        line=tmp_path / "a9.json",
+        line=source,
+        guard=source,
+        gate=source,
     )
-    args.a9.write_text(json.dumps({"cubes": {group: {cube: {"rows": {"main": {}}}}}}))
+    rows = {arm: {"written": 1, "length": 2} for arm in ("main", "joins", "guard")}
+    check = {"failed_by_round": []}
+    control = {"rows": rows, "check": {"joins": check}}
+    args.a9.write_text(json.dumps({"cubes": {group: {cube: control}}}))
+    args.a6 = args.a8 = args.a9
     ct = np.zeros((4, 4, 4), np.uint8)
     if change == "short":
         ct = ct[:-1]
     monkeypatch.setattr(line, "load", lambda args: None)
+    monkeypatch.setattr(line.jg, "load", lambda args: (None, None))
+    monkeypatch.setattr(line.ji.tjd, "load", lambda args: None)
     monkeypatch.setattr(line.sc, "cube_image", lambda name: ct)
     monkeypatch.setattr(line.sc, "ground_truth", lambda name: None)
     monkeypatch.setattr(line.ji, "annotation_of", lambda *a: None)
@@ -962,6 +983,9 @@ def test_cube_reads(tmp_path, monkeypatch, group, change):
         path = fields / f"prob_real_{i}.npy"
         np.save(path, data)
         hashes[path.name] = hashlib.sha256(data).hexdigest()
+    if change == "prior":
+        control["cube_fields_sha256"] = {**hashes, "prob_real_1.npy": "f" * 64}
+        args.a9.write_text(json.dumps({"cubes": {group: {cube: control}}}))
     points = np.arange(18).reshape(6, 3) / 6
     offsets = [0, 2, 4, 5 if change == "offset" else 6]
     family = [0, 1, 0]
@@ -979,23 +1003,39 @@ def test_cube_reads(tmp_path, monkeypatch, group, change):
 
     monkeypatch.setattr(np.lib.npyio.NpzFile, "__getitem__", count)
 
+    def measure(blocks, *a):
+        for *_, read in blocks:
+            read()
+        return {"rows": rows, "check": check, "trim_overlaps": [], "main_overlaps": []}
+
     def arms(blocks, *a):
-        for arm in line.ARMS:
-            if arm == "line" and change == "between":
+        for arm in runner.ARMS:
+            if arm == runner.ARMS[-1] and change == "between":
                 np.save(fields / "prob_real_0.npy", data)
             for *_, read in blocks:
                 read()
-        return {"main": {}}, {}, {"line": {"main_identical": True}}, {}
+        checks = {arm: {"main_identical": True} for arm in runner.ARMS[1:]}
+        return rows, {}, checks, {}
 
-    monkeypatch.setattr(line, "arms", arms)
+    if runner is line.ji:
+        monkeypatch.setattr(runner, "measure", measure)
+    else:
+        monkeypatch.setattr(runner, "arms", arms)
     out = args.out / group / cube / "result.json"
-    if change == "control":
-        line.cube(args)
-        assert reads.count("points") == 1
-        assert json.loads(out.read_text())["cube_fields_sha256"] == hashes
+    if change == "prior":
+        runner.cube(args)
+        result = json.loads(out.read_text())
+        assert not result["reproduced"]
+        assert result["problems"] == ["cube fields do not reproduce the gate inputs"]
+    elif change == "control":
+        runner.cube(args)
+        result = json.loads(out.read_text())
+        assert result["reproduced"]
+        assert reads.count("points") == (0 if runner is line.ji else 1)
+        assert result["cube_fields_sha256"] == hashes
     else:
         with pytest.raises(SystemExit, match="gate failed"):
-            line.cube(args)
+            runner.cube(args)
         assert not out.exists()
 
 
@@ -1011,17 +1051,91 @@ def test_saved_cube_inputs(saved_run, key, value):
     assert json.loads(saved_run.record.read_text())["verdict"] == "DOES_NOT_RUN"
 
 
+@pytest.mark.parametrize("change", ["same", "different", "malformed", "absent"])
+def test_record_compares_gate_and_line_cube_fields(saved_run, change):
+    path = next((saved_run.out / "scroll3").rglob("result.json"))
+    hashes = {f"prob_real_{i}.npy": str(i) * 64 for i in range(8)}
+    if change != "absent":
+        row = json.loads(path.read_text())
+        row["cube_fields_sha256"] = hashes
+        path.write_text(json.dumps(row))
+
+    prior = json.loads(saved_run.a9.read_text())
+    gate = prior["cubes"]["scroll3"][path.parent.name]
+    gate["cube_fields_sha256"] = hashes
+    if change == "different":
+        hashes["prob_real_5.npy"] = "f" * 64
+    elif change == "malformed":
+        del hashes["prob_real_5.npy"]
+    saved_run.a9 = saved_run.out / "prior.json"
+    saved_run.a9.write_text(json.dumps(prior))
+    line.record(saved_run)
+    record = json.loads(saved_run.record.read_text())
+    if change == "same":
+        assert not record["problems"]
+    else:
+        assert record["verdict"] == "DOES_NOT_RUN"
+        assert any("field" in problem for problem in record["problems"])
+
+
+@pytest.mark.parametrize("runner", [line.ji, line.jg], ids=["identity", "gate"])
+@pytest.mark.parametrize(
+    "change", ["legacy", "control", "hash", "size", "block", "cube"]
+)
+def test_record_identity_cube_inputs(tmp_path, runner, change):
+    from types import SimpleNamespace
+
+    args = SimpleNamespace(
+        out=tmp_path,
+        record=tmp_path / "record.json",
+        a8=ROOT / "reports/afv_generator_join_guard.json",
+    )
+    cube = line.sr.SETS["scroll3"][0][0]
+    path = tmp_path / "scroll3" / cube / "result.json"
+    path.parent.mkdir(parents=True)
+    n = line.sc.size_of(cube)
+    row = {
+        "set": "scroll3",
+        "cube": cube,
+        "size": n,
+        "block": n // 2,
+        "problems": [],
+        "kept": {"gate": {"not_kept": 0}},
+        "trim_overlaps": [],
+        "main_overlaps": [],
+    }
+    if change != "legacy":
+        row["cube_fields_sha256"] = {
+            f"prob_real_{i}.npy": str(i) * 64 for i in range(8)
+        }
+    elif runner is line.ji:
+        del row["block"]
+    if change == "hash":
+        del row["cube_fields_sha256"]["prob_real_0.npy"]
+    elif change == "size":
+        row["size"] = n // 2
+    elif change == "block":
+        del row["block"]
+    elif change == "cube":
+        row["cube"] = "other"
+    path.write_text(json.dumps(row))
+    runner.record(args)
+    result = json.loads(args.record.read_text())
+    assert result["cubes"]["scroll3"][cube] == row
+    assert bool(result["problems"]) == (change not in ("control", "legacy"))
+
+
 @pytest.mark.parametrize("group,total", [("scroll3", 4055), ("confirm", 2158)])
 def test_registered_reference_counts(group, total):
     cubes, _ = line.sr.SETS[group]
-    assert sum(line.reference_count(group, cube) for cube in cubes) == total
+    assert sum(line.ci.reference_count(group, cube) for cube in cubes) == total
 
 
 def test_crossing_reference_preserves_order(tmp_path):
     points = np.arange(21).reshape(7, 3)
     path = tmp_path / "reference.npz"
     np.savez(path, points=points, offsets=[0, 2, 5, 7], family=[1, 0, 0])
-    fibers, families = line.crossing_reference(path, 3)
+    fibers, families = line.ci.crossing_reference(path, 3)
     assert families == [1, 0, 0]
     assert [len(fiber) for fiber in fibers] == [2, 3, 2]
     np.testing.assert_array_equal(np.concatenate(fibers), points)
@@ -1043,4 +1157,4 @@ def test_crossing_reference_invalid_arrays(tmp_path, damage):
     path = tmp_path / "reference.npz"
     np.savez(path, points=points, offsets=offsets, family=families)
     with pytest.raises(SystemExit, match="invalid single-block reference"):
-        line.crossing_reference(path, 3)
+        line.ci.crossing_reference(path, 3)

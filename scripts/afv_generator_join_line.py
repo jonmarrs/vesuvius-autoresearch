@@ -29,6 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import afv_generator_block_seams as bs  # noqa: E402
 import afv_generator_cross_block_duplicates as xd  # noqa: E402
+import afv_generator_cube_inputs as ci  # noqa: E402
 import afv_generator_join_identity as ji  # noqa: E402
 import afv_generator_join_identity_gate as jg  # noqa: E402
 import afv_generator_seam_confirmation as sc  # noqa: E402
@@ -39,10 +40,6 @@ LINE_COMMIT = "a3ada154c"  # the owner's villa branch fiber-trim-join-identity (
 LINE_STITCH_SHA256 = "12e1560b87dbfcbfafdadc357d2b440df9dd1bf6a16f8773990447516f71eb21"
 JOIN_MEDIAN = 0.8
 ARMS = ("main", "line")
-REFERENCE_RECORDS = {
-    "scroll3": sc.RECORD_106,
-    "confirm": ROOT / "reports/afv_generator_seam_confirmation.json",
-}
 
 
 def load(args):
@@ -133,37 +130,6 @@ def _result(args, extra: dict, rows, kept, checks, seconds, problems) -> dict:
             "sha256": {"line_stitch": sr.sha(args.line), **sr.PACKAGE_2434_SHA256}}  # fmt: skip
 
 
-def reference_count(group: str, cube: str) -> int:
-    """Both studies saved one_main_fibers.npz from the same traces counted as written."""
-    record = json.loads(REFERENCE_RECORDS[group].read_text())
-    return record["cubes"][cube]["rows"]["one/main"]["written"]
-
-
-def crossing_reference(path: Path, expected_count: int):
-    """Load each NPZ member once. A slice must never silently truncate a fiber."""
-    with np.load(path) as ref:
-        points, offsets, family = ref["points"], ref["offsets"], ref["family"]
-    if (
-        points.ndim != 2
-        or points.shape[1] != 3
-        or points.dtype.kind not in "fiu"
-        or not np.isfinite(points).all()
-        or expected_count <= 0
-        or family.shape != (expected_count,)
-        or family.dtype.kind not in "iu"
-        or not np.isin(family, (0, 1)).all()
-        or offsets.shape != (len(family) + 1,)
-        or offsets.dtype.kind not in "iu"
-        or offsets[0] != 0
-        or offsets[-1] != len(points)
-        or np.any(offsets[1:] <= offsets[:-1])
-        or np.any(np.diff(offsets) < 2)
-    ):
-        raise SystemExit(f"gate failed: invalid single-block reference {path}")
-    fibers = [points[a:b] for a, b in zip(offsets[:-1], offsets[1:], strict=True)]
-    return fibers, family.tolist()
-
-
 def cube(args) -> None:
     cubes, _key = sr.SETS[args.set]
     if args.cube not in cubes:
@@ -171,7 +137,7 @@ def cube(args) -> None:
     out_file = args.out / args.set / args.cube / "result.json"
     if out_file.exists():
         raise SystemExit(f"{out_file} exists: each cube runs once")
-    a9 = json.loads(args.a9.read_text())["cubes"][args.set][args.cube]["rows"]
+    a9 = json.loads(args.a9.read_text())["cubes"][args.set][args.cube]
     line = load(args)
     from scrollgt.fibers.target import load_fiber_target
     from vesuvius.afv_spline_generator import cli
@@ -183,28 +149,18 @@ def cube(args) -> None:
         skel, _, _ = load_fiber_target(bs.SG / "data" / f"fibers_{args.cube}")
     else:
         ct, skel = sc.cube_image(args.cube), sc.ground_truth(args.cube)
-    n = sc.size_of(args.cube)
-    if ct.shape != (n,) * 3:
-        raise SystemExit(f"gate failed: {args.cube} CT shape {ct.shape}")
     fields = args.fields / args.cube
-    digests = {}
-
-    def read_field(arm, i, sl):
-        return zi.paired_field(fields / f"prob_{arm}_{i}.npy", ct[sl].shape, digests)
-
-    blocks = sc.blocks_of(cli, "real", ct, read_field)
-    if len(blocks) != 8:
-        raise SystemExit("gate failed: expected eight cube crops")
-    reference = crossing_reference(
-        fields / "one_main_fibers.npz", reference_count(args.set, args.cube)
+    n, blocks, digests = ci.cube_blocks(cli, args.cube, ct, fields)
+    reference = ci.crossing_reference(
+        fields / "one_main_fibers.npz", ci.reference_count(args.set, args.cube)
     )
     annotation = ji.annotation_of(args.set, args.cube)
     rows, kept, checks, seconds = arms(
         blocks, line, np.zeros(3, int), np.asarray(ct.shape[::-1]),
         lambda fibers, families: sr.score(fibers, families, skel, reference, n), annotation, args.cube)  # fmt: skip
-    problems = gated_problems(rows, checks, a9["main"])
-    if not zi.valid_field_hashes(digests, "real"):
-        raise SystemExit("gate failed: incomplete cube field hashes")
+    problems = gated_problems(rows, checks, a9["rows"]["main"])
+    ci.checked_hashes(digests)
+    problems.extend(ci.field_problems({"cube_fields_sha256": digests}, a9))
     out = _result(args, {"set": args.set, "cube": args.cube, "size": n, "block": n // 2,
                          "cube_fields_sha256": digests},
                   rows, kept, checks, seconds, problems)  # fmt: skip
@@ -546,11 +502,7 @@ def saved_problems(
         n = sc.size_of(cube)
         if result.get("size") != n or result.get("block") != n // 2:
             problems.append("wrong cube size or block size")
-        # Published rows predate per-block hashes.
-        if "cube_fields_sha256" in result and not zi.valid_field_hashes(
-            result["cube_fields_sha256"], "real"
-        ):
-            problems.append("invalid cube field hashes")
+        problems.extend(ci.field_problems(result, reference))
     if result.get("sha256") != expected:
         problems.append("wrong stitcher, package or context hash")
     checks = result.get("checks")

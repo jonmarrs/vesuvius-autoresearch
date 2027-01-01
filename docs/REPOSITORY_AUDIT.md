@@ -531,11 +531,27 @@ finding 107 result can run without a manifest. In that case the hashes
 document the first read and detect later changes within the run. They
 cannot establish the original predictions. No historical scores were rerun.
 
+### Checking the join identity cubes
+
+At `3f259adf`, the [synthetic cube checks](../tests/test_afv_generator_join_line.py)
+held the scores fixed for Scroll 3 and confirmation cubes. Both identity
+stages accepted a shortened scan. The gate also reported reproduction
+after a prediction changed between arms or a whole reference fiber was
+removed. Its three-fiber control loaded the full points array three times.
+
+Both stages now share [the cube loader](../scripts/afv_generator_cube_inputs.py)
+with addendum 10. It checks the scan dimensions and eight prediction
+fields, and reads the reference points once when scoring crossings.
+New cube records retain the field hashes. When the gate supplies them,
+the line comparison requires identical hashes on fresh and resumed runs.
+These checks cannot authenticate the first read of a historical field or
+detect every same-count reference substitution. No study was rerun.
+
 ### Decisions still open
 
 | Priority | Review item | Recommended next step |
 | --- | --- | --- |
-| High | Historical zone fields predate the [resume checks](#resuming-the-default-zone). The join-line comparison checks [zone](#checking-the-join-line-comparison) and [cube](#paired-cube-reads-for-the-join-line-comparison) reads. Both [join identity stages](#checking-the-join-identity-inputs) check zone reads. Earlier addenda and identity cube runs still rely on original provenance. | Keep those work directories intact. Verify their inputs independently before making a new comparison. |
+| High | Historical zone fields predate the [resume checks](#resuming-the-default-zone). The join-line comparison checks [zone](#checking-the-join-line-comparison) and [cube](#paired-cube-reads-for-the-join-line-comparison) reads. Both [join identity stages](#checking-the-join-identity-inputs) check zone and [cube](#checking-the-join-identity-cubes) reads. Earlier addenda still rely on original provenance. | Keep those work directories intact. Verify their inputs independently before making a new comparison. |
 | High | The [December draft](PRIZE_FILING_2026-12_DRAFT.md) still lacks independent surface-quality evidence for the seam change and a production incidence estimate for the depth refusal. The [strategy](RESEARCH_STRATEGY.md) flags the closure of First Letters. | Select a new research priority. Register independent controls before new measurements and retain the disclosure limits. |
 | High | [Training reads](../scripts/training/config.py) default to permissive recovery. The local Fr47 and Fr143 volumes and labels were absent. The [proofreader workflow](PROOFREADER_SESSION_RECORDS.md) still needs an agreed mapping from reviewed regions to training labels. | Test strict reads on pinned originals and settle label semantics, coordinate registration and the allowed failure budget before changing defaults. |
 | Medium | Three expected failures document a [partial TIFF pair](../tests/test_band_submission.py), a [sampler left running](../tests/test_studio_depth_sweep.py) in the original driver and an [upstream channel-axis error](../tests/test_mutex_data_contracts.py). | Use the [v2 launcher](#stop-the-studio-depth-sweep-sampler-on-failure) for sampler cleanup. Use the [v2 converter](#publish-band-tiffs-together) for standalone pairs. Verify a compatible upstream loader against [both CPU checks](#verify-mutex-channel-windows-before-training). Keep the original reproductions. |
