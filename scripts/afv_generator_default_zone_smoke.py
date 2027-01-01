@@ -11,8 +11,8 @@ reports/evidence/afv_generator_default_zone_smoke_2026-11-08.json.
 Use a new or empty WORK for this smoke test. The real zone launcher refuses
 marked directories, including interrupted smoke preparations.
 
-Usage (the generator's venv): python -I scripts/afv_generator_default_zone_smoke.py WORK, then
-  scripts/afv_generator_default_zone.py run --context WORK/context.npy --work WORK ... (as for the zone itself)
+Usage (the generator's venv): python -I scripts/afv_generator_default_zone_smoke.py WORK [--afv-root DIR], then
+  scripts/afv_generator_default_zone.py run --context WORK/context.npy --work WORK ... (same --afv-root)
 """
 
 import argparse
@@ -42,32 +42,29 @@ class Cli:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("work", type=Path)
-    work = parser.parse_args().work
+    parser.add_argument(
+        "--afv-root",
+        type=Path,
+        help="AFV study directory containing zarr/ and block_seams/",
+    )
+    args = parser.parse_args()
+    work = args.work
     work.mkdir(parents=True, exist_ok=True)
     if any(work.iterdir()):
         raise SystemExit("use an empty directory for the smoke test")
-    import zarr
 
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import afv_generator_default_zone as dz
 
-    one = np.load(
-        Path("/home/jon/openclaw-workspace/Neo-VM/spiral_out/afv_gen/block_seams")
-        / dz.CUBE
-        / "prob_one.npy",
-        mmap_mode="r",
-    )
-
-    own = np.asarray(zarr.open(str(dz.bs.CT / f"{dz.CUBE}.zarr"), mode="r")[:])
-    if own.shape != (dz.SIZE,) * 3 or one.shape != (*own.shape, 3):
-        raise ValueError(
-            "expected a CT cube and a three-channel field on the same grid"
-        )
+    root = args.afv_root or dz.bs.CT.parent
+    one = np.load(root / "block_seams" / dz.CUBE / "prob_one.npy", mmap_mode="r")
+    dz.validate_field(one, (dz.SIZE,) * 3)
+    own = dz.open_cube(root)
     marker = work / "zone-smoke.txt"
     marker.touch(exist_ok=False)
     ctx = np.ones((dz.SIDE,) * 3, np.uint8)
     c = slice(dz.PAD, dz.PAD + dz.SIZE)
-    ctx[c, c, c] = own
+    ctx[c, c, c] = own[:]
     np.save(work / "context.npy", ctx)
     del ctx, own
 

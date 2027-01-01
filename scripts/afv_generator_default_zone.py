@@ -14,9 +14,9 @@ Per variant: over the whole zone (no ground truth needed) the fibers written, th
 written fibers clipped to the cube, and the same duplicated share counted on the cube's samples.
 
 Usage (the generator's venv; CPU unless --device says otherwise):
-  python -I scripts/afv_generator_default_zone.py fetch --out CONTEXT.npy --cache DIR
+  python -I scripts/afv_generator_default_zone.py fetch --out CONTEXT.npy --cache DIR [--afv-root DIR]
   python -I scripts/afv_generator_default_zone.py run --context CONTEXT.npy --work DIR --pr PR_SRC --villa VILLA \
-      --main REV --patched-stitch PATH [--device cpu]
+      --main REV --patched-stitch PATH [--device cpu] [--afv-root DIR]
   python -I scripts/afv_generator_default_zone.py verdict --work DIR --out RECORD
 """
 
@@ -121,9 +121,19 @@ def write_uint8_scan(
     return out
 
 
-def fetch(args) -> None:
+def open_cube(afv_root: Path):
+    """Validate metadata now and defer the 128 MiB read until the core comparison."""
     import zarr
 
+    path = afv_root / "zarr" / f"{CUBE}.zarr"
+    cube = zarr.open(str(path), mode="r")
+    if getattr(cube, "shape", None) != (SIZE,) * 3 or cube.dtype != np.uint8:
+        raise SystemExit(f"expected a {SIZE}³ uint8 CT cube at {path}")
+    return cube
+
+
+def fetch(args) -> None:
+    own = open_cube(args.afv_root)
     spec = importlib.util.spec_from_file_location("context_ct", CONTEXT_CT)
     cc = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(cc)
@@ -133,9 +143,8 @@ def fetch(args) -> None:
     volume = cc.TIFF_VOLUMES[CUBE.split("_")[0]]
     tmp = args.out.with_suffix(".part.npy")
     padded = write_uint8_scan(cc, volume, lo, hi, args.cache / CUBE, tmp)
-    own = np.asarray(zarr.open(str(bs.CT / f"{CUBE}.zarr"), mode="r")[:])
     assert padded.shape == (SIDE,) * 3, padded.shape
-    if not np.array_equal(cc.core(padded, PAD), own):
+    if not np.array_equal(cc.core(padded, PAD), own[:]):
         raise SystemExit("the fetched scan's core is not the cube's own CT")
     del padded
     tmp.rename(args.out)
@@ -165,10 +174,14 @@ def zone_cache(work, inputs, count):
     return cache
 
 
-def field_digest(p: np.ndarray, shape: tuple[int, ...]) -> str:
+def validate_field(p: np.ndarray, shape: tuple[int, ...]) -> None:
     # predict_fibers returns three channel-last uint8 probabilities per voxel.
     if p.dtype != np.uint8 or p.shape != (*shape, 3):
         raise SystemExit("invalid zone cache field shape or dtype")
+
+
+def field_digest(p: np.ndarray, shape: tuple[int, ...]) -> str:
+    validate_field(p, shape)
     return hashlib.sha256(np.ascontiguousarray(p)).hexdigest()
 
 
@@ -198,7 +211,6 @@ def run(args) -> None:
             raise SystemExit("incomplete or mismatched zone smoke inputs")
 
     import torch
-    import zarr
 
     trim_cut_ends, cut_end = bs.load(args.pr, args.patched_stitch)
     import afv_to_labels
@@ -218,9 +230,13 @@ def run(args) -> None:
     ):
         problems.append("the patched stitch.py is not the amended patch's")
     ct = np.load(args.context, mmap_mode="r")
-    own = np.asarray(zarr.open(str(bs.CT / f"{CUBE}.zarr"), mode="r")[:])
-    if ct.shape != (SIDE,) * 3 or not np.array_equal(
-        ct[PAD : PAD + SIZE, PAD : PAD + SIZE, PAD : PAD + SIZE], own
+    own = open_cube(args.afv_root)
+    if (
+        ct.dtype != np.uint8
+        or ct.shape != (SIDE,) * 3
+        or not np.array_equal(
+            ct[PAD : PAD + SIZE, PAD : PAD + SIZE, PAD : PAD + SIZE], own[:]
+        )
     ):
         problems.append("the context's core is not the cube's own CT")
     shape_xyz = np.asarray(ct.shape[::-1])
@@ -276,7 +292,9 @@ def run(args) -> None:
         if smoke:
             if not f.exists():
                 raise SystemExit(f"missing smoke field {i}")
-            return np.load(f)
+            p = np.load(f)
+            validate_field(p, ct[sl].shape)
+            return p
         digests = cache["sha256"]
         if f.exists():
             p = np.load(f)
@@ -439,6 +457,13 @@ def main() -> None:
     r.add_argument("--main", required=True)
     r.add_argument("--patched-stitch", type=Path, required=True)
     r.add_argument("--device", default="cpu")
+    for command in (f, r):
+        command.add_argument(
+            "--afv-root",
+            type=Path,
+            default=bs.CT.parent,
+            help="AFV study directory containing zarr/ (use the same root as smoke preparation)",
+        )
     v = sub.add_parser("verdict")
     v.add_argument("--work", type=Path, required=True)
     v.add_argument("--out", type=Path, required=True)

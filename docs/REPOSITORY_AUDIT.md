@@ -495,6 +495,25 @@ cover import, argument handling, helper selection and script integrity.
 The original study was not repeated. The hash covers the diagnostic alone.
 Record the checkout revision and external inputs for any new run.
 
+### Validate default-zone smoke inputs before conversion
+
+On `8fb06730`, smoke preparation always opened the original workstation's
+one-block field. A synthetic 16-bit CT value of 256 and field values of 257
+became 0 and 1 in the byte arrays, and the script still marked the work ready.
+
+Pass `--afv-root DIR` to [smoke preparation](../scripts/afv_generator_default_zone_smoke.py)
+and the [zone runner](../scripts/afv_generator_default_zone.py) to select
+`DIR/zarr/<cube>.zarr` and `DIR/block_seams/<cube>/prob_one.npy`.
+The runner's fetch and run commands use the CT path. The historical default
+remains available. ScrollGT, generator and model inputs are still separate.
+
+[Preparation tests](../tests/test_research_script_imports.py) check the CT
+and three-channel field on a small grid before any smoke files are written.
+[Runner tests](../tests/test_afv_generator_default_zone.py) also check that
+invalid cached fields stop smoke scoring without prediction. These checks
+cover shape and dtype. Verify original field provenance separately before
+reuse. No study was repeated.
+
 ### Decisions still open
 
 | Priority | Review item | Recommended next step |
@@ -505,7 +524,7 @@ Record the checkout revision and external inputs for any new run.
 | Medium | Three expected failures document a [partial TIFF pair](../tests/test_band_submission.py), a [sampler left running](../tests/test_studio_depth_sweep.py) in the original driver and an [upstream channel-axis error](../tests/test_mutex_data_contracts.py). | Use the [v2 launcher](#stop-the-studio-depth-sweep-sampler-on-failure) for sampler cleanup. Use the [v2 converter](#publish-band-tiffs-together) for standalone pairs. Verify a compatible upstream loader against [both CPU checks](#verify-mutex-channel-windows-before-training). Keep the original reproductions. |
 | Medium | The [seam diagnostic](../scripts/afv_generator_seam_diag.py) runs at import and is pinned by hash. | Use the [isolated launcher](#run-the-pinned-seam-diagnostic-in-isolation) and verify the study inputs separately. |
 | High | GitHub reported ten default-branch dependency alerts on push, three critical and three high. The alert API returned HTTP 403, so affected packages and applicability remain unverified. | Triage the [dependency alerts](https://github.com/jonmarrs/vesuvius-autoresearch/security/dependabot) by affected manifest and runtime. Test updates on the intended CUDA host. Representative GPU memory, production throughput and the full image remain unverified. |
-| Lower | The base scan found absolute machine path strings in 94 non-archive scripts and package files, including comments. | Prioritize portable commands. |
+| Lower | The base scan found absolute machine path strings in 94 non-archive scripts and package files, including comments. | See the [default-zone input fix](#validate-default-zone-smoke-inputs-before-conversion). Continue checking other commands. |
 | Lower | Twelve groups of nonempty files were byte-identical. They include licenses, Zarr headers, submission copies, retired launchers, two spiral smoke scripts and candidate 009/010 fiber labels. The tracked `run.log.old` is about 11 MiB. | Verify label provenance and set a retention policy for old logs and copies. No duplicate was deleted solely on a hash match. |
 
 See also the [December 12 integrated review](#integrated-project-review-2026-12-12-utc)

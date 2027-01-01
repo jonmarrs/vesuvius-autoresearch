@@ -48,29 +48,45 @@ def test_empty_corpus_cannot_replace_a_report(tmp_path, monkeypatch):
     assert dest.read_text() == "previous"
 
 
-def test_zone_smoke_builds_requested_context_and_field(tmp_path, monkeypatch):
+@pytest.mark.parametrize("bad", [None, "ct", "field", "channels", "grid"])
+def test_zone_smoke_builds_requested_context_and_field(tmp_path, monkeypatch, bad):
+    import zarr
+
     from scripts import afv_generator_default_zone_smoke as smoke
 
-    source = np.full((2, 2, 2), 17, dtype=np.uint8)
-    field = np.full((2, 2, 2, 3), 9, dtype=np.uint8)
-    work = tmp_path / "work"
-    monkeypatch.setattr(sys, "argv", ["smoke", str(work)])
     monkeypatch.setattr(sys, "path", sys.path.copy())
-    monkeypatch.setitem(
-        sys.modules, "zarr", SimpleNamespace(open=lambda *a, **kw: source)
-    )
-    zone = SimpleNamespace(
-        bs=SimpleNamespace(CT=tmp_path),
-        CUBE="fixture",
-        SIDE=4,
-        PAD=1,
-        SIZE=2,
-        block_crops=lambda cli, shape: [(None, None, np.zeros(3, int), shape)],
-    )
+    from scripts import afv_generator_default_zone as zone
+
     monkeypatch.setitem(sys.modules, "afv_generator_default_zone", zone)
-    with monkeypatch.context() as patch:
-        patch.setattr(np, "load", lambda *a, **kw: field)
-        smoke.main()
+    for name, value in {"CUBE": "fixture", "SIDE": 4, "PAD": 1, "SIZE": 2}.items():
+        monkeypatch.setattr(zone, name, value)
+    monkeypatch.setattr(
+        zone, "block_crops", lambda cli, shape: [(None, None, np.zeros(3, int), shape)]
+    )
+
+    root = tmp_path / "study [1]"
+    work = tmp_path / "work"
+    monkeypatch.setattr(sys, "argv", ["smoke", str(work), "--afv-root", str(root)])
+    source = np.arange(8, dtype=np.uint8).reshape(2, 2, 2)
+    field = np.arange(24, dtype=np.uint8).reshape(2, 2, 2, 3)
+    if bad == "ct":
+        source = np.full(source.shape, 256, np.uint16)
+    elif bad == "field":
+        field = np.full(field.shape, 257, np.uint16)
+    elif bad == "channels":
+        field = field[..., :2]
+    elif bad == "grid":
+        source = source[:1]
+    zarr.array(source, store=str(root / "zarr/fixture.zarr"))
+    cache = root / "block_seams/fixture"
+    cache.mkdir(parents=True)
+    np.save(cache / "prob_one.npy", field)
+    if bad:
+        with pytest.raises(SystemExit, match="CT cube|invalid zone cache field"):
+            smoke.main()
+        assert not list(work.iterdir())
+        return
+    smoke.main()
     assert (work / "zone-smoke.txt").read_text() == "ready\n"
     with pytest.raises(SystemExit, match="empty directory"):
         smoke.main()
