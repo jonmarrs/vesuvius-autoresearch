@@ -10595,6 +10595,27 @@ switch count and merge limits when adding this check. The
 uses hindsight and leaves surface quality open. Keep the schedule
 results private for owner review.
 
+### Check what happens if a selected trim is rejected
+
+The [pooled screen](../reports/afv_generator_seam_cost.md#can-we-avoid-adding-merges-on-each-job)
+can accept two jobs together when one cancels merges added by
+the other. Check each proposed selection with one result at a time
+restored to main. Retain every cube and charge all planned trim
+seconds. Recomputing the budget on the remaining trims would give
+credit for time already spent.
+
+`trim_omissions(cubes, indices, 4, "line")` in the
+[replay](../repro/fibers/seam_trim_omission.py) takes zero-based
+indices. The key `None` gives the planned result. Each other key
+identifies the job restored to main. Require every result, including
+the plan, to pass `verdict(half_time=True, limit_share=False)` for
+protection under the original half-time and pooled count limits.
+A question mark means display rounding leaves a decision open.
+The [comparison](preregistration/2026-12-31_trim_omission.md)
+assumes main is available. Keep results private for owner review.
+The cost of retaining that output and independent surface validation
+remain open.
+
 ## Require matching reference windows for Villa #2711
 
 At `2129a88b`, a saved Scroll 3 row with −1 lost crossings still

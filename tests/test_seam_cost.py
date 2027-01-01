@@ -9,6 +9,7 @@ import pytest
 
 from repro.fibers import seam_cost
 from repro.fibers.seam_switch_budget import switch_share_change
+from repro.fibers.seam_trim_omission import trim_omissions
 
 
 def cube(extra, gain, switches=0):
@@ -1238,3 +1239,64 @@ def test_switch_budget_compares_before_rounding_and_pools_empty_cubes():
     del case["rows"]["line"]["written"]
     with pytest.raises(ValueError, match="counts"):
         switch_share_change([case], (0,))
+
+
+def omission_job(name, trim="1", gain=1, **changes):
+    job = merge_job(name, trim, gain, **changes)
+    for row in job["rows"].values():
+        row["written"] = 100
+    return job
+
+
+def test_rejected_trim_keeps_sunk_time_and_both_references():
+    jobs = [omission_job("a", "4"), omission_job("b"), omission_job("c")]
+    cases = trim_omissions(jobs, (2, 0), 4, "line")
+    assert set(cases) == {None, 0, 2}
+    assert cases[None].verdict(half_time=False, limit_share=True) == "pass"
+    assert cases[0].seconds == 5
+    assert cases[0].time_test == "fail"
+    assert cases[0].whole_gain == 1
+    assert cases[0].whole_test == cases[0].erl_test == "fail"
+    assert cases[0].verdict(half_time=False, limit_share=False) == "fail"
+    assert trim_omissions(jobs, (), 4, "line") == {
+        None: trim_omissions(jobs, (1,), 4, "line")[1]._replace(seconds=Decimal(0))
+    }
+
+
+@pytest.mark.parametrize("field", ["merges", "switches"])
+def test_rejecting_a_trim_can_expose_a_pooled_regression(field):
+    jobs = [
+        omission_job("a", **{field: 1}),
+        omission_job("b", **{field: -1}),
+        omission_job("c"),
+        omission_job("d", "5"),
+    ]
+    cases = trim_omissions(jobs, (0, 1, 2), 4, "line")
+    assert cases[None].verdict(half_time=True, limit_share=False) == "pass"
+    assert cases[1].whole_test == "pass"
+    assert cases[1].erl_test == "?"
+    assert cases[1].verdict(half_time=True, limit_share=False) == "fail"
+    assert cases[0].verdict(half_time=True, limit_share=False) == "?"
+
+
+def test_omission_can_raise_the_share_with_constant_switch_count():
+    jobs = [omission_job("a"), omission_job("b"), omission_job("c")]
+    jobs[0]["rows"]["line"]["written"] = 50
+    jobs[1]["rows"]["line"]["written"] = 150
+    cases = trim_omissions(jobs, (0, 1, 2), 4, "line")
+    assert cases[None].switch_share_change == 0
+    assert cases[1].switch_share_change == Fraction(3, 250) - Fraction(3, 300)
+    assert cases[1].verdict(half_time=False, limit_share=False) == "pass"
+    assert cases[1].verdict(half_time=False, limit_share=True) == "fail"
+    assert cases[1].verdict(half_time=True, limit_share=False) == "fail"
+
+
+def test_omission_requires_valid_schedule_and_outputs():
+    job = omission_job("a")
+    for indices in [(0, 0), (-1,), (True,), (None,)]:
+        with pytest.raises(ValueError, match="indices"):
+            trim_omissions([job], indices, 4, "line")
+    for row in job["rows"].values():
+        row.update(written=0, switches=0)
+    with pytest.raises(ValueError, match="empty pooled output"):
+        trim_omissions([job], (0,), 4, "line")
