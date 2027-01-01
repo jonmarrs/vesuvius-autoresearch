@@ -91,9 +91,9 @@ def identity_problems(results, *, stage):
                 continue
             n = sc.size_of(cube)
             # The original stage-one rows recorded only the cube size.
-            legacy = (
-                stage == 1 and "cube_fields_sha256" not in row and "block" not in row
-            )
+            legacy = stage == 1 and "cube_fields_sha256" not in row
+            if legacy and "block" in row:
+                problems.append(f"{label}: missing cube field hashes")
             if row.get("size") != n or (not legacy and row.get("block") != n // 2):
                 problems.append(f"{label}: wrong cube size or block size")
             problems.extend(f"{label}: {problem}" for problem in field_problems(row))

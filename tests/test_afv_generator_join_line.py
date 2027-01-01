@@ -1125,6 +1125,31 @@ def test_record_identity_cube_inputs(tmp_path, runner, change):
     assert bool(result["problems"]) == (change not in ("control", "legacy"))
 
 
+def test_stage_one_cannot_drop_hashes_while_retaining_new_block_size():
+    cube = line.sr.SETS["scroll3"][0][0]
+    n = line.sc.size_of(cube)
+    row = {"set": "scroll3", "cube": cube, "size": n, "block": n // 2}
+    assert line.ci.identity_problems({"scroll3": {cube: row}}, stage=1) == [
+        f"scroll3/{cube}: missing cube field hashes"
+    ]
+
+
+def test_gate_record_refuses_unregistered_cube(tmp_path):
+    from types import SimpleNamespace
+
+    args = SimpleNamespace(
+        out=tmp_path,
+        record=tmp_path / "record.json",
+        a8=ROOT / "reports/afv_generator_join_guard.json",
+    )
+    path = tmp_path / "scroll3/other/result.json"
+    path.parent.mkdir(parents=True)
+    path.write_text("{}")
+    with pytest.raises(SystemExit, match="unregistered cube"):
+        line.jg.record(args)
+    assert not args.record.exists()
+
+
 @pytest.mark.parametrize("group,total", [("scroll3", 4055), ("confirm", 2158)])
 def test_registered_reference_counts(group, total):
     cubes, _ = line.sr.SETS[group]
