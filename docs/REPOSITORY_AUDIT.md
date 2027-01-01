@@ -12693,6 +12693,32 @@ Keep the [schedule comparison](preregistration/2026-12-31_trace_majority.md)
 private for owner review. Agreement across shifted grids measures
 local plane support on the same traces. Surface quality remains open.
 
+### Bound the effect of missing local planes
+
+When either local fit fails, the [majority comparison](preregistration/2026-12-31_trace_majority.md)
+uses both whole-box planes at that placement. If two placements
+lack fits, the same box plane can supply two of five required votes.
+Here three resolved pairs cover both arms, three cover neither and
+two are missing. The box plane covers only the trimmed arm.
+
+```python
+from repro.fibers.trace_support_bounds import support_scenarios
+
+full = (0, 1)
+pairs = [(full, full)] * 3 + [(None, None)] * 3 + [None] * 2
+votes = support_scenarios(pairs, (None, full))
+assert votes["repeated"] == {(3, 5): 1}
+assert votes["single"] == {(3, 4): 1}
+assert votes["local"] == {(3, 3): 1}
+```
+
+Keep the original threshold on each common piece. Use the lower
+and upper tables to bound net change by giving all missing votes
+to one arm at a time. Pass `unchanged=True` for identical inputs
+so missing fits cannot create a difference. Keep the
+[comparison](preregistration/2026-12-31_trace_support_bounds.md)
+private for owner review. Independent surface validation remains open.
+
 ### Measure hand-traced length near retained points
 
 A strip count asks whether one trace supports the sampled points.
