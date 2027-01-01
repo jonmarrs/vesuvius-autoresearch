@@ -13,6 +13,11 @@ import statistics as st
 import sys
 from pathlib import Path
 
+if __package__:
+    from .samewinding_area import check_area
+else:
+    from samewinding_area import check_area
+
 SO = Path("/home/jon/openclaw-workspace/Neo-VM/spiral_out")
 
 
@@ -28,14 +33,14 @@ def main():
 
     abl = {k: m(f"nosamecur_s{k}") for k in range(1, 7)}
     ctl = {k: m(f"curbase_s{k}") for k in range(1, 10)}
-    ctl_area = st.mean(ctl[k]["total_pixels"] for k in range(4, 10))
+    control_areas = [ctl[k]["total_pixels"] for k in range(4, 10)]
     out = {"gate_original_5pct": {}, "paired": {}}
 
     for k in (4, 5, 6):
-        dev = abl[k]["total_pixels"] / ctl_area - 1
+        dev, outside = check_area(abl[k]["total_pixels"], control_areas, percent=5)
         out["gate_original_5pct"][f"nosamecur_s{k}"] = {
             "area_dev": dev,
-            "fails_5pct": abs(dev) > 0.05,
+            "fails_5pct": outside,
         }
     kept = [
         k

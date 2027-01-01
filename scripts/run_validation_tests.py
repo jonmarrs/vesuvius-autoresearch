@@ -83,6 +83,7 @@ VALIDATION_TESTS = [
     "tests/test_analyse_stripmatch.py",
     "tests/test_analyse_same_winding.py",
     "tests/test_analyse_same_winding_current.py",
+    "tests/test_samewinding_area.py",
     "tests/test_scan_quality.py",
     "tests/test_checkpoint_export_contracts.py",
     "tests/test_villa_optimized_inference_smoke.py",
