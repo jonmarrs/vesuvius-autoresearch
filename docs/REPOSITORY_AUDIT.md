@@ -12619,6 +12619,33 @@ checks distance and direction together and retains the distance-only
 control. Repeated placements share traces. Keep the measurements
 private for owner review.
 
+### Check when a trace reaches a coverage majority
+
+A single gain can bring a location from four covered placements to
+five, or from zero to one. The persistence table gives the same
+result for both. Only the first crosses a majority of eight grids.
+
+```python
+from repro.fibers.trace_persistence import coverage_persistence, coverage_transitions
+
+full = (0, 1)
+gain = [(None, full)]
+miss = (None, None)
+tied = [(full, full)] * 4 + [miss] * 3 + gain
+low = [miss] * 7 + gain
+assert coverage_persistence(tied) == coverage_persistence(low)
+assert coverage_transitions(tied) == {(4, 5): 1}
+assert coverage_transitions(low) == {(0, 1): 1}
+```
+
+Use the same straight pieces as in the persistence check. Multiply
+each fraction by piece length. For threshold k, count gains where
+before < k ≤ after and losses where after < k ≤ before. Report both
+before subtracting. A change from four to five counts once at k = 5.
+Keep the [schedule comparison](preregistration/2026-12-31_trace_majority.md)
+private for owner review. Agreement across shifted grids measures
+local plane support on the same traces. Surface quality remains open.
+
 ### Measure hand-traced length near retained points
 
 A strip count asks whether one trace supports the sampled points.
