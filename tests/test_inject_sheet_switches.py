@@ -5,11 +5,15 @@ import importlib.util
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 import pytest
 
-torch = pytest.importorskip("torch")
+if TYPE_CHECKING:
+    import torch
+else:
+    torch = pytest.importorskip("torch")
 
 
 @pytest.fixture
@@ -50,6 +54,7 @@ def move(probe, patch, space):
 @pytest.mark.parametrize("space", ["scan", "spiral"])
 def test_cached_patch_moves_only_valid_vertices_past_anchor(probe, patch_type, space):
     zyx = torch.tensor([7.0, 3.0, 4.0]).repeat(2, 6, 1)
+    zyx[..., 0] = torch.arange(12).reshape(2, 6)
     zyx[0, 5] = -1
     patch = patch_type(zyx.clone(), torch.ones(2), ["other"], "single", uuid="sample")
     cached = patch.valid_zyxs
@@ -59,7 +64,7 @@ def test_cached_patch_moves_only_valid_vertices_past_anchor(probe, patch_type, s
 
     # The upper median valid column is 3. A radius of 5 becomes 7.
     expected = zyx.clone()
-    expected[:, 4] = expected[1, 5] = torch.tensor([7.0, 4.2, 5.6])
+    expected[:, 4, 1:] = expected[1, 5, 1:] = torch.tensor([4.2, 5.6])
     torch.testing.assert_close(result.zyxs, expected)
     torch.testing.assert_close(result.valid_zyxs, expected[patch.valid_vertex_mask])
     assert torch.equal(result.valid_vertex_mask, patch.valid_vertex_mask)
@@ -86,17 +91,18 @@ def test_radial_move_cannot_erase_the_only_quad(probe, patch_type):
     assert patch.valid_quad_mask.sum() == 1 and patch.valid_vertex_mask.sum() == 8
 
 
+@dataclass
+class CheckedPatch:
+    zyxs: torch.Tensor
+
+    def __post_init__(self):
+        if self.zyxs[..., 2].max() > 4:
+            raise RuntimeError("failed geometry refresh")
+
+
 @pytest.mark.parametrize("space", ["scan", "spiral"])
 def test_failed_geometry_refresh_propagates(probe, space):
-    @dataclass
-    class Patch:
-        zyxs: torch.Tensor
-
-        def __post_init__(self):
-            if self.zyxs[..., 2].max() > 4:
-                raise RuntimeError("failed geometry refresh")
-
-    patch = Patch(torch.tensor([7.0, 3.0, 4.0]).repeat(2, 6, 1))
+    patch = CheckedPatch(torch.tensor([7.0, 3.0, 4.0]).repeat(2, 6, 1))
     with pytest.raises(RuntimeError, match="failed geometry refresh"):
         move(probe, patch, space)
     assert patch.zyxs[..., 2].max() == 4
@@ -104,14 +110,7 @@ def test_failed_geometry_refresh_propagates(probe, space):
 
 @pytest.mark.parametrize("space", ["scan", "spiral"])
 def test_nonfinite_displacement_is_refused(probe, space):
-    @dataclass
-    class Patch:
-        zyxs: torch.Tensor
-
-        def __post_init__(self):
-            pass
-
-    patch = Patch(torch.ones(2, 6, 3))
+    patch = CheckedPatch(torch.ones(2, 6, 3))
     with pytest.raises(ValueError, match="finite"):
         if space == "scan":
             probe.displace_half(
