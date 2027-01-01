@@ -421,6 +421,23 @@ a replay using temporary metrics files built from the
 This checks the arithmetic. Verifying render freshness and scorer identity
 still requires the original inputs.
 
+### Include exact strip-area limits in the same-winding checks
+
+With a control mean of 1,000 pixels, the [post-hoc check](../scripts/samewinding_extension_posthoc.py)
+rejected both 950 and 1,050. The [registered analysis](../scripts/analyse_samewinding_extension.py)
+also rejected 1,100. Subtracting one from a floating-point ratio put each
+deviation just beyond its inclusive limit. Both checks now compare integer
+pixel counts against the sum of the six control areas. The [September
+registration](preregistration/2026-09-28_samewinding_extension.md) still
+uses the amended 10% limit for the verdict. Only the sensitivity check uses 5%.
+
+[Regression tests](../tests/test_samewinding_area.py) cover both limits,
+one-pixel differences and a fractional control mean. Replaying the published
+foreground counts with inkdelta 0.3.0 and synthetic areas at the reported
+rounded deviations reproduced the [null verdict](../reports/samewinding_extension_verdict.md)
+and the sensitivity intervals. This checks the calculation. The original
+areas, logs and render provenance remain unverified in this replay.
+
 ### Decisions still open
 
 | Priority | Review item | Recommended next step |
