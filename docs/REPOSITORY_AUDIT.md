@@ -11957,6 +11957,38 @@ success can involve different ink hits within a region. Keep the
 [retrospective comparison](preregistration/2026-12-30_ink_cutoff_transfer.md)
 private for owner review and separate from held-out calibration.
 
+### Check which ink hits survive on the same cells
+
+In this synthetic example, both inputs call half of the ink and half
+of the bare cells in each region when the larger cutoff is between
+1 and 100 inclusive. The retry swaps every call. The two inputs share
+no ink hits and together flag every bare cell.
+
+```python
+import numpy as np
+from repro.sota_data.ink_agreement import joint_cutoff_tradeoff
+
+a = np.array([[[100, 0, 100, 0]]] * 2, np.uint8)
+b = a[..., ::-1]
+ink = np.array([[[True, True, False, False]]] * 2)
+options = dict(ink=ink, known=np.ones_like(ink), retry=(b, b),
+               max_fp_percent=50, min_recall_percent=50)
+regional = joint_cutoff_tradeoff(a, a, **options)
+shared = joint_cutoff_tradeoff(a, a, same_cells=True, **options)
+assert regional[0, 2] == 10200
+assert not shared[:, 1:].any()
+```
+
+With fixed cutoffs, use the lower of the two input scores for each
+checkpoint to find cells called on both inputs. Count the union of
+bare calls by adding both counts and subtracting the overlap. Taking
+the higher score for each checkpoint can mix scores from different
+inputs and count a call that neither input made.
+
+Keep the [paired comparison](preregistration/2026-12-31_ink_common_cells.md)
+private for owner review. This retrospective test measures agreement
+on labeled cells. Keep the held-out estimates separate.
+
 ### Check ink decisions across circular shifts
 
 Two half-map shifts sample just two displacements. In this example

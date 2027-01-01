@@ -928,10 +928,50 @@ def test_joint_cutoff_tradeoff_retry_requires_the_same_region_to_pass():
             count(scores, (scores, bad))
 
 
-@pytest.mark.parametrize("with_retry", [False, True])
+def test_same_cells_distinguishes_replaced_ink_hits_and_bare_calls():
+    a = np.array([[[100, 0, 100, 0]]] * 2, np.uint8)
+    ink = np.array([[[True, True, False, False]]] * 2)
+    options = {
+        "ink": ink,
+        "known": np.ones_like(ink),
+        "max_fp_percent": 50,
+        "min_recall_percent": 50,
+    }
+
+    def count(other, same):
+        return joint_cutoff_tradeoff(
+            a, a, retry=(other, other), same_cells=same, **options
+        )
+
+    # Each input calls one ink and one bare cell per region for 0 < max(u,v) <= 100.
+    original = count(a, False)
+    assert original[0, 2] == 10200
+    np.testing.assert_array_equal(original, count(a, True))
+    for indices, violations in [
+        ([1, 0, 2, 3], 0),
+        ([0, 1, 3, 2], 2),
+        ([1, 0, 3, 2], 2),
+    ]:
+        other = a[..., indices]
+        np.testing.assert_array_equal(original, count(other, False))
+        paired = count(other, True)
+        assert not paired[:, 1:].any()
+        assert paired[2, 0] == (10201 if violations else 1)
+
+    with pytest.raises(ValueError, match="retry"):
+        joint_cutoff_tradeoff(a, a, same_cells=True, **options)
+    with pytest.raises(ValueError, match="boolean"):
+        count(a, 1)
+
+
+@pytest.mark.parametrize(
+    ("with_retry", "same_cells"), [(False, False), (True, False), (True, True)]
+)
 @pytest.mark.parametrize("single", [False, True])
 @pytest.mark.parametrize(("fp", "recall"), [(0, 0), (25, 50), (33, 67), (100, 100)])
-def test_joint_cutoff_tradeoff_matches_direct_calls(single, fp, recall, with_retry):
+def test_joint_cutoff_tradeoff_matches_direct_calls(
+    single, fp, recall, with_retry, same_cells
+):
     a = np.array(
         [[[0, 11, 255, 11, 0, 11, 255, 11]], [[255, 200, 11, 0, 0, 255, 11, 11]]],
         np.uint8,
@@ -950,21 +990,29 @@ def test_joint_cutoff_tradeoff_matches_direct_calls(single, fp, recall, with_ret
         min_recall_percent=recall,
         single_only=single,
         retry=(b, a) if with_retry else None,
+        same_cells=same_cells,
     )
     cut = np.arange(257)
 
-    def classify(x, y):
+    def calls_for(x, y):
         calls = (x >= cut[:, None, None, None, None]) & (y >= cut[:, None, None, None])
         if single:
             calls = calls[(cut[:, None] == 0) | (cut == 0)]
-        tp = (calls & known & ink).sum(axis=(-2, -1))
-        errors = (calls & known & ~ink).sum(axis=(-2, -1))
+        return calls
+
+    def classify(hits, bare):
+        tp = (hits & known & ink).sum(axis=(-2, -1))
+        errors = (bare & known & ~ink).sum(axis=(-2, -1))
         over = 100 * errors > fp * np.array([4, 3])
         return over, ~over & (100 * tp >= recall * np.array([3, 4]))
 
-    over, passed = classify(a, b)
-    if with_retry:
-        other_over, other_passed = classify(b, a)
+    original = calls_for(a, b)
+    other = calls_for(b, a)
+    over, passed = classify(original, original)
+    if same_cells:
+        over, passed = classify(original & other, original | other)
+    elif with_retry:
+        other_over, other_passed = classify(other, other)
         over |= other_over
         passed &= other_passed
     expected = np.zeros((3, 3), int)
