@@ -12529,6 +12529,36 @@ gains and losses of proximity. Keep the [comparison](preregistration/2026-12-30_
 private for owner review. A nearby parallel trace can still belong
 to a different sheet.
 
+### Check whether coverage gains recur at the same locations
+
+Two grid placements can each gain half an edge. They may gain the
+same half twice or different halves once each. Both cases give the
+same total when summing gains over placements.
+
+```python
+from fractions import Fraction
+from repro.fibers.trace_persistence import coverage_persistence
+
+half = Fraction(1, 2)
+left, right = (0, half), (half, 1)
+same = [(None, left), (None, left)]
+split = [(None, left), (None, right)]
+assert coverage_persistence(same) == {(2, 0): half, (0, 0): half}
+assert coverage_persistence(split) == {(1, 0): 1}
+```
+
+Split at every grid face from all placements. Pass the before and
+after intervals for each placement on the same oriented piece. The
+key counts placements gaining and losing coverage, in that order.
+For example, (1, 1) marks a reversal even though the net count is
+zero. Multiply each fraction by the piece length and sum across the
+trace. This counts each location once, including unchanged length.
+
+The [comparison](preregistration/2026-12-30_trace_coverage_persistence.md)
+checks distance and direction together and retains the distance-only
+control. Repeated placements share traces. Keep the measurements
+private for owner review.
+
 ### Measure hand-traced length near retained points
 
 A strip count asks whether one trace supports the sampled points.
