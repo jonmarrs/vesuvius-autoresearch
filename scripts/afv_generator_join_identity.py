@@ -39,6 +39,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import afv_generator_block_seams as bs  # noqa: E402
+import afv_generator_cube_inputs as ci  # noqa: E402
 import afv_generator_seam_confirmation as sc  # noqa: E402
 import afv_generator_seam_repair as sr  # noqa: E402
 import afv_generator_trim_join_distances as tjd  # noqa: E402
@@ -645,12 +646,7 @@ def cube(args) -> None:
         ct = np.asarray(zarr.open(str(bs.CT / f"{args.cube}.zarr"), mode="r")[:])
     else:
         ct = sc.cube_image(args.cube)
-    fields = args.fields / args.cube
-    blocks = sc.blocks_of(
-        cli, "real", ct, lambda arm, i, sl: np.load(fields / f"prob_real_{i}.npy")
-    )
-    blocks = [(lo, hi, o, s, c, (lambda i=i: np.load(fields / f"prob_real_{i}.npy")))
-              for i, (lo, hi, o, s, c, _f) in enumerate(blocks)]  # fmt: skip
+    n, blocks, digests = ci.cube_blocks(cli, args.cube, ct, args.fields / args.cube)
     result = measure(
         blocks,
         joins,
@@ -659,7 +655,8 @@ def cube(args) -> None:
         annotation_of(args.set, args.cube),
     )
     problems = tjd.problems_of(result, recorded["rows"], recorded["check"]["joins"])
-    write(out_file, {"set": args.set, "cube": args.cube, "size": ct.shape[0], **result,
+    write(out_file, {"set": args.set, "cube": args.cube, "size": n, "block": n // 2, **result,
+                     "cube_fields_sha256": ci.checked_hashes(digests),
                      "reproduced": not problems, "problems": problems})  # fmt: skip
 
 
@@ -786,6 +783,7 @@ def record(args) -> None:
     problems = [
         f"{r.get('set', 'zone')}/{r['cube']}: {p}" for r in runs for p in r["problems"]
     ]
+    problems.extend(ci.identity_problems(results, stage=1))
     if (
         zone_result
         and "zone_fields" in zone_result

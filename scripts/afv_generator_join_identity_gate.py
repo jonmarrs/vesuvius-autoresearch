@@ -29,6 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import afv_generator_block_seams as bs  # noqa: E402
 import afv_generator_cross_block_duplicates as xd  # noqa: E402
+import afv_generator_cube_inputs as ci  # noqa: E402
 import afv_generator_join_identity as ji  # noqa: E402
 import afv_generator_seam_confirmation as sc  # noqa: E402
 import afv_generator_seam_repair as sr  # noqa: E402
@@ -174,22 +175,18 @@ def cube(args) -> None:
         skel, _, _ = load_fiber_target(bs.SG / "data" / f"fibers_{args.cube}")
     else:
         ct, skel = sc.cube_image(args.cube), sc.ground_truth(args.cube)
-    n = ct.shape[0]
     fields = args.fields / args.cube
-    blocks = sc.blocks_of(
-        cli, "real", ct, lambda arm, i, sl: np.load(fields / f"prob_real_{i}.npy")
+    n, blocks, digests = ci.cube_blocks(cli, args.cube, ct, fields)
+    reference = ci.crossing_reference(
+        fields / "one_main_fibers.npz", ci.reference_count(args.set, args.cube)
     )
-    blocks = [(lo, hi, o, s, c, (lambda i=i: np.load(fields / f"prob_real_{i}.npy")))
-              for i, (lo, hi, o, s, c, _f) in enumerate(blocks)]  # fmt: skip
-    ref = np.load(fields / "one_main_fibers.npz")
-    reference = ([ref["points"][a:b] for a, b in zip(ref["offsets"][:-1], ref["offsets"][1:], strict=True)],
-                 [int(f) for f in ref["family"]])  # fmt: skip
     annotation = ji.annotation_of(args.set, args.cube)
     rows, kept, checks, seconds = arms(
         blocks, guard, gate, np.zeros(3, int), np.asarray(ct.shape[::-1]),
         lambda fibers, families: sr.score(fibers, families, skel, reference, n), annotation, args.cube)  # fmt: skip
     problems = gated_problems(rows, checks, a6["main"], a8["guard"])
     out = {"finding": 140, "addendum": 9, "stage": 2, "set": args.set, "cube": args.cube, "size": n, "block": n // 2,
+           "cube_fields_sha256": ci.checked_hashes(digests),
            "rows": rows, "kept": kept, "checks": checks, "seconds": seconds, "reproduced": not problems,
            "problems": problems, "sha256": {"guard_stitch": sr.sha(args.guard), "gate_stitch": sr.sha(args.gate),
                                              **sr.PACKAGE_2434_SHA256}}  # fmt: skip
@@ -288,6 +285,10 @@ def record(args) -> None:
     a8 = json.loads(args.a8.read_text())
     results = {s: {p.parent.name: json.loads(p.read_text()) for p in sorted((args.out / s).glob("*/result.json"))}
                for s in sr.SETS}  # fmt: skip
+    for group, cubes in results.items():
+        for cube in cubes:
+            if cube not in sr.SETS[group][0]:
+                raise SystemExit(f"gate failed: unregistered cube {group}/{cube}")
     zone_file = args.out / "zone" / "result.json"
     zone_result = json.loads(zone_file.read_text()) if zone_file.exists() else None
     missing = [
@@ -304,6 +305,7 @@ def record(args) -> None:
         for p in r["problems"]
     ]
     problems += [f"zone: {p}" for p in zone_result["problems"]] if zone_result else []
+    problems.extend(ci.identity_problems(results, stage=2))
     if (
         zone_result
         and "zone_fields" in zone_result
