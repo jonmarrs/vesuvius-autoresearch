@@ -113,14 +113,40 @@ def alive(pid):
         return False
 
 
+def _term_resistant_child(
+    pidfile, *, interrupt_on_start=False, interrupt_on_term=False, work="time.sleep(60)"
+):
+    """Stay alive on TERM and optionally interrupt the test during shutdown.
+
+    A leader can also request the initial stop once its handler and PID are
+    ready. Use SIGINT because the supervisor defers it until registration.
+    A surviving worker needs the test PID even after its own parent exits.
+    """
+    return f"""
+import os, signal, time
+from pathlib import Path
+
+def interrupt_test(*_):
+    os.kill({os.getpid()}, signal.SIGINT)
+
+signal.signal(signal.SIGTERM, interrupt_test if {interrupt_on_term} else signal.SIG_IGN)
+# The worker's leader treats the PID file's existence as readiness.
+pidfile = Path({str(pidfile)!r})
+pending = pidfile.with_suffix(".tmp")
+pending.write_text(str(os.getpid()))
+pending.replace(pidfile)
+if {interrupt_on_start}:
+    interrupt_test()
+{work}
+"""
+
+
 @pytest.mark.parametrize("leader_exits", [False, True])
-def test_supervisor_reaps_term_resistant_descendants(tmp_path, leader_exits):
+def test_supervisor_reaps_term_resistant_descendants(
+    tmp_path, leader_exits, monkeypatch
+):
     pidfile = tmp_path / "worker.pid"
-    worker = (
-        "import os,signal,time; from pathlib import Path; "
-        "signal.signal(signal.SIGTERM,signal.SIG_IGN); "
-        f"Path({str(pidfile)!r}).write_text(str(os.getpid())); time.sleep(60)"
-    )
+    worker = _term_resistant_child(pidfile)
     leader = f"""
 import subprocess, sys, time
 from pathlib import Path
@@ -139,6 +165,20 @@ while not Path({str(pidfile)!r}).exists(): time.sleep(.01)
                 == 0
             )
         else:
+            # Start the real timeout after worker setup, inside run()'s
+            # cleanup scope. Never delay a wait while reaping the leader.
+            wait = subprocess.Popen.wait
+
+            def wait_after_setup(process, timeout=None):
+                if supervisor.active is process:
+                    deadline = time.monotonic() + 15
+                    while not pidfile.exists():
+                        if process.poll() is not None or time.monotonic() >= deadline:
+                            pytest.fail("worker did not publish its PID before timeout")
+                        time.sleep(0.01)
+                return wait(process, timeout=timeout)
+
+            monkeypatch.setattr(subprocess.Popen, "wait", wait_after_setup)
             with pytest.raises(subprocess.TimeoutExpired):
                 supervisor.run([sys.executable, "-c", leader], timeout=1)
         pid = int(pidfile.read_text())
@@ -201,32 +241,6 @@ while not Path({str(pids)!r}).exists(): time.sleep(0.01)
                     os.kill(pid, signal.SIGKILL)
 
 
-def _interrupting_child(pidfile, *, interrupt_on_start, work="time.sleep(60)"):
-    """Stay alive on TERM and interrupt the test during the supervisor's stop.
-
-    A leader can also request the initial stop once its handler and PID are
-    ready. Use SIGINT because the supervisor defers it until registration.
-    A surviving worker needs the test PID even after its own parent exits.
-    """
-    return f"""
-import os, signal, time
-from pathlib import Path
-
-def interrupt_test(*_):
-    os.kill({os.getpid()}, signal.SIGINT)
-
-signal.signal(signal.SIGTERM, interrupt_test)
-# The worker's leader treats the PID file's existence as readiness.
-pidfile = Path({str(pidfile)!r})
-pending = pidfile.with_suffix(".tmp")
-pending.write_text(str(os.getpid()))
-pending.replace(pidfile)
-if {interrupt_on_start}:
-    interrupt_test()
-{work}
-"""
-
-
 def _stop_as_the_loop_does(supervisor, leader, on_stop=None):
     """Handle interrupts like the loop and record which landed during stop()."""
     in_stop = []
@@ -254,9 +268,10 @@ def test_a_second_stop_kills_the_run_before_the_loop_settles(tmp_path):
     best_model.pt after the settle, and outlived the loop."""
     pidfile, written = tmp_path / "leader.pid", tmp_path / "best_model.pt"
     settled = tmp_path / "settled"
-    leader = _interrupting_child(
+    leader = _term_resistant_child(
         pidfile,
         interrupt_on_start=True,
+        interrupt_on_term=True,
         work=f"""
 while not Path({str(settled)!r}).exists(): time.sleep(.01)
 Path({str(written)!r}).write_text('run')
@@ -288,7 +303,7 @@ def test_a_stop_during_the_runs_clean_up_still_kills_its_survivors(tmp_path):
     exit cut the clean-up short before its SIGKILL: a worker ignoring SIGTERM
     outlived the loop, holding the GPU."""
     pidfile = tmp_path / "worker.pid"
-    worker = _interrupting_child(pidfile, interrupt_on_start=False)
+    worker = _term_resistant_child(pidfile, interrupt_on_term=True)
     leader = f"""
 import subprocess, sys, time
 from pathlib import Path
@@ -314,7 +329,9 @@ def test_a_second_interrupt_during_the_stop_kills_the_group(tmp_path):
     call no stop() from the handler: a second one landing inside run()'s stop
     used to skip its SIGKILL, leaving a run that ignores SIGTERM alive."""
     pidfile = tmp_path / "leader.pid"
-    leader = _interrupting_child(pidfile, interrupt_on_start=True)
+    leader = _term_resistant_child(
+        pidfile, interrupt_on_start=True, interrupt_on_term=True
+    )
     supervisor = ProcessSupervisor(grace_seconds=3)
     in_stop = []
 

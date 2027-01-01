@@ -381,11 +381,14 @@ worker cleanup. Fixed timers could fire before the child was ready.
 
 The test leaders now request the initial interrupt after installing their
 TERM handler and publishing their PID by rename. Delaying a direct write
-had allowed the worker's leader to exit on an empty PID file.
-A TERM-resistant leader or surviving
-worker then signals the test from that handler during cleanup. All three
-tests passed with the same startup delay. The [supervisor](../scripts/process_supervisor.py)
-and its shutdown deadlines are unchanged.
+had allowed the worker's leader to exit on an empty PID file. The child
+signals the test from its TERM handler during cleanup.
+
+The [descendant timeout case](#final-review-verification) also lost its
+worker before setup under load. The test now waits up to 15 seconds for
+the worker's PID after the supervisor registers the leader. It then runs
+the original one-second wait. The [supervisor](../scripts/process_supervisor.py)
+and its cleanup deadlines are unchanged.
 
 ### Decisions still open
 
