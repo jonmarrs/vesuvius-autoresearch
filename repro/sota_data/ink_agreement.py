@@ -630,8 +630,20 @@ def _joint_region_targets(
     known: np.ndarray,
     max_fp_percent: int,
     min_recall_percent: int,
+    *,
+    same_cells_retry: tuple[np.ndarray, np.ndarray] | None = None,
 ) -> tuple[np.ndarray, np.ndarray] | None:
-    fp = _joint_counts(_joint_histogram(first, second, known & ~ink))
+    bare = known & ~ink
+    fp = _joint_counts(_joint_histogram(first, second, bare))
+    if same_cells_retry is not None:
+        # At fixed cutoffs the per-checkpoint minima call exactly the
+        # intersection. Charge only additional bare calls from the retry.
+        other_first, other_second = same_cells_retry
+        first = np.minimum(first, other_first)
+        second = np.minimum(second, other_second)
+        retry_fp = _joint_counts(_joint_histogram(other_first, other_second, bare))
+        shared_fp = _joint_counts(_joint_histogram(first, second, bare))
+        fp += retry_fp - shared_fp
     tp = _joint_counts(_joint_histogram(first, second, known & ink))
     if not fp[0, 0] or not tp[0, 0]:
         return None
@@ -651,6 +663,7 @@ def joint_cutoff_tradeoff(
     min_recall_percent: int,
     single_only: bool = False,
     retry: tuple[np.ndarray, np.ndarray] | None = None,
+    same_cells: bool = False,
 ) -> np.ndarray | None:
     """Count shared cutoff pairs by regional cap violations and successes.
 
@@ -664,11 +677,19 @@ def joint_cutoff_tradeoff(
     Apply the same cutoffs to both inputs. A region must pass on both
     to count as a success. Count it once if either exceeds the cap.
 
+    With same_cells=True, require a retry and use stricter cell counts.
+    Only ink called on both inputs contributes to recall. A bare cell
+    called on either input counts once against the false positive cap.
+
     Include 0 and 256 on both axes. With single_only, require at least one
     cutoff zero. Return None if any region lacks a known class.
     """
     if type(single_only) is not bool:
         raise ValueError("single_only must be a boolean")
+    if type(same_cells) is not bool:
+        raise ValueError("same_cells must be a boolean")
+    if same_cells and retry is None:
+        raise ValueError("same_cells requires retry predictions")
     _check_percent(max_fp_percent)
     _check_percent(min_recall_percent)
     _check_region_scores(first)
@@ -688,16 +709,22 @@ def joint_cutoff_tradeoff(
     violations = np.zeros((257, 257), dtype=np.intp)
     successes = np.zeros_like(violations)
     for i in range(len(first)):
+        other_maps = (retry[0][i], retry[1][i]) if retry is not None else None
         targets = _joint_region_targets(
-            first[i], second[i], ink[i], known[i], max_fp_percent, min_recall_percent
+            first[i],
+            second[i],
+            ink[i],
+            known[i],
+            max_fp_percent,
+            min_recall_percent,
+            same_cells_retry=other_maps if same_cells else None,
         )
         if targets is None:
             return None
         over, passed = targets
-        if retry is not None:
+        if other_maps is not None and not same_cells:
             other = _joint_region_targets(
-                retry[0][i],
-                retry[1][i],
+                *other_maps,
                 ink[i],
                 known[i],
                 max_fp_percent,
