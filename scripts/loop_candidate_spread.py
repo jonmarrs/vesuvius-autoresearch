@@ -77,6 +77,7 @@ from vesuvius_autoresearch.core.checkpoint_tools import (  # noqa: E402
     ink_probabilities,
     load_tool_checkpoint,
     validate_batch,
+    validate_targets,
 )
 
 CANDIDATES = 10
@@ -121,7 +122,7 @@ def score(path, cache):
             x_raw, target, _fiber = default_collate(items[s : s + BATCH])
             x = x_raw[:, :, DEPTH_MARGIN : DEPTH_MARGIN + num_layers]
             probs.append(ink_probabilities(model, validate_batch(x, settings)).float())
-            targets.append(target.reshape(probs[-1].shape).float())
+            targets.append(validate_targets(target, probs[-1]).float())
     p, t = torch.cat(probs), torch.cat(targets)
     has_ink = t.flatten(1).sum(1) >= 1.0
     cards = {}

@@ -263,6 +263,7 @@ VALIDATION_TESTS = [
     "tests/test_replicate_rule_live.py",
     "tests/test_loop_replicate_rule_floor.py",
     "tests/test_loop_model_depth_offset.py",
+    "tests/test_loop_sample_targets.py",
     "tests/test_loop_tweak_replication.py",
     "tests/test_loop_confirmation_audit.py",
     "tests/test_loop_incumbent_reference.py",

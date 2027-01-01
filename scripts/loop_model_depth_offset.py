@@ -62,6 +62,7 @@ from vesuvius_autoresearch.core.checkpoint_tools import (  # noqa: E402
     ink_probabilities,
     load_tool_checkpoint,
     validate_batch,
+    validate_targets,
 )
 
 CANDIDATES = 10
@@ -114,6 +115,7 @@ def probabilities(model, settings, num_layers, items):
 
 def cards(probs, targets):
     """Cards over all 400 patches and over the ink-containing ones."""
+    targets = validate_targets(targets, probs)
     has_ink = targets.flatten(1).sum(1) >= 1.0
     labels = (targets > 0.5).to(torch.uint8)
     return {
@@ -172,7 +174,7 @@ def main(candidate_dir, out_path):
             torch.manual_seed(42)
             items = [dataset[int(i)] for i in validation_indices(len(dataset))]
             force_start(dataset, None)
-            targets = torch.stack([t.reshape(1, *t.shape[-2:]) for _, t, _ in items])
+            targets = torch.stack([t for _, t, _ in items])
             if targets_seen is None:
                 targets_seen = targets
             elif not torch.equal(targets, targets_seen):
@@ -180,7 +182,7 @@ def main(candidate_dir, out_path):
             for name in group:
                 model, settings, _stored = models[name]
                 probs = probabilities(model, settings, num_layers, items)
-                card_set, n_ink = cards(probs.reshape(targets.shape), targets)
+                card_set, n_ink = cards(probs, targets)
                 results[name]["natural" if z0 is None else str(z0)] = card_set
                 print(
                     f"z0={z0} {name}: AUC {card_set['all']['roc_auc']:.4f}", flush=True
