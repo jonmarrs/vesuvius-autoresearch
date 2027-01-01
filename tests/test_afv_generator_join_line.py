@@ -680,9 +680,11 @@ def test_pair_sweep_scores_both_arms_even_at_equal_path_counts(
             "field",
             "between",
             "archive_between",
+            "prior",
         )
         # Stage one reads each field just once.
-        if runner is not line.ji or not change.endswith("between")
+        if (runner is not line.ji or not change.endswith("between"))
+        and (runner is line or change != "prior")
     ],
 )
 def test_zone_inputs(tmp_path, monkeypatch, change, runner):
@@ -753,6 +755,14 @@ def test_zone_inputs(tmp_path, monkeypatch, change, runner):
         a8=ROOT / "reports/afv_generator_join_guard.json",
         a9=ROOT / "reports/afv_generator_join_identity_gate.json",
     )
+    if runner is line and change in ("fresh", "prior"):
+        prior = json.loads(args.a9.read_text())
+        hashes = dict(digests)
+        if change == "prior":
+            hashes[first.name] = "a" * 64
+        prior["zone"]["zone_fields"] = {"manifest_sha256": None, "sha256": hashes}
+        args.a9 = tmp_path / "gate.json"
+        args.a9.write_text(json.dumps(prior))
     monkeypatch.setattr(line, "load", lambda args: None)
     monkeypatch.setattr(line.jg, "load", lambda args: (None, None))
     monkeypatch.setattr(line.ji.tjd, "load", lambda args: None)
@@ -789,7 +799,12 @@ def test_zone_inputs(tmp_path, monkeypatch, change, runner):
     else:
         monkeypatch.setattr(runner, "arms", arms)
     out = args.out / "zone/result.json"
-    if change in ("fresh", "archive"):
+    if change == "prior":
+        runner.zone(args)
+        result = json.loads(out.read_text())
+        assert not result["reproduced"]
+        assert result["problems"] == ["zone fields do not reproduce the gate inputs"]
+    elif change in ("fresh", "archive"):
         runner.zone(args)
         result = json.loads(out.read_text())
         assert result["reproduced"]
@@ -860,6 +875,34 @@ def test_record_checks_and_keeps_zone_field_hashes(saved_run, damage):
         assert any("field" in error for error in record["problems"])
     else:
         assert record["zone"]["zone_fields"] == result["zone_fields"]
+
+
+@pytest.mark.parametrize("change", ["same", "different", "malformed", "absent"])
+def test_record_compares_gate_and_line_zone_fields(saved_run, change):
+    path = saved_run.out / "zone/result.json"
+    result = json.loads(path.read_text())
+    hashes = {f"prob_block_{i}.npy": str(i) * 64 for i in range(8)}
+    if change != "absent":
+        result["zone_fields"] = {"manifest_sha256": None, "sha256": hashes}
+    path.write_text(json.dumps(result))
+
+    prior = json.loads(saved_run.a9.read_text())
+    prior["zone"]["zone_fields"] = {"manifest_sha256": "b" * 64, "sha256": hashes}
+    if change == "different":
+        hashes["prob_block_5.npy"] = "f" * 64
+    elif change == "malformed":
+        del hashes["prob_block_5.npy"]
+    saved_run.a9 = saved_run.out / "prior.json"
+    saved_run.a9.write_text(json.dumps(prior))
+    line.record(saved_run)
+    record = json.loads(saved_run.record.read_text())
+    if change == "same":
+        assert not record["problems"]
+        assert record["zone"]["zone_fields"] == result["zone_fields"]
+    else:
+        assert record["verdict"] == "DOES_NOT_RUN"
+        assert any("field" in error for error in record["problems"])
+        assert record["zone"] is None
 
 
 # Keep the score rows fixed and change a single cached input. A changed

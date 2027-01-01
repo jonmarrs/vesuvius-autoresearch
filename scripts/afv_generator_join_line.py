@@ -213,6 +213,21 @@ def cube(args) -> None:
     print(f"{args.cube}: {problems or 'reproduced'}", flush=True)
 
 
+def zone_field_problems(result: dict, prior: dict) -> list[str]:
+    """Published rows predate digests. A new gate pins the fields for the line."""
+    fields = result.get("zone_fields")
+    if "zone_fields" in result and not zi.valid_zone_fields(fields):
+        return ["invalid zone field hashes"]
+    if "zone_fields" in prior:
+        gate = prior["zone_fields"]
+        if not zi.valid_zone_fields(gate):
+            return ["invalid gate zone field hashes"]
+        # Identical predictions may come from separately written manifests.
+        if fields is None or fields["sha256"] != gate["sha256"]:
+            return ["zone fields do not reproduce the gate inputs"]
+    return []
+
+
 def zone(args) -> None:
     import afv_generator_default_zone as dz
 
@@ -220,7 +235,7 @@ def zone(args) -> None:
     if out_file.exists():
         raise SystemExit(f"{out_file} exists: the zone runs once")
     producer, reference = zi.zone_record(args.work)
-    a9 = json.loads(args.a9.read_text())["zone"]["rows"]
+    a9 = json.loads(args.a9.read_text())["zone"]
     line = load(args)
     from scrollgt.fibers.target import load_fiber_target
     from vesuvius.afv_spline_generator import cli
@@ -233,7 +248,8 @@ def zone(args) -> None:
     rows, kept, checks, seconds = arms(
         blocks, line, reach_low, reach_high,
         lambda fibers, families: sr.zone_row(fibers, families, skel, dz), annotation, "zone")  # fmt: skip
-    problems = gated_problems(rows, checks, a9["main"])
+    problems = gated_problems(rows, checks, a9["rows"]["main"])
+    problems.extend(zone_field_problems({"zone_fields": fields}, a9))
     out = _result(args, {"cube": dz.CUBE}, rows, kept, checks, seconds, problems)
     out["sha256"]["context"] = producer["context_sha256"]
     out["zone_fields"] = fields
@@ -525,11 +541,7 @@ def saved_problems(
     if group is None:
         zone = json.loads(xd.RECORD_107.read_text())["result"]
         expected["context"] = zone["context_sha256"]
-        # Published rows predate field digests. Validate new metadata before
-        # carrying it through a resumed run without access to the arrays.
-        if "zone_fields" in result:
-            if not zi.valid_zone_fields(result["zone_fields"]):
-                problems.append("invalid zone field hashes")
+        problems.extend(zone_field_problems(result, reference))
     else:
         n = sc.size_of(cube)
         if result.get("size") != n or result.get("block") != n // 2:

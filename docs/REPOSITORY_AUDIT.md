@@ -524,7 +524,9 @@ also accepted a change between the guard and gate reads.
 The [identity measurement](../scripts/afv_generator_join_identity.py) and
 gate now share [addendum 10's checks](../scripts/afv_generator_zone_inputs.py).
 They verify the scan and each field as it is loaded, reject smoke inputs
-and retain the eight hashes in new records. Only the exact published
+and retain the eight hashes in new records. When the prior gate supplies
+hashes, addendum 10 also requires the same fields for a fresh run or a
+resumed comparison. Only the exact published
 finding 107 result can run without a manifest. In that case the hashes
 document the first read and detect later changes within the run. They
 cannot establish the original predictions. No historical scores were rerun.
