@@ -6,6 +6,28 @@ render and Studio's map. The image is made by the PHerc. 343 recipe's own
 `make_submission_image.py` (MIT, [Nieuwlaar/pherc343-first-letters](https://github.com/Nieuwlaar/pherc343-first-letters)
 at `e8370f1f`, run unchanged from its clone at `pherc343_repro/src/repo`), the script behind an accepted submission.
 
+## Standalone TIFF conversion for new local checks
+
+For an existing pair of Studio maps, use [ink_tiffs_v2.py](ink_tiffs_v2.py)
+to write both TIFFs together. Run from the repository root with NumPy and
+tifffile installed. Supply the render height and width in pixels.
+
+```sh
+python -I repro/first_letters/submission/ink_tiffs_v2.py "$READING" "$CONTROL" \
+  --render-hw "$H" "$W" --out-dir "$OUT/maps" --stem "$STEM"
+```
+
+Use a dedicated new maps directory or an empty one on POSIX. The converter
+stages both files beside the destination, then replaces the directory in
+one rename with an owner-only directory. A failed control check or write
+leaves the destination ready for retry. It refuses symlinks and nonempty
+directories, including any partial pair left by the original command.
+Keep original outputs intact and choose a fresh destination in that case.
+
+This step only converts local maps. The registered `make_band_submission.sh`
+still calls the original `submission_inputs.py ink`. The historical instructions
+below describe that workflow.
+
 ## What the rules ask, and where it comes from
 
 Read from scrollprize.org/prizes on 2026-11-22 (deadline June 25, 2027, 11:59 p.m. Pacific):

@@ -172,6 +172,7 @@ VALIDATION_TESTS = [
     "tests/test_training_checkpoint_paths.py",
     "tests/test_first_letters_checkpoint_reporting.py",
     "tests/test_depth_sweep_launcher.py",
+    "tests/test_band_ink_tiffs_v2.py",
     "tests/test_first_letters_checkpoint_real_torch.py",
     "tests/test_legacy_figure_retirement.py",
     "tests/test_unsupported_launchers.py",
