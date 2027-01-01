@@ -12,6 +12,7 @@ must produce VOID and never a null.
 
 import inspect
 import json
+import math
 import os
 import sys
 
@@ -88,6 +89,48 @@ def test_a_non_finite_correlation_is_not_verdicted(r):
         mod.verdict(r)
 
 
+def _largest_finite_int():
+    """Largest int float() accepts as finite; the next integer raises OverflowError."""
+    lo, hi = 0, 1 << 1024
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        try:
+            finite = math.isfinite(mid)
+        except OverflowError:
+            finite = False
+        if finite:
+            lo = mid
+        else:
+            hi = mid - 1
+    return lo
+
+
+HUGE = 10**400
+
+
+@pytest.mark.parametrize("r", [HUGE, -HUGE])
+def test_a_huge_integer_correlation_is_refused_by_name_not_a_crash(r):
+    """float() raises OverflowError on a 400-digit integer. That used to
+    escape the named refusal and crash the decision rule."""
+    with pytest.raises(ValueError, match="finite"):
+        mod.verdict(r)
+    with pytest.raises(ValueError, match="finite"):
+        mod._finite_correlation("consensus correlation", r)
+
+
+def test_the_float_conversion_boundary_is_the_finite_cutoff():
+    last = _largest_finite_int()
+    first = last + 1
+    assert mod._finite_correlation("consensus correlation", last) == float(last)
+    assert mod._finite_correlation("consensus correlation", -last) == float(-last)
+    with pytest.raises(ValueError, match="finite"):
+        mod._finite_correlation("consensus correlation", first)
+    with pytest.raises(ValueError, match="finite"):
+        mod._finite_correlation("consensus correlation", -first)
+    with pytest.raises(OverflowError):
+        float(first)
+
+
 def test_corr_is_undefined_when_too_few_bins_are_occupied():
     empty = np.zeros(10)
     assert not np.isfinite(vol.corr(empty, empty))
@@ -156,6 +199,9 @@ def test_main_records_a_full_precision_consensus_correlation(tmp_path, monkeypat
     [
         ([0.70] * 9 + [float("nan")], "consensus vs consensus"),
         ([0.70] * 9 + [float("inf")], "consensus vs consensus"),
+        ([0.70] * 9 + [HUGE], "consensus vs consensus"),
+        ([0.70] * 9 + [-HUGE], "consensus vs consensus"),
+        ([HUGE] + [0.70] * 8 + [0.88], "curbase_s1 vs curbase_s4"),
         ([float("nan")] + [0.70] * 8 + [0.88], "curbase_s1 vs curbase_s4"),
     ],
 )
