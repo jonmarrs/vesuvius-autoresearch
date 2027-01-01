@@ -664,22 +664,28 @@ def test_pair_sweep_scores_both_arms_even_at_equal_path_counts(
 # recorded inputs valid, then change one input at a time. Neither a smoke run
 # nor a substitution between the two arm reads may publish a comparison.
 @pytest.mark.parametrize(
-    "change",
+    "runner,change",
     [
-        "archive",
-        "fresh",
-        "marker",
-        "smoke",
-        "scan",
-        "manifest",
-        "absent",
-        "crop",
-        "field",
-        "between",
-        "archive_between",
+        pytest.param(runner, change, id=f"{name}-{change}")
+        for name, runner in [("identity", line.ji), ("gate", line.jg), ("line", line)]
+        for change in (
+            "archive",
+            "fresh",
+            "marker",
+            "smoke",
+            "scan",
+            "manifest",
+            "absent",
+            "crop",
+            "field",
+            "between",
+            "archive_between",
+        )
+        # Stage one reads each field just once.
+        if runner is not line.ji or not change.endswith("between")
     ],
 )
-def test_zone_inputs(tmp_path, monkeypatch, change):
+def test_zone_inputs(tmp_path, monkeypatch, change, runner):
     import hashlib
     import sys
     from types import SimpleNamespace
@@ -741,9 +747,15 @@ def test_zone_inputs(tmp_path, monkeypatch, change):
         work=work,
         out=tmp_path / "out",
         line=report,
+        gate=report,
+        guard=report,
+        a6=ROOT / "reports/afv_generator_seam_joins.json",
+        a8=ROOT / "reports/afv_generator_join_guard.json",
         a9=ROOT / "reports/afv_generator_join_identity_gate.json",
     )
     monkeypatch.setattr(line, "load", lambda args: None)
+    monkeypatch.setattr(line.jg, "load", lambda args: (None, None))
+    monkeypatch.setattr(line.ji.tjd, "load", lambda args: None)
     monkeypatch.setattr(line.ji, "annotation_of", lambda *a: None)
     monkeypatch.setitem(
         sys.modules,
@@ -754,19 +766,31 @@ def test_zone_inputs(tmp_path, monkeypatch, change):
         sys.modules, "vesuvius.afv_spline_generator", SimpleNamespace(cli=None)
     )
 
-    def arms(blocks, *a):
-        for arm in line.ARMS:
-            if arm == "line" and change.endswith("between"):
-                np.save(first, data)
-            for *_, read in blocks:
-                read()
-        rows = json.loads(args.a9.read_text())["zone"]["rows"]
-        return rows, {}, {"line": {"main_identical": True}}, {}
+    def read_blocks(blocks):
+        for *_, read in blocks:
+            read()
 
-    monkeypatch.setattr(line, "arms", arms)
+    def measure(blocks, *a):
+        read_blocks(blocks)
+        record = ROOT / "reports/afv_generator_join_identity.json"
+        return json.loads(record.read_text())["zone_run"]
+
+    def arms(blocks, *a):
+        for arm in runner.ARMS:
+            if arm == runner.ARMS[-1] and change.endswith("between"):
+                np.save(first, data)
+            read_blocks(blocks)
+        zone = json.loads(args.a9.read_text())["zone"]
+        checks = {arm: {"main_identical": True} for arm in runner.ARMS[1:]}
+        return zone["rows"], zone["kept"], checks, {}
+
+    if runner is line.ji:
+        monkeypatch.setattr(runner, "measure", measure)
+    else:
+        monkeypatch.setattr(runner, "arms", arms)
     out = args.out / "zone/result.json"
     if change in ("fresh", "archive"):
-        line.zone(args)
+        runner.zone(args)
         result = json.loads(out.read_text())
         assert result["reproduced"]
         assert result["zone_fields"] == {
@@ -775,8 +799,47 @@ def test_zone_inputs(tmp_path, monkeypatch, change):
         }
     else:
         with pytest.raises(SystemExit, match="gate failed"):
-            line.zone(args)
+            runner.zone(args)
         assert not out.exists()
+
+
+@pytest.mark.parametrize("runner", [line.ji, line.jg], ids=["identity", "gate"])
+@pytest.mark.parametrize("case", ["legacy", "valid", "incomplete"])
+def test_identity_zone_record(tmp_path, runner, case):
+    from types import SimpleNamespace
+
+    args = SimpleNamespace(
+        out=tmp_path,
+        record=tmp_path / "record.json",
+        a8=ROOT / "reports/afv_generator_join_guard.json",
+    )
+    zone = {
+        "cube": "zone",
+        "problems": [],
+        "trim_overlaps": [],
+        "main_overlaps": [],
+        "kept": {"gate": {"not_kept": 0}},
+        "rows": {},
+        "checks": {},
+        "seconds": {},
+    }
+    if case != "legacy":
+        hashes = {f"prob_block_{i}.npy": "a" * 64 for i in range(8)}
+        zone["zone_fields"] = {"manifest_sha256": None, "sha256": hashes}
+        if case == "incomplete":
+            hashes.pop("prob_block_7.npy")
+    (tmp_path / "zone").mkdir()
+    (tmp_path / "zone/result.json").write_text(json.dumps(zone))
+    runner.record(args)
+    record = json.loads(args.record.read_text())
+    saved = record["zone_run" if runner is line.ji else "zone"]
+    if case == "legacy":
+        assert "zone_fields" not in saved
+    else:
+        assert saved["zone_fields"] == zone["zone_fields"]
+    assert record["problems"] == (
+        ["zone: invalid zone field hashes"] if case == "incomplete" else []
+    )
 
 
 @pytest.mark.parametrize("damage", [None, "missing", "malformed"])

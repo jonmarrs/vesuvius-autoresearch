@@ -15,10 +15,8 @@ Usage (the generator's venv, CPU), with ARGS = --out DIR --pr PKG_2434 --pr1934 
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import math
-import re
 import statistics
 import sys
 import time
@@ -35,6 +33,7 @@ import afv_generator_join_identity as ji  # noqa: E402
 import afv_generator_join_identity_gate as jg  # noqa: E402
 import afv_generator_seam_confirmation as sc  # noqa: E402
 import afv_generator_seam_repair as sr  # noqa: E402
+import afv_generator_zone_inputs as zi  # noqa: E402
 
 LINE_COMMIT = "a3ada154c"  # the owner's villa branch fiber-trim-join-identity (local), on b8b66c13d
 LINE_STITCH_SHA256 = "12e1560b87dbfcbfafdadc357d2b440df9dd1bf6a16f8773990447516f71eb21"
@@ -191,7 +190,7 @@ def cube(args) -> None:
     digests = {}
 
     def read_field(arm, i, sl):
-        return paired_field(fields / f"prob_{arm}_{i}.npy", ct[sl].shape, digests)
+        return zi.paired_field(fields / f"prob_{arm}_{i}.npy", ct[sl].shape, digests)
 
     blocks = sc.blocks_of(cli, "real", ct, read_field)
     if len(blocks) != 8:
@@ -204,7 +203,7 @@ def cube(args) -> None:
         blocks, line, np.zeros(3, int), np.asarray(ct.shape[::-1]),
         lambda fibers, families: sr.score(fibers, families, skel, reference, n), annotation, args.cube)  # fmt: skip
     problems = gated_problems(rows, checks, a9["main"])
-    if not valid_field_hashes(digests, "real"):
+    if not zi.valid_field_hashes(digests, "real"):
         raise SystemExit("gate failed: incomplete cube field hashes")
     out = _result(args, {"set": args.set, "cube": args.cube, "size": n, "block": n // 2,
                          "cube_fields_sha256": digests},
@@ -214,115 +213,21 @@ def cube(args) -> None:
     print(f"{args.cube}: {problems or 'reproduced'}", flush=True)
 
 
-def valid_digest(value):
-    return isinstance(value, str) and re.fullmatch("[0-9a-f]{64}", value) is not None
-
-
-def valid_field_hashes(digests, arm):
-    return (
-        isinstance(digests, dict)
-        and set(digests) == {f"prob_{arm}_{i}.npy" for i in range(8)}
-        and all(valid_digest(d) for d in digests.values())
-    )
-
-
-def zone_digests(work, recorded, reference, crops):
-    """Bind a new run to its producer. Only the published result predates manifests."""
-    path = work / "zone-fields.json"
-    if not path.exists() and recorded == reference:
-        # No independent hashes survive for finding 107. Pin each main read
-        # in memory so the other arm must at least consume identical bytes.
-        return {}
-    try:
-        raw = path.read_bytes()
-        manifest = json.loads(raw)
-    except (OSError, ValueError) as exc:
-        raise SystemExit(f"gate failed: unreadable zone manifest: {exc}") from exc
-    if hashlib.sha256(raw).hexdigest() != recorded.get("zone_fields_sha256"):
-        raise SystemExit("gate failed: zone manifest differs from the producer result")
-    inputs = manifest.get("inputs") if isinstance(manifest, dict) else None
-    expected = {
-        "version": 1,
-        "context_sha256": reference["context_sha256"],
-        "crops_xyz": [[lo.tolist(), hi.tolist()] for _, _, lo, hi in crops],
-        **{
-            k: reference["settings"][k]
-            for k in ("device", "mirror", "model", "revision")
-        },
-    }
-    if not isinstance(inputs, dict) or any(
-        inputs.get(k) != v for k, v in expected.items()
-    ):
-        raise SystemExit("gate failed: zone prediction inputs differ from finding 107")
-    digests = manifest.get("sha256")
-    if not valid_field_hashes(digests, "block"):
-        raise SystemExit("gate failed: incomplete zone field hashes")
-    return digests
-
-
-def paired_field(path, shape, digests):
-    import afv_generator_default_zone as dz
-
-    data = np.load(path)
-    digest = dz.field_digest(data, shape)
-    if digests.setdefault(path.name, digest) != digest:
-        raise SystemExit(f"gate failed: changed prediction field {path.name}")
-    return data
-
-
 def zone(args) -> None:
     import afv_generator_default_zone as dz
 
     out_file = args.out / "zone" / "result.json"
     if out_file.exists():
         raise SystemExit(f"{out_file} exists: the zone runs once")
-    work = args.work
-    recorded = json.loads((work / "result.json").read_text())
-    if recorded.get("smoke") or (work / "zone-smoke.txt").exists():
-        raise SystemExit(
-            "gate failed: smoke predictions cannot establish a zone comparison"
-        )
-    reference = json.loads(xd.RECORD_107.read_text())["result"]
-    if recorded["context_sha256"] != reference["context_sha256"]:
-        raise SystemExit("gate failed: the recorded scan is not finding 107's")
-    missing = [i for i in range(8) if not (work / f"prob_block_{i}.npy").exists()]
-    if missing or recorded["identity_problems"]:
-        raise SystemExit(
-            f"gate failed: fields missing {missing}, identity {recorded['identity_problems']}"
-        )
+    producer, reference = zi.zone_record(args.work)
     a9 = json.loads(args.a9.read_text())["zone"]["rows"]
     line = load(args)
     from scrollgt.fibers.target import load_fiber_target
     from vesuvius.afv_spline_generator import cli
 
-    ct = np.load(work / "context.npy", mmap_mode="r")
-    if dz.file_sha256(work / "context.npy") != recorded["context_sha256"]:
-        raise SystemExit("gate failed: the scan is not finding 107's")
-    shape_xyz = np.asarray(ct.shape[::-1])
-    reach_low, reach_high = dz.read_box(shape_xyz)
-    blocks = []
-    crops = dz.block_crops(cli, shape_xyz)
-    if len(crops) != 8:
-        raise SystemExit("gate failed: expected eight zone crops")
-    digests = zone_digests(work, recorded, reference, crops)
-    for i, (origin, size, low, high) in enumerate(crops):
-        sl = tuple(
-            slice(int(a), int(b)) for a, b in zip(low[::-1], high[::-1], strict=True)
-        )
-        blocks.append(
-            (
-                low,
-                high,
-                origin,
-                size,
-                np.asarray(ct[sl]),
-                (
-                    lambda i=i, shape=ct[sl].shape: paired_field(
-                        work / f"prob_block_{i}.npy", shape, digests
-                    )
-                ),
-            )
-        )
+    blocks, reach_low, reach_high, fields = zi.zone_blocks(
+        args.work, cli, producer, reference
+    )
     skel, _, _ = load_fiber_target(bs.SG / "data" / f"fibers_{dz.CUBE}")
     annotation = ji.annotation_of("scroll3", dz.CUBE, (dz.PAD,) * 3)
     rows, kept, checks, seconds = arms(
@@ -330,11 +235,8 @@ def zone(args) -> None:
         lambda fibers, families: sr.zone_row(fibers, families, skel, dz), annotation, "zone")  # fmt: skip
     problems = gated_problems(rows, checks, a9["main"])
     out = _result(args, {"cube": dz.CUBE}, rows, kept, checks, seconds, problems)
-    out["sha256"]["context"] = recorded["context_sha256"]
-    out["zone_fields"] = {
-        "manifest_sha256": recorded.get("zone_fields_sha256"),
-        "sha256": digests,
-    }
+    out["sha256"]["context"] = producer["context_sha256"]
+    out["zone_fields"] = fields
     out_file.parent.mkdir(parents=True, exist_ok=True)
     out_file.write_text(json.dumps(out, indent=1))
     print(f"zone: {problems or 'reproduced'}", flush=True)
@@ -626,23 +528,14 @@ def saved_problems(
         # Published rows predate field digests. Validate new metadata before
         # carrying it through a resumed run without access to the arrays.
         if "zone_fields" in result:
-            fields = result["zone_fields"]
-            if (
-                not isinstance(fields, dict)
-                or set(fields) != {"manifest_sha256", "sha256"}
-                or not valid_field_hashes(fields["sha256"], "block")
-                or not (
-                    fields["manifest_sha256"] is None
-                    or valid_digest(fields["manifest_sha256"])
-                )
-            ):
+            if not zi.valid_zone_fields(result["zone_fields"]):
                 problems.append("invalid zone field hashes")
     else:
         n = sc.size_of(cube)
         if result.get("size") != n or result.get("block") != n // 2:
             problems.append("wrong cube size or block size")
         # Published rows predate per-block hashes.
-        if "cube_fields_sha256" in result and not valid_field_hashes(
+        if "cube_fields_sha256" in result and not zi.valid_field_hashes(
             result["cube_fields_sha256"], "real"
         ):
             problems.append("invalid cube field hashes")
