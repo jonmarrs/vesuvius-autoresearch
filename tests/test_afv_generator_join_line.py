@@ -854,6 +854,9 @@ def test_zone_inputs(tmp_path, monkeypatch, change, runner):
         "missing_zone",
         "bad_cube",
         "bad_zone",
+        "no_guard_zone",
+        "no_guard_scores",
+        "no_guard_cube",
     ],
 )
 def test_guard_and_gate_resume_with_published_rows(tmp_path, change):
@@ -914,7 +917,20 @@ def test_guard_and_gate_resume_with_published_rows(tmp_path, change):
         return
     assert not saved_guard["problems"]
     a9 = tmp_path / "gate.json"
-    line.jg.record(SimpleNamespace(out=gate, record=a9, a8=a8))
+    args = SimpleNamespace(out=gate, record=a9, a8=a8)
+    if change.startswith("no_guard_"):
+        if change == "no_guard_zone":
+            saved_guard["zone"] = None
+        elif change == "no_guard_scores":
+            saved_guard["zone"]["rows"]["guard"] = {}
+        else:
+            del saved_guard["cubes"]["scroll3"][line.sr.SETS["scroll3"][0][0]]
+        a8.write_text(json.dumps(saved_guard))
+        with pytest.raises(SystemExit, match="missing guard row"):
+            line.jg.record(args)
+        assert not a9.exists()
+        return
+    line.jg.record(args)
     saved_gate = json.loads(a9.read_text())
     if change == "legacy":
         assert saved_guard == old_guard

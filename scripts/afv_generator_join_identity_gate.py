@@ -155,6 +155,23 @@ def gated_problems(
     return out
 
 
+def guard_row(record: dict, *path: str) -> dict:
+    """Historical guard rows can lack field hashes, but the row itself is required."""
+    row = record
+    for key in path:
+        if not isinstance(row, dict) or key not in row:
+            raise SystemExit(f"gate failed: missing guard row {'/'.join(path)}")
+        row = row[key]
+    if (
+        not isinstance(row, dict)
+        or not isinstance(row.get("rows"), dict)
+        or not isinstance(row["rows"].get("guard"), dict)
+        or not row["rows"]["guard"]
+    ):
+        raise SystemExit(f"gate failed: missing guard row {'/'.join(path)}")
+    return row
+
+
 def cube(args) -> None:
     cubes, _key = sr.SETS[args.set]
     if args.cube not in cubes:
@@ -163,7 +180,7 @@ def cube(args) -> None:
     if out_file.exists():
         raise SystemExit(f"{out_file} exists: each cube runs once")
     a6 = json.loads(args.a6.read_text())["cubes"][args.set][args.cube]["rows"]
-    a8 = json.loads(args.a8.read_text())["cubes"][args.set][args.cube]
+    a8 = guard_row(json.loads(args.a8.read_text()), "cubes", args.set, args.cube)
     guard, gate = load(args)
     from scrollgt.fibers.target import load_fiber_target
     from vesuvius.afv_spline_generator import cli
@@ -206,7 +223,7 @@ def zone(args) -> None:
         raise SystemExit(f"{out_file} exists: the zone runs once")
     producer, reference = zi.zone_record(args.work)
     a6 = json.loads(args.a6.read_text())["zone"]["rows"]
-    a8 = json.loads(args.a8.read_text())["zone"]
+    a8 = guard_row(json.loads(args.a8.read_text()), "zone")
     guard, gate = load(args)
     from scrollgt.fibers.target import load_fiber_target
     from vesuvius.afv_spline_generator import cli
@@ -293,6 +310,7 @@ def record(args) -> None:
         for cube in cubes:
             if cube not in sr.SETS[group][0]:
                 raise SystemExit(f"gate failed: unregistered cube {group}/{cube}")
+            guard_row(a8, "cubes", group, cube)
     zone_file = args.out / "zone" / "result.json"
     zone_result = json.loads(zone_file.read_text()) if zone_file.exists() else None
     missing = [
@@ -309,11 +327,13 @@ def record(args) -> None:
         for p in r["problems"]
     ]
     problems += [f"zone: {p}" for p in zone_result["problems"]] if zone_result else []
-    problems.extend(ci.saved_cube_problems(results, guard=a8["cubes"]))
+    problems.extend(ci.saved_cube_problems(results, guard=a8.get("cubes")))
     if zone_result:
         problems.extend(
             f"zone: {p}"
-            for p in zi.field_problems(zone_result, a8["zone"], prior_name="guard")
+            for p in zi.field_problems(
+                zone_result, guard_row(a8, "zone"), prior_name="guard"
+            )
         )
     complete = len(results["scroll3"]) == len(sr.SETS["scroll3"][0])
     s3 = summary(results["scroll3"], a8["cubes"]["scroll3"]) if complete else None
