@@ -43,8 +43,16 @@ should not be read as evidence that upstream is discarding data.
 | `train_timesformer_deduped.py` | its sibling, cited alongside it |
 | `train_resnet3d_3d_decoder.py` | referenced by our ResEnc comparison |
 | `inference_timesformer.py` | the inference half of the same recipe |
-| `download.sh`, `requirements.txt` | provenance: how the data and environment were obtained |
+| `download.sh`, `requirements.txt.preserved` | provenance: how the data and environment were obtained |
 | `all_labels/{20230820203112,20230826170124,20230903193206}_inklabels.png` | the three segments named in the unblock path |
+
+`requirements.txt.preserved` is villa's `requirements.txt`, byte for byte, renamed on 2026-12-31. **Do not install from
+it:** it pins `pytorch-lightning==2.0.9`, which has known remote code execution and path traversal vulnerabilities.
+Nothing in this repository installs from this copy, but GitHub read it as a live manifest and raised alerts for it.
+
+The rename changes no installed software. The separate `villa/ink-detection/.venv-gp` environment of the GP-winner
+replication was built from villa's own copy of this file, so wherever that environment still exists it has the
+vulnerable version. Use it only with checkpoints you trust, or delete it. The main environment locks 2.6.6.
 
 The other 43 of the 46 labels are not copied. They are 45 MB, they are in upstream at
 `deprecated/ink-detection/all_labels/`, and they are also in villa's history at our pin:
