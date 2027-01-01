@@ -112,3 +112,13 @@ def test_invalid_pixel_count_cannot_pass(bad):
         check_area(bad, [1000] * 6, percent=10)
     with pytest.raises(ValueError, match="total_pixels"):
         check_area(1000, [1000] * 5 + [bad], percent=10)
+
+
+def test_invalid_control_stops_before_recommending_new_renders(study, tmp_path):
+    registered, _ = study
+    write_area(tmp_path / "outer_curbase_s5", 0)
+    output = tmp_path / "reports/samewinding_extension_verdict.json"
+    output.write_text("previous")
+    with pytest.raises(SystemExit, match="curbase_s5"):
+        registered.main()
+    assert output.read_text() == "previous"

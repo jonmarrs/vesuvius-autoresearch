@@ -12,9 +12,9 @@ import sys
 from pathlib import Path
 
 if __package__:
-    from .samewinding_area import check_area
+    from .samewinding_area import check_area, valid_area
 else:
-    from samewinding_area import check_area
+    from samewinding_area import check_area, valid_area
 
 sys.path.insert(0, "/home/jon/openclaw-workspace/Neo-VM/projects/inkdelta/src")
 from inkdelta.compare import compare  # noqa: E402
@@ -70,12 +70,13 @@ def main() -> int:
         raise SystemExit(
             f"not scored yet: {missing}. A partial sample is refused, not reported."
         )
-    control_areas = [
-        json.loads((SO / f"outer_{t}" / "ink_metric" / "metrics.json").read_text())[
-            "summary"
-        ]["total_pixels"]
-        for t in CONTROL
-    ]
+    control_areas = []
+    for tag in CONTROL:
+        path = SO / f"outer_{tag}" / "ink_metric" / "metrics.json"
+        area = json.loads(path.read_text())["summary"].get("total_pixels")
+        if not valid_area(area):
+            raise SystemExit(f"{tag} control total_pixels must be a positive integer")
+        control_areas.append(area)
     gate = {t: gates(t, control_areas) for t in NEW}
     for t, g in gate.items():
         print(f"gate {t}: {'PASS' if not g else 'FAIL ' + '; '.join(g)}")
