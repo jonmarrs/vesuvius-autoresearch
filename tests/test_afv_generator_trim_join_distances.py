@@ -212,6 +212,75 @@ def test_addendum_7_record_is_the_registered_rule_applied_to_its_runs():
     assert d["sha256"]["joins_stitch"] == jd.sr.JOINS_STITCH_SHA256
 
 
+@pytest.mark.parametrize(
+    "change",
+    [
+        "legacy",
+        "valid",
+        "wrong_cube",
+        "wrong_zone",
+        "short_cube",
+        "missing_cube_hash",
+        "bad_zone_hash",
+        "missing_zone_hashes",
+        "changed_context",
+        "failed_control",
+    ],
+)
+def test_record_rechecks_saved_inputs(tmp_path, change):
+    """Replay the published measurements with one saved input changed at a time."""
+    from types import SimpleNamespace
+
+    published = record()
+    cube = next(iter(published["cubes"]["scroll3"].values()))
+    zone = published["zone_run"]
+    if change != "legacy":
+        cube["block"] = cube["size"] // 2
+        cube["cube_fields_sha256"] = {
+            f"prob_real_{i}.npy": str(i) * 64 for i in range(8)
+        }
+        scan = ROOT / "reports/afv_generator_default_zone.json"
+        zone["context_sha256"] = json.loads(scan.read_text())["result"][
+            "context_sha256"
+        ]
+        zone["zone_fields"] = {
+            "manifest_sha256": None,
+            "sha256": {f"prob_block_{i}.npy": str(i) * 64 for i in range(8)},
+        }
+    if change == "wrong_cube":
+        cube["cube"] = "other"
+    elif change == "wrong_zone":
+        zone["cube"] = "other"
+    elif change == "short_cube":
+        cube["size"] -= 1
+    elif change == "missing_cube_hash":
+        del cube["cube_fields_sha256"]["prob_real_3.npy"]
+    elif change == "bad_zone_hash":
+        zone["zone_fields"]["sha256"]["prob_block_1.npy"] = "invalid"
+    elif change == "missing_zone_hashes":
+        del zone["zone_fields"]
+    elif change == "changed_context":
+        zone["context_sha256"] = "a" * 64
+    elif change == "failed_control":
+        cube["reproduced"] = False
+
+    for group, cubes in published["cubes"].items():
+        for name, row in cubes.items():
+            folder = tmp_path / group / name
+            folder.mkdir(parents=True)
+            (folder / "result.json").write_text(json.dumps(row))
+    (tmp_path / "zone").mkdir()
+    (tmp_path / "zone/result.json").write_text(json.dumps(zone))
+    args = SimpleNamespace(out=tmp_path, record=tmp_path / "record.json")
+    jd.record(args)
+    saved = json.loads(args.record.read_text())
+    if change in ("legacy", "valid"):
+        assert saved == published
+    else:
+        assert saved["verdict"] == "DOES_NOT_RUN"
+        assert saved["problems"]
+
+
 def test_addendum_7_decision_and_table_are_the_record():
     d, t = record(), addendum7()
     s3 = d["scroll3"]["trim_overlap"]
