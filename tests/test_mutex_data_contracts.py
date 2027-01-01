@@ -451,6 +451,14 @@ def launch_args(tmp_path, output):
         (0, "noise"),
         (0, '{"status":"PASS"}'),
         (0, '{"contract":1,"status":"FAIL"}'),
+        (0, '{"contract":1,"status":"PASS"}'),
+        (0, '{"contract":1,"status":"PASS","patch_size":[4,4,8]}'),
+        (0, '{"contract":1,"status":"PASS","patch_size":[4,4,4]}'),
+        (0, '{"contract":2,"status":"PASS"}'),
+        (0, '{"contract":2,"status":"PASS","patch_size":[4,4,8]}'),
+        (0, '{"contract":2,"status":"PASS","patch_size":[4,4,4.0]}'),
+        (0, '{"contract":2.0,"status":"PASS","patch_size":[4,4,4]}'),
+        (0, '{"contract":2,"status":"FAIL","patch_size":[4,4,4]}'),
     ],
 )
 def test_failed_or_unverified_runtime_probe_never_starts_training(
@@ -484,7 +492,9 @@ def test_execution_status_records_actual_process_start(
     output = prepared(tmp_path)
 
     def probe(cmd, **kwargs):
-        return subprocess.CompletedProcess(cmd, 0, '{"contract":1,"status":"PASS"}', "")
+        return subprocess.CompletedProcess(
+            cmd, 0, '{"contract":2,"status":"PASS","patch_size":[4,4,4]}', ""
+        )
 
     class Training:
         pid = 12345
@@ -629,6 +639,25 @@ def test_action_matrix_does_not_use_historical_mutex_marker_when_no_run_exists(
     assert row["marker_path"] is None
 
 
+def test_channel_window_checks_values_even_when_shape_matches():
+    class Handle:
+        def __init__(self, array):
+            self.array = array
+
+        def read_window(self, start, size):
+            z, y, x = start
+            d, h, w = size
+            return self.array[:, z : z + d, y : y + h, x : x + w]
+
+    class ReversedChannels(Handle):
+        def read_window(self, start, size):
+            return super().read_window(start, size)[::-1]
+
+    probe_mutex_runtime.check_channel_window(Handle)
+    with pytest.raises(ValueError, match="shape matches but values differ"):
+        probe_mutex_runtime.check_channel_window(ReversedChannels)
+
+
 def test_runtime_probe_reports_import_or_loader_failure_as_json(monkeypatch, capsys):
     def fail(*args):
         print("incidental upstream logging")
@@ -637,6 +666,7 @@ def test_runtime_probe_reports_import_or_loader_failure_as_json(monkeypatch, cap
     monkeypatch.setattr(probe_mutex_runtime, "probe", fail)
     assert probe_mutex_runtime.main(["--config", "unused.json"]) == 1
     result = json.loads(capsys.readouterr().out)
+    assert result["contract"] == 2
     assert result["status"] == "FAIL"
     assert result["error"] == "ImportError: optional runtime dependency absent"
 

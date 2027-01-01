@@ -5,12 +5,13 @@ explicit raw CT window and prepares attractive/repulsive affinity targets.
 Label correctness, CT alignment, and prize eligibility require independent
 evidence. Preparation success establishes a data artifact contract.
 
-**Current runtime limitation (2026-10-08):** the pinned villa package cannot import
-in this environment because `nrrd` is absent. Its Mutex dataset also incorrectly
-windows channel-leading affinities and passes them to a 3D-only crop helper.
-The launcher probes the actual dataset on CPU and refuses training on failure.
-No working end-to-end Mutex training run is claimed. See the
-[review](DESIGN_ARCHITECTURE_REVIEW_2026-10-08_MUTEX_DATA.md) for evidence.
+**Runtime limitation (2027-01-01).** The CPU review environment imported
+Villa at `ccb43181`. Its Mutex loader cropped the channel axis and left X
+uncropped. The window check returned shape `(2, 3, 4, 9)` instead of
+`(6, 2, 3, 4)`. The launcher refuses training. A compatible upstream
+runtime must also handle four-dimensional affinities during patch extraction.
+The [original review](DESIGN_ARCHITECTURE_REVIEW_2026-10-08_MUTEX_DATA.md)
+documents the separate import and crop issues.
 
 ## Prepare an explicit aligned fragment
 
@@ -97,7 +98,7 @@ a concurrent or cryptographically attested data service.
 .venv/bin/python scripts/training/launch_mutex.py \
   --data-path local_data/mutex_fragments/reviewed_fragment --patch 64
 
-# Explicit execution first probes one real pinned dataset patch on CPU.
+# Explicit execution checks window indexing and a dataset patch on CPU first.
 .venv/bin/python scripts/training/launch_mutex.py \
   --data-path local_data/mutex_fragments/reviewed_fragment --patch 64 --execute
 ```
@@ -108,6 +109,15 @@ The generated JSON is valid YAML for villa's config manager. It declares both
 affinity heads with their actual channel counts and uses the loader's `invert`
 setting for the attractive complement. Learning rate, weight decay, batch size,
 split, smoothing, and the pinned trainer's numerical implementations are retained.
+
+CPU probe contract 2 first checks the pinned Zarr handle against a small
+in-memory array with a distinct value at every coordinate. It must read
+all channels at ZYX origin `(1, 2, 3)` with size `(2, 3, 4)`. The probe then
+checks one validation patch from the prepared fragment, including both
+affinity targets and their masks. The launcher requires a successful
+contract 2 response with the exact requested integer patch dimensions.
+Earlier probe responses cannot authorize a run. The prepared artifact
+format remains at contract 1.
 
 Every default launch gets a separate ignored `local_data/mutex_launch/<run>/`
 directory containing `config.json` and `run.json`. Explicit `--config-out` and

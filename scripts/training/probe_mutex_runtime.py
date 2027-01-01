@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read one real pinned Mutex dataset patch on CPU before permitting training."""
+"""Check channel windows and one pinned Mutex dataset patch on CPU before permitting training."""
 
 from __future__ import annotations
 
@@ -12,6 +12,30 @@ import sys
 import tempfile
 from pathlib import Path
 
+PROBE_CONTRACT = 2
+
+
+def check_channel_window(handle_type):
+    """Check CZYX indexing independently of the shape of the first real patch."""
+    import numpy as np
+    import zarr
+
+    # A nonzero origin and distinct extents reveal shifts and axis swaps.
+    values = np.arange(6 * 5 * 7 * 9, dtype=np.uint16).reshape(6, 5, 7, 9)
+    handle = handle_type(zarr.array(values))
+    actual = handle.read_window((1, 2, 3), (2, 3, 4))
+    expected = values[:, 1:3, 2:5, 3:7]
+    if not np.array_equal(actual, expected):
+        detail = (
+            f"expected shape {expected.shape}, got {np.shape(actual)}"
+            if np.shape(actual) != expected.shape
+            else "shape matches but values differ"
+        )
+        raise ValueError(
+            "pinned loader must preserve all channels and read the requested ZYX "
+            f"window at (1, 2, 3), {detail}"
+        )
+
 
 def probe(config_path):
     # This process is separate from training; no accelerator or weights are used.
@@ -19,9 +43,13 @@ def probe(config_path):
     repo = Path(__file__).resolve().parents[2]
     sys.path.insert(0, str(repo / "villa/vesuvius/src"))
     from vesuvius.models.configuration.config_manager import ConfigManager
-    from vesuvius.models.datasets.mutex_affinity_dataset import MutexAffinityDataset
+    from vesuvius.models.datasets.mutex_affinity_dataset import (
+        MutexAffinityDataset,
+        ZarrArrayHandle,
+    )
 
     config = json.loads(Path(config_path).read_text())
+    check_channel_window(ZarrArrayHandle)
     config["dataset_config"]["cache_valid_patches"] = False
     config["dataset_config"]["skip_intensity_sampling"] = True
     config["dataset_config"]["num_workers"] = 0
@@ -48,7 +76,7 @@ def probe(config_path):
                     raise ValueError(f"pinned loader {key} must have shape {expected}")
                 if not torch.isfinite(sample[key]).all():
                     raise ValueError(f"pinned loader {key} contains nonfinite values")
-    return {"contract": 1, "status": "PASS", "patch_size": list(patch)}
+    return {"contract": PROBE_CONTRACT, "status": "PASS", "patch_size": list(patch)}
 
 
 def main(argv=None) -> int:
@@ -62,7 +90,7 @@ def main(argv=None) -> int:
         print(
             json.dumps(
                 {
-                    "contract": 1,
+                    "contract": PROBE_CONTRACT,
                     "status": "FAIL",
                     "error": f"{type(exc).__name__}: {exc}",
                 }

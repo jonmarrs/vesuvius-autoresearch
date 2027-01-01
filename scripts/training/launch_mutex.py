@@ -31,6 +31,7 @@ from scripts.training.mutex_data import (
     graph_tools,
     validate_prepared_data,
 )
+from scripts.training.probe_mutex_runtime import PROBE_CONTRACT
 
 VILLA_SRC = PROJECT_ROOT / "villa/vesuvius/src"
 VILLA_TRAINING_CLI = VILLA_SRC / "vesuvius/models/training/cli.py"
@@ -225,10 +226,15 @@ def main(argv=None) -> int:
         result = json.loads(probe.stdout)
         if (
             not isinstance(result, dict)
-            or result.get("contract") != 1
+            or type(result.get("contract")) is not int
+            or result["contract"] != PROBE_CONTRACT
             or result.get("status") != "PASS"
+            or result.get("patch_size") != marker["patch_size"]
+            or any(type(dim) is not int for dim in result["patch_size"])
         ):
-            raise ValueError("CPU runtime probe did not report verified compatibility")
+            raise ValueError(
+                "CPU runtime probe did not verify channel windows and the requested patch size"
+            )
         marker.update(runtime_verified=True, state="launching")
         write_json(marker_path, marker)
         # Keep execution false if the OS refuses to start the process.
