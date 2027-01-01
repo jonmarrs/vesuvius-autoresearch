@@ -11,6 +11,10 @@ and fixing the tool defects that campaign hits. (villa closed the First Letters 
 the first of these is under review.) New research claims need
 measurements; internal tooling and merged PR counts alone do not establish impact.
 
+**December Progress Prize: entry filed** on December 31. The
+[submitted entry and receipt verification](docs/PRIZE_FILING_2026-12_SUBMITTED.md)
+record one bundle: villa #2880, with supporting work done here named as such.
+
 **November Progress Prize: entry filed** on November 29. The
 [submitted entry and receipt verification](docs/PRIZE_FILING_2026-11_SUBMITTED.md)
 record one bundle: villa #2258 and #2463, and the First Letters route on one RTX 4090,

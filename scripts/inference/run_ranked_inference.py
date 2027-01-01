@@ -29,6 +29,7 @@ from vesuvius_autoresearch.core.prediction_artifacts import (
     prediction_stem,
     validate_plan_paths,
 )
+from vesuvius_autoresearch.core.volume_paths import is_local_file_host
 
 PREDICT_SCRIPT = Path(__file__).resolve().with_name("predict.py")
 MAX_CANDIDATE_BYTES = 16 * 1024**2
@@ -148,7 +149,7 @@ def resolve_candidate_paths(row, base_dir):
         if (base / value).exists() or not parts.scheme:
             row[key] = str((base / value).resolve())
         elif parts.scheme == "file":
-            if parts.netloc not in {"", "localhost"}:
+            if not is_local_file_host(parts.netloc):
                 raise ValueError("file URI must refer to the local host")
             row[key] = str((base / unquote(parts.path)).resolve())
     return row

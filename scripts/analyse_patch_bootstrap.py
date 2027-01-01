@@ -56,7 +56,14 @@ def load(spec: str) -> dict:
     for metric in (INK, GEOM):
         if metric in row:
             value = row[metric]
-            if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
+            # math.isfinite() raises OverflowError on an int beyond ~1.8e308,
+            # and JSON parses a 400-digit integer literal as exactly that:
+            # corrupt input must be refused by name, not crash the analysis.
+            try:
+                finite = type(value) in (int, float) and math.isfinite(value)
+            except OverflowError:
+                finite = False
+            if not finite or value < 0:
                 raise SystemExit(f"{tag} needs a finite nonnegative {metric}")
     return row
 

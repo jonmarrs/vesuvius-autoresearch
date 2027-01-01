@@ -246,6 +246,7 @@ VALIDATION_TESTS = [
     "tests/test_disable_augmentation.py",
     "tests/test_f1_improvement_criterion.py",
     "tests/test_file_modes.py",
+    "tests/test_fit_floor_stats.py",
     "tests/test_staged_file_naming.py",
     "tests/test_prune_fit_checkpoints.py",
     "tests/test_reclaim_fit_checkpoints.py",
@@ -308,6 +309,12 @@ VALIDATION_TESTS = [
     # Reads train.py's promotion constants to check FINDINGS' description of the rule.
     "tests/test_findings_headline_numbers.py",
     "tests/test_patch_catalog_shape.py",
+    # Tests of loop code added after the last registry update: checkpoint
+    # path refusals, local file-URI host spellings, and depth-band protocol
+    # checks. The loop guard fails until each is listed.
+    "tests/test_checkpoint_refusal_path_sources.py",
+    "tests/test_local_file_host_spellings.py",
+    "tests/test_validation_protocol.py",
 ]
 
 

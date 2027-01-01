@@ -30,6 +30,7 @@ from scripts.candidate_artifacts import write_json
 from scripts.text_snapshot import Snapshot
 from vesuvius_autoresearch.core.inference_constants import INK_PROBABILITY
 from vesuvius_autoresearch.core.prediction_artifacts import validate_plan_paths
+from vesuvius_autoresearch.core.volume_paths import is_local_file_host
 
 MAX_ML_WINDOW_MM = 0.5
 MAX_ML_WINDOW_PX = 64
@@ -138,7 +139,7 @@ def _local_file_path(value):
         and not Path(value).exists()
     ):
         parts = urlsplit(value)
-        if parts.netloc not in {"", "localhost"}:
+        if not is_local_file_host(parts.netloc):
             raise ValueError("file URI must refer to the local host")
         value = unquote(parts.path)
     return Path(value)
