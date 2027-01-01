@@ -32,6 +32,7 @@ import afv_generator_cross_block_duplicates as xd  # noqa: E402
 import afv_generator_join_identity as ji  # noqa: E402
 import afv_generator_seam_confirmation as sc  # noqa: E402
 import afv_generator_seam_repair as sr  # noqa: E402
+import afv_generator_zone_inputs as zi  # noqa: E402
 
 GATE_COMMIT = "b8b66c13d"  # the owner's villa branch fiber-trim-join-identity (local), on 05369de89
 GATE_STITCH_SHA256 = "a69dc16fed220dbfcca8a7e348e3e09a822f27d4d4c4b499dc5bc84986a0b59b"
@@ -203,39 +204,16 @@ def zone(args) -> None:
     out_file = args.out / "zone" / "result.json"
     if out_file.exists():
         raise SystemExit(f"{out_file} exists: the zone runs once")
-    work = args.work
-    recorded = json.loads((work / "result.json").read_text())
-    missing = [i for i in range(8) if not (work / f"prob_block_{i}.npy").exists()]
-    if missing or recorded["identity_problems"]:
-        raise SystemExit(
-            f"gate failed: fields missing {missing}, identity {recorded['identity_problems']}"
-        )
+    producer, reference = zi.zone_record(args.work)
     a6 = json.loads(args.a6.read_text())["zone"]["rows"]
     a8 = json.loads(args.a8.read_text())["zone"]["rows"]
     guard, gate = load(args)
     from scrollgt.fibers.target import load_fiber_target
     from vesuvius.afv_spline_generator import cli
 
-    ct = np.load(work / "context.npy", mmap_mode="r")
-    if dz.file_sha256(work / "context.npy") != recorded["context_sha256"]:
-        raise SystemExit("gate failed: the scan is not finding 107's")
-    shape_xyz = np.asarray(ct.shape[::-1])
-    reach_low, reach_high = dz.read_box(shape_xyz)
-    blocks = []
-    for i, (origin, size, low, high) in enumerate(dz.block_crops(cli, shape_xyz)):
-        sl = tuple(
-            slice(int(a), int(b)) for a, b in zip(low[::-1], high[::-1], strict=True)
-        )
-        blocks.append(
-            (
-                low,
-                high,
-                origin,
-                size,
-                np.asarray(ct[sl]),
-                (lambda i=i: np.load(work / f"prob_block_{i}.npy")),
-            )
-        )
+    blocks, reach_low, reach_high, fields = zi.zone_blocks(
+        args.work, cli, producer, reference
+    )
     skel, _, _ = load_fiber_target(bs.SG / "data" / f"fibers_{dz.CUBE}")
     annotation = ji.annotation_of("scroll3", dz.CUBE, (dz.PAD,) * 3)
     rows, kept, checks, seconds = arms(
@@ -245,7 +223,8 @@ def zone(args) -> None:
     out = {"finding": 140, "addendum": 9, "stage": 2, "cube": dz.CUBE, "rows": rows, "kept": kept, "checks": checks,
            "seconds": seconds, "reproduced": not problems, "problems": problems,
            "sha256": {"guard_stitch": sr.sha(args.guard), "gate_stitch": sr.sha(args.gate),
-                      "context": recorded["context_sha256"], **sr.PACKAGE_2434_SHA256}}  # fmt: skip
+                      "context": producer["context_sha256"], **sr.PACKAGE_2434_SHA256}}  # fmt: skip
+    out["zone_fields"] = fields
     out_file.parent.mkdir(parents=True, exist_ok=True)
     out_file.write_text(json.dumps(out, indent=1))
     print(f"zone: {problems or 'reproduced'}", flush=True)
@@ -325,6 +304,12 @@ def record(args) -> None:
         for p in r["problems"]
     ]
     problems += [f"zone: {p}" for p in zone_result["problems"]] if zone_result else []
+    if (
+        zone_result
+        and "zone_fields" in zone_result
+        and not zi.valid_zone_fields(zone_result["zone_fields"])
+    ):
+        problems.append("zone: invalid zone field hashes")
     complete = len(results["scroll3"]) == len(sr.SETS["scroll3"][0])
     s3 = summary(results["scroll3"], a8["cubes"]["scroll3"]) if complete else None
     anywhere = sum(
@@ -341,6 +326,8 @@ def record(args) -> None:
            "sha256": {"gate_stitch": GATE_STITCH_SHA256, "guard_stitch": sr.GUARD_STITCH_SHA256,
                       **sr.PACKAGE_2434_SHA256},
            "cubes": results}  # fmt: skip
+    if zone_result and "zone_fields" in zone_result:
+        out["zone"]["zone_fields"] = zone_result["zone_fields"]
     args.record.write_text(json.dumps(out, indent=1) + "\n")
     print(json.dumps({k: out[k] for k in ("verdict", "problems", "missing", "not_kept_with_gate_anywhere", "scroll3",
                                           "confirm")}, indent=1))  # fmt: skip

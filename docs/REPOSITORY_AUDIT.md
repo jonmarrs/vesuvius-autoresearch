@@ -514,11 +514,28 @@ invalid cached fields stop smoke scoring without prediction. These checks
 cover shape and dtype. Verify original field provenance separately before
 reuse. No study was repeated.
 
+### Checking the join identity inputs
+
+On `855d5dfe`, both stages of finding 140's addendum 9 reported reproduction
+with a substituted zone field when the [synthetic controls](../tests/test_afv_generator_join_line.py)
+returned unchanged scores. The [gate](../scripts/afv_generator_join_identity_gate.py)
+also accepted a change between the guard and gate reads.
+
+The [identity measurement](../scripts/afv_generator_join_identity.py) and
+gate now share [addendum 10's checks](../scripts/afv_generator_zone_inputs.py).
+They verify the scan and each field as it is loaded, reject smoke inputs
+and retain the eight hashes in new records. When the prior gate supplies
+hashes, addendum 10 also requires the same fields for a fresh run or a
+resumed comparison. Only the exact published
+finding 107 result can run without a manifest. In that case the hashes
+document the first read and detect later changes within the run. They
+cannot establish the original predictions. No historical scores were rerun.
+
 ### Decisions still open
 
 | Priority | Review item | Recommended next step |
 | --- | --- | --- |
-| High | Historical zone fields predate the [resume checks](#resuming-the-default-zone). The join-line comparison checks [zone](#checking-the-join-line-comparison) and [cube](#paired-cube-reads-for-the-join-line-comparison) reads. Earlier addenda still rely on original provenance. | Keep those work directories intact. Verify their inputs independently before making a new comparison. |
+| High | Historical zone fields predate the [resume checks](#resuming-the-default-zone). The join-line comparison checks [zone](#checking-the-join-line-comparison) and [cube](#paired-cube-reads-for-the-join-line-comparison) reads. Both [join identity stages](#checking-the-join-identity-inputs) check zone reads. Earlier addenda and identity cube runs still rely on original provenance. | Keep those work directories intact. Verify their inputs independently before making a new comparison. |
 | High | The [December draft](PRIZE_FILING_2026-12_DRAFT.md) still lacks independent surface-quality evidence for the seam change and a production incidence estimate for the depth refusal. The [strategy](RESEARCH_STRATEGY.md) flags the closure of First Letters. | Select a new research priority. Register independent controls before new measurements and retain the disclosure limits. |
 | High | [Training reads](../scripts/training/config.py) default to permissive recovery. The local Fr47 and Fr143 volumes and labels were absent. The [proofreader workflow](PROOFREADER_SESSION_RECORDS.md) still needs an agreed mapping from reviewed regions to training labels. | Test strict reads on pinned originals and settle label semantics, coordinate registration and the allowed failure budget before changing defaults. |
 | Medium | Three expected failures document a [partial TIFF pair](../tests/test_band_submission.py), a [sampler left running](../tests/test_studio_depth_sweep.py) in the original driver and an [upstream channel-axis error](../tests/test_mutex_data_contracts.py). | Use the [v2 launcher](#stop-the-studio-depth-sweep-sampler-on-failure) for sampler cleanup. Use the [v2 converter](#publish-band-tiffs-together) for standalone pairs. Verify a compatible upstream loader against [both CPU checks](#verify-mutex-channel-windows-before-training). Keep the original reproductions. |

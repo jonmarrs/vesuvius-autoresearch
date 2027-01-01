@@ -42,6 +42,7 @@ import afv_generator_block_seams as bs  # noqa: E402
 import afv_generator_seam_confirmation as sc  # noqa: E402
 import afv_generator_seam_repair as sr  # noqa: E402
 import afv_generator_trim_join_distances as tjd  # noqa: E402
+import afv_generator_zone_inputs as zi  # noqa: E402
 
 STEP = 1.0  # voxels between samples of an overlap
 END = 4.0  # voxels at each end of an overlap whose offsets are averaged
@@ -668,37 +669,14 @@ def zone(args) -> None:
     out_file = args.out / "zone" / "result.json"
     if out_file.exists():
         raise SystemExit(f"{out_file} exists: the zone runs once")
-    work = args.work
-    recorded_zone = json.loads((work / "result.json").read_text())
-    missing = [i for i in range(8) if not (work / f"prob_block_{i}.npy").exists()]
-    if missing or recorded_zone["identity_problems"]:
-        raise SystemExit(
-            f"gate failed: fields missing {missing}, identity {recorded_zone['identity_problems']}"
-        )
+    producer, reference = zi.zone_record(args.work)
     recorded = json.loads(args.a6.read_text())["zone"]
     joins = tjd.load(args)
     from vesuvius.afv_spline_generator import cli
 
-    ct = np.load(work / "context.npy", mmap_mode="r")
-    if dz.file_sha256(work / "context.npy") != recorded_zone["context_sha256"]:
-        raise SystemExit("gate failed: the scan is not finding 107's")
-    shape_xyz = np.asarray(ct.shape[::-1])
-    reach_low, reach_high = dz.read_box(shape_xyz)
-    blocks = []
-    for i, (origin, size, low, high) in enumerate(dz.block_crops(cli, shape_xyz)):
-        sl = tuple(
-            slice(int(a), int(b)) for a, b in zip(low[::-1], high[::-1], strict=True)
-        )
-        blocks.append(
-            (
-                low,
-                high,
-                origin,
-                size,
-                np.asarray(ct[sl]),
-                (lambda i=i: np.load(work / f"prob_block_{i}.npy")),
-            )
-        )
+    blocks, reach_low, reach_high, fields = zi.zone_blocks(
+        args.work, cli, producer, reference
+    )
     result = measure(
         blocks,
         joins,
@@ -711,7 +689,13 @@ def zone(args) -> None:
     )
     write(
         out_file,
-        {"cube": dz.CUBE, **result, "reproduced": not problems, "problems": problems},
+        {
+            "cube": dz.CUBE,
+            **result,
+            "zone_fields": fields,
+            "reproduced": not problems,
+            "problems": problems,
+        },
     )
 
 
@@ -802,6 +786,12 @@ def record(args) -> None:
     problems = [
         f"{r.get('set', 'zone')}/{r['cube']}: {p}" for r in runs for p in r["problems"]
     ]
+    if (
+        zone_result
+        and "zone_fields" in zone_result
+        and not zi.valid_zone_fields(zone_result["zone_fields"])
+    ):
+        problems.append("zone: invalid zone field hashes")
     gate = None
     if not problems and not missing:
         gate = choose(
