@@ -438,6 +438,21 @@ rounded deviations reproduced the [null verdict](../reports/samewinding_extensio
 and the sensitivity intervals. This checks the calculation. The original
 areas, logs and render provenance remain unverified in this replay.
 
+### Stop the Studio depth sweep sampler on failure
+
+The [original reproduction](../tests/test_studio_depth_sweep.py) on
+`e4237a82` left the stand-in GPU sampler running after a step exited with
+status 3. The registered driver stops it only after the repeat step.
+
+For a separately authorized reproduction, use
+[run_depth_sweep_v2.sh](../repro/first_letters/pherc0211_control/run_depth_sweep_v2.sh)
+in its own Bash process. It sources the unchanged driver, stops and reaps
+its sampler on exit and preserves the step status. The original
+[one-run rule and resource limits](preregistration/2026-11-22_studio_depth_sweep.md)
+still apply. [Portable tests](../tests/test_depth_sweep_launcher.py) use
+empty inputs and stand-ins for the GPU and inference commands. No original
+sweep was repeated.
+
 ### Decisions still open
 
 | Priority | Review item | Recommended next step |
@@ -445,7 +460,7 @@ areas, logs and render provenance remain unverified in this replay.
 | High | Historical zone fields predate the [resume checks](#resuming-the-default-zone). The join-line comparison checks [zone](#checking-the-join-line-comparison) and [cube](#paired-cube-reads-for-the-join-line-comparison) reads. Earlier addenda still rely on original provenance. | Keep those work directories intact. Verify their inputs independently before making a new comparison. |
 | High | The [December draft](PRIZE_FILING_2026-12_DRAFT.md) still lacks independent surface-quality evidence for the seam change and a production incidence estimate for the depth refusal. The [strategy](RESEARCH_STRATEGY.md) flags the closure of First Letters. | Select a new research priority. Register independent controls before new measurements and retain the disclosure limits. |
 | High | [Training reads](../scripts/training/config.py) default to permissive recovery. The local Fr47 and Fr143 volumes and labels were absent. The [proofreader workflow](PROOFREADER_SESSION_RECORDS.md) still needs an agreed mapping from reviewed regions to training labels. | Test strict reads on pinned originals and settle label semantics, coordinate registration and the allowed failure budget before changing defaults. |
-| Medium | Three expected failures document a [partial TIFF pair](../tests/test_band_submission.py), a [sampler left running](../tests/test_studio_depth_sweep.py) and an [upstream channel-axis error](../tests/test_mutex_data_contracts.py). | Version replacements for registered scripts and verify a compatible upstream loader separately. Keep the original reproductions. |
+| Medium | Three expected failures document a [partial TIFF pair](../tests/test_band_submission.py), a [sampler left running](../tests/test_studio_depth_sweep.py) in the original driver and an [upstream channel-axis error](../tests/test_mutex_data_contracts.py). | Use the [v2 launcher](#stop-the-studio-depth-sweep-sampler-on-failure) for sampler cleanup. Version the TIFF replacement and verify a compatible upstream loader separately. Keep the original reproductions. |
 | Medium | The [seam diagnostic](../scripts/afv_generator_seam_diag.py) runs at import and is pinned by hash. | Use an isolated process for the pinned diagnostic. |
 | High | GitHub reported ten default-branch dependency alerts on push, three critical and three high. The alert API returned HTTP 403, so affected packages and applicability remain unverified. | Triage the [dependency alerts](https://github.com/jonmarrs/vesuvius-autoresearch/security/dependabot) by affected manifest and runtime. Test updates on the intended CUDA host. Representative GPU memory, production throughput and the full image remain unverified. |
 | Lower | The base scan found absolute machine path strings in 94 non-archive scripts and package files, including comments. | Prioritize portable commands. |
