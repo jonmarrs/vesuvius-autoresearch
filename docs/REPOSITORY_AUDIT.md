@@ -390,6 +390,21 @@ the worker's PID after the supervisor registers the leader. It then runs
 the original one-second wait. The [supervisor](../scripts/process_supervisor.py)
 and its cleanup deadlines are unchanged.
 
+### Checking the historical Villa copies
+
+The [copy check](../scripts/check_villa_copy_tree.py) counted absent paths
+as matches even when the entire checkout was missing. A failed metadata
+request could also look like an absent file. Use
+`python scripts/check_villa_copy_tree.py --copy FIT_TREE --spiral-out RENDER_PARENT`
+to select the source trees on another host. The original defaults still work.
+The command checks the fit and matching render directories before calling
+`gh` and uses one comparison for all copies. Import and help work offline.
+
+[Offline tests](../tests/test_check_villa_copy_tree.py) reproduce the false
+matches with synthetic files. The [historical report](../reports/control_sensitivity.md)
+and its recorded counts remain unchanged. Verifying those counts again requires
+the original fit and render copies.
+
 ### Decisions still open
 
 | Priority | Review item | Recommended next step |
