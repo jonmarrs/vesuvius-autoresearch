@@ -405,6 +405,22 @@ matches with synthetic files. The [historical report](../reports/control_sensiti
 and its recorded counts remain unchanged. Verifying those counts again requires
 the original fit and render copies.
 
+### Reusing control scores within a sensitivity report
+
+The [control sensitivity script](../scripts/analyse_control_sensitivity.py)
+loaded 15 arms 72 times. A score updated between reads could contribute
+different values to the control spread and the interval in one report.
+Each invocation now reads each arm once. Import and help work without
+inkdelta. On another host, put the inkdelta source directory on
+`PYTHONPATH` and pass `--spiral-out RUN_ROOT --json OUTPUT`.
+
+With the [documented inkdelta revision](preregistration/2026-09-27_inkdelta_registered_intervals.md),
+a replay using temporary metrics files built from the
+[archived counts](../reports/corpus_integrity_audit.json) reproduced the
+[saved JSON](../reports/control_sensitivity.json) byte for byte in 15 loads.
+This checks the arithmetic. Verifying render freshness and scorer identity
+still requires the original inputs.
+
 ### Decisions still open
 
 | Priority | Review item | Recommended next step |
