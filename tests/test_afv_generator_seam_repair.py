@@ -233,6 +233,13 @@ def test_the_reproduction_gate_needs_finding_140s_own_rows_and_files(tmp_path):
     path.parent.mkdir(parents=True)
     path.write_text(json.dumps(recorded))
     assert sr.gate_problems(tmp_path, f140) == []
+    for arm in ("main", "trim"):
+        changed = json.loads(json.dumps(recorded))
+        changed["rows"][arm]["written"] += 1
+        path.write_text(json.dumps(changed))
+        assert sr.gate_problems(tmp_path, f140) == [
+            f"gate: {arm} does not reproduce finding 140's row"
+        ]
     changed = json.loads(json.dumps(recorded))
     changed["rows"]["repaired"]["written"] += 1
     changed["sha256"]["repaired_stitch"] = sr.REPAIRED_HEAD_SHA256
@@ -942,9 +949,13 @@ def _arms(monkeypatch, trims):
 
     def stitch_blocks(blocks, trim, reach_low, reach_high, black, catalogue):
         assert catalogue == "the catalogue" and isinstance(black, _Black)
+        for *_, field in blocks:
+            field()
         return [{"points": [[0.0, 0.0, 0.0], [code[trim], 0.0, 0.0]], "family": 1}]
 
     def stitch_repaired(blocks, trim, reach_low, reach_high, black):
+        for *_, field in blocks:
+            field()
         return [{"points": [[0.0, 0.0, 0.0], [code[trim], 0.0, 0.0]], "family": 1}]
 
     monkeypatch.setattr(sr.xd, "stitch_blocks", stitch_blocks)
@@ -961,19 +972,20 @@ def _files(tmp_path, names):
     return paths
 
 
-def _confirm_run(tmp_path, monkeypatch, recorded_rows, cube=None):
-    cube = cube or sr.sc.CUBES[0]
-    _generator_modules(monkeypatch, {}, [])
-    trims = {name: types.SimpleNamespace(trim_cut_ends=lambda *a, name=name: name) for name in ("first", "zone", "repaired")}  # fmt: skip
-    _arms(monkeypatch, {trims["first"].trim_cut_ends: 3.0, trims["zone"].trim_cut_ends: 2.0,
-                        trims["repaired"].trim_cut_ends: 4.0})  # fmt: skip
-    files = _files(tmp_path, ("first", "zone", "repaired"))
-    monkeypatch.setattr(sr, "module", lambda path, name: trims[path.stem])
+def _early_cube_inputs(tmp_path, monkeypatch, cube, expected):
     ct = np.zeros((8, 8, 8), np.uint8)
     monkeypatch.setattr(sr.sc, "cube_image", lambda c: ct)
     monkeypatch.setattr(sr.sc, "ground_truth", lambda c: "truth")
-    monkeypatch.setattr(sr.sc, "blocks_of", lambda cli, arm, image, field_of: [
-        (np.zeros(3, int), np.full(3, 8), np.zeros(3, int), np.full(3, 8), image, None)])  # fmt: skip
+    monkeypatch.setattr(sr.sc, "size_of", lambda c: 8)
+    monkeypatch.setattr(sr.ci, "reference_count", lambda group, c: expected)
+    origins = [(x, y, z) for z in (0, 4) for y in (0, 4) for x in (0, 4)]
+    monkeypatch.setattr(
+        sys.modules[GENERATOR],
+        "cli",
+        types.SimpleNamespace(
+            BLOCK_MARGIN=0, zone_blocks=lambda *a: [(o, [4] * 3) for o in origins]
+        ),
+    )
 
     def score(fibers, families, skel, reference, n):
         assert skel == "truth" and n == 8 and reference[1] == [1]
@@ -982,8 +994,22 @@ def _confirm_run(tmp_path, monkeypatch, recorded_rows, cube=None):
     monkeypatch.setattr(sr, "score", score)
     fields = tmp_path / "fields" / cube
     fields.mkdir(parents=True, exist_ok=True)
-    (fields / "result.json").write_text(json.dumps({"rows": recorded_rows}))
     np.savez(fields / "one_main_fibers.npz", points=np.zeros((2, 3)), offsets=np.array([0, 2]), family=np.array([1]))  # fmt: skip
+    for i in range(8):
+        np.save(fields / f"prob_real_{i}.npy", np.full((4, 4, 4, 3), i, np.uint8))
+    return fields
+
+
+def _confirm_run(tmp_path, monkeypatch, recorded_rows, cube=None, expected=1):
+    cube = cube or sr.sc.CUBES[0]
+    _generator_modules(monkeypatch, {}, [])
+    trims = {name: types.SimpleNamespace(trim_cut_ends=lambda *a, name=name: name) for name in ("first", "zone", "repaired")}  # fmt: skip
+    _arms(monkeypatch, {trims["first"].trim_cut_ends: 3.0, trims["zone"].trim_cut_ends: 2.0,
+                        trims["repaired"].trim_cut_ends: 4.0})  # fmt: skip
+    files = _files(tmp_path, ("first", "zone", "repaired"))
+    monkeypatch.setattr(sr, "module", lambda path, name: trims[path.stem])
+    fields = _early_cube_inputs(tmp_path, monkeypatch, cube, expected)
+    (fields / "result.json").write_text(json.dumps({"rows": recorded_rows}))
     args = types.SimpleNamespace(set="confirm", cube=cube, fields=tmp_path / "fields", out=tmp_path / "out",
                                  pr=tmp_path, old_first=files["first"], old_zone=files["zone"],
                                  repaired=files["repaired"])  # fmt: skip
@@ -1039,6 +1065,40 @@ def _zone_row(value):
                      "tol4": {"erl_merge_penalized": value, "merges": 0}}}  # fmt: skip
 
 
+def _early_zone_inputs(
+    tmp_path, monkeypatch, context, *, rows=None, missing=(), identity=()
+):
+    import afv_generator_default_zone as dz
+
+    monkeypatch.setattr(dz, "read_box", lambda shape: (np.zeros(3, int), shape))
+    monkeypatch.setattr(
+        dz,
+        "block_crops",
+        lambda cli, shape: [(np.zeros(3, int), shape, np.zeros(3, int), shape)] * 8,
+    )
+    monkeypatch.setattr(
+        sr,
+        "zone_row",
+        lambda fibers, families, skel, mod: _zone_row(float(fibers[0][1][0])),
+    )
+    work = tmp_path / "work"
+    work.mkdir(exist_ok=True)
+    np.save(work / "context.npy", np.zeros((4, 4, 4), np.uint8))
+    for i in range(8):
+        if i not in missing:
+            np.save(work / f"prob_block_{i}.npy", np.full((4, 4, 4, 3), i, np.uint8))
+    result = {
+        "identity_problems": list(identity),
+        "rows": rows,
+        "context_sha256": context or dz.file_sha256(work / "context.npy"),
+    }
+    (work / "result.json").write_text(json.dumps(result))
+    reference = tmp_path / "finding107.json"
+    reference.write_text(json.dumps({"result": result}))
+    monkeypatch.setattr(sr.xd, "RECORD_107", reference)
+    return work
+
+
 def _zone(tmp_path, monkeypatch, recorded_rows, trim_pinned=True, context=None):
     import afv_generator_default_zone as dz
 
@@ -1052,17 +1112,7 @@ def _zone(tmp_path, monkeypatch, recorded_rows, trim_pinned=True, context=None):
     monkeypatch.setattr(sr, "module", lambda path, name: trims[path.stem])
     if trim_pinned:
         monkeypatch.setattr(dz, "PATCHED_STITCH_SHA256", sr.sha(files["zone"]))
-    monkeypatch.setattr(dz, "read_box", lambda shape: (np.zeros(3, int), shape))
-    monkeypatch.setattr(dz, "block_crops", lambda cli, shape: [(np.zeros(3, int), shape, np.zeros(3, int), shape)])  # fmt: skip
-    monkeypatch.setattr(sr, "zone_row", lambda fibers, families, skel, mod: _zone_row(float(fibers[0][1][0])))  # fmt: skip
-    work = tmp_path / "work"
-    work.mkdir(exist_ok=True)
-    np.save(work / "context.npy", np.zeros((4, 4, 4), np.uint8))
-    for i in range(8):
-        np.save(work / f"prob_block_{i}.npy", np.zeros((2, 2, 2), np.uint8))
-    (work / "result.json").write_text(json.dumps({
-        "identity_problems": [], "rows": recorded_rows,
-        "context_sha256": context or dz.file_sha256(work / "context.npy")}))  # fmt: skip
+    work = _early_zone_inputs(tmp_path, monkeypatch, context, rows=recorded_rows)
     args = types.SimpleNamespace(out=tmp_path / "out", work=work, pr=tmp_path, old_zone=files["zone"],
                                  repaired=files["repaired"])  # fmt: skip
     sr.zone(args)
@@ -1102,7 +1152,7 @@ def test_the_zone_reproduces_finding_107s_main_and_trim_rows(
 @pytest.mark.parametrize(
     "gate,message",
     [
-        ({"trim_pinned": False}, "gate failed: fields missing"),
+        ({"trim_pinned": False}, "gate failed: zone trim"),
         ({"context": "0" * 64}, "the scan is not finding 107's"),
     ],
 )
@@ -1115,6 +1165,11 @@ def test_the_zone_runs_only_on_finding_107s_trim_and_scan(
     assert not (tmp_path / "out" / "zone" / "result.json").exists()
 
 
+def _cube_metadata(group, cube):
+    n = sr.sc.size_of(cube)
+    return {"set": group, "cube": cube, "size": n, "block": n // 2}
+
+
 def _verdict(tmp_path, monkeypatch, confirm, problem=None):
     """The verdict command over every Scroll-3 cube and CONFIRM's cubes, one of them with PROBLEM."""
     out = tmp_path / "out"
@@ -1122,6 +1177,7 @@ def _verdict(tmp_path, monkeypatch, confirm, problem=None):
         for cube, result in zip(
             cubes, _results([0.1] * len(cubes)).values(), strict=True
         ):
+            result.update(_cube_metadata(s, cube), reproduced=True)
             result["problems"] = [problem] if problem and cube == confirm[0] else []
             (out / s / cube).mkdir(parents=True)
             (out / s / cube / "result.json").write_text(json.dumps(result))
@@ -1213,7 +1269,7 @@ def test_the_join_check_closes_the_stitcher_when_chaining_fails(monkeypatch):
 
 def _f140_2434():
     """A finding-140 record with every cube of both sets: main at 10, repaired at 12."""
-    return {"cubes": {s: {c: {"rows": {"main": _row(10.0), "repaired": _row(12.0)}, "sha256": {"repaired_stitch": "f140"}}
+    return {"cubes": {s: {c: {**_cube_metadata(s, c), "reproduced": True, "rows": {"main": _row(10.0), "trim": _row(11.0), "repaired": _row(12.0)}, "sha256": {"repaired_stitch": "f140"}}
                           for c in cubes} for s, (cubes, _k) in sr.SETS.items()}}  # fmt: skip
 
 
@@ -1305,7 +1361,7 @@ def test_the_2434_load_stops_when_the_loaded_stitcher_does_not_join(
     assert events == [("load", args.pr, args.repaired), ("path",), ("joins",)]
 
 
-def _after_2434(tmp_path, monkeypatch, events, cube=None):
+def _after_2434(tmp_path, monkeypatch, events, cube=None, expected=1):
     """Addendum 2 on one Scroll 1 or 5 cube, the gate recorded and each arm's stitch a stand-in."""
     cube = cube or sr.SETS["confirm"][0][0]
     _generator_modules(monkeypatch, {}, [])
@@ -1314,20 +1370,7 @@ def _after_2434(tmp_path, monkeypatch, events, cube=None):
     files = _files(tmp_path, ("repaired",))
     monkeypatch.setattr(sr, "module", lambda path, name: repaired)
     monkeypatch.setattr(sr, "load_2434", lambda args: events.append(("gate", args)))
-    ct = np.zeros((8, 8, 8), np.uint8)
-    monkeypatch.setattr(sr.sc, "cube_image", lambda c: ct)
-    monkeypatch.setattr(sr.sc, "ground_truth", lambda c: "truth")
-    monkeypatch.setattr(sr.sc, "blocks_of", lambda cli, arm, image, field_of: [
-        (np.zeros(3, int), np.full(3, 8), np.zeros(3, int), np.full(3, 8), image, None)])  # fmt: skip
-
-    def score(fibers, families, skel, reference, n):
-        assert skel == "truth" and n == 8 and reference[1] == [1]
-        return _arm_row(float(fibers[0][1][0]))
-
-    monkeypatch.setattr(sr, "score", score)
-    fields = tmp_path / "fields" / cube
-    fields.mkdir(parents=True, exist_ok=True)
-    np.savez(fields / "one_main_fibers.npz", points=np.zeros((2, 3)), offsets=np.array([0, 2]), family=np.array([1]))  # fmt: skip
+    _early_cube_inputs(tmp_path, monkeypatch, cube, expected)
     args = types.SimpleNamespace(set="confirm", cube=cube, fields=tmp_path / "fields", out=tmp_path / "out",
                                  pr=tmp_path / "pr2434", pr1934=tmp_path / "pr1934", repaired=files["repaired"],
                                  gate=tmp_path / "gate", f140=tmp_path / "f140.json")  # fmt: skip
@@ -1371,25 +1414,15 @@ def test_addendum_2_runs_each_cube_once_and_only_in_its_set(tmp_path, monkeypatc
 
 def _zone_2434(tmp_path, monkeypatch, events, missing=(), identity=(), context=None):
     """Addendum 2 on finding 107's zone, the gate recorded and each arm's stitch a stand-in."""
-    import afv_generator_default_zone as dz
-
     _generator_modules(monkeypatch, {}, [])
     repaired = types.SimpleNamespace(trim_cut_ends=lambda *a: "repaired")
     _arms(monkeypatch, {repaired.trim_cut_ends: 4.0})
     files = _files(tmp_path, ("repaired",))
     monkeypatch.setattr(sr, "module", lambda path, name: repaired)
     monkeypatch.setattr(sr, "load_2434", lambda args: events.append(("gate", args)))
-    monkeypatch.setattr(dz, "read_box", lambda shape: (np.zeros(3, int), shape))
-    monkeypatch.setattr(dz, "block_crops", lambda cli, shape: [(np.zeros(3, int), shape, np.zeros(3, int), shape)])  # fmt: skip
-    monkeypatch.setattr(sr, "zone_row", lambda fibers, families, skel, mod: _zone_row(float(fibers[0][1][0])))  # fmt: skip
-    work = tmp_path / "work"
-    work.mkdir(exist_ok=True)
-    np.save(work / "context.npy", np.zeros((4, 4, 4), np.uint8))
-    for i in range(8):
-        if i not in missing:
-            np.save(work / f"prob_block_{i}.npy", np.zeros((2, 2, 2), np.uint8))
-    (work / "result.json").write_text(json.dumps({
-        "identity_problems": list(identity), "context_sha256": context or dz.file_sha256(work / "context.npy")}))  # fmt: skip
+    work = _early_zone_inputs(
+        tmp_path, monkeypatch, context, missing=missing, identity=identity
+    )
     args = types.SimpleNamespace(out=tmp_path / "out", work=work, pr=tmp_path / "pr2434", pr1934=tmp_path / "pr1934",
                                  repaired=files["repaired"], gate=tmp_path / "gate", f140=tmp_path / "f140.json")  # fmt: skip
     sr.zone2434(args)
@@ -1436,6 +1469,167 @@ def test_addendum_2_on_the_zone_runs_only_on_finding_107s_fields_and_scan(
     assert not (tmp_path / "out" / "zone" / "result.json").exists()
 
 
+def _early_control(runner):
+    if runner is _confirm_run:
+        return {"real/main": _arm_row(1.0), "real/trim": _arm_row(2.0)}
+    if runner is _zone:
+        return {"main": _zone_row(1.0), "patched": _zone_row(2.0)}
+    return []  # Addendum 2 records gate calls here.
+
+
+@pytest.mark.parametrize(
+    "runner,arm,last",
+    [
+        (_confirm_run, "real", 3),
+        (_after_2434, "real", 2),
+        (_zone, "block", 3),
+        (_zone_2434, "block", 2),
+    ],
+)
+@pytest.mark.parametrize("change", [True, False])
+def test_early_seam_repeats_the_same_fields(
+    tmp_path, monkeypatch, runner, arm, last, change
+):
+    load = np.load
+    reads = 0
+
+    def read(path, *args, **kwargs):
+        nonlocal reads
+        data = load(path, *args, **kwargs)
+        if Path(path).name == f"prob_{arm}_7.npy":
+            reads += 1
+            if change and reads == last:
+                data.flat[0] += 1
+        return data
+
+    monkeypatch.setattr(np, "load", read)
+    control = _early_control(runner)
+    if change:
+        with pytest.raises(SystemExit, match="changed prediction field"):
+            runner(tmp_path, monkeypatch, control)
+        assert not list((tmp_path / "out").rglob("result.json"))
+    else:
+        result = runner(tmp_path, monkeypatch, control)[0]
+        assert result.get("reproduced", True)
+        if arm == "real":
+            assert sr.zi.valid_field_hashes(result["cube_fields_sha256"], arm)
+        else:
+            assert sr.zi.valid_zone_fields(result["zone_fields"])
+    assert reads == last
+
+
+@pytest.mark.parametrize("runner", [_zone, _zone_2434])
+def test_early_seam_rejects_smoke(tmp_path, monkeypatch, runner):
+    (tmp_path / "work").mkdir()
+    (tmp_path / "work" / "zone-smoke.txt").touch()
+    with pytest.raises(SystemExit, match="smoke predictions"):
+        runner(tmp_path, monkeypatch, _early_control(runner))
+
+
+@pytest.mark.parametrize("runner", [_confirm_run, _after_2434])
+def test_early_seam_rejects_missing_reference_fiber(tmp_path, monkeypatch, runner):
+    control = _early_control(runner)
+    with pytest.raises(SystemExit, match="invalid single-block reference"):
+        runner(tmp_path, monkeypatch, control, expected=2)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        None,
+        "bad cube",
+        "original cube in rerun",
+        "wrong package",
+        "altered archive",
+        "original zone in rerun",
+        "failed control",
+        "failed gate",
+        "changed gate fields",
+        "bad zone",
+        "new hashes",
+    ],
+)
+def test_early_seam_records(tmp_path, monkeypatch, change):
+    """Replay the published cube records and optional zone with unchanged scores."""
+    base = ROOT / "reports/afv_generator_seam_repair.json"
+    original = json.loads(base.read_text())
+    followup = json.loads(
+        base.with_name("afv_generator_seam_repair_after_2434.json").read_text()
+    )
+    gate = original["cubes"]["scroll3"][sr.GATE_CUBE]
+    rerun = followup["cubes"]["scroll3"][sr.GATE_CUBE]
+    zone = {"rows": followup["zone"]}
+    if change == "altered archive":
+        zone["rows"]["main"]["zone"]["written"] += 1
+    if change == "original cube in rerun":
+        followup["cubes"]["scroll3"][sr.GATE_CUBE] = gate
+    if change == "wrong package":
+        rerun["sha256"]["cleanup.py"] = "0" * 64
+    if change == "original zone in rerun":
+        zone = json.loads(
+            base.with_name("afv_generator_seam_repair_zone.json").read_text()
+        )
+    if change == "bad cube":
+        gate["block"] += 1
+    if change == "failed control":
+        gate["reproduced"] = False
+    if change in ("new hashes", "changed gate fields"):
+        gate["cube_fields_sha256"] = {f"prob_real_{i}.npy": "a" * 64 for i in range(8)}
+        rerun["cube_fields_sha256"] = gate["cube_fields_sha256"].copy()
+        if change == "changed gate fields":
+            rerun["cube_fields_sha256"]["prob_real_4.npy"] = "b" * 64
+    if change in ("bad zone", "new hashes"):
+        prior = json.loads(
+            base.with_name("afv_generator_seam_repair_zone.json").read_text()
+        )
+        zone.update(_metadata_2434())
+        zone.update({k: prior[k] for k in ("cube", "block", "zone")})
+        zone["sha256"]["context"] = prior["sha256"]["context"]
+        zone["zone_fields"] = {
+            "manifest_sha256": None,
+            "sha256": {f"prob_block_{i}.npy": "c" * 64 for i in range(8)},
+        }
+        if change == "bad zone":
+            del zone["zone_fields"]["sha256"]["prob_block_0.npy"]
+
+    def write(directory, record):
+        for group, cubes in record["cubes"].items():
+            for cube, row in cubes.items():
+                path = directory / group / cube / "result.json"
+                path.parent.mkdir(parents=True)
+                path.write_text(json.dumps(row))
+
+    before, after = tmp_path / "before", tmp_path / "after"
+    write(before, original)
+    write(after, followup)
+    (after / "zone").mkdir()
+    (after / "zone" / "result.json").write_text(json.dumps(zone))
+    record = tmp_path / "original.json"
+    monkeypatch.setattr(
+        sys, "argv", ["seam", "verdict", "--out", str(before), "--record", str(record)]
+    )
+    sr.main()
+    saved = json.loads(record.read_text())
+    if change in ("bad cube", "failed control"):
+        assert saved["verdict"] == "DOES_NOT_RUN" and saved["problems"]
+        return
+    assert saved == original
+    if change == "failed gate":
+        gate["reproduced"] = False
+        (before / "scroll3" / sr.GATE_CUBE / "result.json").write_text(json.dumps(gate))
+    target = tmp_path / "after.json"
+    sr.record2434(
+        types.SimpleNamespace(gate=before, f140=base, out=after, record=target)
+    )
+    saved = json.loads(target.read_text())
+    if change == "new hashes":
+        followup["zone_fields"] = zone["zone_fields"]
+    if change in (None, "new hashes"):
+        assert saved == followup
+    else:
+        assert saved["verdict"] == "DOES_NOT_RUN" and saved["problems"]
+
+
 def test_the_addendum_2_summary_counts_gains_above_zero_and_main_against_finding_140():
     f140 = {c: {"rows": {"main": _row(8.0)}} for c in (f"c{i}" for i in range(8))}
     s = sr.summary2434(_results_2434([0.1] * 7 + [0.0]), f140)
@@ -1464,6 +1658,17 @@ def test_the_addendum_2_verdict_lines_include_their_registered_bounds(
     assert sr.verdict2434(s3) == expected
 
 
+def _metadata_2434():
+    return {
+        "finding": 140,
+        "addendum": 2,
+        "sha256": {
+            "repaired_stitch": sr.REPAIRED_HEAD_SHA256,
+            **sr.PACKAGE_2434_SHA256,
+        },
+    }
+
+
 def _record_2434(tmp_path, monkeypatch, drop=(), gate=True, zone=True):
     """record2434 from the command line over every cube but DROP, each repaired 10% over main."""
     f140 = _f140_2434()
@@ -1476,10 +1681,22 @@ def _record_2434(tmp_path, monkeypatch, drop=(), gate=True, zone=True):
             if c not in drop:
                 (out / s / c).mkdir(parents=True)
                 (out / s / c / "result.json").write_text(json.dumps(
-                    {"rows": {"main": _row(10.0, lost=5), "repaired": _row(11.0, cov=0.48, lost=6)}}))  # fmt: skip
+                    {**_metadata_2434(), **_cube_metadata(s, c), "rows": {"main": _row(10.0, lost=5), "repaired": _row(11.0, cov=0.48, lost=6)}}))  # fmt: skip
     if zone:
         (out / "zone").mkdir(parents=True, exist_ok=True)
-        (out / "zone" / "result.json").write_text(json.dumps({"rows": {"main": _zone_row(1.0), "repaired": _zone_row(2.0)}}))  # fmt: skip
+        import afv_generator_default_zone as dz
+
+        run = _metadata_2434()
+        run["sha256"]["context"] = json.loads(sr.xd.RECORD_107.read_text())["result"][
+            "context_sha256"
+        ]
+        run.update(
+            cube=dz.CUBE,
+            zone=dz.ZONE,
+            block=dz.BLOCK,
+            rows={"main": _zone_row(1.0), "repaired": _zone_row(2.0)},
+        )
+        (out / "zone" / "result.json").write_text(json.dumps(run))
     record = tmp_path / "record.json"
     argv = ["afv_generator_seam_repair.py", "record2434", "--out", str(out), "--gate", str(tmp_path / "gate"),
             "--f140", str(tmp_path / "f140.json"), "--record", str(record)]  # fmt: skip
