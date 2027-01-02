@@ -926,6 +926,7 @@ def restore(tmp_path):
         "wrong_zone",
         "missing_control",
         "failed_zone",
+        "empty_zone",
         "extra",
     ],
 )
@@ -977,6 +978,8 @@ def test_record_rechecks_inputs(tmp_path, restore, change, study, record):
         zone["cube"] = "other"
     elif change == "missing_control":
         del zone["reproduced"]
+    elif change == "empty_zone":
+        zone = {}
     elif change == "failed_zone":
         zone["reproduced"] = False
     elif change == "extra":
@@ -997,7 +1000,11 @@ def test_record_rechecks_inputs(tmp_path, restore, change, study, record):
         return
     record(args)
     saved = json.loads(args.record.read_text())
-    if change == "legacy":
+    if change == "empty_zone":
+        assert saved["verdict"] == "DOES_NOT_RUN"
+        assert saved["missing"] == ["zone"]
+        assert saved["zone"] is None
+    elif change == "legacy":
         assert saved == original
     elif change == "same":
         original["zone"]["zone_fields"] = zone["zone_fields"]

@@ -1774,7 +1774,9 @@ def comparison_runs(out: Path, *, metric="kept"):
         for c in cubes
         if c not in results[s]
     ]
-    missing += [] if zone else ["zone"]
+    if not zone:
+        missing.append("zone")
+        zone = None
     problems = ci.saved_cube_problems(results)
 
     def check_control(label, row):
