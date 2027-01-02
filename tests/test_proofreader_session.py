@@ -3533,9 +3533,10 @@ def test_a_directory_link_in_a_source_is_never_walked(tmp_path, monkeypatch, lin
             (root / "0").rmdir()
             (root / "0").symlink_to(outside, target_is_directory=True)
 
-    monkeypatch.setattr(os, "scandir", track_scan)
-    with pytest.raises(ValueError) as refused:
-        sessions._fingerprint_source(root, sessions.DEFAULT_LIMITS)
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "scandir", track_scan)
+        with pytest.raises(ValueError) as refused:
+            sessions._fingerprint_source(root, sessions.DEFAULT_LIMITS)
 
     if linked == "before_listing":
         kind = "output must be a nonsymlink regular file without hard links"
