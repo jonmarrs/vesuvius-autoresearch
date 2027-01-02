@@ -1682,6 +1682,8 @@ def _record_checked(
             if c in drop:
                 continue
             (r,) = _results_checked([0.1], uncovered=uncovered.get(c, 0)).values()
+            n = sr.sc.size_of(c)
+            r.update(set=s, cube=c, size=n, block=n // 2, reproduced=True)
             (out / s / c).mkdir(parents=True)
             (out / s / c / "result.json").write_text(json.dumps({**r, "problems": []}))
     if zone:
@@ -1928,6 +1930,8 @@ def _record_joins(
             if c in drop:
                 continue
             (r,) = _results_joins([0.07], absorbed=absorbed.get(c, 0)).values()
+            n = sr.sc.size_of(c)
+            r.update(set=s, cube=c, size=n, block=n // 2, reproduced=True)
             (out / s / c).mkdir(parents=True)
             (out / s / c / "result.json").write_text(json.dumps({**r, "problems": []}))
     if zone:
@@ -2022,7 +2026,7 @@ def _stand_in_arms(monkeypatch, events, label, recorded, checked_row, identical,
 
     def joins_arms(blocks, checked, joins, reach_low, reach_high, row_of, name):
         assert (checked, joins, name) == ("checked module", "joins module", label)
-        events.append(("fields", [int(field()[0]) for *_, field in blocks]))
+        events.append(("fields", [int(field().flat[0]) for *_, field in blocks]))
         rows = {
             "main": recorded["main"],
             "checked": checked_row or recorded["checked"],
@@ -2042,7 +2046,7 @@ def _stand_in_arms(monkeypatch, events, label, recorded, checked_row, identical,
 def _joins_cube(
     tmp_path, monkeypatch, events, checked_row=None, identical=(True, True)
 ):
-    """Addendum 4 on a Scroll 1 or 5 cube of two blocks, each with its own field."""
+    """Addendum 4 on a Scroll 1 or 5 cube of eight blocks, each with its own field."""
     cube = sr.SETS["confirm"][0][0]
     _generator_modules(monkeypatch, {}, [])
     recorded = {"main": _arm_row(1.0), "checked": _arm_row(2.0)}
@@ -2052,12 +2056,17 @@ def _joins_cube(
     ct = np.zeros((8, 8, 8), np.uint8)
     monkeypatch.setattr(sr.sc, "cube_image", lambda c: ct)
     monkeypatch.setattr(sr.sc, "ground_truth", lambda c: "truth")
-    monkeypatch.setattr(sr.sc, "blocks_of", lambda cli, arm, image, field_of: [
-        (np.zeros(3, int), np.full(3, 8), np.zeros(3, int), np.full(3, 8), image, None)] * 2)  # fmt: skip
+    monkeypatch.setattr(sr.sc, "size_of", lambda c: 8)
+    monkeypatch.setattr(sr.ci, "reference_count", lambda group, c: 1)
+    origins = [(x, y, z) for x in (0, 4) for y in (0, 4) for z in (0, 4)]
+    cli = types.SimpleNamespace(
+        BLOCK_MARGIN=0, zone_blocks=lambda *a: [(o, [4] * 3) for o in origins]
+    )
+    monkeypatch.setattr(sys.modules[GENERATOR], "cli", cli)
     fields = tmp_path / "fields" / cube
     fields.mkdir(parents=True, exist_ok=True)
-    for i in range(2):
-        np.save(fields / f"prob_real_{i}.npy", np.full(1, i, np.uint8))
+    for i in range(8):
+        np.save(fields / f"prob_real_{i}.npy", np.full((4, 4, 4, 3), i, np.uint8))
     np.savez(fields / "one_main_fibers.npz", points=np.zeros((2, 3)), offsets=np.array([0, 2]), family=np.array([1]))  # fmt: skip
     a3 = tmp_path / "a3.json"
     a3.write_text(json.dumps({"cubes": {"confirm": {cube: {"rows": recorded}}}}))
@@ -2074,7 +2083,7 @@ def test_addendum_4_runs_a_cube_after_its_gate_with_each_block_reading_its_own_f
 ):
     events = []
     out, args = _joins_cube(tmp_path, monkeypatch, events)
-    assert events == [("gate", args), ("fields", [0, 1])]
+    assert events == [("gate", args), ("fields", list(range(8)))]
     assert (out["finding"], out["addendum"], out["set"], out["cube"], out["size"], out["block"]) == (
         140, 4, "confirm", args.cube, 8, 4)  # fmt: skip
     assert out["reproduced"] and out["problems"] == []
@@ -2113,7 +2122,7 @@ def test_addendum_4_runs_each_cube_once_and_only_in_its_set(tmp_path, monkeypatc
 
 def _zone_joins(tmp_path, monkeypatch, events, missing=(), identity=(), context=None, checked_row=None,
                 identical=(True, True)):  # fmt: skip
-    """Addendum 4 on finding 107's zone, cut into two blocks, each with its own field."""
+    """Addendum 4 on finding 107's zone, cut into eight blocks, each with its own field."""
     import afv_generator_default_zone as dz
 
     _generator_modules(monkeypatch, {}, [])
@@ -2122,15 +2131,28 @@ def _zone_joins(tmp_path, monkeypatch, events, missing=(), identity=(), context=
         monkeypatch, events, "zone", recorded, checked_row, identical, _zone_row
     )
     monkeypatch.setattr(dz, "read_box", lambda shape: (np.zeros(3, int), shape))
-    monkeypatch.setattr(dz, "block_crops", lambda cli, shape: [(np.zeros(3, int), shape, np.zeros(3, int), shape)] * 2)  # fmt: skip
+    origins = [np.array([x, y, z]) for x in (0, 2) for y in (0, 2) for z in (0, 2)]
+    monkeypatch.setattr(
+        dz,
+        "block_crops",
+        lambda cli, shape: [(o.tolist(), [2] * 3, o, o + 2) for o in origins],
+    )
     work = tmp_path / "work"
     work.mkdir(exist_ok=True)
     np.save(work / "context.npy", np.zeros((4, 4, 4), np.uint8))
     for i in range(8):
         if i not in missing:
-            np.save(work / f"prob_block_{i}.npy", np.full(1, i, np.uint8))
-    (work / "result.json").write_text(json.dumps({
-        "identity_problems": list(identity), "context_sha256": context or dz.file_sha256(work / "context.npy")}))  # fmt: skip
+            np.save(work / f"prob_block_{i}.npy", np.full((2, 2, 2, 3), i, np.uint8))
+    archived = {
+        "identity_problems": [],
+        "context_sha256": context or dz.file_sha256(work / "context.npy"),
+    }
+    reference = tmp_path / "reference.json"
+    reference.write_text(json.dumps({"result": archived}))
+    monkeypatch.setattr(sr.xd, "RECORD_107", reference)
+    (work / "result.json").write_text(
+        json.dumps({**archived, "identity_problems": list(identity)})
+    )
     a3 = tmp_path / "a3.json"
     a3.write_text(json.dumps({"zone": {"rows": recorded}}))
     files = _files(tmp_path, ("checked", "joins"))
@@ -2147,7 +2169,7 @@ def test_addendum_4_runs_the_zone_once_after_its_gate_with_each_block_reading_it
 
     events = []
     out, args = _zone_joins(tmp_path, monkeypatch, events)
-    assert events == [("gate", args), ("fields", [0, 1])]
+    assert events == [("gate", args), ("fields", list(range(8)))]
     assert (out["finding"], out["addendum"], out["cube"], out["zone"], out["block"]) == (
         140, 4, dz.CUBE, dz.ZONE, dz.BLOCK)  # fmt: skip
     assert out["reproduced"] and out["problems"] == []

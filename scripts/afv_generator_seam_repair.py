@@ -862,32 +862,11 @@ def checked_cube(args) -> None:
     if (out_dir / "result.json").exists():
         raise SystemExit(f"{out_dir / 'result.json'} exists: each cube runs once")
     recorded = json.loads(args.a2.read_text())["cubes"][args.set][args.cube]["rows"]
-    fields = args.fields / args.cube
     repaired, checked = load_checked(args)
-    from scrollgt.fibers.target import load_fiber_target
-    from vesuvius.afv_spline_generator import cli
-
-    if args.set == "scroll3":
-        import zarr
-
-        ct = np.asarray(zarr.open(str(bs.CT / f"{args.cube}.zarr"), mode="r")[:])
-        skel, _, _ = load_fiber_target(bs.SG / "data" / f"fibers_{args.cube}")
-    else:
-        ct, skel = sc.cube_image(args.cube), sc.ground_truth(args.cube)
-    n = ct.shape[0]
-    shape = np.asarray(ct.shape[::-1])
-    blocks = sc.blocks_of(
-        cli, "real", ct, lambda arm, i, sl: np.load(fields / f"prob_real_{i}.npy")
-    )
-    blocks = [(lo, hi, o, s, c, (lambda i=i: np.load(fields / f"prob_real_{i}.npy")))
-              for i, (lo, hi, o, s, c, _f) in enumerate(blocks)]  # fmt: skip
-    ref = np.load(fields / "one_main_fibers.npz")
-    reference = ([ref["points"][a:b] for a, b in zip(ref["offsets"][:-1], ref["offsets"][1:], strict=True)],
-                 [int(f) for f in ref["family"]])  # fmt: skip
-    zero = np.zeros(3, int)
+    n, blocks, digests, score_row = comparison_cube(args)
     rows, uncovered, check, seconds = three_arms(
-        blocks, repaired, checked, zero, shape,
-        lambda fibers, families: score(fibers, families, skel, reference, n), args.cube)  # fmt: skip
+        blocks, repaired, checked, np.zeros(3, int), np.full(3, n), score_row, args.cube
+    )
     problems = [f"{arm} does not reproduce addendum 2's row" for arm in ("main", "repaired")
                 if json.loads(json.dumps(rows[arm])) != recorded[arm]]  # fmt: skip
     if not check["main_identical"]:
@@ -896,6 +875,7 @@ def checked_cube(args) -> None:
            "rows": rows, "uncovered": uncovered, "check": check, "seconds": seconds, "reproduced": not problems,
            "problems": problems, "sha256": {"repaired_stitch": sha(args.repaired),
                                             "checked_stitch": sha(args.checked), **PACKAGE_2434_SHA256}}  # fmt: skip
+    out["cube_fields_sha256"] = ci.checked_hashes(digests)
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "result.json").write_text(json.dumps(out, indent=1))
     print(f"{args.cube}: {problems or 'reproduced'}", flush=True)
@@ -908,30 +888,15 @@ def zone_checked(args) -> None:
     out_file = args.out / "zone" / "result.json"
     if out_file.exists():
         raise SystemExit(f"{out_file} exists: the zone runs once")
-    work = args.work
-    recorded = json.loads((work / "result.json").read_text())
-    missing = [i for i in range(8) if not (work / f"prob_block_{i}.npy").exists()]
-    if missing or recorded["identity_problems"]:
-        raise SystemExit(
-            f"gate failed: fields missing {missing}, identity {recorded['identity_problems']}"
-        )
+    recorded, reference = zi.zone_record(args.work)
     a2_zone = json.loads(args.a2.read_text())["zone"]
     repaired, checked = load_checked(args)
     from scrollgt.fibers.target import load_fiber_target
     from vesuvius.afv_spline_generator import cli
 
-    ct = np.load(work / "context.npy", mmap_mode="r")
-    if dz.file_sha256(work / "context.npy") != recorded["context_sha256"]:
-        raise SystemExit("gate failed: the scan is not finding 107's")
-    shape_xyz = np.asarray(ct.shape[::-1])
-    reach_low, reach_high = dz.read_box(shape_xyz)
-    blocks = []
-    for i, (origin, size, low, high) in enumerate(dz.block_crops(cli, shape_xyz)):
-        sl = tuple(
-            slice(int(a), int(b)) for a, b in zip(low[::-1], high[::-1], strict=True)
-        )
-        blocks.append((low, high, origin, size, np.asarray(ct[sl]),
-                       (lambda i=i: np.load(work / f"prob_block_{i}.npy"))))  # fmt: skip
+    blocks, reach_low, reach_high, fields = zi.zone_blocks(
+        args.work, cli, recorded, reference
+    )
     skel, _, _ = load_fiber_target(bs.SG / "data" / f"fibers_{dz.CUBE}")
     rows, uncovered, check, seconds = three_arms(
         blocks, repaired, checked, reach_low, reach_high,
@@ -944,6 +909,7 @@ def zone_checked(args) -> None:
            "uncovered": uncovered, "check": check, "seconds": seconds, "reproduced": not problems,
            "problems": problems, "sha256": {"repaired_stitch": sha(args.repaired), "checked_stitch": sha(args.checked),
                                             "context": recorded["context_sha256"], **PACKAGE_2434_SHA256}}  # fmt: skip
+    out["zone_fields"] = fields
     out_file.parent.mkdir(parents=True, exist_ok=True)
     out_file.write_text(json.dumps(out, indent=1))
     print(f"zone: {problems or 'reproduced'}", flush=True)
@@ -1008,24 +974,7 @@ def record_checked(args) -> None:
     """Addendum 3's record, written once: the verdict on Scroll 3, Scrolls 1 and 5, and the zone, described."""
     if args.record.exists():
         raise SystemExit(f"{args.record} exists: the record is written once")
-    results = {s: {p.parent.name: json.loads(p.read_text()) for p in sorted((args.out / s).glob("*/result.json"))}
-               for s in SETS}  # fmt: skip
-    zone_file = args.out / "zone" / "result.json"
-    zone = json.loads(zone_file.read_text()) if zone_file.exists() else None
-    missing = [
-        f"{s}/{c}"
-        for s, (cubes, _k) in SETS.items()
-        for c in cubes
-        if c not in results[s]
-    ]
-    missing += [] if zone else ["zone"]
-    problems = [
-        f"{s}/{c}: {p}"
-        for s, rs in results.items()
-        for c, r in rs.items()
-        for p in r["problems"]
-    ]
-    problems += [f"zone: {p}" for p in zone["problems"]] if zone else []
+    results, zone, missing, problems = comparison_runs(args.out, metric="uncovered")
     s3 = (
         summary_checked(results["scroll3"])
         if len(results["scroll3"]) == len(SETS["scroll3"][0])
@@ -1046,7 +995,7 @@ def record_checked(args) -> None:
         "uncovered_with_checked_anywhere": anywhere,
         "scroll3": s3,
         "confirm": summary_checked(results["confirm"]) if results["confirm"] else None,
-        "zone": {k: zone[k] for k in ("rows", "uncovered", "check", "seconds")} if zone else None,
+        "zone": zone,
         "lines": {"up": UP_LINE, "keep_median": KEEP_MEDIAN, "lose_median": LOSE_MEDIAN, "lost_margin": LOST_MARGIN,
                   "cover_radius": COVER_RADIUS},
         "sha256": {"checked_stitch": CHECKED_STITCH_SHA256, "repaired_stitch": REPAIRED_HEAD_SHA256,
@@ -1443,32 +1392,11 @@ def joins_cube(args) -> None:
     if (out_dir / "result.json").exists():
         raise SystemExit(f"{out_dir / 'result.json'} exists: each cube runs once")
     recorded = json.loads(args.a3.read_text())["cubes"][args.set][args.cube]["rows"]
-    fields = args.fields / args.cube
     checked, joins = load_joins(args)
-    from scrollgt.fibers.target import load_fiber_target
-    from vesuvius.afv_spline_generator import cli
-
-    if args.set == "scroll3":
-        import zarr
-
-        ct = np.asarray(zarr.open(str(bs.CT / f"{args.cube}.zarr"), mode="r")[:])
-        skel, _, _ = load_fiber_target(bs.SG / "data" / f"fibers_{args.cube}")
-    else:
-        ct, skel = sc.cube_image(args.cube), sc.ground_truth(args.cube)
-    n = ct.shape[0]
-    shape = np.asarray(ct.shape[::-1])
-    blocks = sc.blocks_of(
-        cli, "real", ct, lambda arm, i, sl: np.load(fields / f"prob_real_{i}.npy")
-    )
-    blocks = [(lo, hi, o, s, c, (lambda i=i: np.load(fields / f"prob_real_{i}.npy")))
-              for i, (lo, hi, o, s, c, _f) in enumerate(blocks)]  # fmt: skip
-    ref = np.load(fields / "one_main_fibers.npz")
-    reference = ([ref["points"][a:b] for a, b in zip(ref["offsets"][:-1], ref["offsets"][1:], strict=True)],
-                 [int(f) for f in ref["family"]])  # fmt: skip
-    zero = np.zeros(3, int)
+    n, blocks, digests, score_row = comparison_cube(args)
     rows, kept, checks, seconds = joins_arms(
-        blocks, checked, joins, zero, shape,
-        lambda fibers, families: score(fibers, families, skel, reference, n), args.cube)  # fmt: skip
+        blocks, checked, joins, np.zeros(3, int), np.full(3, n), score_row, args.cube
+    )
     problems = [f"{arm} does not reproduce addendum 3's row" for arm in ("main", "checked")
                 if json.loads(json.dumps(rows[arm])) != recorded[arm]]  # fmt: skip
     problems += [f"the {arm} arm's own main stitch differs from main" for arm, c in checks.items()
@@ -1477,6 +1405,7 @@ def joins_cube(args) -> None:
            "rows": rows, "kept": kept, "check": checks, "seconds": seconds, "reproduced": not problems,
            "problems": problems, "sha256": {"checked_stitch": sha(args.checked), "joins_stitch": sha(args.joins),
                                             **PACKAGE_2434_SHA256}}  # fmt: skip
+    out["cube_fields_sha256"] = ci.checked_hashes(digests)
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "result.json").write_text(json.dumps(out, indent=1))
     print(f"{args.cube}: {problems or 'reproduced'}", flush=True)
@@ -1489,30 +1418,15 @@ def zone_joins(args) -> None:
     out_file = args.out / "zone" / "result.json"
     if out_file.exists():
         raise SystemExit(f"{out_file} exists: the zone runs once")
-    work = args.work
-    recorded = json.loads((work / "result.json").read_text())
-    missing = [i for i in range(8) if not (work / f"prob_block_{i}.npy").exists()]
-    if missing or recorded["identity_problems"]:
-        raise SystemExit(
-            f"gate failed: fields missing {missing}, identity {recorded['identity_problems']}"
-        )
+    recorded, reference = zi.zone_record(args.work)
     a3_zone = json.loads(args.a3.read_text())["zone"]["rows"]
     checked, joins = load_joins(args)
     from scrollgt.fibers.target import load_fiber_target
     from vesuvius.afv_spline_generator import cli
 
-    ct = np.load(work / "context.npy", mmap_mode="r")
-    if dz.file_sha256(work / "context.npy") != recorded["context_sha256"]:
-        raise SystemExit("gate failed: the scan is not finding 107's")
-    shape_xyz = np.asarray(ct.shape[::-1])
-    reach_low, reach_high = dz.read_box(shape_xyz)
-    blocks = []
-    for i, (origin, size, low, high) in enumerate(dz.block_crops(cli, shape_xyz)):
-        sl = tuple(
-            slice(int(a), int(b)) for a, b in zip(low[::-1], high[::-1], strict=True)
-        )
-        blocks.append((low, high, origin, size, np.asarray(ct[sl]),
-                       (lambda i=i: np.load(work / f"prob_block_{i}.npy"))))  # fmt: skip
+    blocks, reach_low, reach_high, fields = zi.zone_blocks(
+        args.work, cli, recorded, reference
+    )
     skel, _, _ = load_fiber_target(bs.SG / "data" / f"fibers_{dz.CUBE}")
     rows, kept, checks, seconds = joins_arms(
         blocks, checked, joins, reach_low, reach_high,
@@ -1525,6 +1439,7 @@ def zone_joins(args) -> None:
            "kept": kept, "check": checks, "seconds": seconds, "reproduced": not problems, "problems": problems,
            "sha256": {"checked_stitch": sha(args.checked), "joins_stitch": sha(args.joins),
                       "context": recorded["context_sha256"], **PACKAGE_2434_SHA256}}  # fmt: skip
+    out["zone_fields"] = fields
     out_file.parent.mkdir(parents=True, exist_ok=True)
     out_file.write_text(json.dumps(out, indent=1))
     print(f"zone: {problems or 'reproduced'}", flush=True)
@@ -1590,24 +1505,7 @@ def record_joins(args) -> None:
     """Addendum 4's record, written once: the verdict on Scroll 3, Scrolls 1 and 5, and the zone, described."""
     if args.record.exists():
         raise SystemExit(f"{args.record} exists: the record is written once")
-    results = {s: {p.parent.name: json.loads(p.read_text()) for p in sorted((args.out / s).glob("*/result.json"))}
-               for s in SETS}  # fmt: skip
-    zone_file = args.out / "zone" / "result.json"
-    zone = json.loads(zone_file.read_text()) if zone_file.exists() else None
-    missing = [
-        f"{s}/{c}"
-        for s, (cubes, _k) in SETS.items()
-        for c in cubes
-        if c not in results[s]
-    ]
-    missing += [] if zone else ["zone"]
-    problems = [
-        f"{s}/{c}: {p}"
-        for s, rs in results.items()
-        for c, r in rs.items()
-        for p in r["problems"]
-    ]
-    problems += [f"zone: {p}" for p in zone["problems"]] if zone else []
+    results, zone, missing, problems = comparison_runs(args.out)
     s3 = (
         summary_joins(results["scroll3"])
         if len(results["scroll3"]) == len(SETS["scroll3"][0])
@@ -1626,7 +1524,7 @@ def record_joins(args) -> None:
         "not_kept_with_joins_anywhere": anywhere,
         "scroll3": s3,
         "confirm": summary_joins(results["confirm"]) if results["confirm"] else None,
-        "zone": {k: zone[k] for k in ("rows", "kept", "check", "seconds")} if zone else None,
+        "zone": zone,
         "lines": {"up": UP_LINE, "keep_median": KEEP_MEDIAN, "lose_median": LOSE_MEDIAN, "lost_margin": LOST_MARGIN,
                   "cover_radius": COVER_RADIUS, "apart": APART},
         "sha256": {"joins_stitch": JOINS_STITCH_SHA256, "checked_stitch": CHECKED_STITCH_SHA256,
@@ -1707,7 +1605,7 @@ def copies_arms(blocks, joins, copies, reach_low, reach_high, row_of, label: str
 
 
 def comparison_cube(args):
-    """Load the eight prediction readers and one crossing reference for addenda 6 and 8."""
+    """Load the eight prediction readers and one crossing reference for the seam comparisons."""
     from scrollgt.fibers.target import load_fiber_target
     from vesuvius.afv_spline_generator import cli
 
@@ -1860,8 +1758,8 @@ def verdict_copies(s3: dict, not_kept_anywhere: int) -> str:
     return "COPIES_PARTLY"
 
 
-def comparison_runs(out: Path):
-    """Recheck saved inputs and controls before summarizing addenda 6 and 8."""
+def comparison_runs(out: Path, *, metric="kept"):
+    """Recheck saved inputs and controls before summarizing the seam comparison."""
     results = {s: {p.parent.name: json.loads(p.read_text()) for p in sorted((out / s).glob("*/result.json"))}
                for s in SETS}  # fmt: skip
     for group, cubes in results.items():
@@ -1892,7 +1790,7 @@ def comparison_runs(out: Path):
 
         problems.extend(f"zone: {p}" for p in zi.field_problems(zone))
         # Published summaries omit raw run metadata and the reproduction flag.
-        summary_keys = {"rows", "kept", "check", "seconds", "problems", "zone_fields"}
+        summary_keys = {"rows", metric, "check", "seconds", "problems", "zone_fields"}
         if zone.keys() <= summary_keys:
             problems.extend(f"zone: {p}" for p in zone["problems"])
         else:
@@ -1907,6 +1805,10 @@ def comparison_runs(out: Path):
             hashes = zone.get("sha256")
             if not isinstance(hashes, dict) or hashes.get("context") != expected:
                 problems.append("zone: wrong context hash")
+        summary = {k: zone[k] for k in ("rows", metric, "check", "seconds")}
+        if "zone_fields" in zone:
+            summary["zone_fields"] = zone["zone_fields"]
+        zone = summary
     return results, zone, missing, problems
 
 
@@ -1933,15 +1835,13 @@ def record_copies(args) -> None:
         "not_kept_with_copies_anywhere": anywhere,
         "scroll3": s3,
         "confirm": summary_copies(results["confirm"], a4["cubes"]["confirm"]) if results["confirm"] else None,
-        "zone": {k: zone[k] for k in ("rows", "kept", "check", "seconds")} if zone else None,
+        "zone": zone,
         "lines": {"up": UP_LINE, "keep_median": KEEP_MEDIAN, "lose_median": LOSE_MEDIAN, "lost_margin": LOST_MARGIN,
                   "cover_radius": COVER_RADIUS, "apart": APART},
         "sha256": {"copies_stitch": COPIES_STITCH_SHA256, "joins_stitch": JOINS_STITCH_SHA256,
                    "patch_2434": PATCH_2434_SHA256, **PACKAGE_2434_SHA256},
         "cubes": results,
     }  # fmt: skip
-    if zone and "zone_fields" in zone:
-        record["zone"]["zone_fields"] = zone["zone_fields"]
     args.record.write_text(json.dumps(record, indent=1) + "\n")
     print(json.dumps({k: record[k] for k in ("verdict", "problems", "missing", "not_kept_with_copies_anywhere",
                                              "scroll3", "confirm")}, indent=1))  # fmt: skip
@@ -2165,14 +2065,12 @@ def record_guard(args) -> None:
         "not_kept_with_guard_anywhere": anywhere,
         "scroll3": s3,
         "confirm": summary_guard(results["confirm"], a6["cubes"]["confirm"]) if results["confirm"] else None,
-        "zone": {k: zone[k] for k in ("rows", "kept", "check", "seconds")} if zone else None,
+        "zone": zone,
         "lines": {"up": UP_LINE, "guard_margin": GUARD_MARGIN, "lost_margin": LOST_MARGIN, "cover_radius": COVER_RADIUS,
                   "apart": APART},
         "sha256": {"guard_stitch": GUARD_STITCH_SHA256, "patch_2434": PATCH_2434_SHA256, **PACKAGE_2434_SHA256},
         "cubes": results,
     }  # fmt: skip
-    if zone and "zone_fields" in zone:
-        record["zone"]["zone_fields"] = zone["zone_fields"]
     args.record.write_text(json.dumps(record, indent=1) + "\n")
     print(json.dumps({k: record[k] for k in ("verdict", "problems", "missing", "not_kept_with_guard_anywhere",
                                              "scroll3", "confirm")}, indent=1))  # fmt: skip
