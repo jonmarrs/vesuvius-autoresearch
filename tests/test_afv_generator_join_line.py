@@ -878,7 +878,7 @@ def restore(tmp_path):
                 (path / "result.json").write_text(json.dumps(row))
         (folder / "zone").mkdir()
         (folder / "zone/result.json").write_text(
-            json.dumps({**report["zone"], "problems": [], "reproduced": True})
+            json.dumps({**report["zone"], "problems": []})
         )
         return folder, report
 
@@ -895,6 +895,9 @@ def restore(tmp_path):
         "wrong_cube",
         "failed",
         "wrong_context",
+        "malformed_context",
+        "wrong_zone",
+        "missing_control",
         "failed_zone",
         "extra",
     ],
@@ -906,6 +909,16 @@ def test_record_copies_rechecks_inputs(tmp_path, restore, change):
     cube = json.loads(cube_path.read_text())
     zone = json.loads(zone_path.read_text())
     if change != "legacy":
+        import afv_generator_default_zone as dz
+
+        context = json.loads(line.xd.RECORD_107.read_text())["result"]["context_sha256"]
+        zone.update(
+            cube=dz.CUBE,
+            zone=dz.ZONE,
+            block=dz.BLOCK,
+            sha256={"context": context},
+            reproduced=True,
+        )
         cube["cube_fields_sha256"] = {
             f"prob_real_{i}.npy": str(i) * 64 for i in range(8)
         }
@@ -923,6 +936,12 @@ def test_record_copies_rechecks_inputs(tmp_path, restore, change):
         cube["reproduced"] = False
     elif change == "wrong_context":
         zone["sha256"] = {"context": "a" * 64}
+    elif change == "malformed_context":
+        zone["sha256"] = None
+    elif change == "wrong_zone":
+        zone["cube"] = "other"
+    elif change == "missing_control":
+        del zone["reproduced"]
     elif change == "failed_zone":
         zone["reproduced"] = False
     elif change == "extra":

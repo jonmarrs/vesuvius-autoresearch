@@ -1878,23 +1878,35 @@ def comparison_runs(out: Path):
     ]
     missing += [] if zone else ["zone"]
     problems = ci.saved_cube_problems(results)
-    runs = [
-        (f"{group}/{cube}", row)
-        for group, cubes in results.items()
-        for cube, row in cubes.items()
-    ]
-    if zone:
-        problems.extend(f"zone: {p}" for p in zi.field_problems(zone))
-        # The published zone summaries omit the raw run's context digest.
-        if "sha256" in zone:
-            expected = json.loads(xd.RECORD_107.read_text())["result"]["context_sha256"]
-            if zone["sha256"].get("context") != expected:
-                problems.append("zone: wrong context hash")
-        runs.append(("zone", zone))
-    for label, row in runs:
+
+    def check_control(label, row):
         problems.extend(f"{label}: {p}" for p in row["problems"])
         if row.get("reproduced") is not True and not row["problems"]:
             problems.append(f"{label}: reproduction did not pass")
+
+    for group, cubes in results.items():
+        for cube, row in cubes.items():
+            check_control(f"{group}/{cube}", row)
+    if zone:
+        import afv_generator_default_zone as dz
+
+        problems.extend(f"zone: {p}" for p in zi.field_problems(zone))
+        # Published summaries omit raw run metadata and the reproduction flag.
+        summary_keys = {"rows", "kept", "check", "seconds", "problems", "zone_fields"}
+        if zone.keys() <= summary_keys:
+            problems.extend(f"zone: {p}" for p in zone["problems"])
+        else:
+            check_control("zone", zone)
+            if (zone.get("cube"), zone.get("zone"), zone.get("block")) != (
+                dz.CUBE,
+                dz.ZONE,
+                dz.BLOCK,
+            ):
+                problems.append("zone: wrong cube, zone or block size")
+            expected = json.loads(xd.RECORD_107.read_text())["result"]["context_sha256"]
+            hashes = zone.get("sha256")
+            if not isinstance(hashes, dict) or hashes.get("context") != expected:
+                problems.append("zone: wrong context hash")
     return results, zone, missing, problems
 
 
