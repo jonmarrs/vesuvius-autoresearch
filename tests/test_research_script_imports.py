@@ -4,6 +4,7 @@ import importlib
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -294,3 +295,118 @@ def test_seam_diagnostic_uses_local_helper_in_isolated_process(tmp_path):
     )
     assert changed.returncode != 0 and "SHA-256" in changed.stderr
     assert not (tmp_path / "result").exists()
+
+
+def _diagnostic_stage():
+    return Path(
+        next(s.removeprefix("--out=") for s in sys.argv if s.startswith("--out="))
+    )
+
+
+def test_seam_diagnostic_stages_cache_and_publishes_once(tmp_path, monkeypatch):
+    from scripts import run_afv_generator_seam_diag as launcher
+
+    monkeypatch.chdir(tmp_path)
+    out = tmp_path / "study results"
+    cache = out / "cache" / "cube_2" / "same_0.npz"
+    cache.parent.mkdir(parents=True)
+    cache.write_bytes(b"old traces")
+    previous = out / "cube_2_real.json"
+    previous.write_text("other arm")
+    report = out / "cube_2_same.json"
+    argv = [
+        "launcher",
+        "cube_2",
+        "same",
+        "--work",
+        "fields",
+        "--pr",
+        "source tree",
+        "--patched-stitch",
+        "patch.py",
+        "--ct",
+        "ct",
+        "--out=study results",
+    ]
+    monkeypatch.setattr(sys, "argv", argv)
+
+    def diagnose(path, run_name):
+        assert path == str(launcher.DIAGNOSTIC) and run_name == "__main__"
+        assert "--ct=ct" in sys.argv and "--pr=source tree" in sys.argv
+        stage = _diagnostic_stage()
+        assert not (stage / "cache").exists()
+        (stage / "cache").mkdir()
+        (stage / report.name).write_text("new")
+        assert not report.exists()
+
+    monkeypatch.setattr(launcher.runpy, "run_path", diagnose)
+    launcher._run_with_fresh_cache()
+    assert sys.argv is argv
+    assert report.read_text() == "new"
+    assert previous.read_text() == "other arm"
+    assert cache.read_bytes() == b"old traces"
+    assert set(out.iterdir()) == {report, previous, out / "cache"}
+
+    with pytest.raises(SystemExit) as failure:
+        launcher._run_with_fresh_cache()
+    assert failure.value.code == 2
+
+
+@pytest.mark.parametrize("race", [False, True])
+def test_seam_diagnostic_cleans_up_without_overwriting(tmp_path, monkeypatch, race):
+    from scripts import run_afv_generator_seam_diag as launcher
+
+    report = tmp_path / "cube_2_real.json"
+    argv = [
+        "launcher",
+        "--work=w",
+        "--pr=p",
+        "--patched-stitch=s",
+        "--out",
+        str(tmp_path),
+        "--",
+        "cube_2",
+        "real",
+    ]
+    monkeypatch.setattr(sys, "argv", argv)
+
+    def diagnose(path, run_name):
+        stage = _diagnostic_stage()
+        (stage / report.name).write_text("partial")
+        if race:
+            report.write_text("winner")
+        else:
+            raise SystemExit(17)
+
+    monkeypatch.setattr(launcher.runpy, "run_path", diagnose)
+    with pytest.raises(SystemExit) as failure:
+        launcher._run_with_fresh_cache()
+    assert failure.value.code == (2 if race else 17)
+    assert sys.argv is argv
+    assert list(tmp_path.iterdir()) == ([report] if race else [])
+    if race:
+        assert report.read_text() == "winner"
+
+
+@pytest.mark.parametrize("cube", ["../cube_2", "/cube_2", "..", "sub/cube_2"])
+def test_seam_diagnostic_rejects_cube_paths(tmp_path, monkeypatch, cube):
+    from scripts import run_afv_generator_seam_diag as launcher
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "launcher",
+            cube,
+            "real",
+            "--work=w",
+            "--pr=p",
+            "--patched-stitch=s",
+            "--out=out",
+        ],
+    )
+    with pytest.raises(SystemExit) as failure:
+        launcher._run_with_fresh_cache()
+    assert failure.value.code == 2
+    assert not list(tmp_path.iterdir())

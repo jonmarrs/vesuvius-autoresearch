@@ -482,8 +482,14 @@ before the diagnostic parses arguments. Import the launcher for programmatic
 use and call `main(argv)`. The original diagnostic still runs at import.
 
 For finding 106, use the generator environment and the matching cached
-fields, CT cubes, generator source and patched stitch module. Choose a fresh
-output directory because the diagnostic reuses cached traces there.
+fields, CT cubes, generator source and patched stitch module. On `ee458f00`,
+an existing `cache/cube_2/same_0.npz` made the diagnostic skip extraction
+from a synthetic field. The launcher now gives each invocation a temporary
+directory, so it recomputes traces and leaves earlier caches untouched.
+Use a single directory name for the cube. Different cubes and arms can share
+`--out`. The launcher publishes only the finished `CUBE_ARM.json` by hard
+link and refuses to replace an existing report. Use a new output directory
+for another run of the same pair on a filesystem that supports hard links.
 
 ```sh
 python -I scripts/run_afv_generator_seam_diag.py "$CUBE" "$ARM" \
@@ -491,7 +497,8 @@ python -I scripts/run_afv_generator_seam_diag.py "$CUBE" "$ARM" \
 ```
 
 Use `real` or `same` for the arm. The [launcher tests](../tests/test_research_script_imports.py)
-cover import, argument handling, helper selection and script integrity.
+cover import, argument handling, helper selection, script integrity, cache
+isolation and competing report writers.
 The original study was not repeated. The hash covers the diagnostic alone.
 Record the checkout revision and external inputs for any new run.
 
