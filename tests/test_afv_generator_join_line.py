@@ -922,6 +922,32 @@ def restore(tmp_path):
 
 
 @pytest.mark.parametrize(
+    "change",
+    ["wrong_study", "failed", "missing_group", "missing_zone", "wrong_finding"],
+)
+def test_guard_rejects_unusable_prior(tmp_path, restore, change):
+    # Addenda 4 and 6 have identical main controls and both include joins.
+    folder, _ = restore("join_guard")
+    prior = json.loads(line.sr.A6_RECORD.read_text())
+    if change == "wrong_study":
+        prior = json.loads(line.sr.A4_RECORD.read_text())
+    elif change == "failed":
+        prior["verdict"] = "DOES_NOT_RUN"
+    elif change == "missing_group":
+        del prior["cubes"]["confirm"]
+    elif change == "missing_zone":
+        del prior["zone"]
+    elif change == "wrong_finding":
+        prior["finding"] = 107
+    path = tmp_path / "prior.json"
+    path.write_text(json.dumps(prior))
+    args = SimpleNamespace(out=folder, record=tmp_path / "record.json", a6=path)
+    with pytest.raises(SystemExit, match="gate failed: .*addendum 6"):
+        line.sr.record_guard(args)
+    assert not args.record.exists()
+
+
+@pytest.mark.parametrize(
     "number,prior_name,study,record",
     [
         (2, "seam_repair_after_2434", "seam_outcome_check", line.sr.record_checked),
@@ -1265,8 +1291,7 @@ def test_record_compares_gate_and_line_zone_fields(saved_run, change):
             "missing_fiber",
             "prior",
         )
-        if (runner not in SINGLE_PASS or change in ("control", "short"))
-        and (runner not in SINGLE_PASS or change != "prior")
+        if runner not in SINGLE_PASS or change in ("control", "short")
     ],
 )
 def test_cube_reads(tmp_path, monkeypatch, group, runner, change):
@@ -1296,7 +1321,10 @@ def test_cube_reads(tmp_path, monkeypatch, group, runner, change):
     }
     check = {"failed_by_round": []}
     control = {"rows": rows, "check": {"joins": check}}
-    args.a9.write_text(json.dumps({"cubes": {group: {cube: control}}}))
+    report = {"cubes": {group: {cube: control}}}
+    if runner not in SINGLE_PASS:
+        report.update(finding=140, addendum=prior_study(runner)[0])
+    args.a9.write_text(json.dumps(report))
     args.repaired = args.checked = args.joins = args.copies = source
     args.a2 = args.a3 = args.a4 = args.a6 = args.a8 = args.a9
     ct = np.zeros((4, 4, 4), np.uint8)
@@ -1332,7 +1360,7 @@ def test_cube_reads(tmp_path, monkeypatch, group, runner, change):
         hashes[path.name] = hashlib.sha256(data).hexdigest()
     if change == "prior":
         control["cube_fields_sha256"] = {**hashes, "prob_real_1.npy": "f" * 64}
-        args.a9.write_text(json.dumps({"cubes": {group: {cube: control}}}))
+        args.a9.write_text(json.dumps(report))
     points = np.arange(18).reshape(6, 3) / 6
     offsets = [0, 2, 4, 5 if change == "offset" else 6]
     family = [0, 1, 0]

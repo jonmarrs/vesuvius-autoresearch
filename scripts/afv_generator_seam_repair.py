@@ -832,8 +832,25 @@ CONTROL_ARMS = {
 }
 
 
-def prior_run(report, number, group=None, cube=None):
+def prior_report(path: Path, number: int):
+    """A different study can have the same main scores and even the same trim."""
+    report = json.loads(path.read_text())
+    if (
+        not isinstance(report, dict)
+        or (report.get("finding"), report.get("addendum")) != (140, number)
+        or report.get("verdict") == "DOES_NOT_RUN"
+        or report.get("problems")
+        or report.get("missing")
+    ):
+        raise SystemExit(
+            f"gate failed: expected a usable finding 140 addendum {number} report"
+        )
+    return report
+
+
+def prior_run(report, group=None, cube=None):
     """Normalize the original addendum 2 zone layout without inventing legacy hashes."""
+    number = report["addendum"]
     if group is None:
         run = report.get("zone")
         if number == 2:
@@ -841,8 +858,17 @@ def prior_run(report, number, group=None, cube=None):
             if "zone_fields" in report:
                 run["zone_fields"] = report["zone_fields"]
     else:
-        run = report["cubes"][group].get(cube)
-    if not isinstance(run, dict) or not isinstance(run.get("rows"), dict):
+        groups = report.get("cubes")
+        cubes = groups.get(group) if isinstance(groups, dict) else None
+        run = cubes.get(cube) if isinstance(cubes, dict) else None
+    if (
+        not isinstance(run, dict)
+        or not isinstance(run.get("rows"), dict)
+        or any(
+            not isinstance(run["rows"].get(arm), dict) or not run["rows"][arm]
+            for arm in CONTROL_ARMS[number]
+        )
+    ):
         label = "zone" if group is None else f"{group}/{cube}"
         raise SystemExit(f"gate failed: missing addendum {number} controls for {label}")
     return run
@@ -870,7 +896,7 @@ def checked_cube(args) -> None:
     out_dir = args.out / args.set / args.cube
     if (out_dir / "result.json").exists():
         raise SystemExit(f"{out_dir / 'result.json'} exists: each cube runs once")
-    prior = prior_run(json.loads(args.a2.read_text()), 2, args.set, args.cube)
+    prior = prior_run(prior_report(args.a2, 2), args.set, args.cube)
     repaired, checked = load_checked(args)
     n, blocks, digests, score_row = comparison_cube(args)
     rows, uncovered, check, seconds = three_arms(
@@ -897,7 +923,7 @@ def zone_checked(args) -> None:
     if out_file.exists():
         raise SystemExit(f"{out_file} exists: the zone runs once")
     recorded, reference = zi.zone_record(args.work)
-    prior = prior_run(json.loads(args.a2.read_text()), 2)
+    prior = prior_run(prior_report(args.a2, 2))
     repaired, checked = load_checked(args)
     from scrollgt.fibers.target import load_fiber_target
     from vesuvius.afv_spline_generator import cli
@@ -981,10 +1007,8 @@ def record_checked(args) -> None:
     """Addendum 3's record, written once: the verdict on Scroll 3, Scrolls 1 and 5, and the zone, described."""
     if args.record.exists():
         raise SystemExit(f"{args.record} exists: the record is written once")
-    a2 = json.loads(args.a2.read_text())
-    results, zone, missing, problems = comparison_runs(
-        args.out, a2, 2, metric="uncovered"
-    )
+    a2 = prior_report(args.a2, 2)
+    results, zone, missing, problems = comparison_runs(args.out, a2, metric="uncovered")
     s3 = (
         summary_checked(results["scroll3"])
         if len(results["scroll3"]) == len(SETS["scroll3"][0])
@@ -1401,7 +1425,7 @@ def joins_cube(args) -> None:
     out_dir = args.out / args.set / args.cube
     if (out_dir / "result.json").exists():
         raise SystemExit(f"{out_dir / 'result.json'} exists: each cube runs once")
-    prior = prior_run(json.loads(args.a3.read_text()), 3, args.set, args.cube)
+    prior = prior_run(prior_report(args.a3, 3), args.set, args.cube)
     checked, joins = load_joins(args)
     n, blocks, digests, score_row = comparison_cube(args)
     rows, kept, checks, seconds = joins_arms(
@@ -1428,7 +1452,7 @@ def zone_joins(args) -> None:
     if out_file.exists():
         raise SystemExit(f"{out_file} exists: the zone runs once")
     recorded, reference = zi.zone_record(args.work)
-    prior = prior_run(json.loads(args.a3.read_text()), 3)
+    prior = prior_run(prior_report(args.a3, 3))
     checked, joins = load_joins(args)
     from scrollgt.fibers.target import load_fiber_target
     from vesuvius.afv_spline_generator import cli
@@ -1513,8 +1537,8 @@ def record_joins(args) -> None:
     """Addendum 4's record, written once: the verdict on Scroll 3, Scrolls 1 and 5, and the zone, described."""
     if args.record.exists():
         raise SystemExit(f"{args.record} exists: the record is written once")
-    a3 = json.loads(args.a3.read_text())
-    results, zone, missing, problems = comparison_runs(args.out, a3, 3)
+    a3 = prior_report(args.a3, 3)
+    results, zone, missing, problems = comparison_runs(args.out, a3)
     s3 = (
         summary_joins(results["scroll3"])
         if len(results["scroll3"]) == len(SETS["scroll3"][0])
@@ -1645,7 +1669,7 @@ def copies_cube(args) -> None:
     out_dir = args.out / args.set / args.cube
     if (out_dir / "result.json").exists():
         raise SystemExit(f"{out_dir / 'result.json'} exists: each cube runs once")
-    prior = prior_run(json.loads(args.a4.read_text()), 4, args.set, args.cube)
+    prior = prior_run(prior_report(args.a4, 4), args.set, args.cube)
     joins, copies = load_copies(args)
     n, blocks, digests, score_row = comparison_cube(args)
     rows, kept, checks, seconds = copies_arms(
@@ -1672,7 +1696,7 @@ def zone_copies(args) -> None:
     if out_file.exists():
         raise SystemExit(f"{out_file} exists: the zone runs once")
     recorded, reference = zi.zone_record(args.work)
-    prior = prior_run(json.loads(args.a4.read_text()), 4)
+    prior = prior_run(prior_report(args.a4, 4))
     joins, copies = load_copies(args)
     from scrollgt.fibers.target import load_fiber_target
     from vesuvius.afv_spline_generator import cli
@@ -1805,8 +1829,9 @@ def saved_zone_problems(zone):
     return problems
 
 
-def comparison_runs(out: Path, report, number, *, metric="kept"):
+def comparison_runs(out: Path, report, *, metric="kept"):
     """Recheck saved inputs and controls before summarizing the seam comparison."""
+    number = report["addendum"]
     results, missing = saved_cubes(out)
     zone_file = out / "zone" / "result.json"
     zone = json.loads(zone_file.read_text()) if zone_file.exists() else None
@@ -1818,13 +1843,13 @@ def comparison_runs(out: Path, report, number, *, metric="kept"):
         for cube, row in cubes.items():
             label = f"{group}/{cube}"
             problems.extend(control_problems(label, row))
-            prior = prior_run(report, number, group, cube)
+            prior = prior_run(report, group, cube)
             problems.extend(
                 f"{label}: {p}"
                 for p in comparison_problems(row["rows"], row, prior, number)
             )
     if zone:
-        prior = prior_run(report, number)
+        prior = prior_run(report)
         problems.extend(
             f"zone: {p}"
             for p in comparison_problems(zone["rows"], zone, prior, number, zone=True)
@@ -1840,15 +1865,15 @@ def comparison_runs(out: Path, report, number, *, metric="kept"):
         if "zone_fields" in zone:
             summary["zone_fields"] = zone["zone_fields"]
         zone = summary
-    return results, zone, missing, problems
+    return results, zone, missing, list(dict.fromkeys(problems))
 
 
 def record_copies(args) -> None:
     """Addendum 6's record, written once: the verdict on Scroll 3, Scrolls 1 and 5, and the zone, described."""
     if args.record.exists():
         raise SystemExit(f"{args.record} exists: the record is written once")
-    a4 = json.loads(args.a4.read_text())
-    results, zone, missing, problems = comparison_runs(args.out, a4, 4)
+    a4 = prior_report(args.a4, 4)
+    results, zone, missing, problems = comparison_runs(args.out, a4)
     complete = len(results["scroll3"]) == len(SETS["scroll3"][0])
     s3 = (
         summary_copies(results["scroll3"], a4["cubes"]["scroll3"]) if complete else None
@@ -1954,7 +1979,7 @@ def guard_cube(args) -> None:
     out_dir = args.out / args.set / args.cube
     if (out_dir / "result.json").exists():
         raise SystemExit(f"{out_dir / 'result.json'} exists: each cube runs once")
-    prior = prior_run(json.loads(args.a6.read_text()), 6, args.set, args.cube)
+    prior = prior_run(prior_report(args.a6, 6), args.set, args.cube)
     guard = load_guard(args)
     n, blocks, digests, score_row = comparison_cube(args)
     rows, kept, check, seconds = guard_arms(
@@ -1983,7 +2008,7 @@ def zone_guard(args) -> None:
     if out_file.exists():
         raise SystemExit(f"{out_file} exists: the zone runs once")
     recorded, reference = zi.zone_record(args.work)
-    prior = prior_run(json.loads(args.a6.read_text()), 6)
+    prior = prior_run(prior_report(args.a6, 6))
     guard = load_guard(args)
     from scrollgt.fibers.target import load_fiber_target
     from vesuvius.afv_spline_generator import cli
@@ -2071,8 +2096,8 @@ def record_guard(args) -> None:
     """Addendum 8's record, written once: the verdict on Scroll 3, Scrolls 1 and 5, and the zone, described."""
     if args.record.exists():
         raise SystemExit(f"{args.record} exists: the record is written once")
-    a6 = json.loads(args.a6.read_text())
-    results, zone, missing, problems = comparison_runs(args.out, a6, 6)
+    a6 = prior_report(args.a6, 6)
+    results, zone, missing, problems = comparison_runs(args.out, a6)
     complete = len(results["scroll3"]) == len(SETS["scroll3"][0])
     s3 = summary_guard(results["scroll3"], a6["cubes"]["scroll3"]) if complete else None
     anywhere = sum(

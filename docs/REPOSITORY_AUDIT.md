@@ -638,7 +638,10 @@ verdict after a saved control score changed.
 
 The [runner](../scripts/afv_generator_seam_repair.py) now compares the
 registered control rows and any prior prediction hashes at run time and
-again when recording. For `recordjoins`, pass the same `--a3` file used
+again when recording. Review found that addendum 4 could stand in for
+addendum 6 because both contain the same main and joins scores. The
+runner checks the prior finding and addendum number and refuses failed
+reports. For `recordjoins`, pass the same `--a3` file used
 for the runs. Omitting it selects the published addendum 3 report.
 Separately written zone manifests may differ if the prediction arrays
 match. Published reports without hashes still allow score comparison alone.
