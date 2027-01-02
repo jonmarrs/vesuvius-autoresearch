@@ -1321,7 +1321,7 @@ def test_cube_reads(tmp_path, monkeypatch, group, runner, change):
     }
     check = {"failed_by_round": []}
     control = {"rows": rows, "check": {"joins": check}}
-    report = {"cubes": {group: {cube: control}}}
+    report: dict[str, object] = {"cubes": {group: {cube: control}}}
     if runner not in SINGLE_PASS:
         report.update(finding=140, addendum=prior_study(runner)[0])
     args.a9.write_text(json.dumps(report))
