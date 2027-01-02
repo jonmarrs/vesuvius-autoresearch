@@ -86,6 +86,8 @@ def _run_with_fresh_cache() -> None:
             os.link(Path(stage) / report.name, report)
         except FileExistsError:
             parser.error(f"report already exists: {report}")
+        except OSError as exc:
+            raise SystemExit(f"Cannot publish {report} by hard link: {exc}") from exc
 
 
 if __name__ == "__main__":

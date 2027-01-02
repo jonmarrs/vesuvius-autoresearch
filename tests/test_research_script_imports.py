@@ -134,7 +134,6 @@ def test_corpus_audit_reads_selected_folder_and_prefers_render_log(
 
 def test_control_sensitivity_help_without_inkdelta(tmp_path):
     import subprocess
-    from pathlib import Path
 
     script = (
         Path(__file__).resolve().parents[1] / "scripts/analyse_control_sensitivity.py"
@@ -155,7 +154,6 @@ def test_control_sensitivity_reuses_each_arm_only_within_one_report(
     tmp_path, monkeypatch
 ):
     import json
-    from pathlib import Path
 
     from scripts import analyse_control_sensitivity as analysis
 
@@ -352,8 +350,10 @@ def test_seam_diagnostic_stages_cache_and_publishes_once(tmp_path, monkeypatch):
     assert failure.value.code == 2
 
 
-@pytest.mark.parametrize("race", [False, True])
-def test_seam_diagnostic_cleans_up_without_overwriting(tmp_path, monkeypatch, race):
+@pytest.mark.parametrize("failure_mode", ["interrupted", "race", "no_links"])
+def test_seam_diagnostic_cleans_up_without_overwriting(
+    tmp_path, monkeypatch, failure_mode
+):
     from scripts import run_afv_generator_seam_diag as launcher
 
     report = tmp_path / "cube_2_real.json"
@@ -373,15 +373,25 @@ def test_seam_diagnostic_cleans_up_without_overwriting(tmp_path, monkeypatch, ra
     def diagnose(path, run_name):
         stage = _diagnostic_stage()
         (stage / report.name).write_text("partial")
-        if race:
+        if failure_mode == "race":
             report.write_text("winner")
-        else:
+        if failure_mode == "interrupted":
             raise SystemExit(17)
+
+    def unsupported(*args):
+        raise OSError("unsupported")
+
+    if failure_mode == "no_links":
+        monkeypatch.setattr(launcher.os, "link", unsupported)
 
     monkeypatch.setattr(launcher.runpy, "run_path", diagnose)
     with pytest.raises(SystemExit) as failure:
         launcher._run_with_fresh_cache()
-    assert failure.value.code == (2 if race else 17)
+    race = failure_mode == "race"
+    if failure_mode == "no_links":
+        assert "hard link: unsupported" in str(failure.value)
+    else:
+        assert failure.value.code == (2 if race else 17)
     assert sys.argv is argv
     assert list(tmp_path.iterdir()) == ([report] if race else [])
     if race:
