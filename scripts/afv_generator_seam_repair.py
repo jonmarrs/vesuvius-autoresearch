@@ -554,6 +554,23 @@ def verdict2434(s3: dict) -> str:
     return "GAIN_PARTLY_AFTER_2434"
 
 
+def run2434_problems(label, run):
+    """Original and post-2434 runs have overlapping row names and directory layouts."""
+    problems = []
+    if (run.get("finding"), run.get("addendum")) != (140, 2) or set(run["rows"]) != {
+        "main",
+        "repaired",
+    }:
+        problems.append(f"{label}: expected finding 140 addendum 2")
+    expected = {"repaired_stitch": REPAIRED_HEAD_SHA256, **PACKAGE_2434_SHA256}
+    hashes = run.get("sha256")
+    if not isinstance(hashes, dict) or any(
+        hashes.get(k) != v for k, v in expected.items()
+    ):
+        problems.append(f"{label}: wrong #2434 package or repaired stitch")
+    return problems
+
+
 def record2434(args) -> None:
     """Addendum 2's record, written once: the gate, the verdict on Scroll 3, Scrolls 1 and 5, and the zone."""
     if args.record.exists():
@@ -562,11 +579,20 @@ def record2434(args) -> None:
     results, missing = saved_cubes(args.out)
     problems = gate_problems(args.gate, f140, rerun=results["scroll3"].get(GATE_CUBE))
     problems.extend(ci.saved_cube_problems(results, guard=f140["cubes"]))
+    for group, cubes in results.items():
+        for cube, run in cubes.items():
+            problems.extend(run2434_problems(f"{group}/{cube}", run))
     zone_file = args.out / "zone" / "result.json"
     zone = json.loads(zone_file.read_text()) if zone_file.exists() else None
     # The published addendum retains only the rows of the optional zone.
-    if zone is not None and zone.keys() != {"rows"}:
-        problems.extend(saved_zone_problems(zone))
+    if zone is not None:
+        if zone.keys() == {"rows"}:
+            archive = ROOT / "reports/afv_generator_seam_repair_after_2434.json"
+            if zone["rows"] != json.loads(archive.read_text())["zone"]:
+                problems.append("zone: missing addendum 2 run metadata")
+        else:
+            problems.extend(run2434_problems("zone", zone))
+            problems.extend(saved_zone_problems(zone))
     s3 = (
         summary2434(results["scroll3"], f140["cubes"]["scroll3"])
         if len(results["scroll3"]) == 8

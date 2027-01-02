@@ -620,7 +620,10 @@ and both cube commands accepted a reference missing one fiber.
 The [runner](../scripts/afv_generator_seam_repair.py) now uses the same
 cube and zone readers as the later comparisons. New runs save all eight
 prediction hashes. The addendum 2 gate compares all three control rows
-and checks the rerun against available field hashes. Its optional zone
+and checks the rerun against available field hashes. Review also found
+that the recorder accepted a cube or zone from the original study in
+place of the rerun. It now checks the addendum and package hashes and
+accepts a zone without metadata only for the published rows. The zone
 keeps the original score layout with field hashes alongside it. Rebuilding
 the original and addendum 2 reports from published rows reproduced both
 records unchanged. No study was rerun.

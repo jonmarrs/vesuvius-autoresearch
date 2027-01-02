@@ -1538,6 +1538,10 @@ def test_early_seam_rejects_missing_reference_fiber(tmp_path, monkeypatch, runne
     [
         None,
         "bad cube",
+        "original cube in rerun",
+        "wrong package",
+        "altered archive",
+        "original zone in rerun",
         "failed control",
         "failed gate",
         "changed gate fields",
@@ -1555,6 +1559,16 @@ def test_early_seam_records(tmp_path, monkeypatch, change):
     gate = original["cubes"]["scroll3"][sr.GATE_CUBE]
     rerun = followup["cubes"]["scroll3"][sr.GATE_CUBE]
     zone = {"rows": followup["zone"]}
+    if change == "altered archive":
+        zone["rows"]["main"]["zone"]["written"] += 1
+    if change == "original cube in rerun":
+        followup["cubes"]["scroll3"][sr.GATE_CUBE] = gate
+    if change == "wrong package":
+        rerun["sha256"]["cleanup.py"] = "0" * 64
+    if change == "original zone in rerun":
+        zone = json.loads(
+            base.with_name("afv_generator_seam_repair_zone.json").read_text()
+        )
     if change == "bad cube":
         gate["block"] += 1
     if change == "failed control":
@@ -1568,7 +1582,9 @@ def test_early_seam_records(tmp_path, monkeypatch, change):
         prior = json.loads(
             base.with_name("afv_generator_seam_repair_zone.json").read_text()
         )
-        zone.update({k: prior[k] for k in ("cube", "block", "zone", "sha256")})
+        zone.update(_metadata_2434())
+        zone.update({k: prior[k] for k in ("cube", "block", "zone")})
+        zone["sha256"]["context"] = prior["sha256"]["context"]
         zone["zone_fields"] = {
             "manifest_sha256": None,
             "sha256": {f"prob_block_{i}.npy": "c" * 64 for i in range(8)},
@@ -1642,6 +1658,17 @@ def test_the_addendum_2_verdict_lines_include_their_registered_bounds(
     assert sr.verdict2434(s3) == expected
 
 
+def _metadata_2434():
+    return {
+        "finding": 140,
+        "addendum": 2,
+        "sha256": {
+            "repaired_stitch": sr.REPAIRED_HEAD_SHA256,
+            **sr.PACKAGE_2434_SHA256,
+        },
+    }
+
+
 def _record_2434(tmp_path, monkeypatch, drop=(), gate=True, zone=True):
     """record2434 from the command line over every cube but DROP, each repaired 10% over main."""
     f140 = _f140_2434()
@@ -1654,10 +1681,22 @@ def _record_2434(tmp_path, monkeypatch, drop=(), gate=True, zone=True):
             if c not in drop:
                 (out / s / c).mkdir(parents=True)
                 (out / s / c / "result.json").write_text(json.dumps(
-                    {**_cube_metadata(s, c), "rows": {"main": _row(10.0, lost=5), "repaired": _row(11.0, cov=0.48, lost=6)}}))  # fmt: skip
+                    {**_metadata_2434(), **_cube_metadata(s, c), "rows": {"main": _row(10.0, lost=5), "repaired": _row(11.0, cov=0.48, lost=6)}}))  # fmt: skip
     if zone:
         (out / "zone").mkdir(parents=True, exist_ok=True)
-        (out / "zone" / "result.json").write_text(json.dumps({"rows": {"main": _zone_row(1.0), "repaired": _zone_row(2.0)}}))  # fmt: skip
+        import afv_generator_default_zone as dz
+
+        run = _metadata_2434()
+        run["sha256"]["context"] = json.loads(sr.xd.RECORD_107.read_text())["result"][
+            "context_sha256"
+        ]
+        run.update(
+            cube=dz.CUBE,
+            zone=dz.ZONE,
+            block=dz.BLOCK,
+            rows={"main": _zone_row(1.0), "repaired": _zone_row(2.0)},
+        )
+        (out / "zone" / "result.json").write_text(json.dumps(run))
     record = tmp_path / "record.json"
     argv = ["afv_generator_seam_repair.py", "record2434", "--out", str(out), "--gate", str(tmp_path / "gate"),
             "--f140", str(tmp_path / "f140.json"), "--record", str(record)]  # fmt: skip
