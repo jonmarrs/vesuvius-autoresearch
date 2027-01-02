@@ -1887,6 +1887,27 @@ def test_the_addendum_3_summary_keeps_tolerance_2_the_range_and_each_cube_apart(
     assert s["by_cube_gain_tol4"] == {"c0": 0.1, "c1": 0.2, "c2": 0.3}
 
 
+def _prior_report(out, number, zone):
+    """Supply matching controls for the synthetic recorder tests."""
+    report = {
+        "finding": 140,
+        "addendum": number,
+        "cubes": {
+            group: {
+                path.parent.name: json.loads(path.read_text())
+                for path in (out / group).glob("*/result.json")
+            }
+            for group in sr.SETS
+        },
+    }
+    if zone:
+        row = json.loads((out / "zone/result.json").read_text())
+        report["zone"] = row["rows"] if number == 2 else row
+    path = out.parent / f"a{number}.json"
+    path.write_text(json.dumps(report))
+    return str(path)
+
+
 def _record_checked(
     tmp_path, monkeypatch, drop=(), zone=True, zone_problems=(), uncovered=None
 ):
@@ -1910,7 +1931,7 @@ def _record_checked(
             json.dumps({**z, "problems": list(zone_problems)})
         )
     record = tmp_path / "record.json"
-    argv = ["afv_generator_seam_repair.py", "recordchecked", "--out", str(out), "--a2", str(tmp_path / "a2.json"),
+    argv = ["afv_generator_seam_repair.py", "recordchecked", "--out", str(out), "--a2", _prior_report(out, 2, zone),
             "--record", str(record)]  # fmt: skip
     monkeypatch.setattr(sys, "argv", argv)
     sr.main()
@@ -2161,6 +2182,8 @@ def _record_joins(
     argv = [
         "afv_generator_seam_repair.py",
         "recordjoins",
+        "--a3",
+        _prior_report(out, 3, zone),
         "--out",
         str(out),
         "--record",
@@ -2286,7 +2309,15 @@ def _joins_cube(
         np.save(fields / f"prob_real_{i}.npy", np.full((4, 4, 4, 3), i, np.uint8))
     np.savez(fields / "one_main_fibers.npz", points=np.zeros((2, 3)), offsets=np.array([0, 2]), family=np.array([1]))  # fmt: skip
     a3 = tmp_path / "a3.json"
-    a3.write_text(json.dumps({"cubes": {"confirm": {cube: {"rows": recorded}}}}))
+    a3.write_text(
+        json.dumps(
+            {
+                "finding": 140,
+                "addendum": 3,
+                "cubes": {"confirm": {cube: {"rows": recorded}}},
+            }
+        )
+    )
     files = _files(tmp_path, ("checked", "joins"))
     args = types.SimpleNamespace(set="confirm", cube=cube, fields=tmp_path / "fields", out=tmp_path / "out",
                                  pr=tmp_path / "pr2434", pr1934=tmp_path / "pr1934", checked=files["checked"],
@@ -2371,7 +2402,9 @@ def _zone_joins(tmp_path, monkeypatch, events, missing=(), identity=(), context=
         json.dumps({**archived, "identity_problems": list(identity)})
     )
     a3 = tmp_path / "a3.json"
-    a3.write_text(json.dumps({"zone": {"rows": recorded}}))
+    a3.write_text(
+        json.dumps({"finding": 140, "addendum": 3, "zone": {"rows": recorded}})
+    )
     files = _files(tmp_path, ("checked", "joins"))
     args = types.SimpleNamespace(out=tmp_path / "out", work=work, pr=tmp_path / "pr2434", pr1934=tmp_path / "pr1934",
                                  checked=files["checked"], joins=files["joins"], a3=a3)  # fmt: skip

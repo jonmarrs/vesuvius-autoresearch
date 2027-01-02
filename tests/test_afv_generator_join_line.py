@@ -684,6 +684,17 @@ JOIN_RUNNERS = [
 SINGLE_PASS = (line.ji.tjd, line.ji)
 
 
+def prior_study(runner):
+    if runner is line.jg:
+        return 8, "guard"
+    if runner is line:
+        return 9, "gate"
+    for number, study in ((2, CHECKED), (3, JOINS), (4, COPIES), (6, line.sr)):
+        if runner is study:
+            return number, f"addendum {number}"
+    raise AssertionError("unknown study")
+
+
 def comparison_runner(monkeypatch, runner, kind, arms, guard_arms, measure):
     """Keep the scores fixed while exercising each study's real input readers."""
     if runner is CHECKED:
@@ -729,7 +740,7 @@ def comparison_runner(monkeypatch, runner, kind, arms, guard_arms, measure):
             "prior",
         )
         if (runner not in SINGLE_PASS or not change.endswith("between"))
-        and (runner in (line.jg, line) or change != "prior")
+        and (runner not in SINGLE_PASS or change != "prior")
     ],
 )
 def test_zone_inputs(tmp_path, monkeypatch, change, runner):
@@ -806,19 +817,17 @@ def test_zone_inputs(tmp_path, monkeypatch, change, runner):
         a8=ROOT / "reports/afv_generator_join_guard.json",
         a9=ROOT / "reports/afv_generator_join_identity_gate.json",
     )
-    if runner in (line.jg, line) and change in ("fresh", "prior"):
-        prior_path = args.a8 if runner is line.jg else args.a9
-        prior = json.loads(prior_path.read_text())
+    if runner not in SINGLE_PASS and change in ("fresh", "prior"):
+        number, _ = prior_study(runner)
+        prior = json.loads(getattr(args, f"a{number}").read_text())
         hashes = dict(digests)
         if change == "prior":
             hashes[first.name] = "a" * 64
-        prior["zone"]["zone_fields"] = {"manifest_sha256": None, "sha256": hashes}
+        source = prior if number == 2 else prior["zone"]
+        source["zone_fields"] = {"manifest_sha256": None, "sha256": hashes}
         prior_path = tmp_path / "prior.json"
         prior_path.write_text(json.dumps(prior))
-        if runner is line.jg:
-            args.a8 = prior_path
-        else:
-            args.a9 = prior_path
+        setattr(args, f"a{number}", prior_path)
     monkeypatch.setattr(line, "load", lambda args: None)
     monkeypatch.setattr(line.jg, "load", lambda args: (None, None))
     monkeypatch.setattr(line.ji.tjd, "load", lambda args: None)
@@ -873,7 +882,7 @@ def test_zone_inputs(tmp_path, monkeypatch, change, runner):
         run(args)
         result = json.loads(out.read_text())
         assert not result["reproduced"]
-        prior_name = "guard" if runner is line.jg else "gate"
+        _, prior_name = prior_study(runner)
         assert result["problems"] == [
             f"zone fields do not reproduce the {prior_name} inputs"
         ]
@@ -910,6 +919,87 @@ def restore(tmp_path):
         return folder, report
 
     return restore_run
+
+
+@pytest.mark.parametrize(
+    "change",
+    ["wrong_study", "failed", "missing_group", "missing_zone", "wrong_finding"],
+)
+def test_guard_rejects_unusable_prior(tmp_path, restore, change):
+    # Addenda 4 and 6 have identical main controls and both include joins.
+    folder, _ = restore("join_guard")
+    prior = json.loads(line.sr.A6_RECORD.read_text())
+    if change == "wrong_study":
+        prior = json.loads(line.sr.A4_RECORD.read_text())
+    elif change == "failed":
+        prior["verdict"] = "DOES_NOT_RUN"
+    elif change == "missing_group":
+        del prior["cubes"]["confirm"]
+    elif change == "missing_zone":
+        del prior["zone"]
+    elif change == "wrong_finding":
+        prior["finding"] = 107
+    path = tmp_path / "prior.json"
+    path.write_text(json.dumps(prior))
+    args = SimpleNamespace(out=folder, record=tmp_path / "record.json", a6=path)
+    with pytest.raises(SystemExit, match="gate failed: .*addendum 6"):
+        line.sr.record_guard(args)
+    assert not args.record.exists()
+
+
+@pytest.mark.parametrize(
+    "number,prior_name,study,record",
+    [
+        (2, "seam_repair_after_2434", "seam_outcome_check", line.sr.record_checked),
+        (3, "seam_outcome_check", "seam_joins", line.sr.record_joins),
+        (4, "seam_joins", "seam_copies", line.sr.record_copies),
+        (6, "seam_copies", "join_guard", line.sr.record_guard),
+    ],
+)
+@pytest.mark.parametrize("kind", ["cube", "zone"])
+@pytest.mark.parametrize("change", ["same", "different", "missing", "invalid", "score"])
+def test_comparison_record_checks_prior(
+    tmp_path, restore, number, prior_name, study, record, kind, change
+):
+    folder, original = restore(study)
+    prior = json.loads((ROOT / f"reports/afv_generator_{prior_name}.json").read_text())
+    if kind == "cube":
+        path = next((folder / "confirm").glob("*/result.json"))
+        source = prior["cubes"]["confirm"][path.parent.name]
+        key = "cube_fields_sha256"
+        hashes = {f"prob_real_{i}.npy": str(i) * 64 for i in range(8)}
+        source[key] = hashes
+    else:
+        path = folder / "zone/result.json"
+        source = prior if number == 2 else prior["zone"]
+        key = "zone_fields"
+        hashes = {f"prob_block_{i}.npy": str(i) * 64 for i in range(8)}
+        source[key] = {"manifest_sha256": None, "sha256": hashes}
+    current = json.loads(path.read_text())
+    if change != "missing":
+        current[key] = json.loads(json.dumps(source[key]))
+        if kind == "zone":
+            current[key]["manifest_sha256"] = "a" * 64
+    if change == "different":
+        hashes[next(iter(hashes))] = "f" * 64
+    elif change == "invalid":
+        hashes.pop(next(iter(hashes)))
+    elif change == "score":
+        current["rows"]["main"]["unexpected"] = True
+    path.write_text(json.dumps(current))
+    control = tmp_path / "prior.json"
+    control.write_text(json.dumps(prior))
+    args = SimpleNamespace(
+        out=folder, record=tmp_path / "record.json", **{f"a{number}": control}
+    )
+    record(args)
+    result = json.loads(args.record.read_text())
+    if change == "same":
+        assert result["verdict"] == original["verdict"]
+        assert not result["problems"]
+    else:
+        assert result["verdict"] == "DOES_NOT_RUN"
+        assert any(f"addendum {number}" in p for p in result["problems"])
 
 
 @pytest.mark.parametrize(
@@ -991,6 +1081,8 @@ def test_record_rechecks_inputs(tmp_path, restore, change, study, record):
     args = SimpleNamespace(
         out=folder,
         record=tmp_path / "record.json",
+        a2=ROOT / "reports/afv_generator_seam_repair_after_2434.json",
+        a3=ROOT / "reports/afv_generator_seam_outcome_check.json",
         a4=ROOT / "reports/afv_generator_seam_joins.json",
     )
     if change == "extra":
@@ -1063,7 +1155,7 @@ def test_guard_and_gate_resume_with_published_rows(tmp_path, change, restore):
     a8 = tmp_path / "guard.json"
     line.sr.record_guard(
         SimpleNamespace(
-            out=guard, record=a8, a6=ROOT / "reports/afv_generator_seam_joins.json"
+            out=guard, record=a8, a6=ROOT / "reports/afv_generator_seam_copies.json"
         )
     )
     saved_guard = json.loads(a8.read_text())
@@ -1199,8 +1291,7 @@ def test_record_compares_gate_and_line_zone_fields(saved_run, change):
             "missing_fiber",
             "prior",
         )
-        if (runner not in SINGLE_PASS or change in ("control", "short"))
-        and (runner in (line.jg, line) or change != "prior")
+        if runner not in SINGLE_PASS or change in ("control", "short")
     ],
 )
 def test_cube_reads(tmp_path, monkeypatch, group, runner, change):
@@ -1230,7 +1321,10 @@ def test_cube_reads(tmp_path, monkeypatch, group, runner, change):
     }
     check = {"failed_by_round": []}
     control = {"rows": rows, "check": {"joins": check}}
-    args.a9.write_text(json.dumps({"cubes": {group: {cube: control}}}))
+    report: dict[str, object] = {"cubes": {group: {cube: control}}}
+    if runner not in SINGLE_PASS:
+        report.update(finding=140, addendum=prior_study(runner)[0])
+    args.a9.write_text(json.dumps(report))
     args.repaired = args.checked = args.joins = args.copies = source
     args.a2 = args.a3 = args.a4 = args.a6 = args.a8 = args.a9
     ct = np.zeros((4, 4, 4), np.uint8)
@@ -1266,7 +1360,7 @@ def test_cube_reads(tmp_path, monkeypatch, group, runner, change):
         hashes[path.name] = hashlib.sha256(data).hexdigest()
     if change == "prior":
         control["cube_fields_sha256"] = {**hashes, "prob_real_1.npy": "f" * 64}
-        args.a9.write_text(json.dumps({"cubes": {group: {cube: control}}}))
+        args.a9.write_text(json.dumps(report))
     points = np.arange(18).reshape(6, 3) / 6
     offsets = [0, 2, 4, 5 if change == "offset" else 6]
     family = [0, 1, 0]
@@ -1312,7 +1406,7 @@ def test_cube_reads(tmp_path, monkeypatch, group, runner, change):
         run(args)
         result = json.loads(out.read_text())
         assert not result["reproduced"]
-        prior_name = "guard" if runner is line.jg else "gate"
+        _, prior_name = prior_study(runner)
         assert result["problems"] == [
             f"cube fields do not reproduce the {prior_name} inputs"
         ]
