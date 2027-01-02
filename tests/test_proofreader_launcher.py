@@ -915,15 +915,19 @@ def test_a_denied_listing_reads_only_the_stored_chunks(tmp_path, monkeypatch):
     ct, labels = _volumes(tmp_path)
     stored = _sparse_labels(labels, ".")
     scandir = os.scandir
+    blocked = []
 
     def restrict_listing(path):
         if Path(path) == labels.resolve():
+            blocked.append(path)
             raise PermissionError("directory listing denied")
         return scandir(path)
 
-    reads = _track_reads(monkeypatch)
-    monkeypatch.setattr(os, "scandir", restrict_listing)
-    launcher._inputs(ct, labels, tmp_path / "out", 8)
+    with monkeypatch.context() as patch:
+        reads = _track_reads(patch)
+        patch.setattr(os, "scandir", restrict_listing)
+        launcher._inputs(ct, labels, tmp_path / "out", 8)
+    assert len(blocked) == 1
     # The fallback probes the expected keys in grid order and reads the four that exist.
     assert reads == stored
 
