@@ -4,6 +4,7 @@ pair sweep's scan and placements."""
 import importlib.util
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -629,8 +630,6 @@ def test_record_requires_matched_gate_scores(saved_run, field):
 def test_pair_sweep_scores_both_arms_even_at_equal_path_counts(
     tmp_path, monkeypatch, main_cross, trim_cross
 ):
-    from types import SimpleNamespace
-
     a, b = _straight(50), _straight(60)
     one = (100, "a|b", 1.6, a, b, (a, b))
     monkeypatch.setattr(pairs, "placements", lambda *_: [one])
@@ -660,7 +659,11 @@ def test_pair_sweep_scores_both_arms_even_at_equal_path_counts(
     assert result["spliced"] == {"0.8": 0, "1.0": 1}
 
 
+COPIES = SimpleNamespace(
+    ARMS=("main", "joins", "copies"), cube=line.sr.copies_cube, zone=line.sr.zone_copies
+)
 JOIN_RUNNERS = [
+    ("copies", COPIES),
     ("distances", line.ji.tjd),
     ("guard", line.sr),
     ("identity", line.ji),
@@ -669,6 +672,22 @@ JOIN_RUNNERS = [
 ]
 # These measurements read each prediction once without a crossing reference.
 SINGLE_PASS = (line.ji.tjd, line.ji)
+
+
+def comparison_runner(monkeypatch, runner, kind, arms, guard_arms, measure):
+    """Keep the scores fixed while exercising each study's real input readers."""
+    if runner is COPIES:
+        monkeypatch.setattr(line.sr, "load_copies", lambda args: (None, None))
+        monkeypatch.setattr(line.sr, "copies_arms", arms)
+    elif runner is line.sr:
+        monkeypatch.setattr(runner, "load_guard", lambda args: None)
+        monkeypatch.setattr(runner, "guard_arms", guard_arms)
+        return runner.zone_guard if kind == "zone" else runner.guard_cube
+    elif runner in SINGLE_PASS:
+        monkeypatch.setattr(runner, "measure", measure)
+    else:
+        monkeypatch.setattr(runner, "arms", arms)
+    return runner.zone if kind == "zone" else runner.cube
 
 
 # Synthetic controls for the zone comparison. Keep the archived and freshly
@@ -700,7 +719,6 @@ SINGLE_PASS = (line.ji.tjd, line.ji)
 def test_zone_inputs(tmp_path, monkeypatch, change, runner):
     import hashlib
     import sys
-    from types import SimpleNamespace
 
     import afv_generator_default_zone as dz
 
@@ -761,7 +779,10 @@ def test_zone_inputs(tmp_path, monkeypatch, change, runner):
         line=report,
         gate=report,
         guard=report,
-        a6=ROOT / "reports/afv_generator_seam_joins.json",
+        a4=ROOT / "reports/afv_generator_seam_joins.json",
+        a6=ROOT / "reports/afv_generator_seam_copies.json",
+        joins=report,
+        copies=report,
         a8=ROOT / "reports/afv_generator_join_guard.json",
         a9=ROOT / "reports/afv_generator_join_identity_gate.json",
     )
@@ -814,18 +835,12 @@ def test_zone_inputs(tmp_path, monkeypatch, change, runner):
             if arm == runner.ARMS[-1] and change.endswith("between"):
                 np.save(first, data)
             read_blocks(blocks)
-        zone = json.loads(args.a9.read_text())["zone"]
+        record = args.a6 if runner is COPIES else args.a9
+        zone = json.loads(record.read_text())["zone"]
         checks = {arm: {"main_identical": True} for arm in runner.ARMS[1:]}
         return zone["rows"], zone["kept"], checks, {}
 
-    if runner is line.sr:
-        monkeypatch.setattr(runner, "load_guard", lambda args: None)
-        monkeypatch.setattr(runner, "guard_arms", guard_arms)
-    elif runner in SINGLE_PASS:
-        monkeypatch.setattr(runner, "measure", measure)
-    else:
-        monkeypatch.setattr(runner, "arms", arms)
-    run = runner.zone_guard if runner is line.sr else runner.zone
+    run = comparison_runner(monkeypatch, runner, "zone", arms, guard_arms, measure)
     out = args.out / "zone/result.json"
     if change == "prior":
         run(args)
@@ -851,6 +866,94 @@ def test_zone_inputs(tmp_path, monkeypatch, change, runner):
         assert not out.exists()
 
 
+@pytest.fixture
+def restore(tmp_path):
+    def restore_run(name):
+        folder = tmp_path / name
+        report = json.loads((ROOT / f"reports/afv_generator_{name}.json").read_text())
+        for group, cubes in report["cubes"].items():
+            for cube, row in cubes.items():
+                path = folder / group / cube
+                path.mkdir(parents=True)
+                (path / "result.json").write_text(json.dumps(row))
+        (folder / "zone").mkdir()
+        (folder / "zone/result.json").write_text(
+            json.dumps({**report["zone"], "problems": [], "reproduced": True})
+        )
+        return folder, report
+
+    return restore_run
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "legacy",
+        "same",
+        "bad_cube",
+        "bad_zone",
+        "wrong_cube",
+        "failed",
+        "wrong_context",
+        "failed_zone",
+        "extra",
+    ],
+)
+def test_record_copies_rechecks_inputs(tmp_path, restore, change):
+    folder, original = restore("seam_copies")
+    cube_path = next((folder / "confirm").glob("*/result.json"))
+    zone_path = folder / "zone/result.json"
+    cube = json.loads(cube_path.read_text())
+    zone = json.loads(zone_path.read_text())
+    if change != "legacy":
+        cube["cube_fields_sha256"] = {
+            f"prob_real_{i}.npy": str(i) * 64 for i in range(8)
+        }
+        zone["zone_fields"] = {
+            "manifest_sha256": None,
+            "sha256": {f"prob_block_{i}.npy": str(i) * 64 for i in range(8)},
+        }
+    if change == "bad_cube":
+        del cube["cube_fields_sha256"]["prob_real_0.npy"]
+    elif change == "bad_zone":
+        zone["zone_fields"]["sha256"]["prob_block_0.npy"] = "invalid"
+    elif change == "wrong_cube":
+        cube["cube"] = "other"
+    elif change == "failed":
+        cube["reproduced"] = False
+    elif change == "wrong_context":
+        zone["sha256"] = {"context": "a" * 64}
+    elif change == "failed_zone":
+        zone["reproduced"] = False
+    elif change == "extra":
+        extra = folder / "scroll3/extra/result.json"
+        extra.parent.mkdir()
+        extra.write_text(json.dumps(cube))
+    cube_path.write_text(json.dumps(cube))
+    zone_path.write_text(json.dumps(zone))
+    args = SimpleNamespace(
+        out=folder,
+        record=tmp_path / "a6.json",
+        a4=ROOT / "reports/afv_generator_seam_joins.json",
+    )
+    if change == "extra":
+        with pytest.raises(SystemExit, match="unregistered cube"):
+            line.sr.record_copies(args)
+        assert not args.record.exists()
+        return
+    line.sr.record_copies(args)
+    saved = json.loads(args.record.read_text())
+    if change == "legacy":
+        assert saved == original
+    elif change == "same":
+        original["zone"]["zone_fields"] = zone["zone_fields"]
+        original["cubes"]["confirm"][cube_path.parent.name] = cube
+        assert saved == original
+    else:
+        assert saved["verdict"] == "DOES_NOT_RUN"
+        assert saved["problems"]
+
+
 @pytest.mark.parametrize(
     "change",
     [
@@ -867,23 +970,7 @@ def test_zone_inputs(tmp_path, monkeypatch, change, runner):
         "no_guard_cube",
     ],
 )
-def test_guard_and_gate_resume_with_published_rows(tmp_path, change):
-    from types import SimpleNamespace
-
-    def restore(name):
-        folder = tmp_path / name
-        report = json.loads((ROOT / f"reports/afv_generator_{name}.json").read_text())
-        for group, cubes in report["cubes"].items():
-            for cube, row in cubes.items():
-                path = folder / group / cube
-                path.mkdir(parents=True)
-                (path / "result.json").write_text(json.dumps(row))
-        (folder / "zone").mkdir()
-        (folder / "zone/result.json").write_text(
-            json.dumps({**report["zone"], "problems": []})
-        )
-        return folder, report
-
+def test_guard_and_gate_resume_with_published_rows(tmp_path, change, restore):
     guard, old_guard = restore("join_guard")
     gate, old_gate = restore("join_identity_gate")
     if change != "legacy":
@@ -954,8 +1041,6 @@ def test_guard_and_gate_resume_with_published_rows(tmp_path, change):
 @pytest.mark.parametrize("runner", [line.ji, line.jg], ids=["identity", "gate"])
 @pytest.mark.parametrize("case", ["legacy", "valid", "incomplete"])
 def test_identity_zone_record(tmp_path, runner, case):
-    from types import SimpleNamespace
-
     args = SimpleNamespace(
         out=tmp_path,
         record=tmp_path / "record.json",
@@ -1060,7 +1145,6 @@ def test_record_compares_gate_and_line_zone_fields(saved_run, change):
 def test_cube_reads(tmp_path, monkeypatch, group, runner, change):
     import hashlib
     import sys
-    from types import SimpleNamespace
 
     cube = "test_4"
     source = tmp_path / "source.json"
@@ -1083,7 +1167,8 @@ def test_cube_reads(tmp_path, monkeypatch, group, runner, change):
     check = {"failed_by_round": []}
     control = {"rows": rows, "check": {"joins": check}}
     args.a9.write_text(json.dumps({"cubes": {group: {cube: control}}}))
-    args.a6 = args.a8 = args.a9
+    args.joins = args.copies = source
+    args.a4 = args.a6 = args.a8 = args.a9
     ct = np.zeros((4, 4, 4), np.uint8)
     if change == "short":
         ct = ct[:-1]
@@ -1157,14 +1242,7 @@ def test_cube_reads(tmp_path, monkeypatch, group, runner, change):
         checks = {arm: {"main_identical": True} for arm in runner.ARMS[1:]}
         return rows, {}, checks, {}
 
-    if runner is line.sr:
-        monkeypatch.setattr(runner, "load_guard", lambda args: None)
-        monkeypatch.setattr(runner, "guard_arms", guard_arms)
-    elif runner in SINGLE_PASS:
-        monkeypatch.setattr(runner, "measure", measure)
-    else:
-        monkeypatch.setattr(runner, "arms", arms)
-    run = runner.guard_cube if runner is line.sr else runner.cube
+    run = comparison_runner(monkeypatch, runner, "cube", arms, guard_arms, measure)
     out = args.out / group / cube / "result.json"
     if change == "prior":
         run(args)
@@ -1230,8 +1308,6 @@ def test_record_compares_gate_and_line_cube_fields(saved_run, change):
     "change", ["legacy", "control", "hash", "size", "block", "cube"]
 )
 def test_record_identity_cube_inputs(tmp_path, runner, change):
-    from types import SimpleNamespace
-
     args = SimpleNamespace(
         out=tmp_path,
         record=tmp_path / "record.json",
@@ -1282,8 +1358,6 @@ def test_stage_one_cannot_drop_hashes_while_retaining_new_block_size():
 
 
 def test_gate_record_refuses_unregistered_cube(tmp_path):
-    from types import SimpleNamespace
-
     args = SimpleNamespace(
         out=tmp_path,
         record=tmp_path / "record.json",
