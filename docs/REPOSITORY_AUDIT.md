@@ -610,11 +610,26 @@ hashes into new reports. Both published records rebuild unchanged.
 Historical predictions still lack independent hashes for the first read.
 No measurement was rerun.
 
+### Checking the original seam comparison and first two addenda
+
+At `316e7569`, [synthetic controls](../tests/test_afv_generator_seam_repair.py)
+held scores fixed and changed the eighth prediction on the last arm.
+All four commands accepted it. Both zone commands accepted smoke inputs
+and both cube commands accepted a reference missing one fiber.
+
+The [runner](../scripts/afv_generator_seam_repair.py) now uses the same
+cube and zone readers as the later comparisons. New runs save all eight
+prediction hashes. The addendum 2 gate compares all three control rows
+and checks the rerun against available field hashes. Its optional zone
+keeps the original score layout with field hashes alongside it. Rebuilding
+the original and addendum 2 reports from published rows reproduced both
+records unchanged. No study was rerun.
+
 ### Decisions still open
 
 | Priority | Review item | Recommended next step |
 | --- | --- | --- |
-| High | Historical zone fields predate the [resume checks](#resuming-the-default-zone). The join-line comparison checks [zone](#checking-the-join-line-comparison) and [cube](#paired-cube-reads-for-the-join-line-comparison) reads. Both [join identity stages](#checking-the-join-identity-inputs) check zone and [cube](#checking-the-join-identity-cubes) reads. Both checks also cover the [join-distance guard](#checking-the-join-distance-guard), [trim join distances](#checking-trim-join-distances), [fold-copies comparison](#checking-the-fold-copies-comparison) and [outcome-checked and joins-only trims](#checking-the-outcome-checked-and-joins-only-trims). The original comparison and addenda 1 and 2 still rely on original provenance. | Keep those work directories intact. Verify their inputs independently before making a new comparison. |
+| High | Historical zone fields predate the [resume checks](#resuming-the-default-zone). The join-line comparison checks [zone](#checking-the-join-line-comparison) and [cube](#paired-cube-reads-for-the-join-line-comparison) reads. Both [join identity stages](#checking-the-join-identity-inputs) check zone and [cube](#checking-the-join-identity-cubes) reads. Both checks also cover the [join-distance guard](#checking-the-join-distance-guard), [trim join distances](#checking-trim-join-distances), [fold-copies comparison](#checking-the-fold-copies-comparison) and [outcome-checked and joins-only trims](#checking-the-outcome-checked-and-joins-only-trims). The [original comparison and first two addenda](#checking-the-original-seam-comparison-and-first-two-addenda) now check repeated reads. Historical first reads still lack independent hashes. | Keep those work directories intact. Verify their inputs independently before making a new comparison. |
 | High | The [December draft](PRIZE_FILING_2026-12_DRAFT.md) still lacks independent surface-quality evidence for the seam change and a production incidence estimate for the depth refusal. The [strategy](RESEARCH_STRATEGY.md) flags the closure of First Letters. | Select a new research priority. Register independent controls before new measurements and retain the disclosure limits. |
 | High | [Training reads](../scripts/training/config.py) default to permissive recovery. The local Fr47 and Fr143 volumes and labels were absent. The [proofreader workflow](PROOFREADER_SESSION_RECORDS.md) still needs an agreed mapping from reviewed regions to training labels. | Test strict reads on pinned originals and settle label semantics, coordinate registration and the allowed failure budget before changing defaults. |
 | Medium | Three expected failures document a [partial TIFF pair](../tests/test_band_submission.py), a [sampler left running](../tests/test_studio_depth_sweep.py) in the original driver and an [upstream channel-axis error](../tests/test_mutex_data_contracts.py). | Use the [v2 launcher](#stop-the-studio-depth-sweep-sampler-on-failure) for sampler cleanup. Use the [v2 converter](#publish-band-tiffs-together) for standalone pairs. Verify a compatible upstream loader against [both CPU checks](#verify-mutex-channel-windows-before-training). Keep the original reproductions. |
