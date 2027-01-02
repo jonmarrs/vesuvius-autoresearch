@@ -823,6 +823,45 @@ def three_arms(blocks, repaired, checked, reach_low, reach_high, row_of, label: 
     return rows, uncovered, check, seconds
 
 
+# Reproduction controls from the preceding study for each comparison.
+CONTROL_ARMS = {
+    2: ("main", "repaired"),
+    3: ("main", "checked"),
+    4: ("main", "joins"),
+    6: ("main",),
+}
+
+
+def prior_run(report, number, group=None, cube=None):
+    """Normalize the original addendum 2 zone layout without inventing legacy hashes."""
+    if group is None:
+        run = report.get("zone")
+        if number == 2:
+            run = {"rows": run}
+            if "zone_fields" in report:
+                run["zone_fields"] = report["zone_fields"]
+    else:
+        run = report["cubes"][group].get(cube)
+    if not isinstance(run, dict) or not isinstance(run.get("rows"), dict):
+        label = "zone" if group is None else f"{group}/{cube}"
+        raise SystemExit(f"gate failed: missing addendum {number} controls for {label}")
+    return run
+
+
+def comparison_problems(rows, fields, prior, number, *, zone=False):
+    """Check the same control scores and prediction hashes at execution and recording."""
+    label = f"addendum {number}"
+    kind = "zone row" if zone else "row"
+    problems = [
+        f"{arm} does not reproduce {label}'s {kind}"
+        for arm in CONTROL_ARMS[number]
+        if json.loads(json.dumps(rows[arm])) != prior["rows"].get(arm)
+    ]
+    check = zi.field_problems if zone else ci.field_problems
+    problems.extend(check(fields, prior, prior_name=label))
+    return problems
+
+
 def checked_cube(args) -> None:
     """Addendum 3 on one cube: main, the repaired trim and the outcome-checked trim, all with #2434."""
     cubes, _key = SETS[args.set]
@@ -831,14 +870,13 @@ def checked_cube(args) -> None:
     out_dir = args.out / args.set / args.cube
     if (out_dir / "result.json").exists():
         raise SystemExit(f"{out_dir / 'result.json'} exists: each cube runs once")
-    recorded = json.loads(args.a2.read_text())["cubes"][args.set][args.cube]["rows"]
+    prior = prior_run(json.loads(args.a2.read_text()), 2, args.set, args.cube)
     repaired, checked = load_checked(args)
     n, blocks, digests, score_row = comparison_cube(args)
     rows, uncovered, check, seconds = three_arms(
         blocks, repaired, checked, np.zeros(3, int), np.full(3, n), score_row, args.cube
     )
-    problems = [f"{arm} does not reproduce addendum 2's row" for arm in ("main", "repaired")
-                if json.loads(json.dumps(rows[arm])) != recorded[arm]]  # fmt: skip
+    problems = comparison_problems(rows, {"cube_fields_sha256": digests}, prior, 2)
     if not check["main_identical"]:
         problems.append("the checked arm's own main stitch differs from main")
     out = {"finding": 140, "addendum": 3, "set": args.set, "cube": args.cube, "size": n, "block": n // 2,
@@ -859,7 +897,7 @@ def zone_checked(args) -> None:
     if out_file.exists():
         raise SystemExit(f"{out_file} exists: the zone runs once")
     recorded, reference = zi.zone_record(args.work)
-    a2_zone = json.loads(args.a2.read_text())["zone"]
+    prior = prior_run(json.loads(args.a2.read_text()), 2)
     repaired, checked = load_checked(args)
     from scrollgt.fibers.target import load_fiber_target
     from vesuvius.afv_spline_generator import cli
@@ -871,8 +909,7 @@ def zone_checked(args) -> None:
     rows, uncovered, check, seconds = three_arms(
         blocks, repaired, checked, reach_low, reach_high,
         lambda fibers, families: zone_row(fibers, families, skel, dz), "zone")  # fmt: skip
-    problems = [f"{arm} does not reproduce addendum 2's zone row" for arm in ("main", "repaired")
-                if json.loads(json.dumps(rows[arm])) != a2_zone[arm]]  # fmt: skip
+    problems = comparison_problems(rows, {"zone_fields": fields}, prior, 2, zone=True)
     if not check["main_identical"]:
         problems.append("the checked arm's own main stitch differs from main")
     out = {"finding": 140, "addendum": 3, "cube": dz.CUBE, "zone": dz.ZONE, "block": dz.BLOCK, "rows": rows,
@@ -944,7 +981,10 @@ def record_checked(args) -> None:
     """Addendum 3's record, written once: the verdict on Scroll 3, Scrolls 1 and 5, and the zone, described."""
     if args.record.exists():
         raise SystemExit(f"{args.record} exists: the record is written once")
-    results, zone, missing, problems = comparison_runs(args.out, metric="uncovered")
+    a2 = json.loads(args.a2.read_text())
+    results, zone, missing, problems = comparison_runs(
+        args.out, a2, 2, metric="uncovered"
+    )
     s3 = (
         summary_checked(results["scroll3"])
         if len(results["scroll3"]) == len(SETS["scroll3"][0])
@@ -1361,14 +1401,13 @@ def joins_cube(args) -> None:
     out_dir = args.out / args.set / args.cube
     if (out_dir / "result.json").exists():
         raise SystemExit(f"{out_dir / 'result.json'} exists: each cube runs once")
-    recorded = json.loads(args.a3.read_text())["cubes"][args.set][args.cube]["rows"]
+    prior = prior_run(json.loads(args.a3.read_text()), 3, args.set, args.cube)
     checked, joins = load_joins(args)
     n, blocks, digests, score_row = comparison_cube(args)
     rows, kept, checks, seconds = joins_arms(
         blocks, checked, joins, np.zeros(3, int), np.full(3, n), score_row, args.cube
     )
-    problems = [f"{arm} does not reproduce addendum 3's row" for arm in ("main", "checked")
-                if json.loads(json.dumps(rows[arm])) != recorded[arm]]  # fmt: skip
+    problems = comparison_problems(rows, {"cube_fields_sha256": digests}, prior, 3)
     problems += [f"the {arm} arm's own main stitch differs from main" for arm, c in checks.items()
                  if not c["main_identical"]]  # fmt: skip
     out = {"finding": 140, "addendum": 4, "set": args.set, "cube": args.cube, "size": n, "block": n // 2,
@@ -1389,7 +1428,7 @@ def zone_joins(args) -> None:
     if out_file.exists():
         raise SystemExit(f"{out_file} exists: the zone runs once")
     recorded, reference = zi.zone_record(args.work)
-    a3_zone = json.loads(args.a3.read_text())["zone"]["rows"]
+    prior = prior_run(json.loads(args.a3.read_text()), 3)
     checked, joins = load_joins(args)
     from scrollgt.fibers.target import load_fiber_target
     from vesuvius.afv_spline_generator import cli
@@ -1401,8 +1440,7 @@ def zone_joins(args) -> None:
     rows, kept, checks, seconds = joins_arms(
         blocks, checked, joins, reach_low, reach_high,
         lambda fibers, families: zone_row(fibers, families, skel, dz), "zone")  # fmt: skip
-    problems = [f"{arm} does not reproduce addendum 3's zone row" for arm in ("main", "checked")
-                if json.loads(json.dumps(rows[arm])) != a3_zone[arm]]  # fmt: skip
+    problems = comparison_problems(rows, {"zone_fields": fields}, prior, 3, zone=True)
     problems += [f"the {arm} arm's own main stitch differs from main" for arm, c in checks.items()
                  if not c["main_identical"]]  # fmt: skip
     out = {"finding": 140, "addendum": 4, "cube": dz.CUBE, "zone": dz.ZONE, "block": dz.BLOCK, "rows": rows,
@@ -1475,7 +1513,8 @@ def record_joins(args) -> None:
     """Addendum 4's record, written once: the verdict on Scroll 3, Scrolls 1 and 5, and the zone, described."""
     if args.record.exists():
         raise SystemExit(f"{args.record} exists: the record is written once")
-    results, zone, missing, problems = comparison_runs(args.out)
+    a3 = json.loads(args.a3.read_text())
+    results, zone, missing, problems = comparison_runs(args.out, a3, 3)
     s3 = (
         summary_joins(results["scroll3"])
         if len(results["scroll3"]) == len(SETS["scroll3"][0])
@@ -1606,14 +1645,13 @@ def copies_cube(args) -> None:
     out_dir = args.out / args.set / args.cube
     if (out_dir / "result.json").exists():
         raise SystemExit(f"{out_dir / 'result.json'} exists: each cube runs once")
-    recorded = json.loads(args.a4.read_text())["cubes"][args.set][args.cube]["rows"]
+    prior = prior_run(json.loads(args.a4.read_text()), 4, args.set, args.cube)
     joins, copies = load_copies(args)
     n, blocks, digests, score_row = comparison_cube(args)
     rows, kept, checks, seconds = copies_arms(
         blocks, joins, copies, np.zeros(3, int), np.full(3, n), score_row, args.cube
     )
-    problems = [f"{arm} does not reproduce addendum 4's row" for arm in ("main", "joins")
-                if json.loads(json.dumps(rows[arm])) != recorded[arm]]  # fmt: skip
+    problems = comparison_problems(rows, {"cube_fields_sha256": digests}, prior, 4)
     problems += [f"the {arm} arm's own main stitch differs from main" for arm, c in checks.items()
                  if not c["main_identical"]]  # fmt: skip
     out = {"finding": 140, "addendum": 6, "set": args.set, "cube": args.cube, "size": n, "block": n // 2,
@@ -1634,7 +1672,7 @@ def zone_copies(args) -> None:
     if out_file.exists():
         raise SystemExit(f"{out_file} exists: the zone runs once")
     recorded, reference = zi.zone_record(args.work)
-    a4_zone = json.loads(args.a4.read_text())["zone"]["rows"]
+    prior = prior_run(json.loads(args.a4.read_text()), 4)
     joins, copies = load_copies(args)
     from scrollgt.fibers.target import load_fiber_target
     from vesuvius.afv_spline_generator import cli
@@ -1646,8 +1684,7 @@ def zone_copies(args) -> None:
     rows, kept, checks, seconds = copies_arms(
         blocks, joins, copies, reach_low, reach_high,
         lambda fibers, families: zone_row(fibers, families, skel, dz), "zone")  # fmt: skip
-    problems = [f"{arm} does not reproduce addendum 4's zone row" for arm in ("main", "joins")
-                if json.loads(json.dumps(rows[arm])) != a4_zone[arm]]  # fmt: skip
+    problems = comparison_problems(rows, {"zone_fields": fields}, prior, 4, zone=True)
     problems += [f"the {arm} arm's own main stitch differs from main" for arm, c in checks.items()
                  if not c["main_identical"]]  # fmt: skip
     out = {"finding": 140, "addendum": 6, "cube": dz.CUBE, "zone": dz.ZONE, "block": dz.BLOCK, "rows": rows,
@@ -1768,7 +1805,7 @@ def saved_zone_problems(zone):
     return problems
 
 
-def comparison_runs(out: Path, *, metric="kept"):
+def comparison_runs(out: Path, report, number, *, metric="kept"):
     """Recheck saved inputs and controls before summarizing the seam comparison."""
     results, missing = saved_cubes(out)
     zone_file = out / "zone" / "result.json"
@@ -1779,12 +1816,22 @@ def comparison_runs(out: Path, *, metric="kept"):
     problems = ci.saved_cube_problems(results)
     for group, cubes in results.items():
         for cube, row in cubes.items():
-            problems.extend(control_problems(f"{group}/{cube}", row))
+            label = f"{group}/{cube}"
+            problems.extend(control_problems(label, row))
+            prior = prior_run(report, number, group, cube)
+            problems.extend(
+                f"{label}: {p}"
+                for p in comparison_problems(row["rows"], row, prior, number)
+            )
     if zone:
+        prior = prior_run(report, number)
+        problems.extend(
+            f"zone: {p}"
+            for p in comparison_problems(zone["rows"], zone, prior, number, zone=True)
+        )
         # Published summaries omit raw run metadata and the reproduction flag.
         summary_keys = {"rows", metric, "check", "seconds", "problems", "zone_fields"}
         if zone.keys() <= summary_keys:
-            problems.extend(f"zone: {p}" for p in zi.field_problems(zone))
             problems.extend(f"zone: {p}" for p in zone["problems"])
         else:
             problems.extend(control_problems("zone", zone))
@@ -1801,7 +1848,7 @@ def record_copies(args) -> None:
     if args.record.exists():
         raise SystemExit(f"{args.record} exists: the record is written once")
     a4 = json.loads(args.a4.read_text())
-    results, zone, missing, problems = comparison_runs(args.out)
+    results, zone, missing, problems = comparison_runs(args.out, a4, 4)
     complete = len(results["scroll3"]) == len(SETS["scroll3"][0])
     s3 = (
         summary_copies(results["scroll3"], a4["cubes"]["scroll3"]) if complete else None
@@ -1907,17 +1954,13 @@ def guard_cube(args) -> None:
     out_dir = args.out / args.set / args.cube
     if (out_dir / "result.json").exists():
         raise SystemExit(f"{out_dir / 'result.json'} exists: each cube runs once")
-    recorded = json.loads(args.a6.read_text())["cubes"][args.set][args.cube]["rows"]
+    prior = prior_run(json.loads(args.a6.read_text()), 6, args.set, args.cube)
     guard = load_guard(args)
     n, blocks, digests, score_row = comparison_cube(args)
     rows, kept, check, seconds = guard_arms(
         blocks, guard, np.zeros(3, int), np.full(3, n), score_row, args.cube
     )
-    problems = (
-        ["main does not reproduce addendum 6's row"]
-        if json.loads(json.dumps(rows["main"])) != recorded["main"]
-        else []
-    )
+    problems = comparison_problems(rows, {"cube_fields_sha256": digests}, prior, 6)
     problems += (
         []
         if check["main_identical"]
@@ -1940,7 +1983,7 @@ def zone_guard(args) -> None:
     if out_file.exists():
         raise SystemExit(f"{out_file} exists: the zone runs once")
     recorded, reference = zi.zone_record(args.work)
-    a6_zone = json.loads(args.a6.read_text())["zone"]["rows"]
+    prior = prior_run(json.loads(args.a6.read_text()), 6)
     guard = load_guard(args)
     from scrollgt.fibers.target import load_fiber_target
     from vesuvius.afv_spline_generator import cli
@@ -1952,11 +1995,7 @@ def zone_guard(args) -> None:
     rows, kept, check, seconds = guard_arms(
         blocks, guard, reach_low, reach_high,
         lambda fibers, families: zone_row(fibers, families, skel, dz), "zone")  # fmt: skip
-    problems = (
-        ["main does not reproduce addendum 6's zone row"]
-        if json.loads(json.dumps(rows["main"])) != a6_zone["main"]
-        else []
-    )
+    problems = comparison_problems(rows, {"zone_fields": fields}, prior, 6, zone=True)
     problems += (
         []
         if check["main_identical"]
@@ -2033,7 +2072,7 @@ def record_guard(args) -> None:
     if args.record.exists():
         raise SystemExit(f"{args.record} exists: the record is written once")
     a6 = json.loads(args.a6.read_text())
-    results, zone, missing, problems = comparison_runs(args.out)
+    results, zone, missing, problems = comparison_runs(args.out, a6, 6)
     complete = len(results["scroll3"]) == len(SETS["scroll3"][0])
     s3 = summary_guard(results["scroll3"], a6["cubes"]["scroll3"]) if complete else None
     anywhere = sum(
@@ -2115,6 +2154,12 @@ def main() -> None:
     for name in ("--work", *joins_args):
         z4.add_argument(name, type=Path, required=True)
     r4 = sub.add_parser("recordjoins")
+    r4.add_argument(
+        "--a3",
+        type=Path,
+        default=A3_RECORD,
+        help="Use the same addendum 3 report as the runs (default: published report)",
+    )
     for name in ("--out", "--record"):
         r4.add_argument(name, type=Path, required=True)
     copies_args = ("--out", "--pr", "--pr1934", "--joins", "--copies", "--a4")

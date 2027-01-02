@@ -1887,6 +1887,25 @@ def test_the_addendum_3_summary_keeps_tolerance_2_the_range_and_each_cube_apart(
     assert s["by_cube_gain_tol4"] == {"c0": 0.1, "c1": 0.2, "c2": 0.3}
 
 
+def _prior_report(out, number, zone):
+    """Supply matching controls for the synthetic recorder tests."""
+    report = {
+        "cubes": {
+            group: {
+                path.parent.name: json.loads(path.read_text())
+                for path in (out / group).glob("*/result.json")
+            }
+            for group in sr.SETS
+        }
+    }
+    if zone:
+        row = json.loads((out / "zone/result.json").read_text())
+        report["zone"] = row["rows"] if number == 2 else row
+    path = out.parent / f"a{number}.json"
+    path.write_text(json.dumps(report))
+    return str(path)
+
+
 def _record_checked(
     tmp_path, monkeypatch, drop=(), zone=True, zone_problems=(), uncovered=None
 ):
@@ -1910,7 +1929,7 @@ def _record_checked(
             json.dumps({**z, "problems": list(zone_problems)})
         )
     record = tmp_path / "record.json"
-    argv = ["afv_generator_seam_repair.py", "recordchecked", "--out", str(out), "--a2", str(tmp_path / "a2.json"),
+    argv = ["afv_generator_seam_repair.py", "recordchecked", "--out", str(out), "--a2", _prior_report(out,2,zone),
             "--record", str(record)]  # fmt: skip
     monkeypatch.setattr(sys, "argv", argv)
     sr.main()
@@ -2161,6 +2180,8 @@ def _record_joins(
     argv = [
         "afv_generator_seam_repair.py",
         "recordjoins",
+        "--a3",
+        _prior_report(out, 3, zone),
         "--out",
         str(out),
         "--record",

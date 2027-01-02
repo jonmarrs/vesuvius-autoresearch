@@ -628,6 +628,23 @@ keeps the original score layout with field hashes alongside it. Rebuilding
 the original and addendum 2 reports from published rows reproduced both
 records unchanged. No study was rerun.
 
+### Compare seam predictions across addenda
+
+At `f87793dc`, [synthetic comparisons](../tests/test_afv_generator_join_line.py)
+changed one prediction hash in the prior record while holding control scores
+fixed. The eight cube comparisons and four zone comparisons in addenda 3,
+4, 6 and 8 still reported reproduction. Each recorder also retained its
+verdict after a saved control score changed.
+
+The [runner](../scripts/afv_generator_seam_repair.py) now compares the
+registered control rows and any prior prediction hashes at run time and
+again when recording. For `recordjoins`, pass the same `--a3` file used
+for the runs. Omitting it selects the published addendum 3 report.
+Separately written zone manifests may differ if the prediction arrays
+match. Published reports without hashes still allow score comparison alone.
+This check cannot authenticate their first prediction reads. No original
+measurements changed.
+
 ### Decisions still open
 
 | Priority | Review item | Recommended next step |
