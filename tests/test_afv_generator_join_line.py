@@ -659,10 +659,20 @@ def test_pair_sweep_scores_both_arms_even_at_equal_path_counts(
     assert result["spliced"] == {"0.8": 0, "1.0": 1}
 
 
+CHECKED = SimpleNamespace(
+    ARMS=("main", "repaired", "checked"),
+    cube=line.sr.checked_cube,
+    zone=line.sr.zone_checked,
+)
+JOINS = SimpleNamespace(
+    ARMS=("main", "checked", "joins"), cube=line.sr.joins_cube, zone=line.sr.zone_joins
+)
 COPIES = SimpleNamespace(
     ARMS=("main", "joins", "copies"), cube=line.sr.copies_cube, zone=line.sr.zone_copies
 )
 JOIN_RUNNERS = [
+    ("checked", CHECKED),
+    ("joins", JOINS),
     ("copies", COPIES),
     ("distances", line.ji.tjd),
     ("guard", line.sr),
@@ -676,7 +686,13 @@ SINGLE_PASS = (line.ji.tjd, line.ji)
 
 def comparison_runner(monkeypatch, runner, kind, arms, guard_arms, measure):
     """Keep the scores fixed while exercising each study's real input readers."""
-    if runner is COPIES:
+    if runner is CHECKED:
+        monkeypatch.setattr(line.sr, "load_checked", lambda args: (None, None))
+        monkeypatch.setattr(line.sr, "three_arms", arms)
+    elif runner is JOINS:
+        monkeypatch.setattr(line.sr, "load_joins", lambda args: (None, None))
+        monkeypatch.setattr(line.sr, "joins_arms", arms)
+    elif runner is COPIES:
         monkeypatch.setattr(line.sr, "load_copies", lambda args: (None, None))
         monkeypatch.setattr(line.sr, "copies_arms", arms)
     elif runner is line.sr:
@@ -779,6 +795,10 @@ def test_zone_inputs(tmp_path, monkeypatch, change, runner):
         line=report,
         gate=report,
         guard=report,
+        repaired=report,
+        checked=report,
+        a2=ROOT / "reports/afv_generator_seam_repair_after_2434.json",
+        a3=ROOT / "reports/afv_generator_seam_outcome_check.json",
         a4=ROOT / "reports/afv_generator_seam_joins.json",
         a6=ROOT / "reports/afv_generator_seam_copies.json",
         joins=report,
@@ -835,7 +855,14 @@ def test_zone_inputs(tmp_path, monkeypatch, change, runner):
             if arm == runner.ARMS[-1] and change.endswith("between"):
                 np.save(first, data)
             read_blocks(blocks)
-        record = args.a6 if runner is COPIES else args.a9
+        if runner is CHECKED:
+            zone = json.loads(args.a3.read_text())["zone"]
+            return zone["rows"], zone["uncovered"], {"main_identical": True}, {}
+        record = args.a9
+        if runner is JOINS:
+            record = args.a4
+        elif runner is COPIES:
+            record = args.a6
         zone = json.loads(record.read_text())["zone"]
         checks = {arm: {"main_identical": True} for arm in runner.ARMS[1:]}
         return zone["rows"], zone["kept"], checks, {}
@@ -899,11 +926,20 @@ def restore(tmp_path):
         "wrong_zone",
         "missing_control",
         "failed_zone",
+        "empty_zone",
         "extra",
     ],
 )
-def test_record_copies_rechecks_inputs(tmp_path, restore, change):
-    folder, original = restore("seam_copies")
+@pytest.mark.parametrize(
+    "study,record",
+    [
+        ("seam_outcome_check", line.sr.record_checked),
+        ("seam_joins", line.sr.record_joins),
+        ("seam_copies", line.sr.record_copies),
+    ],
+)
+def test_record_rechecks_inputs(tmp_path, restore, change, study, record):
+    folder, original = restore(study)
     cube_path = next((folder / "confirm").glob("*/result.json"))
     zone_path = folder / "zone/result.json"
     cube = json.loads(cube_path.read_text())
@@ -942,6 +978,8 @@ def test_record_copies_rechecks_inputs(tmp_path, restore, change):
         zone["cube"] = "other"
     elif change == "missing_control":
         del zone["reproduced"]
+    elif change == "empty_zone":
+        zone = {}
     elif change == "failed_zone":
         zone["reproduced"] = False
     elif change == "extra":
@@ -952,17 +990,21 @@ def test_record_copies_rechecks_inputs(tmp_path, restore, change):
     zone_path.write_text(json.dumps(zone))
     args = SimpleNamespace(
         out=folder,
-        record=tmp_path / "a6.json",
+        record=tmp_path / "record.json",
         a4=ROOT / "reports/afv_generator_seam_joins.json",
     )
     if change == "extra":
         with pytest.raises(SystemExit, match="unregistered cube"):
-            line.sr.record_copies(args)
+            record(args)
         assert not args.record.exists()
         return
-    line.sr.record_copies(args)
+    record(args)
     saved = json.loads(args.record.read_text())
-    if change == "legacy":
+    if change == "empty_zone":
+        assert saved["verdict"] == "DOES_NOT_RUN"
+        assert saved["missing"] == ["zone"]
+        assert saved["zone"] is None
+    elif change == "legacy":
         assert saved == original
     elif change == "same":
         original["zone"]["zone_fields"] = zone["zone_fields"]
@@ -1182,12 +1224,15 @@ def test_cube_reads(tmp_path, monkeypatch, group, runner, change):
         guard=source,
         gate=source,
     )
-    rows = {arm: {"written": 1, "length": 2} for arm in ("main", "joins", "guard")}
+    rows = {
+        arm: {"written": 1, "length": 2}
+        for arm in ("main", "repaired", "checked", "joins", "guard")
+    }
     check = {"failed_by_round": []}
     control = {"rows": rows, "check": {"joins": check}}
     args.a9.write_text(json.dumps({"cubes": {group: {cube: control}}}))
-    args.joins = args.copies = source
-    args.a4 = args.a6 = args.a8 = args.a9
+    args.repaired = args.checked = args.joins = args.copies = source
+    args.a2 = args.a3 = args.a4 = args.a6 = args.a8 = args.a9
     ct = np.zeros((4, 4, 4), np.uint8)
     if change == "short":
         ct = ct[:-1]
@@ -1259,7 +1304,7 @@ def test_cube_reads(tmp_path, monkeypatch, group, runner, change):
             for *_, read in blocks:
                 read()
         checks = {arm: {"main_identical": True} for arm in runner.ARMS[1:]}
-        return rows, {}, checks, {}
+        return rows, {}, checks["checked"] if runner is CHECKED else checks, {}
 
     run = comparison_runner(monkeypatch, runner, "cube", arms, guard_arms, measure)
     out = args.out / group / cube / "result.json"
